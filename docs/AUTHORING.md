@@ -34,10 +34,12 @@ notice ("Agents default to: ..."); read it before you wait. Override per agent w
 `{ runner: 'codex', model: 'gpt-6.1-terra', effort: 'low' }`. The step-down map is `stepDown` in
 `~/.config/swarm/config.json`; `swarm profiles` prints it.
 
-Choose on purpose for each agent: cheap, low-effort agents (`haiku`, or a Codex model at `low`) for
-mechanical stages such as listing, extracting, formatting or a simple fix; the default for ordinary work;
-stronger models or higher effort only for the hardest judge or verify stages. The lead's model is not
-inherited blindly as in Claude Code, because the lead may be another vendor.
+Default to omitting `model`: the default above is almost always right. Set it only when you are highly
+confident a different tier fits the task; when unsure, omit it. For `effort`, use `low` for cheap
+mechanical stages such as listing, extracting, formatting or a simple fix, and higher tiers only for the
+hardest verify or judge stages. This is the same advice Claude Code's Workflow tool gives. The one
+difference is the default itself: Claude Code's agents copy the lead's model, while swarm steps a Fable or
+Astra lead down and gives an agent of the other vendor that vendor's fallback.
 
 ## Running
 
