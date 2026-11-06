@@ -1,0 +1,223 @@
+// The run's plan of agent-accounts accounts: checking it, choosing from it, and what is known
+// about which ones have hit a limit. swarm only calls the agent-accounts CLI.
+import { execFile } from 'node:child_process';
+import { readFileSync, statSync } from 'node:fs';
+import { CONTROL_LIMIT_MS } from './hc.mjs';
+
+const SCHEMA = 'bahamut.agent-accounts/1';
+const PROVIDERS = ['claude', 'codex'];
+const NEAR_LIMIT = 95;
+const DAY_MS = 86400000;
+const MAX_WAITS = 2;
+const CATALOG_MEMO_MS = 30000;
+const LOCK_CLEAN_READS = 10;
+
+export class PlanError extends Error {}
+
+// --accounts claude=<id>,<id> --accounts codex=<id>
+export function parsePlanFlags(values = []) {
+  const plan = {};
+  for (const value of values) {
+    const at = value.indexOf('=');
+    const provider = value.slice(0, at);
+    const ids = value.slice(at + 1).split(',').filter(Boolean);
+    if (at < 0 || !provider || !ids.length) throw new PlanError(`--accounts must look like claude=<id>,<id>; got "${value}"`);
+    plan[provider] = ids;
+  }
+  return plan;
+}
+
+export function readCatalog(bin, { limitMs = CONTROL_LIMIT_MS, signal } = {}) {
+  return new Promise((resolve, reject) => {
+    execFile(bin, ['list', '--json'], { maxBuffer: 64 * 1024 * 1024, timeout: limitMs, killSignal: 'SIGKILL', signal }, (err, stdout, stderr) => {
+      if (err?.killed && !signal?.aborted) return reject(new PlanError(`${bin} list --json did not answer within ${limitMs} ms`));
+      if (err) return reject(new PlanError(`${bin} list --json failed: ${stderr.trim() || err.message}`));
+      let doc;
+      try {
+        doc = JSON.parse(stdout);
+      } catch (e) {
+        return reject(new PlanError(`${bin} list --json did not print JSON: ${e.message}`));
+      }
+      if (doc?.schema !== SCHEMA) return reject(new PlanError(`${bin} list --json has schema ${doc?.schema}, expected ${SCHEMA}`));
+      if (!Array.isArray(doc.accounts) || !doc.accounts.every((a) => a && typeof a === 'object')) return reject(new PlanError(`${bin} list --json has no list of accounts`));
+      resolve(doc.accounts);
+    });
+  });
+}
+
+const whyNotStartable = (account) => {
+  if (!account) return 'it is no longer listed';
+  if (account.spawnable === false) return 'spawnable is false';
+  if (account.login === 'needs_reauth') return 'its login needs reauth';
+  return null;
+};
+
+// Throws on what can never work. An account that cannot start today is left to pick(), which skips it.
+export function checkPlan(plan, accounts) {
+  const byId = new Map(accounts.map((a) => [a.id, a]));
+  for (const [provider, ids] of Object.entries(plan)) {
+    if (!PROVIDERS.includes(provider)) throw new PlanError(`accounts: unknown provider "${provider}"; use ${PROVIDERS.join(' or ')}`);
+    if (!Array.isArray(ids) || !ids.length) throw new PlanError(`accounts: ${provider} names no account`);
+    for (const id of ids) {
+      if (id.endsWith(':main')) throw new PlanError(`accounts: ${id} is a mutable alias; name the concrete account`);
+      const known = byId.get(id);
+      if (!known) throw new PlanError(`accounts: unknown account ${id}. See: agent-accounts list`);
+      if (known.provider !== provider) throw new PlanError(`accounts: ${id} is a ${known.provider} account, not ${provider}`);
+    }
+  }
+}
+
+export const accountArgv = (bin, provider, id, nativeArgv) => [bin, 'run', provider, '--account', id, '--', ...nativeArgv.slice(1)];
+export const accountEnv = (id) => [`AGENT_ACCOUNTS_ID=${id}`, 'AGENT_ACCOUNTS_REQUIRED=1'];
+
+// Held if any process in /proc/locks holds the file's inode. A missing file has no holder. Only the
+// inode: on btrfs /proc/locks names the filesystem's device (seen here: 00:1d) and stat a
+// subvolume's (0:37), so comparing devices would call a held lock free.
+export function writerLockHeld(path) {
+  let inode;
+  try {
+    inode = String(statSync(path).ino);
+  } catch {
+    return false;
+  }
+  return readFileSync('/proc/locks', 'utf8').split('\n').some((line) => line.split(/\s+/)[5]?.split(':').at(-1) === inode);
+}
+
+// Waits for the lock to be free, and says what to flag if it cannot tell. One read of /proc/locks can
+// miss a lock that is held, because the kernel builds the file by position across several reads, so
+// free means several clean reads in a row. An agent that is no longer waiting stops looking.
+export async function writerLockClear(path, { held = writerLockHeld, stillWanted = () => true, limitMs = CONTROL_LIMIT_MS, everyMs = 100 } = {}) {
+  let clean = 0;
+  try {
+    for (let waited = 0; waited < limitMs; waited += everyMs) {
+      if (!stillWanted()) return null;
+      clean = held(path) ? 0 : clean + 1;
+      if (clean >= LOCK_CLEAN_READS) return null;
+      await new Promise((done) => setTimeout(done, everyMs));
+    }
+  } catch (e) {
+    return `${path} could not be checked: ${e.message}`;
+  }
+  return `${path} is still held after ${limitMs} ms`;
+}
+
+const compact = (text) => text.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+// A window naming models limits only those. Anything else limits the whole account.
+function appliesTo(window, model) {
+  if (!window.models?.length && !window.model_label) return true;
+  if (!model) return false;
+  return Boolean(window.models?.includes(model) || (window.model_label && compact(model).includes(compact(window.model_label))));
+}
+
+// Stale figures count as below, since they may be old either way.
+const belowLimit = (account, model) =>
+  account.usage?.stale || !(account.usage?.windows ?? []).some((w) => appliesTo(w, model) && w.used_percent >= NEAR_LIMIT);
+
+export class AccountPool {
+  #exhausted = new Map();
+  #rejected = new Set();
+  #waits = new Map();
+  #catalog = null;
+  #readAt = 0;
+  #reading = null;
+  #skipLogged = new Set();
+  #stopper = new AbortController();
+
+  // list is what the launch read, so the first look needs no second chance at the CLI.
+  constructor({ plan = {}, bin = null, log = () => {}, marginMs = 30000, list = null, memoMs = CATALOG_MEMO_MS, limitMs = CONTROL_LIMIT_MS }) {
+    Object.assign(this, { plan, bin, log, marginMs, memoMs, limitMs });
+    this.#catalog = list?.accounts ?? null;
+    this.#readAt = list?.readAt ?? 0;
+  }
+
+  // The run is ending: no read of the list stays behind it.
+  stop() {
+    this.#stopper.abort();
+  }
+
+  planned(provider) {
+    return this.plan[provider] ?? [];
+  }
+
+  // Cached by the CLI and refreshed about every 30 minutes, so this only has to be recent.
+  async #accounts() {
+    if (this.#catalog && Date.now() - this.#readAt < this.memoMs) return this.#catalog;
+    this.#reading ??= readCatalog(this.bin, { limitMs: this.limitMs, signal: this.#stopper.signal }).then((accounts) => {
+      this.#catalog = accounts;
+      this.#readAt = Date.now();
+    }).catch((e) => {
+      if (!this.#catalog) throw e;
+      this.log(`accounts: keeping the last list: ${e.message}`);
+      this.#readAt = Date.now();
+    }).finally(() => {
+      this.#reading = null;
+    });
+    await this.#reading;
+    return this.#catalog;
+  }
+
+  // The first account in plan order that is usable: not exhausted, not left, not over the line.
+  // If every one is over the line, the first of them anyway, since the numbers can be old.
+  // Null means none is left. A provider the plan does not name has its native login as its one account.
+  async pick(provider, model, left) {
+    const free = (id) => !left.has(id) && !(this.#exhausted.get(id) > Date.now());
+    const ids = this.planned(provider);
+    if (!ids.length) return free(`${provider}:native`) ? `${provider}:native` : null;
+    const accounts = new Map((await this.#accounts()).map((a) => [a.id, a]));
+    const startable = ids.filter((id) => {
+      const why = whyNotStartable(accounts.get(id));
+      if (why && !this.#skipLogged.has(id)) {
+        this.#skipLogged.add(id);
+        this.log(`accounts: skipping ${id}: ${why}`);
+      }
+      return !why;
+    });
+    if (!startable.length) throw new PlanError(`no account in the plan for ${provider} can start`);
+    const open = startable.filter(free);
+    return open.find((id) => belowLimit(accounts.get(id), model)) ?? open[0] ?? null;
+  }
+
+  // The latest reset among the windows that hold this account at its limit.
+  async knownReset(id, model) {
+    if (!this.planned(id.split(':')[0]).length) return null;
+    const account = (await this.#accounts().catch(() => [])).find((a) => a.id === id);
+    const resets = (account?.usage?.windows ?? [])
+      .filter((w) => appliesTo(w, model) && w.used_percent >= NEAR_LIMIT)
+      .map((w) => Date.parse(w.resets_at))
+      .filter(Number.isFinite);
+    return resets.length ? Math.max(...resets) : null;
+  }
+
+  // Until its reset, or for the rest of the run when none is known. Agents can hit different limits
+  // on one account, so a later row never shortens what is known, and not knowing replaces nothing
+  // that still stands. A rejected login has no reset to wait for.
+  exhaust(id, until, login = false) {
+    if (login) this.#rejected.add(id);
+    const known = this.#exhausted.get(id) ?? 0;
+    if (this.#rejected.has(id)) this.#exhausted.set(id, Infinity);
+    else if (Number.isFinite(until)) this.#exhausted.set(id, known === Infinity ? until : Math.max(known, until));
+    else if (known <= Date.now()) this.#exhausted.set(id, Infinity);
+  }
+
+  // Claude Code's rule for when none is left: the earliest known reset under 24 h, at most two
+  // waits for resets ahead and two for resets already past. Waiters of a provider share one wait.
+  waitFor(provider) {
+    const now = Date.now();
+    const shared = this.#waits.get(provider) ?? { until: 0, ahead: 0, past: 0 };
+    if (shared.until > now) return { until: shared.until, first: false };
+    // An account that can no longer start is not worth waiting for. A reset already past is: an
+    // agent that left that account can go back to it.
+    const canStart = (id) => !this.#catalog || !whyNotStartable(this.#catalog.find((a) => a.id === id));
+    const ids = this.planned(provider).length ? this.planned(provider).filter(canStart) : [`${provider}:native`];
+    const at = Math.min(...ids.map((id) => this.#exhausted.get(id) ?? Infinity));
+    if (at === Infinity) return { declined: 'no account left and no known reset' };
+    if (at - now > DAY_MS) return { declined: `no account left and the earliest reset, ${new Date(at).toISOString()}, is over 24 h away` };
+    const kind = at > now ? 'ahead' : 'past';
+    if (shared[kind] >= MAX_WAITS) return { declined: `no account left and this run already waited for ${MAX_WAITS} resets` };
+    shared[kind]++;
+    shared.until = Math.max(at, now) + this.marginMs;
+    this.#waits.set(provider, shared);
+    return { until: shared.until, first: true };
+  }
+}

@@ -1,0 +1,234 @@
+# Agent recovery
+
+Replaces decision D8 in `DESIGN.md`. Stated by Fitz on 2026-11-06: recovery mirrors Claude Code's dynamic
+workflows, and his general rule G17 on wall-clock limits does not decide product behaviour here.
+
+Source: Claude Code 2.1.318, `MECHANISM.md` section 4.5 and `agent-runner.verified.md` section 11, in
+`~/.local/share/agent-work/herdr-dynamic-workflows-rea/reports/`. Code references such as `kd2:2850` point at
+`pretty/kd2wbncj.js` in the same folder.
+
+## What Claude Code does (verified by reading the code)
+
+| Failure | Handling | Script sees | Code |
+|---|---|---|---|
+| Transient API error | Retried inside the CLI's query layer | nothing | `chunk-5xgkngpb` |
+| Stall: no progress for 600 s, timer off while any tool runs | Fresh agent, same prompt, no conversation carried over. 5 restarts, 6 attempts | rejects after the last | `kd2:1315,2308-2322,2552,2850-2911` |
+| Stream watchdog gave up ("reply lost") | Same as a stall | same | `kd2:2504-2511` |
+| Stall after a valid structured result | The held result is returned | value | `kd2:2428-2583` |
+| Throttled: no stop reason, under 50 output tokens, longer than `min(window*0.5, 90 s)` | Sleep 45 s, one restart. A stall after that gets no restarts | value, or rejects | `kd2:2814-2849` |
+| Terminal API error | Logged `[label] failed: ...` | `null` | `kd2:2914-2921` |
+| Usage limit | New starts and re-runs wait, running agents continue. Needs a known reset under 24 h; 2 waits per kind; otherwise declined | waits, or `null` | `kd2:1006-1142,1900` |
+| User retry | Same loop, shares the budget of 5 | as above | `kd2:2560,2850` |
+| User skip | Attempt aborted | `null` | `kd2:2890-2892` |
+| Blocked permission | Tool is in flight, so the timer is off. Dialog appears in the lead's UI | waits | `kd2:2538`, section 10 |
+| Lead process dies | Run dies. Orphan notice on session `--resume`; the lead relaunches with the run id | | `nh1pvp1m`, G3 |
+
+The window comes from `opts.stallMs`, else `CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS`, else 600000 ms. 0 disables it. Worktrees
+are reused as left across attempts. The concurrency slot is held across retries.
+
+## Measurements on this machine
+
+From `reports/gaps.py`, `gaps2.py` and their `.out` files. Runs in the workflow snapshots: 134, with 769 agent rows.
+
+- **Restarts in real use:** every row is attempt 1 and no log has `[stall]`. Each attempt runs inside one process
+  there, so this does not predict the failure rate of terminal agents.
+- **Claude workflow agents, between tools (796 transcripts):** 62,665 gaps, p99 55 s, max 1130 s, 1 over 600 s.
+- **Claude workflow agents, during a tool:** 40,049 gaps, max 603 s, 55 over 600 s. The cluster at 600 s looks like the
+  Bash tool's own 10-minute limit (inferred, not checked).
+- **Codex rollouts, inside a turn (800 recent sessions):** 617,352 gaps, p99 16 s, max 445 s. Long-command rows were not
+  all separated from model time, so this is an upper bound on silence. It is not specific to Sol xhigh.
+
+## Where a terminal differs
+
+Claude Code resets its timer on stream events. A terminal agent's transcript gets a row only when a message is finished.
+Measured with real agents on 2026-11-06: two Opus agents writing long essays with no tools went over 10 minutes inside one
+reply and were restarted as stalled, twice each, while working normally.
+
+So when the transcript has been quiet for a quarter of the window, swarm also compares the agent's screen every quarter
+window, and a change counts as progress (inferred mapping). A reply being written changes the screen; a frozen process
+does not. A request that hangs while the vendor's spinner keeps drawing is left to the vendor CLI's own request and
+stream timeouts, which is where Claude Code handles it too.
+
+## swarm behaviour
+
+### Mirrored (stated by Fitz; the terminal mapping of each row is inferred)
+
+| Case | Detected by | Action | `agent()` |
+|---|---|---|---|
+| Stall | No transcript growth and no screen change for the window, no tool in flight | Save screen, kill terminal, new terminal, same prompt, attempt+1, same key | rejects after 6 attempts |
+| Valid `swarm return` before a stall | `result.json` | Finish normally | value |
+| Throttled turn | Turn ended, no return, under 50 output tokens | Sleep 45 s, one restart, no stall restarts after | value, or rejects |
+| Terminal API error | Status `error`, or an API error row in the transcript at turn end | Log `[label] failed: ...` | `null` |
+| Usage limit, or login rejected | See Account failover below | Move to the next account. Only when none is left: wait for a reset under 24 h, as Claude Code does, otherwise decline | value, waits, or `null` |
+| `swarm retry` | Control file | Shares the budget of 5 | as above |
+| `swarm skip` | Control file | Kill terminal | `null` |
+| Blocked | Status `blocked` | Timer off. Tell the lead which agent and how to answer | waits |
+
+Options: `agent(prompt, {stallMs})`, `SWARM_STALL_MS`, default 600000, 0 disables. Not part of the key. Each attempt's
+screen and transcript path are kept in `agents/<i>/attempt-<n>/`.
+
+### Added, because swarm agents are separate processes (inferred)
+
+Claude Code's agents cannot die on their own, so these have no original.
+
+| Case | Action |
+|---|---|
+| Terminal finished or lost with no return | Resume the same conversation in a new terminal, sharing the budget of 5. Falls back to a fresh start if the resume fails. Was: `null` at once |
+| `hc run` fails to start an agent | Restart, sharing the budget |
+| Engine killed | Children die with it. The lead hears from core that its child ended, to be confirmed by test. `swarm resume` replays |
+| Agent returned, engine died before journaling | Resume takes the valid `result.json` instead of paying again. Was: deleted at attempt start |
+| Core restarts | Resubscribe, apply `missed`, treat the rest as lost |
+
+### Rules for the edges (inferred, from review on 2026-11-06)
+
+- **Timer:** it runs on a monotonic clock, so a suspend does not count. A gap between polls of 5 intervals or more means
+  the engine or machine was frozen, and the window starts again. A status of `idle` or `done` after `blocked` or `error`,
+  with no turn begun, ends the wait and the timer runs again.
+- **Teardown:** a valid return that lands while a terminal is being closed is taken, and no new attempt starts. This goes
+  for a stall, an exit, a throttle and a move, not for `swarm retry`. A skip or retry that arrives then is held and honoured
+  before anything new starts. The lock wait and the exit check end early for a stop or a held skip or retry, since none of
+  them resumes that conversation.
+- **Throttle:** only on the first attempt, as `kd2:2814-2849` evaluates it once. A low turn on a later attempt gets the nudge.
+- **Tools:** only a `tool_result` or a turn end closes a tool. A plain user row does not: real transcripts have task
+  notifications and typed messages with a tool still running. A valid return alongside a tool that never ends finishes
+  once the transcript has been silent for the window.
+- **Unexpected throw in a closing path:** the agent fails and `agent()` rejects with the error, so its slot is freed. This has
+  no original.
+- **Trouble in one agent's transcript** (unreadable file, a row that is not an object) is no growth or a skipped row. It does
+  not end the run.
+- **Attempt numbers** go on across `swarm resume`, by agent index, so each launch keeps its own `attempt-<n>/`.
+- **Attention messages to the lead:** one sender per run. A message is dropped if it no longer holds when the lead can take text, what
+  remains goes as one message, and the sender stops when the run ends. `attention.txt` keeps them all. A send already inside
+  core's wait for a pause cannot be called back, so one can still land just after the run.
+
+### Known hole, mirrored on purpose
+
+A hung tool never trips the timer, in Claude Code or here. Bash appears to bound itself at 10 minutes, and other tools
+may not. The UI shows time in tool. `toolStallMs` would close this if it turns out to bite.
+
+## Account failover
+
+Stated by Fitz on 2026-11-06: before a run he names a primary and fallback agent-accounts account per provider, and
+agents that hit a limit are closed and resumed on another account by the engine, not by the orchestrator. Everything
+below that is not marked verified is inferred.
+
+### Verified with real agents (`agent-work/herdr-dynamic-workflows-realtest/probe_accounts.py`)
+
+Each agent was told a word on account A, killed, resumed on account B, and asked for the word. Both gave it.
+
+```text
+agent-accounts run claude --account B -- <flags> --resume <uuid> -- "<prompt>"          5 s
+agent-accounts run codex  --account B -- resume --no-daemon <flags> <thread> "<prompt>"  8 s
+```
+
+Both were started with env `AGENT_ACCOUNTS_ID=B AGENT_ACCOUNTS_REQUIRED=1` (the same id as `--account`), which refuses
+rather than falling back to another login. The process env showed account B's credentials folder (Claude) or home
+(Codex). Codex's status line read "weekly 86% left", matching that account's 14% used.
+
+Hazards handled by `~/Bahamut/experiences/agent-accounts/agent_accounts/rotation.py`, which swarm must also handle:
+confirm the old process exited; wait for the Codex lock at `<CODEX_SQLITE_HOME>/thread-writer-locks/<thread>.lock` to be
+free in `/proc/locks`; a Codex home new to the session hook may show a "needs review" prompt (not seen in the probe).
+
+### Limit signals, read from real transcripts on this machine
+
+| Vendor | Signal | Evidence |
+|---|---|---|
+| Claude | Row with `isApiErrorMessage: true`, `error: "rate_limit"`, `apiErrorStatus: 429`; the text carries the reset | About 280 real rows: session, weekly, spend, credit and model limits |
+| Claude | Same row with `error: "authentication_failed"` ("Login expired", "Not logged in"). Also move | 81 real rows |
+| Codex | `event_msg` `token_count` with `payload.rate_limits.rate_limit_reached_type` set | 17 real rows, all `workspace_owner_credits_depleted`. **An ordinary weekly limit has not been seen** |
+| Codex | `rate_limits.primary` or `secondary` `used_percent` of 100 or more | Inferred |
+| Both | `agent-accounts list --json`: `spawnable`, `login`, `usage.windows[].used_percent` and `resets_at`. Cached, never contacts a provider, refreshed about every 30 min | Read from `SCHEMA.md` and the live list |
+
+Codex wrote no `error` rows in 3000 rollouts, so a Codex limit that sets none of these would look like a stall or an
+empty turn. The real test has to cover that.
+
+### Behaviour
+
+- **Plan:** `swarm run x.js --accounts claude=<id>,<id> --accounts codex=<id>,<id>`. The first id is the primary, the
+  rest are fallbacks in order. Default from `accounts` in `config.json`. Stored in `run.json`, so a resume keeps it.
+  Ids are full agent-accounts ids such as `claude:fitimb@gmail.com`.
+- **At launch:** read `agent-accounts list --json`. An unknown id, the wrong provider, or a `:main` alias is an error.
+  `spawnable: false` or `login: needs_reauth` is skipped with a log line and is an error only if that leaves a provider
+  in use with no account. A provider that the script reaches but the plan does not name uses the native login.
+- **At each start:** first account in plan order that is not marked exhausted in this run and is below 95% in every
+  window that applies (rotation's threshold). A window with a `model_label` applies only to that model. Stale usage
+  counts as below. If all are over 95% the first one not exhausted is used anyway, since cached numbers can be old.
+- **On a limit or login signal in a running agent:** mark the account exhausted for this run until its reset, kill the
+  terminal, confirm exit, wait for the Codex lock, start a new terminal on the next account with the resume argv
+  above. Prompt: "Your session moved to another account because of a usage limit. Continue where you left off, and deliver your
+  result with the same command." Same attempt number, so `swarm return` still matches, and no use of the budget of 5.
+  Log `[label] moved from <a> to <b>: <reason>`. An agent never returns to an account it has left in this attempt.
+- **Marks on an account:** a later row never shortens a known reset, and a row with no reset replaces nothing that still
+  stands, since agents can hit different limits on one account. A known reset replaces not knowing. A rejected login stays
+  marked for the run (inferred).
+- **A start that ends with a nonzero exit before the agent reports `working` or writes a row:** treated as refused by
+  agent-accounts. The account is left for this attempt only, and the start moves on through the plan with none of the
+  budget. If nothing is left and it was a resume, a fresh start gets its turn, sharing the budget, since the resume may be what
+  failed. Otherwise it declines with the refusal text. The real refusal has not been seen; this comes from the required
+  mode in the command form above (inferred).
+- **Other running agents on that account** continue until they hit the limit themselves. New starts skip it.
+- **No account left:** Claude Code's rule. Wait with state `limit` for the earliest reset under 24 h among accounts that can
+  still start, tell the lead once, and retry from the plan's start after the reset. No known reset under 24 h: log
+  `[label] failed:` and return `null`.
+- **Row fields:** add `account` and `moves` to each agent row in `state.json`, and `accounts` to `run.json`.
+- **Resume argv:** every flag the agent started with, except a Claude `--session-id`, which becomes `--resume`.
+- **The lead is never moved** (stated by Fitz, 2026-11-06). It is not swarm's child. Its end message waits in the outbox as it does for any lead that
+  cannot take text.
+
+- **The list:** every read has a limit of 30 s. At launch a failed read refuses the run. The launch's list goes to the engine
+  in `run.json`, and during a run a failed read keeps the last list and logs it. A stop kills a read in progress, and a
+  skip, retry or stop does not wait for one (inferred).
+- **Writer lock:** free means 10 clean reads of `/proc/locks` in a row, about 1 s, because one read can miss a held lock.
+  Only the inode is compared: on btrfs `/proc/locks` shows the filesystem's device (seen here: `00:1d`) and `stat` a
+  subvolume's (`0:37`). An unreadable `/proc/locks` is flagged and the move goes on (inferred).
+- **Hook review:** only a line that starts with the count and the word "hook" counts, and not one quoted in the agent's own
+  prompt. A phrase anywhere on the screen would match task text. The real prompt has still not been captured, so if its
+  words differ it goes unanswered and the agent stalls (inferred).
+- **Custom runners** stay on their own login under a plan, with one log line, since `agent-accounts run` starts the vendor's
+  program (inferred).
+
+Automatic rotation was disabled by Fitz on 2026-10-28 for the refresh service (`~/Bahamut/AGENTS.md`). swarm moves
+only its own agents, and only under a plan given for that run. Bahamut needs no change: swarm only calls the CLI.
+`swarm` finds it at `SWARM_AGENT_ACCOUNTS`, else `agent-accounts` on `PATH`.
+
+## Sol ultrafast: settled
+
+Stated by Fitz on 2026-11-06: ultrafast needs a `promax` Codex account, such as `codex:krisblaku@gmail.com`. So a plan for
+agents that want it names `promax` accounts. Probed on 2026-11-06 with one small turn per account,
+through `agent-accounts run` (`realtest/probe_tier6.py`): `codex:krisblaku@gmail.com` and `codex:clirimb@gmail.com`
+(`promax`) got `ultrafast`. `codex:fitimb@gmail.com`, `codex:fitz@relfi.co` and `codex:kb@relfi.co+personal` (`pro`) got
+`default`, and each one's `models_cache.json` lists only `fast`. Codex warns at startup that the tier "will be omitted
+from requests" and carries on. `admin@go.nexus` (`promax`) and the other accounts were not probed.
+
+The launcher and flag spelling are not at fault. swarm reads `thread_settings_applied` from the rollout, sets `tierApplied`
+on the row, and flags a difference. A move from a `promax` account to a `pro` one drops the tier the same way, and is
+flagged the same way. Nothing holds an agent back for it.
+
+## Tests required
+
+On an isolated core with the fake agent: stall then success on attempt 2; stall on all 6 attempts; `stallMs: 0`; long
+tool with no restart; blocked with no restart and the lead told; return just before the window; exit without return;
+lost terminal; throttled turn; status `error`; retry sharing the budget; worktree reused across attempts; engine SIGKILL
+then resume with no repeat of returned agents. Accounts, through a fake `agent-accounts`: limit moves to the fallback with
+the same conversation and no budget used; login rejected moves; two agents on one account, new starts skip it once it is
+exhausted; plan exhausted waits for a reset; no reset declines; bad id refused at launch; `spawnable: false` skipped; a
+resume keeps the plan; no plan runs on the native login.
+
+## Real-agent results, 2026-11-06
+
+Scripts and outputs are in `~/.local/share/agent-work/herdr-dynamic-workflows-realtest/rec/`.
+
+| Test | Result |
+|---|---|
+| Claude runs a 100 s command, window 45 s | No restart, attempt 1, value returned |
+| Codex runs the same command | No restart, attempt 1, value returned. Codex polls the command and writes a row about every 30 s, so its silence never reached the window, and the timer-off rule was not what kept it alive |
+| Claude and Codex frozen with `SIGSTOP`, window 45 s | Each restarted once and returned on attempt 2 |
+| Codex moves accounts and resumes | Passed: it kept its word and `--add-dir` works on resume. The signal was a limit row forged into that agent's own rollout, so a real Codex limit remains unseen. That test has been removed |
+| Real Claude usage limit, on `claude:fitz@relfi.co` with Fitz's go-ahead | Three Opus agents writing for 20 minutes hit "You've hit your weekly limit · resets Nov 8, 10am". Claude showed its own limit dialog, which reports as blocked. swarm read the transcript row, moved each agent to `claude:fitimb@gmail.com` with `--resume`, and each carried on and returned the word it was given plus its last round (27, 28, 37). Attempt 1 for all, no budget used. Forging a limit row into a Claude transcript was refused earlier by the auto-mode classifier as transcript tampering, rightly; this real run replaces that test |
+| Long replies, before the screen check | Two Opus agents were restarted as stalled twice each while writing replies longer than 10 minutes. After the fix, the same 20-minute run had no restarts |
+| Auto mode refuses a Claude agent's command | The refusal goes back to the agent, which reported it and returned, in 33 s, with nobody watching. One case |
+| Codex runs `curl \| bash` on a closed port | It ran, with no reviewer involved: sandboxed commands are not reviewed. `auto_review` decides only what asks to leave the sandbox |
+| Codex commits from a worktree | Passed once it could ask: `auto_review` allowed the request and the commit landed |
+| Sol at xhigh and ultrafast on `codex:krisblaku@gmail.com` | `tierApplied: ultrafast` |
+
+Still open with real agents: a real Codex limit, and the Codex hook review prompt.

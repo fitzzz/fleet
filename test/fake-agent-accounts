@@ -1,0 +1,33 @@
+#!/bin/bash
+# Stands in for agent-accounts. list --json prints $FAKE_ACCOUNTS_DIR/list.json, which harness.mjs
+# writes in the real schema; hang-after and fail-after hold the number of good reads before it goes
+# wrong. run refuses what a required launch refuses, and any account with a file in refuse/, records
+# the launch in runs.jsonl, sets the account's home the way the real one does, then execs the provider.
+dir=$FAKE_ACCOUNTS_DIR
+case "$1" in
+  list)
+    [ "$2" = --json ] || exit 2
+    echo list >> "$dir/calls.log"
+    reads=$(wc -l < "$dir/calls.log")
+    if [ -e "$dir/hang-after" ] && [ "$reads" -gt "$(cat "$dir/hang-after")" ]; then echo $$ >> "$dir/hung.pids"; exec sleep 300; fi
+    if [ -e "$dir/fail-after" ] && [ "$reads" -gt "$(cat "$dir/fail-after")" ]; then echo boom >&2; exit 3; fi
+    exec cat "$dir/list.json"
+    ;;
+  run)
+    provider=$2
+    account=$4
+    if [ "$3" != --account ] || [ "$5" != -- ]; then echo "usage: run PROVIDER --account ID -- ARGV"; exit 2; fi
+    shift 5
+    if [ "$AGENT_ACCOUNTS_ID" != "$account" ] || [ "$AGENT_ACCOUNTS_REQUIRED" != 1 ]; then
+      echo "refused: the account id and AGENT_ACCOUNTS_REQUIRED must be set"; exit 78
+    fi
+    case "$account" in "$provider":*) ;; *) echo "refused: $account is not a $provider account"; exit 78 ;; esac
+    case "$account" in *:main) echo "refused: main is an alias"; exit 78 ;; esac
+    if [ -e "$dir/refuse/$account" ]; then echo "refused: $(cat "$dir/refuse/$account")"; exit 78; fi
+    node -e 'require("fs").appendFileSync(process.argv[1], JSON.stringify({provider:process.argv[2],account:process.argv[3],at:Date.now(),argv:process.argv.slice(4)})+"\n")' "$dir/runs.jsonl" "$provider" "$account" "$@"
+    unset AGENT_ACCOUNTS_REQUIRED
+    [ "$provider" = codex ] && export CODEX_HOME="$dir/homes/$account"
+    exec "$(dirname "$(readlink -f "$0")")/fake-agent.mjs" "$@"
+    ;;
+  *) echo "unknown command $1"; exit 2 ;;
+esac

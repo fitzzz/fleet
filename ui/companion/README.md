@@ -1,0 +1,88 @@
+# swarm Companion
+
+A workflow run shows up as a small pane under the terminal that started it, in that terminal's tab.
+It stays with that tab. The tab bar has one slot where every live run is listed and where you start
+a workflow by name.
+
+## Install
+
+The repository's `install.sh` runs this for you. On its own:
+
+```sh
+ui/companion/install.sh [--base LAYOUT] [--key] [--dry-run] [APP_HOME]   # APP_HOME: $HERDR_APP_HOME, else ~/.config/herdr-app
+ui/companion/install.sh --uninstall [APP_HOME]
+```
+
+It copies three mods (`swarm`, `swarm-bar`, `swarm-start`) into `mods/` and writes `layouts/swarm.json`:
+the base layout (`main` unless `--base` names another, such as a personal clone) with one extra slot at the
+right end of the tab bar. It switches the window to `swarm` only when the window is showing the base
+layout, so nothing the person had is lost; otherwise pick it with ctrl-shift-l. Run it again to update,
+and again after the base layout changes: `swarm.json` is a copy and does not follow it.
+
+`--key` also binds ctrl-shift-r (start a workflow) under `layout:swarm` in `keys.json`. It is off by
+default because any edit makes `keys.json` the person's for good: the app stops adding new default keys to
+an edited file. Without it, "▶ Workflows" in the tab bar does the same.
+
+It refuses to write through a link or into `~/Bahamut` (`$BAHAMUT`), and checks each mod with
+`herdr-app check`. `--uninstall` switches a window showing `swarm` back to the base layout, removes the
+three mod folders and `layouts/swarm.json`, and removes its own key if `keys.json` has it. It leaves the
+layout's clicks in `layouts/.state/` and the `swarm.runs` entry in `shared.json`; both are the app's own
+bookkeeping and harmless.
+
+## What you see
+
+**When nothing is running:** "▶ Workflows" sits at the right end of the tab bar. The layout loses no
+height and has no extra panes.
+
+**Starting one by name:** click "▶ Workflows" or press ctrl-shift-r. Type part of the name, then press
+Enter or click a row. Each row shows the description and the phases. The workflow runs in the folder
+of the pane you were in. If that pane is an agent, "Report back to t1" is ticked. swarm then treats
+that agent as the lead and types the result into it when the run ends. Untick it to keep the agent
+out of the run.
+
+**When a run starts, whoever started it:** a pane titled `swarm` opens under the terminal that ran
+`swarm run`. That is usually your Claude or Codex lead, after its skill started the workflow. Your
+keyboard stays where it was. For the first minute the pane shows swarm's launch notice: the
+workflow, the lead, the accounts, and how to stop it. If you are looking at another tab or space, a
+notification also appears: "Workflow started: review-and-fix, t1 started it in my-project › fix
+bugs". Clicking it takes you there. There is no dialog.
+
+**While it runs:** the pane lists the phases, each with its agents. One line per agent shows its
+state, runner, model and effort, account, and tier. When the tier you asked for differs from the
+one applied, it shows as "⚑ ultrafast → standard". Extra lines appear only when something needs
+explaining:
+
+- an account move, with the reason;
+- swarm's flag about the tier;
+- an error: a failed agent's reason; an agent in `error`, which swarm gives 30 s to clear, also has
+  "Retry" to start it again now. A failed agent has no Retry: it has already given the script `null`;
+- an agent that **needs you**. Its line is red and has "Answer in t7 ▸" and "Skip".
+
+The header counts the agents that need you. The pane grows to fit, up to 460 px. In every other tab,
+the run's pill in the tab bar shows its current phase, how many agents are done, and "1 needs you"
+in red. Clicking the pill takes you to the run's tab.
+
+**Looking at an agent:** click its line. Its live terminal opens over the tab (Herdr's peek). You can
+answer it there, or use "↗ keep" to give it a pane.
+
+**Stopping:** click **■ Stop** in the pane header. One click, with no confirmation. A stopped run can
+be resumed, so nothing is lost. The pane says what stopping did, and offers **▶ Resume**.
+
+**When it ends:** the result appears at the top of the pane, and the agents fold away ("Agents ▸"
+brings them back). The tab-bar pill stays until you have seen the run in its tab. "Dismiss" removes
+the run from the pane. The pane closes when its last run is dismissed. If you close the pane while
+a run is live, it stays closed, and the pill brings it back.
+
+## Programs it runs
+
+`swarm paths --json` (where the runs are), `swarm ls --all --json`, `swarm status <id> --json`,
+`swarm saved --json`, `env [HC_TERMINAL_ID=<t>] swarm run <name>`, `swarm stop|resume <id>` and
+`swarm skip|retry <id> <index>`. It reads `state.json` and `result.json` in each run's folder. Nothing goes
+to the network.
+
+## Commands
+
+`herdr-app do swarm.<command>` reaches the pane in the shown tab: `stop`, `resume`, `close`, `notice`,
+`dismiss`, and `peek:<label>`, `skip:<label>`, `retry:<label>` (a label may contain colons). The bar takes
+`swarm-bar.start`, `swarm-bar.open` and `swarm-bar.refresh`; the popup `swarm-start.pick:<name>`,
+`swarm-start.report` and `swarm-start.start`.

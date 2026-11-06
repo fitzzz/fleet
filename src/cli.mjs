@@ -1,0 +1,612 @@
+import { execFileSync } from 'node:child_process';
+import { createHash, randomBytes } from 'node:crypto';
+import { accessSync, appendFileSync, constants, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpus } from 'node:os';
+import { basename, delimiter, join, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import { PlanError, checkPlan, parsePlanFlags, readCatalog } from './accounts.mjs';
+import { ConfigError, SWARM_BIN, MAX_INVALID, PKG_ROOT, compileSchema, configPath, loadConfig } from './agents.mjs';
+import { HcError, hc, hcJson } from './hc.mjs';
+import { ScriptError, checkScript } from './meta.mjs';
+import { ENGINE_LOST, endStatus, sweep } from './notify.mjs';
+import { BUILTIN_STEP_DOWN, DEFAULT_EFFORT, FALLBACK_MODELS, detectLead, leadDefault } from './lead.mjs';
+import { listSaved, saveWorkflow } from './registry.mjs';
+import { lockOwner, readJson, runsRoot, writeJsonAtomic } from './state.mjs';
+
+const VERSION = readJson(join(PKG_ROOT, 'package.json')).version;
+const TERMINAL_STATES = ['done', 'failed', 'skipped', 'stopped', 'cached'];
+
+class UsageError extends Error {}
+
+const fail = (message) => {
+  throw new UsageError(message);
+};
+
+const printJson = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+const args = (argv, options = {}, positionals = 0) => {
+  let parsed;
+  try {
+    parsed = parseArgs({ args: argv, options, allowPositionals: true, strict: true });
+  } catch (e) {
+    fail(e.message);
+  }
+  if (parsed.positionals.length !== positionals) fail(`expected ${positionals} argument(s), got ${parsed.positionals.length}`);
+  return { ...parsed.values, _: parsed.positionals };
+};
+
+function findProgram(name, override) {
+  if (override) return override;
+  for (const dir of (process.env.PATH ?? '').split(delimiter)) {
+    const path = join(dir, name);
+    try {
+      accessSync(path, constants.X_OK);
+      return path;
+    } catch {}
+  }
+  fail(`${name} was not found on PATH`);
+}
+
+// The core starts programs with its own environment, so what a launch finds is kept in run.json.
+function stallOption() {
+  const value = process.env.SWARM_STALL_MS;
+  if (value === undefined || value === '') return null;
+  const ms = Number(value);
+  if (!Number.isFinite(ms) || ms < 0) fail('SWARM_STALL_MS must be a number of milliseconds, 0 to switch the stall timer off');
+  return ms;
+}
+
+// A plan is checked before anything starts. It needs the CLI only when it names an account. The list
+// it read goes to the engine with it, so one bad read just after this one costs nothing.
+async function checkedAccounts(plan, known, config) {
+  if (!Object.keys(plan).length) return { agentAccountsPath: known ?? null, accountList: null };
+  const agentAccountsPath = findProgram('agent-accounts', process.env.SWARM_AGENT_ACCOUNTS || known);
+  const accounts = await readCatalog(agentAccountsPath, { limitMs: config.recovery.listLimitMs });
+  checkPlan(plan, accounts);
+  return { agentAccountsPath, accountList: { accounts, readAt: Date.now() } };
+}
+
+// SWARM_CALL can be unset by a worker; the swarm.call label is held by core.
+async function refuseFromWorker() {
+  const refuse = () => fail('swarm run and resume are not available from a workflow agent. Do the work yourself, or return and let the lead decide.');
+  if (process.env.SWARM_CALL) refuse();
+  const self = process.env.HC_TERMINAL_ID;
+  if (!self) return;
+  const record = await hcJson(['get', self]).catch(() => null);
+  if (record?.labels?.['swarm.call'] !== undefined) refuse();
+}
+
+// The off switch. Reading a run still works, so nothing already started is left unseen.
+function refuseIfDisabled() {
+  const value = process.env.SWARM_DISABLE;
+  if (value && value !== '0') fail('swarm is switched off here (SWARM_DISABLE is set), so no workflow was started.');
+}
+
+// What a person should know when a run starts, whoever started it. It needs no answer. The lead can
+// relay it, and a mod can show it from run.json.
+function launchNotice(run, verb = 'started') {
+  const accounts = Object.entries(run.accounts ?? {}).map(([provider, ids]) => `${provider}=${ids.join(',')}`).join('; ');
+  return [
+    `swarm ${verb} workflow "${run.name}": ${run.description}`,
+    `  Lead: ${run.lead ?? 'none'}. Folder: ${run.cwd}`,
+    `  Accounts: ${accounts || 'native login'}`,
+    `  Agents default to: ${run.agentDefaults}`,
+    `  Stop it: swarm stop ${run.id}. Follow it: swarm watch ${run.id}`,
+  ].join('\n');
+}
+
+const concurrencyOption = (value, config) => {
+  const chosen = value !== undefined ? Number(value) : config.concurrency;
+  if (chosen === null || chosen === undefined) return Math.min(16, Math.max(2, cpus().length - 2));
+  if (!Number.isInteger(chosen) || chosen < 1 || chosen > 256) fail('--concurrency must be an integer from 1 to 256');
+  return chosen;
+};
+
+function readRunSource(target, cwd) {
+  if (target === '-') return { source: readFileSync(0, 'utf8') };
+  if (target.includes('/') || target.endsWith('.js')) {
+    const path = resolve(target);
+    if (!existsSync(path)) fail(`no such script: ${path}`);
+    return { source: readFileSync(path, 'utf8') };
+  }
+  const { workflows, broken } = listSaved(cwd);
+  const saved = workflows.find((w) => w.name === target);
+  if (!saved) {
+    const hint = broken.find((b) => b.name === target);
+    fail(hint ? `saved workflow ${target} is broken: ${hint.error} (${hint.path})` : `no saved workflow named "${target}". See: swarm saved`);
+  }
+  return { source: readFileSync(saved.path, 'utf8') };
+}
+
+const runDirOf = (runId) => {
+  if (!/^wf_[a-z0-9-]{6,}$/.test(runId)) fail(`not a run id: ${runId}`);
+  const dir = join(runsRoot(), runId);
+  if (!existsSync(join(dir, 'run.json'))) fail(`no run ${runId} under ${runsRoot()}`);
+  return dir;
+};
+
+// A launch that fails leaves a finished run, not one that looks live with nothing behind it.
+async function launchEngine(runDir, run) {
+  const giveUp = (message) => {
+    writeJsonAtomic(join(runDir, 'result.json'), { status: 'failed', value: null, error: message, failures: [], usage: null });
+    fail(message);
+  };
+  if (!existsSync(run.cwd)) giveUp(`cannot start the engine: the directory ${run.cwd} does not exist`);
+  const engine = join(PKG_ROOT, 'src', 'engine.mjs');
+  const argv = [
+    'run', '--bg', '--no-notify', '--outlive-parent',
+    '--name', `swarm-${run.id.slice(3, 9)}`,
+    '--label', `swarm.run=${run.id}`,
+    '--label', 'swarm.role=engine',
+    '--cwd', run.cwd,
+    '--', process.execPath, engine, runDir,
+  ];
+  for (let tries = 0; ; tries++) {
+    try {
+      return (await hcJson(argv)).address;
+    } catch (e) {
+      if (!(e instanceof HcError)) throw e;
+      // After a stop or a resume, the old engine's terminal can take a moment to finish.
+      if (e.kind !== 'name_taken' || tries >= 20) giveUp(`cannot start the engine in ${run.cwd}: ${e.message}`);
+      await sleep(100);
+    }
+  }
+}
+
+async function waitAndPrint(runDir, json) {
+  for (;;) {
+    const result = readJson(join(runDir, 'result.json'));
+    if (!result && engineLost(runDir)) fail(`the engine of this run died without a result. Continue with: swarm resume ${basename(runDir)}`);
+    if (result && !lockOwner(runDir)) {
+      if (json) printJson(result);
+      else if (result.value !== null) process.stdout.write(`${typeof result.value === 'string' ? result.value : JSON.stringify(result.value, null, 2)}\n`);
+      if (result.status !== 'completed') {
+        process.stderr.write(`${result.status}${result.error ? `: ${result.error}` : ''}\n`);
+        process.exitCode = 1;
+      }
+      return;
+    }
+    await sleep(200);
+  }
+}
+
+// hc types attention and end messages and presses Enter, so into a shell they would run as commands. Only a
+// program that has reported OSC 7501 gets one. A person is told how to follow the run instead.
+async function leadWantsNotice(lead, wait) {
+  if (!lead || wait) return false;
+  const record = await hcJson(['get', lead]).catch(() => null);
+  return !record || record.reported === true;
+}
+
+// The lead's model, from its vendor's own records, and what agents that name no model get (D19).
+async function leadDefaults(lead, config) {
+  const record = lead ? await hcJson(['get', lead]).catch(() => null) : null;
+  const found = detectLead({ terminalPids: record ? [record.foreground?.pid, record.pid] : [], config });
+  const detected = { vendor: found.vendor, model: found.model, source: found.source ?? null, reason: found.model ? null : found.reason };
+  return { leadModel: detected, leadDefault: leadDefault(found, config) };
+}
+
+// One line a lead can act on: what its unnamed agents will run.
+function describeDefaults(run, config) {
+  const lead = run.leadModel?.model ? `the lead runs ${run.leadModel.model}` : `lead model not detected: ${run.leadModel?.reason ?? 'no lead'}`;
+  if (run.leadDefault) {
+    const other = run.leadDefault.runner === 'claude' ? `codex ${FALLBACK_MODELS.codex}` : `claude ${FALLBACK_MODELS.claude}`;
+    return `${run.leadDefault.runner} ${run.leadDefault.model}, effort ${DEFAULT_EFFORT} (${lead}; agents of the other vendor: ${other})`;
+  }
+  if (config.defaultProfile) return `profile ${config.defaultProfile} from ${run.configPath} (${lead})`;
+  return `claude ${FALLBACK_MODELS.claude}, or codex ${FALLBACK_MODELS.codex} for a codex runner, effort ${DEFAULT_EFFORT} (${lead})`;
+}
+
+const defaultsJson = (run) => ({ leadModel: run.leadModel, agents: run.agentDefaults });
+
+const tellNoNotice = (runId) => process.stderr.write(`swarm: this terminal's program does not report status, so nothing will be typed into it when the run ends. Follow it with: swarm status ${runId}, swarm watch ${runId}, or run with --wait.\n`);
+
+// The engine records its terminal right after taking the lock, so a known terminal with no
+// live lock and no outcome means it was lost, not that it has yet to start.
+function engineLost(runDir) {
+  return Boolean(readJson(join(runDir, 'run.json'))?.engineTerminal) && !lockOwner(runDir) && !existsSync(join(runDir, 'result.json'));
+}
+
+async function cmdRun(argv) {
+  const o = args(argv, {
+    args: { type: 'string' }, cwd: { type: 'string' }, concurrency: { type: 'string' },
+    'keep-agents': { type: 'boolean' }, wait: { type: 'boolean' }, json: { type: 'boolean' },
+    accounts: { type: 'string', multiple: true },
+  }, 1);
+  refuseIfDisabled();
+  await refuseFromWorker();
+  const cwd = resolve(o.cwd ?? process.cwd());
+  const config = loadConfig();
+  const { source } = readRunSource(o._[0], cwd);
+  const meta = checkScript(source);
+  const accounts = { ...config.accounts, ...parsePlanFlags(o.accounts) };
+  const checked = await checkedAccounts(accounts, undefined, config);
+  const stallMs = stallOption();
+  let scriptArgs = null;
+  if (o.args !== undefined) {
+    try {
+      scriptArgs = JSON.parse(o.args);
+    } catch (e) {
+      fail(`--args is not JSON: ${e.message}`);
+    }
+  }
+
+  const id = `wf_${randomBytes(6).toString('hex')}`;
+  const runDir = join(runsRoot(), id);
+  mkdirSync(join(runDir, 'agents'), { recursive: true, mode: 0o700 });
+  const scriptPath = join(runDir, 'script.js');
+  writeFileSync(scriptPath, source, { mode: 0o600 });
+  const run = {
+    id,
+    name: meta.name,
+    description: meta.description,
+    phases: meta.phases ?? [],
+    cwd,
+    lead: process.env.HC_TERMINAL_ID ?? null,
+    notify: await leadWantsNotice(process.env.HC_TERMINAL_ID, o.wait),
+    engineTerminal: null,
+    scriptSha256: createHash('sha256').update(source).digest('hex'),
+    version: VERSION,
+    args: scriptArgs,
+    concurrency: concurrencyOption(o.concurrency, config),
+    keepAgents: Boolean(o['keep-agents']),
+    configPath: configPath(),
+    hcPath: findProgram('hc', process.env.SWARM_HC),
+    accounts,
+    ...checked,
+    stallMs,
+    ...(await leadDefaults(process.env.HC_TERMINAL_ID, config)),
+  };
+  run.agentDefaults = describeDefaults(run, config);
+  run.notice = launchNotice(run);
+  writeJsonAtomic(join(runDir, 'run.json'), run);
+  const terminal = await launchEngine(runDir, run);
+  process.stderr.write(`${run.notice}\n`);
+  if (o.wait) return waitAndPrint(runDir, o.json);
+  if (run.lead && !run.notify) tellNoNotice(id);
+  printJson({ status: 'async_launched', runId: id, terminal, scriptPath, runDir, notify: run.notify, notice: run.notice, defaults: defaultsJson(run) });
+}
+
+async function cmdResume(argv) {
+  const o = args(argv, { script: { type: 'string' }, wait: { type: 'boolean' }, json: { type: 'boolean' } }, 1);
+  refuseIfDisabled();
+  await refuseFromWorker();
+  const runDir = runDirOf(o._[0]);
+  const owner = lockOwner(runDir);
+  if (owner) fail(`run ${o._[0]} is held by a live engine (pid ${owner.pid}). Stop it first: swarm stop ${o._[0]}`);
+  const run = readJson(join(runDir, 'run.json'));
+  const scriptPath = join(runDir, 'script.js');
+  if (o.script && resolve(o.script) !== scriptPath) {
+    const source = readFileSync(resolve(o.script), 'utf8');
+    const meta = checkScript(source);
+    writeFileSync(scriptPath, source, { mode: 0o600 });
+    Object.assign(run, {
+      name: meta.name,
+      description: meta.description,
+      phases: meta.phases ?? [],
+      scriptSha256: createHash('sha256').update(source).digest('hex'),
+    });
+  } else {
+    checkScript(readFileSync(scriptPath, 'utf8'));
+  }
+  const config = loadConfig(run.configPath);
+  Object.assign(run, await checkedAccounts(run.accounts ?? {}, run.agentAccountsPath, config));
+  run.stallMs = stallOption() ?? run.stallMs;
+  run.lead = process.env.HC_TERMINAL_ID ?? run.lead;
+  run.notify = await leadWantsNotice(run.lead, o.wait);
+  // A resume from somewhere the lead's model cannot be read keeps the launch's default, so cached
+  // calls keep their keys; one that reads a model uses it.
+  const now = await leadDefaults(run.lead, config);
+  if (now.leadModel.model || !run.leadModel?.model) Object.assign(run, now);
+  else run.leadModel = { ...run.leadModel, reason: `kept from the earlier launch: ${now.leadModel.reason}` };
+  run.agentDefaults = describeDefaults(run, config);
+  run.engineTerminal = null;
+  run.version = VERSION;
+  run.notice = launchNotice(run, 'resumed');
+  writeJsonAtomic(join(runDir, 'run.json'), run);
+  // One end message per launch, and stale control lines must not replay.
+  for (const name of ['end.sent', 'end.txt', 'result.json', 'control.jsonl', 'state.json']) {
+    rmSync(join(runDir, name), { force: true });
+  }
+  const terminal = await launchEngine(runDir, run);
+  process.stderr.write(`${run.notice}\n`);
+  if (o.wait) return waitAndPrint(runDir, o.json);
+  if (run.lead && !run.notify) tellNoNotice(run.id);
+  printJson({ status: 'async_launched', runId: run.id, terminal, scriptPath, runDir, notify: run.notify, notice: run.notice, defaults: defaultsJson(run) });
+}
+
+// What a run looks like now, including a dead engine that never wrote its end.
+function describe(runDir) {
+  const run = readJson(join(runDir, 'run.json'));
+  const outcome = readJson(join(runDir, 'result.json'));
+  const state = readJson(join(runDir, 'state.json')) ?? {
+    v: 1, runId: run.id, name: run.name, description: run.description, status: outcome?.status ?? 'running', startedAt: null, endedAt: null,
+    cwd: run.cwd, lead: run.lead, engineTerminal: run.engineTerminal, scriptPath: join(runDir, 'script.js'),
+    error: outcome?.error ?? null, resultPreview: null, counts: {}, phases: [], agents: [], logs: [],
+  };
+  const lost = engineLost(runDir);
+  return {
+    ...state,
+    ...(lost ? { status: 'killed', error: ENGINE_LOST } : {}),
+    notice: run.notice ?? null,
+    engineAlive: Boolean(lockOwner(runDir)),
+    runDir,
+    end: endStatus(runDir, run),
+  };
+}
+
+const age = (at) => {
+  if (!at) return '-';
+  const seconds = Math.round((Date.now() - at) / 1000);
+  if (seconds < 90) return `${seconds}s`;
+  if (seconds < 5400) return `${Math.round(seconds / 60)}m`;
+  return `${Math.round(seconds / 3600)}h`;
+};
+
+function renderRun(view) {
+  const lines = [`${view.runId}  ${view.name}  ${view.status}`];
+  if (view.error) lines.push(`error: ${view.error}`);
+  for (const p of view.phases) lines.push(`phase ${p.state.padEnd(7)} ${p.title}`);
+  for (const a of view.agents) {
+    const moves = a.moves?.length ? `moved ${a.moves.length}x: ${a.moves.map((m) => m.from).join(', ')}` : null;
+    const extra = [a.account, moves, a.blockedKind && `blocked:${a.blockedKind}`, a.statusMsg, a.worktree, a.error].filter(Boolean).join('  ');
+    lines.push(`${String(a.index).padStart(4)} ${a.state.padEnd(9)} ${a.runner.padEnd(7)} #${a.attempt} ${a.label}${extra ? `  ${extra}` : ''}`);
+  }
+  for (const l of view.logs.slice(-10)) lines.push(`log: ${l.message}`);
+  if (view.resultPreview) lines.push(`result: ${view.resultPreview}`);
+  if (view.end.state !== 'pending') lines.push(`end: ${view.end.state}${view.end.reason ? ` (${view.end.reason})` : ''}`);
+  lines.push(`run dir: ${view.runDir}`);
+  return lines.join('\n');
+}
+
+function cmdStatus(argv) {
+  const o = args(argv, { json: { type: 'boolean' } }, 1);
+  const view = describe(runDirOf(o._[0]));
+  if (o.json) printJson(view);
+  else process.stdout.write(`${renderRun(view)}\n`);
+}
+
+function projectRoot(cwd) {
+  try {
+    return execFileSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    return cwd;
+  }
+}
+
+function cmdLs(argv) {
+  const o = args(argv, { all: { type: 'boolean' }, json: { type: 'boolean' } });
+  const root = projectRoot(process.cwd());
+  const runs = existsSync(runsRoot()) ? readdirSync(runsRoot()) : [];
+  const rows = [];
+  for (const id of runs) {
+    const dir = join(runsRoot(), id);
+    if (!existsSync(join(dir, 'run.json'))) continue;
+    const view = describe(dir);
+    if (!o.all && view.cwd !== root && !view.cwd.startsWith(`${root}/`)) continue;
+    rows.push({
+      runId: id, name: view.name, status: view.status, engineAlive: view.engineAlive, startedAt: view.startedAt,
+      endedAt: view.endedAt, cwd: view.cwd, agents: view.agents.length, end: view.end.state,
+    });
+  }
+  rows.sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0));
+  if (o.json) return printJson(rows);
+  for (const r of rows) process.stdout.write(`${r.runId}  ${r.status.padEnd(9)} ${String(r.agents).padStart(4)} agents  ${age(r.startedAt).padStart(4)} ago  ${r.name}  ${r.cwd}\n`);
+}
+
+async function cmdWatch(argv) {
+  const o = args(argv, {}, 1);
+  const runDir = runDirOf(o._[0]);
+  let last = '';
+  for (;;) {
+    const view = describe(runDir);
+    const text = renderRun(view);
+    if (text !== last) {
+      last = text;
+      process.stdout.write(process.stdout.isTTY ? `\x1b[H\x1b[2J${text}\n` : `${text}\n\n`);
+    }
+    if (view.status !== 'running') return;
+    await sleep(500);
+  }
+}
+
+function cmdResult(argv) {
+  const o = args(argv, {}, 1);
+  const runDir = runDirOf(o._[0]);
+  const result = readJson(join(runDir, 'result.json'));
+  if (!result) fail(`run ${o._[0]} has no result yet. See: swarm status ${o._[0]}`);
+  if (result.value !== null) process.stdout.write(`${typeof result.value === 'string' ? result.value : JSON.stringify(result.value, null, 2)}\n`);
+  if (result.status !== 'completed') {
+    process.stderr.write(`${result.status}${result.error ? `: ${result.error}` : ''}\n`);
+    process.exitCode = 1;
+  }
+}
+
+const appendControl = (runDir, op) => appendFileSync(join(runDir, 'control.jsonl'), `${JSON.stringify(op)}\n`);
+
+async function cmdStop(argv) {
+  const o = args(argv, { json: { type: 'boolean' } }, 1);
+  const runDir = runDirOf(o._[0]);
+  // Once the outcome is written there is nothing left to stop: the engine is only telling the lead, and
+  // killing it then can make the watcher type the same end message again.
+  const ended = () => engineLost(runDir) || existsSync(join(runDir, 'result.json'));
+  // The watcher normally has this done already. With --keep-agents nothing else ends these.
+  if (engineLost(runDir)) await sweep(runDir, readJson(join(runDir, 'run.json')).engineTerminal);
+  if (!ended()) {
+    // Also covers a stop right after launch: the engine reads this file before it runs the script.
+    appendControl(runDir, { op: 'stop' });
+    // The engine ends agents itself. If its loop does not answer (a script spinning) hc kill reaches it
+    // with signals, then SIGKILL.
+    for (let waited = 0; !ended(); waited += 100) {
+      if (waited === 5000) await hc(['kill', readJson(join(runDir, 'run.json')).engineTerminal]).catch(() => {});
+      await sleep(100);
+    }
+  }
+  const { status } = describe(runDir);
+  if (o.json) printJson({ runId: o._[0], status });
+  else process.stdout.write(`${o._[0]} ${status}\n`);
+}
+
+function cmdAgentOp(op, argv) {
+  const o = args(argv, {}, 2);
+  const runDir = runDirOf(o._[0]);
+  const index = Number(o._[1]);
+  if (!Number.isInteger(index) || index < 0) fail(`not an agent index: ${o._[1]}`);
+  const view = describe(runDir);
+  if (!view.engineAlive) fail(`run ${o._[0]} is not running`);
+  const row = view.agents.find((a) => a.index === index);
+  if (!row) fail(`run ${o._[0]} has no agent ${index}`);
+  if (TERMINAL_STATES.includes(row.state)) fail(`agent ${index} is already ${row.state}`);
+  if (op === 'retry' && row.state === 'queued') fail(`agent ${index} is queued and has not started; nothing to retry`);
+  appendControl(runDir, { op, index });
+  printJson({ runId: o._[0], index, op });
+}
+
+// Worker side: deliver the result. Everything it prints is read by the agent that called it.
+function cmdReturn(argv) {
+  const o = args(argv, { json: { type: 'boolean' } });
+  const { SWARM_RUN_DIR: runDir, SWARM_CALL: call, SWARM_ATTEMPT: attempt } = process.env;
+  if (!runDir || !call || !attempt) fail('swarm return works only from inside a workflow agent (SWARM_RUN_DIR, SWARM_CALL and SWARM_ATTEMPT are not set)');
+  const dir = join(runDir, 'agents', call);
+  const schema = readJson(join(dir, 'schema.json'));
+  const input = readFileSync(0, 'utf8');
+  const write = (kind, value) => {
+    writeJsonAtomic(join(dir, 'result.json'), { attempt: Number(attempt), kind, value });
+    process.stdout.write('Result recorded. You can stop now.\n');
+  };
+
+  if (!schema) {
+    const text = input.replace(/\n+$/, '');
+    if (!text) fail('stdin was empty. Pipe your result into this command.');
+    return write('text', text);
+  }
+
+  const invalidPath = join(dir, 'invalid');
+  const failures = existsSync(invalidPath) ? readFileSync(invalidPath, 'utf8').split('\n').filter(Boolean).length : 0;
+  if (failures >= MAX_INVALID) fail(`${MAX_INVALID} invalid returns: this agent has been failed. Stop.`);
+  const reject = (why) => {
+    appendFileSync(invalidPath, `${JSON.stringify(why)}\n`);
+    fail(`${why}\nInvalid return ${failures + 1} of ${MAX_INVALID}. Fix it and call: ${SWARM_BIN} return --json`);
+  };
+  if (!o.json) reject('this agent must return JSON: call with --json and the object on stdin');
+  let value;
+  try {
+    value = JSON.parse(input);
+  } catch (e) {
+    reject(`stdin is not JSON: ${e.message}`);
+  }
+  const validate = compileSchema(schema);
+  if (!validate(value)) {
+    reject(`the object does not match the schema:\n${validate.errors.map((e) => `  ${e.instancePath || '/'} ${e.message}`).join('\n')}`);
+  }
+  write('json', value);
+}
+
+function cmdSave(argv) {
+  const o = args(argv, { name: { type: 'string' }, user: { type: 'boolean' }, project: { type: 'boolean' }, force: { type: 'boolean' } }, 1);
+  if (o.user && o.project) fail('pass --user or --project, not both');
+  const runDir = runDirOf(o._[0]);
+  const saved = saveWorkflow(readFileSync(join(runDir, 'script.js'), 'utf8'), {
+    name: o.name,
+    project: Boolean(o.project),
+    cwd: process.cwd(),
+    force: Boolean(o.force),
+  });
+  printJson(saved);
+}
+
+function cmdSaved(argv) {
+  const o = args(argv, { json: { type: 'boolean' } });
+  const listing = listSaved(process.cwd());
+  if (o.json) return printJson(listing);
+  for (const w of listing.workflows) {
+    const flag = w.stemDiffers ? `  (file stem: ${w.stemDiffers})` : '';
+    process.stdout.write(`${w.name}  [${w.source}]  ${w.description}${flag}\n    ${w.path}\n`);
+  }
+  for (const b of listing.broken) process.stdout.write(`${b.name}  [${b.source}]  BROKEN: ${b.error}\n    ${b.path}\n`);
+}
+
+function cmdCheck(argv) {
+  const o = args(argv, {}, 1);
+  const path = resolve(o._[0]);
+  if (!existsSync(path)) fail(`no such script: ${path}`);
+  const meta = checkScript(readFileSync(path, 'utf8'));
+  printJson({ ok: true, name: meta.name, description: meta.description, whenToUse: meta.whenToUse ?? null, phases: meta.phases ?? [] });
+}
+
+// Where swarm keeps things, so a UI never has to guess XDG_STATE_HOME or the config path.
+function cmdPaths(argv) {
+  const o = args(argv, { json: { type: 'boolean' } });
+  const paths = { runs: runsRoot(), config: configPath(), version: VERSION };
+  if (o.json) return printJson(paths);
+  process.stdout.write(`runs    ${paths.runs}\nconfig  ${paths.config}\n`);
+}
+
+function cmdProfiles(argv) {
+  const o = args(argv, { json: { type: 'boolean' } });
+  const config = loadConfig();
+  const { defaultProfile, profiles, runners } = config;
+  const stepDown = { ...BUILTIN_STEP_DOWN, ...config.stepDown };
+  const defaults = { effort: DEFAULT_EFFORT, stepDown, fallback: FALLBACK_MODELS, noLead: { runner: 'claude', model: FALLBACK_MODELS.claude, effort: DEFAULT_EFFORT }, defaultProfile };
+  if (o.json) return printJson({ defaultProfile, profiles, runners, defaults });
+  for (const [name, p] of Object.entries(profiles)) {
+    const fields = Object.entries(p).map(([k, v]) => `${k}=${v}`).join(' ');
+    process.stdout.write(`${name === defaultProfile ? '*' : ' '} ${name}  ${fields}\n`);
+  }
+  process.stdout.write(`\nAn agent() with no profile or model runs the lead's model at effort ${DEFAULT_EFFORT}, stepped down:\n`);
+  for (const [from, to] of Object.entries(stepDown)) process.stdout.write(`  lead ${from} -> agents ${to}\n`);
+  process.stdout.write(`With no lead model known, or for an agent of the other vendor: claude ${FALLBACK_MODELS.claude}, codex ${FALLBACK_MODELS.codex}, effort ${DEFAULT_EFFORT}; an agent that names no vendor is claude${defaultProfile ? `, or your config's defaultProfile ${defaultProfile}` : ''}.\n`);
+  process.stdout.write(`Any effort left unset is ${DEFAULT_EFFORT}. Change the step-down map with "stepDown" in ${configPath()}.\n`);
+}
+
+const USAGE = `swarm ${VERSION}: dynamic workflows for herdr-core, any agent
+
+  swarm run <name|path|-> [--args JSON] [--cwd D] [--concurrency N] [--keep-agents] [--accounts P=ID,ID]... [--wait] [--json]
+  swarm resume <runId> [--script path]
+  swarm ls [--all] [--json]
+  swarm status <runId> [--json]
+  swarm watch <runId>
+  swarm result <runId>
+  swarm stop <runId>
+  swarm skip <runId> <index>
+  swarm retry <runId> <index>
+  swarm return [--json]               only from a workflow agent; payload on stdin
+  swarm save <runId> [--name N] [--user|--project] [--force]
+  swarm saved [--json]
+  swarm check <path>
+  swarm profiles [--json]
+  swarm paths [--json]                where runs and the config live
+  swarm --skill                       authoring reference for agents
+`;
+
+const COMMANDS = {
+  run: cmdRun,
+  resume: cmdResume,
+  ls: cmdLs,
+  status: cmdStatus,
+  watch: cmdWatch,
+  result: cmdResult,
+  stop: cmdStop,
+  skip: (argv) => cmdAgentOp('skip', argv),
+  retry: (argv) => cmdAgentOp('retry', argv),
+  return: cmdReturn,
+  save: cmdSave,
+  saved: cmdSaved,
+  check: cmdCheck,
+  profiles: cmdProfiles,
+  paths: cmdPaths,
+};
+
+const [command, ...rest] = process.argv.slice(2);
+try {
+  if (command === '--skill') process.stdout.write(readFileSync(join(PKG_ROOT, 'docs', 'AUTHORING.md'), 'utf8'));
+  else if (command === '--version' || command === '-V') process.stdout.write(`${VERSION}\n`);
+  else if (!command || command === '--help' || command === '-h' || command === 'help') process.stdout.write(USAGE);
+  else if (COMMANDS[command]) await COMMANDS[command](rest);
+  else fail(`unknown command "${command}"\n\n${USAGE}`);
+} catch (e) {
+  if (!(e instanceof UsageError || e instanceof ScriptError || e instanceof HcError || e instanceof ConfigError || e instanceof PlanError || e.code === 'ENOENT')) throw e;
+  process.stderr.write(`swarm: ${e.message}\n`);
+  process.exitCode = 1;
+}

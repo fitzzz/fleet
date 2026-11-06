@@ -1,0 +1,14 @@
+{
+  "name": "swarm",
+  "version": "0.1.0",
+  "description": "Dynamic workflows for herdr-core: a JavaScript script drives a fleet of live terminal agents of any vendor.",
+  "type": "module",
+  "license": "MIT",
+  "bin": { "swarm": "bin/swarm" },
+  "engines": { "node": ">=22" },
+  "scripts": { "test": "node test/run.mjs" },
+  "dependencies": {
+    "acorn": "^8.14.0",
+    "ajv": "^8.17.1"
+  }
+}

@@ -1,0 +1,6 @@
+node_modules/
+*.log
+# Written by the Herdr app into each mod folder it loads; not ours.
+ui/**/gpui-kit.d.ts
+ui/**/herdr.d.ts
+ui/**/jsconfig.json

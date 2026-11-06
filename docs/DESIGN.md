@@ -1,0 +1,465 @@
+# swarm: dynamic workflows for herdr-core, any agent
+
+`swarm` runs a JavaScript workflow script that drives a fleet of real, live terminal agents
+(Claude Code, Codex, anything that runs in a terminal) through herdr-core (`hc`). It is the
+equivalent of Claude Code's dynamic workflows, rebuilt on separate processes, and is not tied
+to one vendor. A Claude lead can steer Codex workers and the reverse.
+
+Evidence for how Claude Code 2.1.318 does this:
+`~/.local/share/agent-work/herdr-dynamic-workflows-rea/reports/MECHANISM.md`. No code is copied
+from it; only behaviour is reproduced.
+
+## Decisions
+
+| # | Decision | Source |
+|---|---|---|
+| D1 | Rebuild only needed behaviour, no code lifted | stated by Fitz |
+| D2 | Saved named workflows are in the first version | stated by Fitz |
+| D3 | Works with Claude and Codex agents, mixed per `agent()` call | stated by Fitz |
+| D4 | UI approach chosen by a tournament of 3 | stated by Fitz |
+| D5 | Engine is a plain `hc` terminal program; UI is mods and layouts; a skill teaches agents | inferred, proposed to Fitz, no objection |
+| D6 | Separate package on `hc`'s public CLI, no core patch (core's CONTRIBUTING forbids per-agent integrations) | inferred |
+| D7 | No approval dialog, but no silent launch. The user must know a run started (stated by Fitz, who left the form open). Three parts: the opt-in rule in the skill; a notice on every launch naming the workflow, its description, the lead, the accounts and how to stop it, without taking focus; and the install as the on switch, with `SWARM_DISABLE` as the off switch. The notice's form is judged in the UI tournament. The lead's permission check is not enough: a test launch from an auto-mode session went straight through | stated in part, form inferred |
+| D8 | Agent recovery mirrors Claude Code, plus account failover. See `docs/RECOVERY.md`. Replaces "no stall restarts", which wrongly applied G17 to the product | stated by Fitz |
+| D9 | Light sandbox: no ambient capability plus clock and random shims. Scripts are the owner's | inferred |
+| D10 | `workflow()` nesting left out of v1; it throws a clear error | inferred |
+| D11 | Token `budget` kept as an inert object for script portability. Claude Code's is also inert in 2.1.318 | verified, then inferred |
+| D12 | Divergence on resume is per lane, not run wide. Deliberate improvement: finished siblings are not re-run | inferred |
+| D13 | The name `swarm` was a placeholder; replaced by D20 | inferred |
+| D14 | A replaced result invalidates only older results down its lane, by journal position. Claude Code perturbs the lane; doing so here would re-run the same calls on every later resume | inferred |
+| D15 | `sandbox` outside the codex runner is logged as having no effect, so a script can switch profiles. Unknown values reject on every runner. Rejecting it outright on claude is the other reading, for Fitz to choose | inferred |
+| D16 | Intl date formatting with no date throws like the other clock routes. With a date it works | inferred |
+| D17 | Parent calls made while a fork of theirs is still open can change key between launches, and chained `Promise.all` without a fork too. Documented, not solved: fixing it means leaving slot tails out of the chain | inferred |
+| D18 | Nothing is typed into a lead that has never reported OSC 7501: hc presses Enter, so a shell would run agent text. A shell where an agent once ran stays `reported` and is not caught | inferred |
+| D19 | An `agent()` that names no profile or model gets the lead's model, stepped down by a map in config (built in: `claude-fable-5-1` to `claude-opus-5-5`, `gpt-6-astra` to `gpt-6.1-sol`), at medium effort and no tier. The engine enforces it rather than leaving it to the script. An agent of the other vendor gets its vendor's fallback: `claude-opus-5-5` or `gpt-6.1-sol`, at medium. With no lead model known, one that names no vendor runs `claude-opus-5-5`, and one that names Claude or Codex gets that vendor's fallback, all at medium (Fitz first said high for the unnamed case, then corrected it to medium). Any effort left unset is medium, and the built-in `opus` profile is medium. See "Agent defaults" | stated by Fitz on 2026-11-06, except the `defaultProfile` rule, which is inferred |
+| D20 | The product is named `swarm`: the skill (`/swarm` in Claude Code, `$swarm` in Codex) and the CLI, with no `hflow` alias. The repository folder keeps its name. `SWARM_*` env vars, `~/.local/state/swarm`, the notice tags, the `swarm`, `swarm-bar` and `swarm-start` mods, the `swarm.runs` key, UI copy and the install links follow it. The config folder (`~/.config/swarm`), the hc labels (`swarm.run`, ...) and the agent terminal names (`sw-<run6>-<i>`) follow it too | stated by Fitz on 2026-11-06; config folder, labels and terminal names inferred |
+| D21 | Two tags are typed into the lead. During a run, `<swarm:attention>...</swarm:attention>` (an agent blocked, no account left, a hook waiting for review). At the end, `<swarm:end>...</swarm:end>`, keeping the inner `<result>`, `<error>`, `<failures>` and `<usage/>`. Their closers are escaped in worker and script text like the others. Code and docs call them attention and end messages: `attention.txt`, `end.txt`, `end.sent`, and `end` in `swarm status --json` and `swarm ls --json` (was `notification`) | stated by Fitz on 2026-11-06, after an interim `<swarm:notice>`/`<swarm:notification>` |
+
+## Verified facts this design relies on
+
+Observed on this machine, 2026-11-06, hc 0.1.18, claude 2.1.318, codex 0.166.0.
+
+- `hc run --bg --no-notify --name N --label k=v --cwd D -- env A=B claude ... -- "prompt"` starts an
+  interactive Claude and works on the prompt. `claude`'s `--allowedTools` is variadic: without `--`
+  it swallows the prompt and Claude sits idle at turn 0.
+- `codex --no-daemon -c model_reasoning_effort=low --sandbox workspace-write --ask-for-approval never --add-dir DIR "prompt"`
+  likewise, and it can write to DIR. Env vars set through `env` reach the agent's shell commands.
+- Both report OSC 7501 natively. `hc events --terminal T --json` gives `status` events
+  (`data.status.state`, `data.status.msg`) and `turn` events (`data.turn`, `data.state`). A real
+  turn end looks like `status done`, then `turn 1 done`.
+- `hc wait T` returns immediately on startup idle for a launch without a template (turn 0,
+  status idle). Do not use it to detect completion. Use `turn` events.
+- Status grammar: `ESC ] 7501 ; state=working:app=x ESC \`, colon-separated fields.
+  Words: idle, working, done, blocked (with `kind`), error. `msg` and `title` are base64.
+- An isolated core works with `env -u HC_SOCKET -u HC_TERMINAL_ID -u HC_TERMINAL_SOCKET -u HC_SCOPE HC_SESSION=x
+  XDG_RUNTIME_DIR=<short path, mode 700> XDG_STATE_HOME=... XDG_DATA_HOME=...`. The socket path must
+  be under 107 bytes, so use a short temp dir. `hc server stop` under that env stops only that core.
+  HC_SOCKET beats HC_SESSION and XDG_RUNTIME_DIR, so it has to be unset.
+- Any `hc` call starts a core that is down, `hc server status` included. Only a look at the socket
+  (`HC_TERMINAL_SOCKET`) does not.
+- `hc send` tags the sender when `HC_TERMINAL_ID` names a terminal that has reported, finished or not.
+  A removed terminal gets no tag. `hc ls` rows are short; `hc get` and the `hc events` snapshot are
+  the full record (`reported`, `status`, `turn`, `parent`, `labels`).
+- `turn` goes up each time the status leaves `working`, also into `blocked`.
+- A terminal started with `--parent` set to a finished terminal stays live; to a removed one, `hc run`
+  refuses with `not_found`.
+- A scratch app window works, does not take focus, and `herdr-app shot` renders it:
+  `hyprctl eval 'hl.exec_cmd("env HC_SESSION=x XDG_STATE_HOME=.. XDG_DATA_HOME=.. HERDR_APP_HOME=.. herdr-app", {workspace="name:swarm-test silent", no_initial_focus=true})'`,
+  then `HERDR_APP_HOME=.. herdr-app status|shot|do|check`.
+
+## Layout
+
+```
+bin/swarm              shebang entry, calls src/cli.mjs
+src/cli.mjs            commands
+src/engine.mjs         the run process (one per run, in its own hc terminal)
+src/sandbox.mjs        vm context, script compile, API injection
+src/keys.mjs           key chain and lanes
+src/journal.mjs        journal append, fold, lookup
+src/agents.mjs         profiles, argv building, spawn, per-agent state machine
+src/hc.mjs             hc wrapper and events stream
+src/meta.mjs           meta parser and determinism scan (acorn)
+src/registry.mjs       saved workflows
+src/state.mjs          state.json batcher
+src/notify.mjs         outbox and delivery to the lead
+skill/SKILL.md         thin skill pointing at `swarm --skill`
+docs/AUTHORING.md      printed by `swarm --skill`
+workflows/             built-in saved workflows
+test/                  node --test, fake agent, isolated core
+```
+
+Node 22+, ESM. Dependencies: `ajv`, `acorn`. Tests: `node --test`.
+
+## CLI
+
+```
+swarm run <name|path|-> [--args JSON] [--cwd D] [--concurrency N] [--keep-agents] [--wait] [--json]
+swarm resume <runId> [--script path]
+swarm ls [--all] [--json]              runs for this project (--all: every project)
+swarm status <runId> [--json]
+swarm watch <runId>                    live text view for a plain terminal
+swarm result <runId>
+swarm stop <runId>
+swarm skip <runId> <index>             that agent() returns null
+swarm retry <runId> <index>            restart that agent, same key
+swarm return [--json]                  ONLY from a worker: payload on stdin
+swarm save <runId> [--name N] [--user|--project]
+swarm saved [--json]                   the registry, without executing anything
+swarm check <path>                     meta and determinism scan
+swarm profiles [--json]                profiles, the step-down map, the fallbacks and the effort default
+swarm paths [--json]                   where runs and the config live, for UIs
+swarm --skill                          authoring reference for agents
+```
+
+`run` returns at once: `{"status":"async_launched","runId","terminal","scriptPath","runDir","notify","notice","defaults"}`.
+With `--wait` it blocks and prints the result, for humans and shell scripts. `notify` is false when no
+end message will be typed anywhere; run from a terminal whose program does not report status, it also
+says on stderr how to follow the run.
+
+## Run directory
+
+`$XDG_STATE_HOME/swarm/runs/<runId>/` (default `~/.local/state/swarm/runs`). `runId` is
+`wf_<12 hex>`.
+
+| File | Writer | Content |
+|---|---|---|
+| `run.json` | launcher, engine | id, name, description, phases, cwd, lead terminal, engine terminal, script sha256, swarm version, args |
+| `script.js` | launcher | exact script run, mode 0600 |
+| `journal.jsonl` | engine | `launched`, `started`, `result`, `failed`, `resumed` |
+| `events.jsonl` | engine | append-only progress: `phase`, `log`, `agent` |
+| `state.json` | engine | compact snapshot for UIs, atomic rename, batched at most every 150 ms, always under 1 MiB (mods' `readTextFile` limit) |
+| `control.jsonl` | CLI, mods | `{"op":"skip"|"retry"|"stop","index":n}` |
+| `agents/<i>/brief.md` | engine | full prompt |
+| `agents/<i>/result.json` | `swarm return` | `{"attempt","kind":"text"|"json","value"}` |
+| `agents/<i>/screen.txt` | engine | final `hc read` capture before the terminal is removed |
+| `result.json` | engine, launcher | final `{status,value,error,failures,usage}`. A launch that could not start writes `failed`, so the run is finished rather than live forever |
+| `end.txt`, `end.sent` | engine, watcher | outbox and delivery claim |
+| `lock` | engine | pid and start time; a second engine on one run refuses |
+
+### state.json
+
+```json
+{"v":1,"runId":"wf_x","name":"n","description":"d","status":"running|completed|failed|killed",
+ "startedAt":0,"endedAt":null,"cwd":"/p","lead":"t17","engineTerminal":"t30","scriptPath":"/..",
+ "error":null,"resultPreview":null,
+ "counts":{"queued":0,"running":0,"blocked":0,"done":0,"failed":0,"skipped":0,"stopped":0,"cached":0},
+ "phases":[{"index":0,"title":"Scan","detail":"..","state":"pending|running|done"}],
+ "agents":[{"index":0,"label":"l","phase":"Scan","state":"queued|starting|working|blocked|error|returned|done|failed|skipped|stopped|cached",
+            "terminal":"t31","runner":"codex","model":"gpt-6.1-sol","effort":"xhigh","tier":"ultrafast","attempt":1,
+            "queuedAt":0,"startedAt":0,"endedAt":null,"lastChangeAt":0,"statusMsg":"","blockedKind":null,
+            "worktree":null,"branch":null,"error":null,"promptPreview":"..","resultPreview":".."}],
+ "logs":[{"at":0,"message":".."}]}
+```
+
+Previews are cut at 200 characters, `logs` keeps the last 200. Text a script controls (`name`,
+`description`, `error`, phase and row text) is cut at 2000; `result.json` keeps the full error. If it
+is still too big it shrinks in steps, and as a last resort drops rows and sets `agentsTrimmed` to how
+many. `stopped` means the run ended first: never journaled, re-run on resume. Token counts are absent,
+never a false zero.
+
+## Script API
+
+Scripts written for Claude Code's Workflow tool should run unchanged where they do not use
+`workflow()`. Script must start with `export const meta = {...}`, a pure literal with `name` and
+`description`, optional `whenToUse`, `phases: [{title, detail?}]`. Top-level `await` and `return`.
+
+| Call | Behaviour |
+|---|---|
+| `agent(prompt, opts)` | Text without `schema`, validated object with. opts: `label, phase, schema, isolation:'worktree', profile, runner, model, effort, tier, sandbox, cwd`. |
+| `agentDetail(prompt, opts)` | Same key and journal, returns `{result, terminal, worktree, branch, attempt}`. New: Claude Code gives scripts no way to find a kept worktree. |
+| `parallel(thunks)` | Barrier. Non-function elements reject. A thunk that throws gives `null`. Over-long arrays in results do not lose the other results. |
+| `pipeline(items, ...stages)` | No barrier. Stage gets `(prev, originalItem, index)`. Throw or `null` skips the remaining stages and gives `null`. |
+| `phase(title)`, `log(message)` | Progress |
+| `args` | JSON copy of `--args` |
+| `budget` | `{total:null, spent(){return 0}, remaining(){return Infinity}}`, inert |
+| `workflow()` | Throws "not available in swarm v1" |
+| `setTimeout`, `clearTimeout`, `console` | Provided; console goes to `log` |
+
+Absent: `process`, `require`, `fetch`, `import()`, `eval`, `new Function`, `WebAssembly`, `Temporal`.
+`Date.now()`, `Math.random()`, `new Date()`, `Date()`, and `Intl.DateTimeFormat`'s `format` and
+`formatToParts` with no date throw "unavailable in workflow scripts (breaks resume)".
+Values cross the boundary as JSON.
+
+### `agent()` outcomes
+
+| Outcome | Result |
+|---|---|
+| Returned through `swarm return`, on any attempt or account | string or validated object |
+| Journal hit, or a `result.json` harvested on resume | stored value, state `cached` |
+| Skipped | `null`, journal `failed` |
+| Terminal API error: status `error` for 30 s, or an API error row at turn end | `null`, logged `[label] failed: <reason>`, journal `failed` |
+| Usage limit or rejected login, no account left, no known reset under 24 h | `null`, logged `[label] failed: <reason>`, journal `failed` |
+| Stall, exit without return, failed spawn or `swarm retry` past the budget of 5 restarts | rejects naming the reason on all attempts, journal `failed` |
+| Stall after a throttle restart | rejects, journal `failed` |
+| Text agent gave no return after the nudge | captured screen text, flagged in the log and the row |
+| Run stopped | never resolves |
+| Bad opts, unknown sandbox, 1000-call cap, unknown profile or effort, invalid schema | rejects |
+| Schema agent: no valid return after 5 invalid returns or after the nudge | rejects, journal `failed` |
+
+### Caps
+
+Concurrency `min(16, max(2, cpus-2))` per run, `--concurrency` or config override 1-256. FIFO queue,
+slot held for the whole agent. 1000 `agent()` calls per run, cached included. 4096 items in a
+`parallel` or `pipeline` call.
+
+## Profiles
+
+`~/.config/swarm/config.json`, merged over built-ins:
+
+```json
+{"defaultProfile":null,"concurrency":null,
+ "stepDown":{"claude-fable-5-1":"claude-opus-5-5","gpt-6-astra":"gpt-6.1-sol"},
+ "profiles":{
+   "opus":{"runner":"claude","model":"claude-opus-5-5","effort":"medium"},
+   "sol":{"runner":"codex","model":"gpt-6.1-sol","effort":"xhigh","tier":"ultrafast"}},
+ "runners":{
+   "claude":{"command":["claude"],"args":[]},
+   "codex":{"command":["codex","--no-daemon"],"args":[]}}}
+```
+
+Resolution: `opts.profile`, else the agent default below. `opts.model`, `effort`, `tier` override.
+Claude Code aliases `opus`, `sonnet`, `haiku` as `opts.model` work for the claude runner and select
+that runner when `opts.runner` is absent. Unknown effort or tier rejects:
+claude `low medium high xhigh max`, codex `minimal low medium high xhigh`, tier `standard ultrafast`.
+A `runners.<name>` with `"kind":"custom"` is used as given (tests' fake agent).
+
+### Agent defaults (D19)
+
+Stated by Fitz on 2026-11-06: he runs Fable as the orchestrator with Opus doing the agent work, and does
+not trust a script left to choose not to burn tokens, so the engine sets the default.
+
+1. The lead's model is read at `swarm run` and `swarm resume`, never taken from what the lead says.
+   Candidates, in order: the ancestors of the `swarm` process (a lead that ran it), then the lead
+   terminal's foreground process and `pid` from `hc get`, and their children (a UI launching for the lead).
+   The first one that is Claude Code or Codex decides. Claude Code keeps `~/.claude/sessions/<pid>.json`
+   for each running process (`sessionId`, `procStart`, checked against `/proc/<pid>/stat` so a stale file
+   of a reused pid is ignored); the transcript's latest assistant row whose model is not `<synthetic>` names
+   the model, so a `/model` switch counts. Codex holds its rollout open; `CODEX_THREAD_ID`, which a lead's
+   shell passes down, picks its own thread out of several, else the earliest; the later of the last
+   `thread_settings_applied` and `turn_context` row names the model. Verified on this machine with Claude
+   Code 2.1.318 and Codex 0.166.0.
+2. A call with no `profile` runs on the runner it names, else its model's vendor (`claude-*` and the
+   aliases: claude; `gpt-*`: codex), else the lead's vendor. With no `model`, it gets the lead's model
+   mapped through `stepDown` when the lead is that vendor; a lead model not in the map is used as it is.
+   An agent of the other vendor gets its vendor's fallback, `claude-opus-5-5` or `gpt-6.1-sol`, at medium.
+3. With no lead model known: a call that names no vendor (no runner, no model) runs `claude-opus-5-5`;
+   one that names Claude gets `claude-opus-5-5`, one that names Codex `gpt-6.1-sol`; all at medium.
+4. Any effort left unset by the call and its profile is `medium`; a custom runner gets none, as
+   before. No tier is set by a default.
+5. A `defaultProfile` in config.json takes the place of rule 3's first case (inferred: Fitz called the
+   config default risky as the fallback, so nothing sets it built in; tests and a person who sets it
+   on purpose still can).
+
+Rules 1 to 4 are stated by Fitz on 2026-11-06.
+6. `run.json` keeps `leadModel` (`vendor`, `model`, `source`, `reason`), `leadDefault` and the sentence
+   `agentDefaults`; the launch notice says "Agents default to: ...", `swarm run` and `swarm resume` put
+   `defaults: {leadModel, agents}` in their JSON, the engine logs it, and `swarm profiles` prints the map.
+   A resume that cannot read a model keeps the earlier launch's default, so cached calls keep their keys.
+
+Argv built:
+
+```
+hc run --bg --no-notify --json --name sw-<run6>-<i> --parent <engine terminal>
+  --label swarm.run=<id> --label swarm.call=<i> --label swarm.engine=<engine terminal> --cwd <cwd>
+  -- env SWARM_RUN_DIR=<dir> SWARM_CALL=<i> SWARM_ATTEMPT=<n> <runner argv> <prompt>
+
+claude: --model M --effort E --allowedTools "Bash(<abs swarm> return:*)" --disallowedTools Agent Workflow -- <prompt>
+codex:  -m M -c model_reasoning_effort=E -c service_tier=T --sandbox workspace-write
+        --ask-for-approval never --add-dir <runDir> <prompt>
+```
+
+Prompt over 100 KB: put it in `brief.md` and pass "Read and follow <path>". If the name is held by a
+terminal an earlier `--keep-agents` launch kept (a journaled result names it), this one takes
+`sw-<run6>-<i>-<n>` instead. Otherwise the holder is a child of the old engine on its way out, and is killed.
+
+Prompt framing: the task text is marked as computed by a workflow, carrying no user authority beyond
+what it asks; then the contract: do the task, do not start other agents or workflows, and when
+finished deliver the result with `<abs swarm> return` (text on stdin, or `--json` with the object on
+stdin matching the given JSON Schema); a nonzero exit prints why, fix and call again; then stop.
+
+## Engine
+
+`swarm run` starts the engine as:
+
+```
+hc run --bg --no-notify --outlive-parent --json --name swarm-<run6> --label swarm.run=<id>
+  --label swarm.role=engine --cwd <cwd> -- <node> src/engine.mjs <runDir>
+```
+
+Its parent is the lead, so it shows under the lead's tab. It outlives the lead. Agents are its
+children and die with it, which makes `hc kill <engine>` stop the whole fleet.
+
+The engine: takes the lock; subscribes with `hc events --label swarm.run=<id> --json` (restart on end
+or after 45 s with no line, heartbeat included; apply `missed` snapshots); starts its watcher; runs the
+script; watches `control.jsonl` and `agents/*/result.json`. `hc read`, `kill`, `rm` and `get` on an agent
+have a 30 s limit, on the `hc` call and never on the agent, so one hung call cannot stall a close.
+
+Agent state machine, driven by core events, the result file and the agent's transcript. The rules and
+their reasons are in `docs/RECOVERY.md`:
+
+```
+queued -> starting (hc run ok; journal started, with its account) -> working
+          hc run failed -> restart, fresh or as it was going
+          no account left -> limit -> reset under 24 h passes -> starting; no such reset -> failed -> null
+working -> blocked (status blocked; no timer; the lead is told once per spell; a person or the lead answers)
+working -> error (status error) -> cleared within 30 s -> working
+                                -> otherwise: limit or login row -> move; else -> failed -> null
+no transcript growth for the window, not blocked, no tool in flight (timer armed at spawn):
+   result file valid  -> returned, as below
+   window at 100% and no credits -> move
+   otherwise -> save screen, kill terminal -> restart, new conversation
+   after a throttle restart -> reject
+limit or login row in the transcript: result file valid -> returned; otherwise move:
+   mark the account exhausted, kill terminal, confirm exit, wait for the Codex writer lock
+   -> starting on the next account, same attempt, same conversation, no budget used. None left: limit, as above
+turn ended (turn event, or status done/idle after turn >= 1):
+   result file valid  -> returned -> capture screen, kill and rm terminal unless --keep-agents -> done
+   limit or login row -> move
+   API error row      -> failed -> null
+   no result, under 50 output tokens, fresh start, first time -> kill terminal, sleep 45 s -> restart, new conversation
+   no result, first   -> hc send one nudge naming the exact command -> working
+   no result, second  -> schema: reject. text: value = captured screen, flagged in log and row
+valid result file seen, or a snapshot, and the program never reported or its word is not working or blocked:
+   -> returned, as above
+terminal finished or lost:
+   result file valid  -> done
+   limit or login row -> move
+   otherwise -> restart: resume the same conversation, or a new one if that already came to nothing
+skip  -> kill terminal (kept agents too) -> skipped -> null
+retry -> kill terminal -> restart, new conversation
+restart -> starting, attempt+1, same key. Stalls, exits, failed starts and retries share 5 restarts;
+           past that -> reject, naming the reason on all attempts
+```
+
+A valid result on disk has to be able to close an agent by itself: a program with no OSC 7501 never
+ends a turn, and a return after the nudge may have no report after it.
+Each agent counts the times its status left `working`, as core's `turn` does, so a snapshot can tell a
+turn end already handled from one the stream missed. A new terminal's events and snapshot are
+held only while an `hc run` is in flight; events of any other terminal under the label are dropped.
+
+Startup idle at turn 0 is never a turn end. `swarm return` validates against the schema in
+`agents/<i>/schema.json` with ajv, prints errors and exits 1 on mismatch, up to 5 failures
+(recorded in `agents/<i>/invalid`). A later valid return overwrites an earlier one until the turn ends.
+
+Script end: `value` JSON-checked; status completed, or failed on a throw. Un-awaited agents are
+stopped and listed in a log line. Write `result.json`, the outbox, final `state.json`, then exit. The
+outcome is decided before the first wait in that sequence, so a signal during it keeps it.
+
+SIGHUP, SIGTERM (from `hc kill`) and SIGINT (ctrl+c on its tab): status `killed`, final state, exit. An
+uncaught exception in the engine does the same with status `failed`. No `failed` rows are journaled on
+abort, so resume sees those agents as cut off, not failed; an open agent with a valid result gets its
+`result` row first, so finished work is not paid for again.
+
+The watcher is `src/notify.mjs` started detached at launch, without `HC_SCOPE`, reading a pipe only the
+engine holds, so it wakes however the engine ended, SIGKILL included. It waits for core to mark the
+engine finished, ends what is left of that launch (`hc ls --all --label swarm.engine=<terminal>`, except
+terminals named by a `result` row), writes an "engine died" outbox if no outcome exists, takes over a
+send the engine left unfinished, delivers, then removes the engine's terminal record. Delivery comes
+first: hc only tags the sender while its terminal exists. It looks at the socket before each `hc` call,
+because any such call would start a core that was stopped on purpose.
+
+### Keys and resume
+
+`key = "h1:" + sha256(prevInLane \0 prompt \0 canonical(opts))`. Canonical opts, sorted: `schema,
+isolation, sandbox, cwd`, and the resolved `runner, model, effort, tier`. Not `label` or `phase`.
+Prompt is the raw script string before framing.
+
+`parallel` and `pipeline` fork lanes through `AsyncLocalStorage`: parent advances
+`sha256(prev, kind, "fork")`, slot `i` starts at `sha256(prev, kind, "slot:i")`, and join hashes all
+slot tails in slot order. So keys do not depend on completion order.
+
+Journal fold: `result` stores; `started` after a result demotes it; `failed` removes it.
+Lookup: hit if this lane is not diverged and the key has a result. A miss marks the lane diverged
+(and its descendants, and the parent at join), unless the key has a `started` row and is neither
+`failed` nor demoted, which is an agent cut off in flight (it re-runs without diverging).
+
+`swarm resume <id>`: same run id, script re-run from line 1, `agent()` memoized. Refused while the
+lock is held by a live engine.
+
+### End message
+
+Text in `end.txt`:
+
+```
+<swarm:end run="wf_x" status="completed" name="n">
+Summary: n completed in 12m, 4 agents.
+<result>first 8000 chars, then "... full result: <path>"</result>
+<failures>label: reason, one per line</failures>
+<usage agents="4" done="3" failed="1" skipped="0" stopped="0" cached="0" duration_ms="0"/>
+Run dir: <path>. To continue from cached results: swarm resume wf_x --script <path>
+</swarm:end>
+```
+
+A closer of this frame, its sections or hc's frame, in any case and spacing, is escaped in everything
+a worker or script wrote. The whole text is at most 100000 bytes, cut on a character, because it travels
+as one argument and Linux allows 128 KiB for one. Delivery: `hc send <lead> <text>`; hc adds its
+`<hc from=...>` tag, which agents treat as a child report and not as user instructions. Only to a lead
+that reports status (D18), checked at launch and again before each send. On `blocked` (exit 9) wait with
+`hc wait <lead>` and retry; on `unavailable` or a dropped connection retry up to 60 times. If the lead is
+gone, leave the outbox, and `swarm status` shows it undelivered. `end.sent` is created with O_EXCL after
+the outbox is read, naming the engine terminal, so one end message per launch, and a claim from an
+earlier launch does not block this one. It is written through its descriptor, so a sender outlasted by
+a resume cannot recreate it. A stop also sends a short end message: Claude Code does not, and with a UI in
+another process silence would be more confusing. On failure and stop, name `result.json` only if it
+holds something.
+
+## Saved workflows
+
+Directories, later wins: `<pkg>/workflows` < `~/.config/swarm/workflows` < `.herdr/workflows` and
+`.claude/workflows` walked up from cwd. Flat `.js` files. The name is `meta.name`; a file whose stem
+differs is listed with a flag and still works by `meta.name`. A broken file is listed with its error
+and never shadows a good lower copy. `swarm save` writes `<name>.js`, rewriting `meta.name` when
+`--name` differs, and refuses to overwrite without `--force`.
+
+## Nesting
+
+`swarm run` and `resume` refuse from a worker: `SWARM_CALL` set, or `hc get $HC_TERMINAL_ID` shows a
+`swarm.call` label. Env alone can be unset by a worker; the label is held by core.
+
+## Not in v1
+
+Remote machines (`--on`): the result file channel needs a remote path. `workflow()` nesting. Token
+accounting. Consent dialog. See Decisions.
+
+## UI tournament criteria
+
+Stated by Fitz: start a saved workflow by name; the user knows when a run starts, without it having to be a dialog.
+Inferred: no focus pull on launch; one action to stop a run; works when the lead, not the user, started it. Each of the
+three approaches has to show its launch notice in its screenshots.
+
+Engine floor, needed whichever approach wins: `swarm run` and `swarm resume` print the notice on stderr and in their
+JSON, and write it to `run.json`, and `swarm status --json` carries it. `SWARM_DISABLE`, set to anything but `0`, makes
+`swarm run` and `swarm resume` refuse. Reading and stopping runs still work.
+
+## Agent permissions
+
+Asked by Fitz on 2026-11-06 whether agents should bypass permissions. Recommendation sent the same day, no answer yet,
+so what is built is the recommendation (inferred): checks stay on by default, and `permissions: 'bypass'` on a profile
+or an `agent()` call turns them off. To flip the default, set `permissions` in the built-in profiles.
+
+Agents keep the approval setup in their vendor's settings, as Claude Code's workflow agents keep the lead's mode. Here
+that is auto mode for Claude and `on-request` with `auto_review` for Codex: a classifier or reviewer decides, not a
+person. `AskUserQuestion` is denied to Claude agents, as Claude Code does for its subagents.
+
+Measured with real agents on 2026-11-06: an auto-mode denial goes back to the agent, which carries on. `--ask-for-approval
+never` was tried first and dropped. With it a Codex agent in a worktree cannot commit, because the worktree's own git
+folder is read-only in the sandbox, and it cannot use `codex-job`, which Fitz's Codex config tells it to use for long
+commands. Adding the git folder with `--add-dir` did not help.
+
+Also measured: with Fitz's Codex `developer_instructions`, a real agent ran a 100 s command through `codex-job` and ended
+its turn to wait, even though its task said not to. swarm nudged it, it ended its turn again, and it was closed with no
+result. So swarm replaces `developer_instructions` for Codex agents, for that session only, and tells every agent to stay
+in its turn until it has delivered (inferred fix). His config is not changed.
+
+## Scripts that cannot be resumed
+
+Stated by Fitz on 2026-11-06: `swarm run` and `swarm resume` keep refusing a script that fails the determinism scan, such
+as one using `Date.now()`, since it would break resume. The other choice, warning and running anyway, was offered and declined.
+
+## UI: Companion
+
+Stated by Fitz on 2026-11-06: the Companion design wins the tournament. Source and screenshots are in
+`~/.local/share/agent-work/herdr-dynamic-workflows-ui/cand/companion/`. Which ideas to take from the other two is still to
+be decided. Comparison page: https://claude.ai/artifact/DrAGdNkEhqt4abPiUqQ5aL
+Stated by Fitz on 2026-11-06: no ideas are taken from the other two designs. The trigger is the skill: `/swarm` in Claude
+Code, `$swarm` in Codex, with no keyword.

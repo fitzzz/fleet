@@ -1,0 +1,267 @@
+import { appendFileSync, closeSync, existsSync, fstatSync, ftruncateSync, openSync, readFileSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { CONTROL_LIMIT_MS, coreAnswers, hc, hcJson } from './hc.mjs';
+import { readRows } from './journal.mjs';
+import { readJson } from './state.mjs';
+
+// Any closer of this frame, its sections or hc's frame around it, however spaced or cased.
+const CLOSERS = /<\/(?=\s*(?:swarm:end|swarm:attention|hc|result|failures|error)\b)/gi;
+const NAME_LIMIT = 200;
+const RESULT_LIMIT = 8000;
+const FAILURES_LIMIT = 40000;
+// It travels as one argument of `hc send`, and Linux allows 128 KiB for one.
+const TOTAL_BYTES = 100000;
+const MAX_SEND_FAILURES = 60;
+const NOT_AN_AGENT = 'the lead program does not report status, so it may be a shell: nothing was typed into it';
+
+const escapeClosers = (text) => text.replace(CLOSERS, '<\\/');
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+
+function cutBytes(text, max) {
+  const bytes = Buffer.from(text);
+  if (bytes.length <= max) return text;
+  let end = Math.max(0, max);
+  // Back off continuation bytes, so a character is never split.
+  while (end > 0 && (bytes[end] & 0xc0) === 0x80) end--;
+  return bytes.subarray(0, end).toString();
+}
+
+function humanDuration(ms) {
+  const seconds = Math.round(ms / 1000);
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes}m`;
+  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+}
+
+export function buildEnd({ run, runDir, status, value, error, failures, usage }) {
+  const shortName = escapeClosers(run.name.slice(0, NAME_LIMIT));
+  const verb = status === 'killed' ? 'was stopped after' : `${status} in`;
+  const pointer = join(runDir, 'result.json');
+  const lines = [`<swarm:end run="${run.id}" status="${status}" name="${shortName.replace(/"/g, '&quot;')}">`];
+  lines.push(`Summary: ${shortName} ${verb} ${humanDuration(usage.duration_ms)}, ${usage.agents} agents.`);
+  if (error && error !== 'stopped') lines.push(`<error>${escapeClosers(error.slice(0, RESULT_LIMIT))}</error>`);
+  if (value !== null && value !== undefined) {
+    const text = typeof value === 'string' ? value : JSON.stringify(value);
+    const cut = text.length > RESULT_LIMIT ? `${text.slice(0, RESULT_LIMIT)}... full result: ${pointer}` : text;
+    lines.push(`<result>${escapeClosers(cut)}</result>`);
+  }
+  const closing = [
+    `<usage agents="${usage.agents}" done="${usage.done}" failed="${usage.failed}" skipped="${usage.skipped}" stopped="${usage.stopped}" cached="${usage.cached}" duration_ms="${usage.duration_ms}"/>`,
+    `Run dir: ${runDir}. To continue from cached results: swarm resume ${run.id} --script ${join(runDir, 'script.js')}`,
+    '</swarm:end>',
+  ];
+  if (failures.length) {
+    const text = escapeClosers(failures.map((f) => `${f.label}: ${f.reason}`).join('\n').slice(0, FAILURES_LIMIT));
+    const more = `... all failures: ${pointer}`;
+    const room = TOTAL_BYTES - Buffer.byteLength([...lines, ...closing, '<failures></failures>', more].join('\n'));
+    const cut = cutBytes(text, room);
+    lines.push(`<failures>${cut}${cut === text ? '' : more}</failures>`);
+  }
+  return [...lines, ...closing].join('\n');
+}
+
+const claimFile = (runDir) => join(runDir, 'end.sent');
+
+// A claim from an earlier launch says nothing about this one, and only the engine's own watcher
+// takes over a send that its engine left unfinished.
+function takeClaim(path, engine, takeOver) {
+  if (existsSync(path)) {
+    const prior = readJson(path);
+    if (prior?.engine === engine && !(takeOver && prior.state === 'sending')) return null;
+    rmSync(path, { force: true });
+  }
+  try {
+    return openSync(path, 'wx', 0o600);
+  } catch {
+    return null;
+  }
+}
+
+// end.txt is the outbox. `end.sent` is claimed with O_EXCL before sending, so one launch
+// sends once, and its content says how delivery ended. The claim is written through its descriptor:
+// a resume unlinks it, and a slow sender of the old launch must not recreate it.
+export async function deliver(runDir, lead, { engine, takeOver = false } = {}) {
+  if (!lead) return;
+  let text;
+  try {
+    text = readFileSync(join(runDir, 'end.txt'), 'utf8');
+  } catch {
+    return;
+  }
+  const path = claimFile(runDir);
+  const fd = takeClaim(path, engine, takeOver);
+  if (fd === null) return;
+  const record = (state, reason) => {
+    const json = JSON.stringify({ engine, state, reason, at: Date.now() });
+    writeSync(fd, json, 0);
+    ftruncateSync(fd, Buffer.byteLength(json));
+  };
+  const stillOurs = () => {
+    try {
+      return statSync(path).ino === fstatSync(fd).ino;
+    } catch {
+      return false;
+    }
+  };
+  record('sending');
+  try {
+    const outcome = await sendToLead(lead, () => text, stillOurs);
+    if (outcome) record(outcome.state, outcome.reason);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+// Null when it stopped being wanted before it could go. The text is asked for at each try.
+async function sendToLead(lead, text, stillWanted, signal) {
+  let failures = 0;
+  while (stillWanted()) {
+    try {
+      if (!(await coreIsUp())) return { state: 'undelivered', reason: 'the core is not running' };
+      // Checked every time: what is typed here is submitted, and a shell would run it.
+      if (!(await hcJson(['get', lead], { signal })).reported) return { state: 'undelivered', reason: NOT_AN_AGENT };
+      await hc(['send', lead, text()], { signal });
+      return { state: 'delivered' };
+    } catch (e) {
+      if (signal?.aborted) return null;
+      if (e.kind === 'blocked') {
+        failures = 0;
+        // hc wait returns at once on a lead that stays blocked, hence the pause.
+        await hc(['wait', lead], { signal }).catch(() => {});
+      } else if (!isPassing(e) || ++failures >= MAX_SEND_FAILURES) {
+        return { state: 'undelivered', reason: e.message };
+      }
+      await pause(1000);
+    }
+  }
+  return null;
+}
+
+// What the lead should hear during a run, through one sender. attention.txt is the full record. A busy
+// lead gets what still holds when it frees up, in one message, and nothing after the run has ended.
+export function attentionSender(runDir, lead) {
+  const stopper = new AbortController();
+  let pending = [];
+  let sending = false;
+  const stillWanted = () => {
+    pending = pending.filter((message) => message.holds());
+    return pending.length > 0 && !stopper.signal.aborted;
+  };
+  const drain = async () => {
+    sending = true;
+    while (stillWanted()) {
+      let batch = [];
+      const text = () => {
+        let bytes = 0;
+        batch = pending.filter((message) => (bytes += Buffer.byteLength(message.text) + 1) <= TOTAL_BYTES);
+        return batch.map((message) => message.text).join('\n');
+      };
+      const outcome = await sendToLead(lead, text, stillWanted, stopper.signal);
+      if (outcome?.state === 'delivered') pending = pending.filter((message) => !batch.includes(message));
+      // A lead that cannot take text at all: they stay in attention.txt.
+      else if (outcome) pending = [];
+    }
+    sending = false;
+  };
+  return {
+    tell(text, holds = () => true) {
+      if (!lead) return;
+      appendFileSync(join(runDir, 'attention.txt'), `${text}\n`, { mode: 0o600 });
+      pending.push({ text, holds });
+      if (!sending) drain();
+    },
+    stop() {
+      stopper.abort();
+    },
+  };
+}
+
+// `unavailable` and a dropped connection (a nonzero exit with no hc error kind) can pass. An error
+// from starting hc itself, which has a string code, and every other kind will not.
+const isPassing = (e) => e.kind === 'unavailable' || (e.kind === 'unknown' && typeof e.code === 'number');
+
+async function coreIsUp() {
+  for (let tries = 0; tries < 10; tries++) {
+    if (await coreAnswers()) return true;
+    await pause(500);
+  }
+  return false;
+}
+
+export function endStatus(runDir, run) {
+  const outbox = join(runDir, 'end.txt');
+  if (!existsSync(outbox)) return { state: 'pending' };
+  if (!run?.lead || run.notify === false) return { state: 'not_requested', outbox };
+  const claim = readJson(claimFile(runDir));
+  if (claim?.state === 'delivered') return { state: 'delivered', at: claim.at };
+  return { state: 'undelivered', reason: claim?.reason ?? null, outbox };
+}
+
+// Ends what is left of one launch: terminals it started, by the engine's address, except those a
+// journaled result says --keep-agents kept. A resumed engine's agents carry a different address.
+export async function sweep(runDir, engine) {
+  const kept = new Set(readRows(join(runDir, 'journal.jsonl')).filter((r) => r.type === 'result').map((r) => r.terminal));
+  const { terminals } = await hcJson(['ls', '--all', '--label', `swarm.engine=${engine}`]);
+  await Promise.all(terminals.filter((t) => !kept.has(t.address)).map(async (t) => {
+    await hc(['kill', t.address], { limitMs: CONTROL_LIMIT_MS }).catch(() => {});
+    await hc(['rm', t.address], { limitMs: CONTROL_LIMIT_MS }).catch(() => {});
+  }));
+}
+
+export const ENGINE_LOST = 'the engine died without writing an outcome';
+
+function lostOutbox(runDir, run) {
+  const state = readJson(join(runDir, 'state.json'));
+  const counts = state?.counts ?? {};
+  const usage = {
+    agents: state?.agents?.length ?? 0,
+    done: counts.done ?? 0,
+    failed: counts.failed ?? 0,
+    skipped: counts.skipped ?? 0,
+    stopped: (counts.running ?? 0) + (counts.queued ?? 0) + (counts.blocked ?? 0) + (counts.limit ?? 0),
+    cached: counts.cached ?? 0,
+    duration_ms: state?.startedAt ? Date.now() - state.startedAt : 0,
+  };
+  const text = buildEnd({ run, runDir, status: 'killed', value: null, error: ENGINE_LOST, failures: [], usage });
+  writeFileSync(join(runDir, 'end.txt'), text, { mode: 0o600 });
+}
+
+// Core marks the engine finished a moment after its process ends. Before that, a start it was
+// still handling could land after a sweep. False if the core stopped meanwhile: every hc call
+// starts a core that is down, so each one here is preceded by a look at the socket.
+async function engineFinished(engine) {
+  for (let tries = 0; tries < 50; tries++) {
+    if (!(await coreAnswers())) return false;
+    const record = await hcJson(['get', engine], { limitMs: CONTROL_LIMIT_MS }).catch(() => null);
+    if (record?.reason === 'server_stop') return false;
+    if (!record || record.state === 'finished') return true;
+    await pause(100);
+  }
+  return true;
+}
+
+// The engine's watcher: started detached at launch, reading a pipe only the engine holds, so it
+// wakes however the engine ended. SIGKILL gives the engine no chance to do any of this, and
+// hc kill escalates to SIGKILL within a second, too short for the engine to do it either.
+async function afterEngine(runDir, engine) {
+  // A stop of the core ends the engine first; give it a moment to take its socket down too.
+  await pause(250);
+  const up = (await coreAnswers()) && (await engineFinished(engine));
+  if (up) await sweep(runDir, engine);
+  const run = readJson(join(runDir, 'run.json'));
+  // A resume has taken the run over: this launch has nothing more to say.
+  if (run?.engineTerminal === engine) {
+    if (!existsSync(join(runDir, 'result.json'))) lostOutbox(runDir, run);
+    await deliver(runDir, run.notify === false ? null : run.lead, { engine, takeOver: true });
+  }
+  if (up && (await coreAnswers())) await hc(['rm', engine], { limitMs: CONTROL_LIMIT_MS }).catch(() => {});
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const [runDir, engine] = process.argv.slice(2);
+  process.stdin.on('error', () => {});
+  process.stdin.on('close', () => afterEngine(runDir, engine).finally(() => process.exit(0)));
+  process.stdin.resume();
+}

@@ -1,0 +1,68 @@
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { PKG_ROOT } from './agents.mjs';
+import { checkScript, parseScript, renameMeta } from './meta.mjs';
+import { configHome } from './state.mjs';
+
+const userDir = () => join(configHome(), 'swarm', 'workflows');
+
+// Lowest precedence first. Walks from the filesystem root down so the nearest directory wins;
+// at one level .herdr beats .claude because it is this tool's own.
+function searchDirs(cwd) {
+  const dirs = [
+    { dir: join(PKG_ROOT, 'workflows'), source: 'builtin' },
+    { dir: userDir(), source: 'user' },
+  ];
+  const chain = [];
+  for (let d = cwd; ; d = dirname(d)) {
+    chain.unshift(d);
+    if (d === dirname(d)) break;
+  }
+  for (const d of chain) {
+    dirs.push({ dir: join(d, '.claude', 'workflows'), source: 'project' });
+    dirs.push({ dir: join(d, '.herdr', 'workflows'), source: 'project' });
+  }
+  return dirs;
+}
+
+export function listSaved(cwd) {
+  const good = new Map();
+  const broken = [];
+  for (const { dir, source } of searchDirs(cwd)) {
+    if (!existsSync(dir)) continue;
+    for (const entry of readdirSync(dir).sort()) {
+      if (!entry.endsWith('.js')) continue;
+      const path = join(dir, entry);
+      const stem = basename(entry, '.js');
+      try {
+        const meta = checkScript(readFileSync(path, 'utf8'));
+        good.set(meta.name, {
+          name: meta.name,
+          description: meta.description,
+          whenToUse: meta.whenToUse ?? null,
+          phases: meta.phases ?? [],
+          path,
+          source,
+          ...(stem === meta.name ? {} : { stemDiffers: stem }),
+        });
+      } catch (e) {
+        broken.push({ name: stem, path, source, error: e.message });
+      }
+    }
+  }
+  return { workflows: [...good.values()].sort((a, b) => a.name.localeCompare(b.name)), broken };
+}
+
+export function saveWorkflow(source, { name, project, cwd, force }) {
+  const { meta } = parseScript(source);
+  const target = name ?? meta.name;
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(target)) {
+    throw new Error(`"${target}" cannot be a saved workflow name: use letters, digits, dot, dash and underscore. Pass --name.`);
+  }
+  const dir = project ? join(cwd, '.herdr', 'workflows') : userDir();
+  const path = join(dir, `${target}.js`);
+  if (existsSync(path) && !force) throw new Error(`${path} exists; pass --force to overwrite it`);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path, target === meta.name ? source : renameMeta(source, target));
+  return { name: target, path };
+}

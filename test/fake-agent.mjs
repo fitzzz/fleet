@@ -1,0 +1,299 @@
+#!/usr/bin/env node
+// Stands in for claude or codex: speaks OSC 7501, follows a scenario found in its prompt, and
+// stays alive at the end like a real interactive agent. Scenario: SCENARIO<<[steps]>>
+// A runner may pass --default '[steps]' for prompts that carry none.
+//
+// With --as claude|codex and --fake-root DIR it takes the real command line (--session-id, --resume,
+// `resume <thread>`) and writes a real transcript under DIR, never in a home directory. A resume reads
+// its scenario back from that transcript, so a conversation that is not there cannot be resumed.
+import { execFile, spawn, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { appendFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const SWARM = join(dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'swarm');
+const argv = process.argv.slice(2);
+const flag = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : null);
+const as = flag('--as');
+const root = flag('--fake-root');
+const account = process.env.AGENT_ACCOUNTS_ID ?? null;
+
+let prompt = argv.at(-1) ?? '';
+const brief = /^Read and follow (.+)$/.exec(prompt);
+if (brief) prompt = readFileSync(brief[1], 'utf8');
+
+const refuse = (message) => {
+  process.stdout.write(`${message}\r\n`);
+  process.exit(1);
+};
+const now = () => new Date().toISOString();
+
+// Where the transcript goes, and whether this start carries on an existing conversation.
+const vendor = { resumed: false, id: null, path: null, fd: null };
+if (as === 'claude') {
+  const projects = join(root, '.claude', 'projects');
+  const resumeId = flag('--resume');
+  vendor.id = resumeId ?? flag('--session-id');
+  if (!vendor.id) refuse('this fake claude needs --session-id or --resume');
+  const slug = process.cwd().replace(/[^a-zA-Z0-9]/g, '-');
+  if (resumeId) {
+    const project = existsSync(projects) ? readdirSync(projects).find((d) => existsSync(join(projects, d, `${resumeId}.jsonl`))) : null;
+    if (!project) refuse(`No conversation found with session ID: ${resumeId}`);
+    vendor.resumed = true;
+    vendor.path = join(projects, project, `${resumeId}.jsonl`);
+  } else {
+    vendor.path = join(projects, slug, `${vendor.id}.jsonl`);
+  }
+} else if (as === 'codex') {
+  const sessions = join(root, '.codex', 'sessions');
+  if (argv.includes('resume')) {
+    const thread = argv.at(-2);
+    const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));
+    const found = existsSync(sessions) ? walk(sessions).find((f) => f.endsWith(`-${thread}.jsonl`)) : null;
+    if (!found) refuse(`No saved session found with ID ${thread}`);
+    // The real one will not write a thread another process is still writing.
+    const lock = join(root, '.codex', 'thread-writer-locks', `${thread}.lock`);
+    if (existsSync(lock) && spawnSync('flock', ['-n', lock, 'true']).status !== 0) refuse(`thread ${thread} is held by another process`);
+    vendor.resumed = true;
+    vendor.id = thread;
+    vendor.path = found;
+  } else {
+    vendor.id = randomUUID();
+    const started = now();
+    vendor.path = join(sessions, started.slice(0, 4), started.slice(5, 7), started.slice(8, 10), `rollout-${started.slice(0, 19).replace(/:/g, '-')}-${vendor.id}.jsonl`);
+  }
+}
+
+// A resume has no scenario on its command line: the first prompt of the conversation holds it.
+function firstPrompt() {
+  for (const line of readFileSync(vendor.path, 'utf8').split('\n')) {
+    if (!line) continue;
+    const row = JSON.parse(line);
+    if (row.type === 'user' && typeof row.message?.content === 'string') return row.message.content;
+    if (row.type === 'response_item' && row.payload?.role === 'user') return row.payload.content[0].text;
+  }
+  return '';
+}
+
+const found = /SCENARIO<<(.*?)>>/s.exec(vendor.resumed ? firstPrompt() : prompt);
+const defaultAt = argv.indexOf('--default');
+const parsed = JSON.parse(found ? found[1] : defaultAt >= 0 ? argv[defaultAt + 1] : '[]');
+if (vendor.resumed && parsed.refuseResume) refuse('this conversation cannot be resumed');
+
+// Steps can differ by attempt, by account, and by whether this start is a resume.
+function choose(node) {
+  if (Array.isArray(node)) return node;
+  if (node.byAccount && account in node.byAccount) return choose(node.byAccount[account]);
+  if (vendor.resumed && node.resume) return choose(node.resume);
+  if (node.attempts) return choose(node.attempts[process.env.SWARM_ATTEMPT]);
+  return choose(node.fresh ?? []);
+}
+const steps = choose(parsed);
+
+const write = (row) => writeSync(vendor.fd, `${JSON.stringify({ timestamp: now(), ...row })}\n`);
+const claudeUser = (content) => write({ type: 'user', uuid: randomUUID(), sessionId: vendor.id, cwd: process.cwd(), version: '2.1.318', message: { role: 'user', content } });
+const claudeAssistant = (content, usage, extra = {}) => write({
+  type: 'assistant', uuid: randomUUID(), sessionId: vendor.id, cwd: process.cwd(), version: '2.1.318', ...extra,
+  message: { id: `msg_${randomUUID()}`, type: 'message', role: 'assistant', model: 'claude-opus-5-5', content, stop_reason: 'end_turn', usage: { input_tokens: 3, output_tokens: usage }, ...extra.message },
+});
+const claudeError = (error, apiErrorStatus, text) => claudeAssistant([{ type: 'text', text }], 0, {
+  isApiErrorMessage: true, error, ...(apiErrorStatus ? { apiErrorStatus } : {}), message: { model: '<synthetic>', stop_reason: 'stop_sequence' },
+});
+const CLAUDE_LIMITS = {
+  session: (r) => `You've hit your session limit · resets ${r}`,
+  weekly: (r) => `You've hit your weekly limit · resets ${r}`,
+  spend: (r) => `You've hit your monthly spend limit · raise it at https://claude.ai/settings/usage · your session limit resets ${r}`,
+  credit: (r) => `You're out of usage credits · resets ${r}`,
+  model: () => "You've reached your Fable limit. Run /usage-credits to continue or switch models with /model.",
+};
+const CLAUDE_LOGINS = { expired: 'Login expired · Please run /login', absent: 'Not logged in · Please run /login' };
+
+let codexTokens = 0;
+const codexEvent = (payload) => write({ type: 'event_msg', payload });
+const codexItem = (payload) => write({ type: 'response_item', payload });
+const codexLimits = (limits) => codexEvent({
+  type: 'token_count',
+  info: { total_token_usage: { input_tokens: 9, output_tokens: codexTokens, total_tokens: 9 + codexTokens }, model_context_window: 486400 },
+  rate_limits: { limit_id: 'codex', limit_name: null, primary: null, secondary: null, credits: { has_credits: false, unlimited: false, balance: '0' }, plan_type: 'pro', rate_limit_reached_type: null, ...limits },
+});
+
+const say = (text, tokens) => {
+  if (as === 'claude') claudeAssistant([{ type: 'text', text }], tokens);
+  else {
+    codexTokens += tokens;
+    codexItem({ type: 'message', role: 'assistant', content: [{ type: 'output_text', text }] });
+    codexLimits({});
+  }
+};
+
+// Each call kind with the shape it has in real rollouts. A local_shell_call is answered by a function_call_output.
+const CODEX_OUTPUTS = { function_call: 'function_call_output', custom_tool_call: 'custom_tool_call_output', local_shell_call: 'function_call_output' };
+const openCalls = new Map();
+function toolOpen(id, kind) {
+  if (as === 'claude') claudeAssistant([{ type: 'tool_use', id, name: 'Bash', input: { command: 'sleep' } }], 60, { message: { stop_reason: 'tool_use' } });
+  else {
+    openCalls.set(id, kind);
+    codexItem({ type: kind, status: 'completed', call_id: id, name: 'exec', id: `fc_${id}` });
+  }
+}
+function toolClose(id) {
+  if (as === 'claude') claudeUser([{ type: 'tool_result', tool_use_id: id, content: 'done' }]);
+  else codexItem({ type: CODEX_OUTPUTS[openCalls.get(id)], call_id: id, output: 'done' });
+}
+
+const status = (word, fields = {}) => {
+  const parts = [`state=${word}`];
+  if (fields.kind) parts.push(`kind=${fields.kind}`);
+  if (fields.msg) parts.push(`msg=${Buffer.from(fields.msg).toString('base64')}`);
+  process.stdout.write(`\x1b]7501;${parts.join(':')}\x1b\\`);
+  if (word === 'done' && as === 'codex' && vendor.fd !== null) codexEvent({ type: 'task_complete', last_agent_message: null });
+};
+
+let inputLog = null;
+let allInput = '';
+const lines = [];
+let lineWaiter = null;
+let partial = '';
+if (process.stdin.isTTY) process.stdin.setRawMode(true);
+process.stdin.on('data', (chunk) => {
+  const text = chunk.toString('utf8');
+  if (inputLog) appendFileSync(inputLog, text);
+  allInput += text;
+  partial += text;
+  const pieces = partial.split(/\r|\n/);
+  partial = pieces.pop();
+  for (const line of pieces) {
+    if (lineWaiter) {
+      const done = lineWaiter;
+      lineWaiter = null;
+      done(line);
+    } else lines.push(line);
+  }
+});
+
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+const nextLine = () => new Promise((done) => {
+  if (lines.length) done(lines.shift());
+  else lineWaiter = done;
+});
+
+async function callReturn(step) {
+  const json = step.return !== undefined && step.raw === undefined && typeof step.return !== 'string';
+  const input = step.raw ?? (typeof step.return === 'string' ? step.return : JSON.stringify(step.return));
+  const args = ['return', ...(json || step.json ? ['--json'] : [])];
+  const outcome = await new Promise((done) => {
+    const child = execFile(SWARM, args, (err, stdout, stderr) => done({ code: err ? err.code : 0, stdout, stderr }));
+    child.stdin.end(input);
+  });
+  if (step.logTo) appendFileSync(step.logTo, `${JSON.stringify(outcome)}\n`);
+}
+
+async function run(step) {
+  if ('status' in step) status(step.status, step);
+  else if ('sleep' in step) await sleep(step.sleep);
+  else if ('return' in step || 'raw' in step) await callReturn(step);
+  else if ('print' in step) process.stdout.write(`${step.print}\r\n`);
+  // A reply still being written: the screen changes and the transcript does not, as with a real long message.
+  else if ('stream' in step) {
+    for (let i = 0; i < step.stream.count; i++) {
+      process.stdout.write(`word ${i} `);
+      await sleep(step.stream.every);
+    }
+  }
+  else if ('logInput' in step) inputLog = step.logInput;
+  else if ('waitFile' in step) while (!existsSync(step.waitFile)) await sleep(20);
+  else if ('writeFile' in step) {
+    mkdirSync(dirname(step.writeFile), { recursive: true });
+    writeFileSync(step.writeFile, step.content ?? `${process.pid}\n`);
+  } else if ('recordCwd' in step) writeFileSync(step.recordCwd, process.cwd());
+  else if ('appendCwd' in step) appendFileSync(step.appendCwd, `${process.cwd()}\n`);
+  else if ('copyExists' in step) writeFileSync(step.to, existsSync(step.copyExists) ? 'yes' : 'no');
+  else if ('commit' in step) await new Promise((done) => {
+    execFile('sh', ['-c', `git add -A && git -c user.name=t -c user.email=t@t commit -qm ${JSON.stringify(step.commit)}`], done);
+  });
+  else if ('waitLine' in step) await nextLine();
+  else if ('swarmRun' in step) {
+    const env = { ...process.env };
+    if (step.dropEnv) delete env.SWARM_CALL;
+    const outcome = await new Promise((done) => {
+      execFile(SWARM, ['run', step.swarmRun], { env }, (err, stdout, stderr) => done({ code: err ? err.code : 0, stdout, stderr }));
+    });
+    appendFileSync(step.logTo, `${JSON.stringify(outcome)}\n`);
+  }
+  else if ('exit' in step) process.exit(step.exit);
+  else if ('exitUnless' in step) {
+    if (!existsSync(step.exitUnless)) process.exit(0);
+  } else if ('ignoreHup' in step) process.on('SIGHUP', () => {});
+  // Transcript steps. Freezing is simply to stop writing with the status left at working.
+  else if ('freeze' in step) await new Promise(() => {});
+  else if ('rawRow' in step) writeSync(vendor.fd, `${step.rawRow}\n`);
+  else if ('userSays' in step) claudeUser(step.userSays);
+  else if ('beatFile' in step) setInterval(() => appendFileSync(step.beatFile, `${Date.now()}\n`), 10);
+  else if ('stampTo' in step) appendFileSync(step.stampTo, `${Date.now()}\n`);
+  else if ('inputTo' in step) writeFileSync(step.inputTo, allInput);
+  else if ('say' in step) say(step.say, step.tokens ?? 60);
+  else if ('beat' in step) {
+    for (let i = 0; i < step.count; i++) {
+      say(`beat ${i}`, 1);
+      await sleep(step.beat);
+    }
+  } else if ('toolOpen' in step) toolOpen(step.toolOpen, step.kind ?? 'custom_tool_call');
+  else if ('toolClose' in step) toolClose(step.toolClose);
+  else if ('appliedTier' in step) codexEvent({ type: 'thread_settings_applied', thread_settings: { service_tier: step.appliedTier } });
+  // The model this session runs now: a reply from it, or Codex's settings row (a /model switch too).
+  else if ('model' in step) {
+    if (as === 'claude') claudeAssistant([{ type: 'text', text: 'ok' }], 5, { message: { model: step.model } });
+    else codexEvent({ type: 'thread_settings_applied', thread_settings: { model: step.model } });
+  }
+  else if ('limit' in step) {
+    if (as === 'claude') claudeError('rate_limit', 429, CLAUDE_LIMITS[step.limit](step.resets ?? '3:30pm (America/New_York)'));
+    else if (step.limit === 'reached') codexLimits({ rate_limit_reached_type: 'workspace_owner_credits_depleted', limit_id: 'premium' });
+    else codexLimits({ primary: { used_percent: 100, window_minutes: 10080, resets_at: step.resetsAt ?? null }, credits: { has_credits: step.credits ?? false, unlimited: false, balance: '0' } });
+  } else if ('login' in step) claudeError('authentication_failed', null, CLAUDE_LOGINS[step.login]);
+  else if ('apiError' in step) claudeError(step.apiError, null, step.text);
+  else if ('holdWriterLock' in step) {
+    // Held by a child, so it goes a moment after this process does, as a real writer lock can. With
+    // releaseFile it stays until that file appears, and out of core's sweep of this terminal's scope.
+    const lock = join(root, '.codex', 'thread-writer-locks', `${vendor.id}.lock`);
+    mkdirSync(dirname(lock), { recursive: true });
+    const { HC_SCOPE, ...env } = process.env;
+    const holder = step.releaseFile ? ['sh', '-c', 'until [ -e "$0" ]; do sleep 0.02; done', step.releaseFile] : ['tail', `--pid=${process.pid}`, '-f', '/dev/null'];
+    spawn('flock', ['-x', lock, ...holder], { detached: true, stdio: 'ignore', env }).unref();
+    while (!existsSync(lock) || !readFileSync('/proc/locks', 'utf8').includes(`:${statSync(lock).ino} `)) await sleep(10);
+  } else if ('account' in step) appendFileSync(step.account, `${account}\n`);
+}
+
+// Text on the screen before the transcript starts, such as a resumed history or a task quoted back.
+if (parsed.preamble) {
+  process.stdout.write(`${parsed.preamble}\r\n`);
+  await sleep(parsed.startDelayMs ?? 0);
+}
+
+// A Codex home new to the session hook stops here before the agent starts, its transcript silent.
+if (parsed.hookReview) {
+  process.stdout.write('1 hook needs review. Press t to trust.\r\n');
+  while (!allInput.includes('t') || !allInput.includes('\x1b')) await sleep(20);
+}
+
+if (as) {
+  mkdirSync(dirname(vendor.path), { recursive: true });
+  // Kept open for the life of the process, which is how a real Codex is found.
+  vendor.fd = openSync(vendor.path, 'a');
+  if (as === 'claude') {
+    // As Claude Code does for each running process: how a lead's model is found.
+    const stat = readFileSync(`/proc/${process.pid}/stat`, 'utf8');
+    const sessions = join(root, '.claude', 'sessions');
+    mkdirSync(sessions, { recursive: true });
+    writeFileSync(join(sessions, `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: vendor.id, cwd: process.cwd(), procStart: stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19], version: '2.1.318', kind: 'interactive' }));
+    claudeUser(prompt);
+  }
+  else {
+    if (!vendor.resumed) write({ type: 'session_meta', payload: { id: vendor.id, cwd: process.cwd(), cli_version: '0.166.0' } });
+    codexEvent({ type: 'task_started', turn_id: randomUUID() });
+    codexItem({ type: 'message', role: 'user', content: [{ type: 'input_text', text: prompt }] });
+  }
+}
+
+for (const step of steps) await run(step);
+await new Promise(() => {});

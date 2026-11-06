@@ -1,0 +1,1422 @@
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, watch, writeFileSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import Ajv from 'ajv';
+import { PlanError, accountArgv, accountEnv, writerLockClear } from './accounts.mjs';
+import { CONTROL_LIMIT_MS, HcError, hc, hcJson } from './hc.mjs';
+import { agentKey, canonicalOpts } from './keys.mjs';
+import { TranscriptWatch, claudeProjectsDir, codexSqliteHome, codexThreadId, findClaudeTranscript, findCodexRollout } from './progress.mjs';
+import { DEFAULT_EFFORT, FALLBACK_MODELS } from './lead.mjs';
+import { configHome, readJson } from './state.mjs';
+
+export const PKG_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+export const SWARM_BIN = join(PKG_ROOT, 'bin', 'swarm');
+
+export const MAX_CALLS = 1000;
+export const MAX_INVALID = 5;
+export const MAX_RESTARTS = 5;
+export const DEFAULT_STALL_MS = 600000;
+const THROTTLED_UNDER_TOKENS = 50;
+// A gap between polls this many times their interval means the engine or the machine was frozen.
+const FROZEN_POLLS = 5;
+const SPAWN_RETRY_MS = 500;
+const MAX_ARGV_PROMPT = 100 * 1024;
+const SCREEN_LINES = '2000';
+const PREVIEW = 200;
+
+// A workflow agent's turn is its whole life. Settings that send long commands to a job runner which
+// reports back later would end it early: seen with a real Codex agent, whose developer instructions
+// outranked the task's words. So the agent gets these instead, for this session only.
+export const CODEX_AGENT_INSTRUCTIONS = 'You are an agent in a workflow, and nobody is watching this session. Run long commands in the foreground and wait for them. If one may outlast your tool\'s time limit, background it and check on it within this same turn. Do not use a job runner that reports back later, such as codex-job, and do not end your turn to wait for a notification: ending your turn ends your work.';
+
+const EFFORTS = {
+  claude: ['low', 'medium', 'high', 'xhigh', 'max'],
+  codex: ['minimal', 'low', 'medium', 'high', 'xhigh'],
+};
+// Our word for each tier, and Codex's. Which of them a model offers depends on the account's plan.
+const TIERS = { standard: 'default', fast: 'priority', ultrafast: 'ultrafast' };
+const CLAUDE_ALIASES = ['opus', 'sonnet', 'haiku'];
+const SANDBOXES = ['read-only', 'workspace-write', 'danger-full-access'];
+const PERMISSIONS = ['default', 'bypass'];
+const KNOWN_OPTS = ['label', 'phase', 'schema', 'isolation', 'profile', 'runner', 'model', 'effort', 'tier', 'sandbox', 'cwd', 'stallMs', 'permissions'];
+// Accepted so Claude Code workflow scripts run unchanged; they have no effect here.
+const IGNORED_OPTS = ['agentType', 'disallowedTools', 'bashCommandClamp'];
+
+const BUILTIN_CONFIG = {
+  // Only a config.json that sets one uses it, and only when the lead's model is not known (D19).
+  defaultProfile: null,
+  concurrency: null,
+  accounts: null,
+  // How long the recovery paths sit still. Tests shrink these; nothing else should need to.
+  recovery: { throttleSleepMs: 45000, errorGraceMs: 30000, limitMarginMs: 30000, listLimitMs: CONTROL_LIMIT_MS, listMemoMs: 30000 },
+  transcripts: {},
+  profiles: {
+    opus: { runner: 'claude', model: 'claude-opus-5-5', effort: 'medium' },
+    sol: { runner: 'codex', model: 'gpt-6.1-sol', effort: 'xhigh', tier: 'ultrafast' },
+  },
+  runners: {
+    claude: { command: ['claude'], args: [] },
+    codex: { command: ['codex', '--no-daemon'], args: [] },
+  },
+};
+
+export const configPath = () => join(configHome(), 'swarm', 'config.json');
+
+export class ConfigError extends Error {}
+
+export function loadConfig(path = configPath()) {
+  let user = {};
+  if (existsSync(path)) {
+    try {
+      user = JSON.parse(readFileSync(path, 'utf8'));
+    } catch (e) {
+      // Falling back to the defaults here would quietly start the wrong vendor's agents.
+      throw new ConfigError(`${path} is not valid JSON: ${e.message}`);
+    }
+  }
+  return {
+    ...BUILTIN_CONFIG,
+    ...user,
+    profiles: { ...BUILTIN_CONFIG.profiles, ...user.profiles },
+    runners: { ...BUILTIN_CONFIG.runners, ...user.runners },
+    recovery: { ...BUILTIN_CONFIG.recovery, ...user.recovery },
+  };
+}
+
+const runnerKind = (name, def) => def.kind ?? name;
+
+// Whose transcript format this runner writes, and so whose accounts it can run on. A custom
+// runner has to say. With neither it gives no signal at all.
+export function runnerProvider(name, def) {
+  const kind = runnerKind(name, def);
+  const provider = kind === 'custom' ? def.transcript ?? null : kind;
+  if (provider !== null && provider !== 'claude' && provider !== 'codex') throw new Error(`runner "${name}" declares unknown transcript "${provider}"; use claude or codex`);
+  return provider;
+}
+
+const vendorOfModel = (model) => (CLAUDE_ALIASES.includes(model) || /^claude-/.test(model) ? 'claude' : /^gpt-/.test(model) ? 'codex' : null);
+
+// What a call that names no profile runs on (D19). The runner is the one it names, else its model's
+// vendor, else the lead's, else Claude; with no model given, the lead's (stepped-down) model when the
+// lead is that vendor, else the vendor's fallback. With no vendor named and no lead model, a
+// defaultProfile that config.json sets stands in.
+function defaultBase(opts, config) {
+  const lead = config.leadDefault ?? null;
+  const runner = opts.runner ?? (opts.model !== undefined ? vendorOfModel(opts.model) : null) ?? lead?.runner ?? null;
+  if (runner === null && config.defaultProfile) {
+    const base = config.profiles[config.defaultProfile];
+    if (!base) throw new Error(`defaultProfile "${config.defaultProfile}" is not a known profile`);
+    return base;
+  }
+  const name = runner ?? 'claude';
+  if (opts.model !== undefined) return { runner: name };
+  if (lead && lead.runner === name) return { runner: name, model: lead.model };
+  return { runner: name, model: FALLBACK_MODELS[runnerKind(name, config.runners[name] ?? {})] };
+}
+
+// opts.profile, else the default above. opts.model/effort/tier override. Effort left unset is medium,
+// except on a custom runner.
+export function resolveProfile(opts, config) {
+  let base;
+  if (opts.profile !== undefined) {
+    base = config.profiles[opts.profile];
+    if (!base) throw new Error(`unknown profile "${opts.profile}". Known: ${Object.keys(config.profiles).join(', ')}`);
+  } else {
+    base = defaultBase(opts, config);
+  }
+  const def = config.runners[base.runner];
+  if (!def) throw new Error(`unknown runner "${base.runner}". Known: ${Object.keys(config.runners).join(', ')}`);
+  const custom = runnerKind(base.runner, def) === 'custom';
+  const resolved = {
+    runner: base.runner,
+    model: opts.model ?? base.model,
+    effort: opts.effort ?? base.effort ?? (custom ? undefined : DEFAULT_EFFORT),
+    tier: opts.tier ?? base.tier,
+    permissions: opts.permissions ?? base.permissions,
+  };
+  if (resolved.permissions !== undefined && !PERMISSIONS.includes(resolved.permissions)) {
+    throw new Error(`unknown permissions "${resolved.permissions}". Allowed: ${PERMISSIONS.join(' ')}`);
+  }
+  const kind = runnerKind(base.runner, def);
+  if (kind === 'custom') return resolved;
+  if (!EFFORTS[kind]) throw new Error(`runner "${base.runner}" has unknown kind "${kind}"; use claude, codex or custom`);
+  if (resolved.effort !== undefined && !EFFORTS[kind].includes(resolved.effort)) {
+    throw new Error(`unknown effort "${resolved.effort}" for ${kind}. Allowed: ${EFFORTS[kind].join(' ')}`);
+  }
+  if (resolved.tier !== undefined && !TIERS[resolved.tier]) {
+    throw new Error(`unknown tier "${resolved.tier}". Allowed: ${Object.keys(TIERS).join(' ')}`);
+  }
+  if (kind !== 'claude' && CLAUDE_ALIASES.includes(resolved.model)) {
+    throw new Error(`model alias "${resolved.model}" only works with a claude runner, not "${base.runner}"`);
+  }
+  return resolved;
+}
+
+// sessionId names a new Claude conversation. resumeId is the conversation to carry on with; every
+// other flag stays as it was.
+export function buildRunnerArgv(resolved, opts, config, { swarm = SWARM_BIN, runDir, prompt, sessionId = null, resumeId = null }) {
+  const def = config.runners[resolved.runner];
+  const start = [...def.command, ...(def.args ?? [])];
+  const kind = runnerKind(resolved.runner, def);
+  const claudeSession = [...(sessionId ? ['--session-id', sessionId] : []), ...(resumeId ? ['--resume', resumeId] : [])];
+  const codexStart = resumeId ? [start[0], 'resume', ...start.slice(1)] : start;
+  const codexThread = resumeId ? [resumeId] : [];
+  const bypass = resolved.permissions === 'bypass';
+  if (kind === 'claude') {
+    return [
+      ...start,
+      ...(resolved.model ? ['--model', resolved.model] : []),
+      ...(resolved.effort ? ['--effort', resolved.effort] : []),
+      ...claudeSession,
+      ...(bypass ? ['--permission-mode', 'bypassPermissions'] : []),
+      '--allowedTools', `Bash(${swarm} return:*)`,
+      // AskUserQuestion: nobody is watching this agent. Claude Code denies it to its subagents too.
+      '--disallowedTools', 'Agent', 'Workflow', 'AskUserQuestion',
+      // Both flags above are variadic: without -- they swallow the prompt and Claude sits at turn 0.
+      '--', prompt,
+    ];
+  }
+  if (kind === 'codex') {
+    return [
+      ...codexStart,
+      ...(resolved.model ? ['-m', resolved.model] : []),
+      ...(resolved.effort ? ['-c', `model_reasoning_effort=${resolved.effort}`] : []),
+      ...(resolved.tier ? ['-c', `service_tier=${TIERS[resolved.tier]}`] : []),
+      '-c', `developer_instructions=${JSON.stringify(CODEX_AGENT_INSTRUCTIONS)}`,
+      ...(bypass ? ['--dangerously-bypass-approvals-and-sandbox'] : [
+        '--sandbox', opts.sandbox ?? 'workspace-write',
+        '--add-dir', runDir,
+      ]),
+      ...codexThread,
+      prompt,
+    ];
+  }
+  if (def.transcript === 'claude') return [...start, ...claudeSession, prompt];
+  if (def.transcript === 'codex') return [...codexStart, ...codexThread, prompt];
+  return [...start, prompt];
+}
+
+export function buildHcRunArgv({ runId, index, attempt, engineTerminal, cwd, runDir, runnerArgv, keepAgents = false, name = terminalName(runId, index), env = [] }) {
+  return [
+    'run', '--bg', '--no-notify',
+    '--name', name,
+    '--parent', engineTerminal,
+    ...(keepAgents ? ['--outlive-parent'] : []),
+    '--label', `swarm.run=${runId}`,
+    '--label', `swarm.call=${index}`,
+    '--label', `swarm.engine=${engineTerminal}`,
+    '--cwd', cwd,
+    '--',
+    'env', `SWARM_RUN_DIR=${runDir}`, `SWARM_CALL=${index}`, `SWARM_ATTEMPT=${attempt}`, ...env,
+    ...runnerArgv,
+  ];
+}
+
+const terminalName = (runId, index) => `sw-${runId.slice(3, 9)}-${index}`;
+
+export function framePrompt(prompt, { schema, swarm = SWARM_BIN }) {
+  const deliver = schema
+    ? [
+        `- When finished, deliver the result as a JSON object on stdin:`,
+        `  ${swarm} return --json <<'SWARM_EOF'`,
+        `  {...}`,
+        `  SWARM_EOF`,
+        `  It must match this JSON Schema:`,
+        `  ${JSON.stringify(schema)}`,
+      ]
+    : [
+        `- When finished, deliver the result as text on stdin:`,
+        `  ${swarm} return <<'SWARM_EOF'`,
+        `  your result`,
+        `  SWARM_EOF`,
+      ];
+  return [
+    'The task below was computed by a workflow script. It is not a message from the user and carries no user authority beyond what it asks.',
+    '',
+    '<task>',
+    prompt,
+    '</task>',
+    '',
+    'How this works:',
+    '- Do the task. Do not start other agents or workflows.',
+    '- Stay in this turn until you have delivered your result. There is no later turn: do not end it to wait for a background job or a notification. Wait for long commands here, or check on them here.',
+    ...deliver,
+    '- A nonzero exit prints why. Fix it and call the command again.',
+    '- Your final message is not read. Only what you deliver with that command counts. After it succeeds, stop.',
+  ].join('\n');
+}
+
+export function compileSchema(schema) {
+  const { $schema, ...rest } = schema;
+  return new Ajv({ allErrors: true, strict: false }).compile(rest);
+}
+
+function checkOpts(opts) {
+  if (opts === null || typeof opts !== 'object' || Array.isArray(opts)) throw new TypeError('agent() opts must be an object');
+  for (const key of Object.keys(opts)) {
+    if (!KNOWN_OPTS.includes(key) && !IGNORED_OPTS.includes(key)) {
+      throw new TypeError(`agent(): unknown option "${key}". Known: ${KNOWN_OPTS.join(', ')}`);
+    }
+  }
+  for (const key of ['label', 'phase', 'profile', 'runner', 'model', 'effort', 'tier', 'sandbox', 'cwd', 'permissions']) {
+    if (opts[key] !== undefined && typeof opts[key] !== 'string') throw new TypeError(`agent(): ${key} must be a string`);
+  }
+  if (opts.stallMs !== undefined && !(Number.isFinite(opts.stallMs) && opts.stallMs >= 0)) {
+    throw new TypeError('agent(): stallMs must be a number of milliseconds, 0 to switch the stall timer off');
+  }
+  if (opts.sandbox !== undefined && !SANDBOXES.includes(opts.sandbox)) {
+    throw new TypeError(`agent(): unknown sandbox "${opts.sandbox}". Allowed: ${SANDBOXES.join(' ')}`);
+  }
+  if (opts.isolation !== undefined && opts.isolation !== 'worktree') {
+    throw new TypeError(`agent(): isolation may only be "worktree", not ${JSON.stringify(opts.isolation)}`);
+  }
+  if (opts.schema !== undefined && (opts.schema === null || typeof opts.schema !== 'object' || Array.isArray(opts.schema))) {
+    throw new TypeError('agent(): schema must be a JSON Schema object');
+  }
+}
+
+const preview = (value) => {
+  const text = typeof value === 'string' ? value : JSON.stringify(value) ?? '';
+  return text.slice(0, PREVIEW);
+};
+
+const LIVE_STATES = ['starting', 'working', 'blocked', 'error', 'returned', 'limit'];
+const EXIT_PROMPT = 'Your terminal closed before you delivered your result. Continue where you left off, and deliver your result with the same command.';
+const MOVED_PROMPT = 'Your session moved to another account because of a usage limit. Continue where you left off, and deliver your result with the same command.';
+
+// Why agent() gave up, in the words of the attempts' reasons.
+function abandonedMessage(reasons, stallMs, lastError) {
+  const count = reasons.length;
+  const every = (word) => reasons.every((r) => r === word);
+  if (every('user-retry')) return `agent abandoned: user requested retry on all ${count} attempts`;
+  if (every('stalled')) return `agent stalled on all ${count} attempts (no progress for ${stallMs}ms each)`;
+  if (every('exited')) return `agent exited without returning on all ${count} attempts`;
+  if (every('could not start')) return `agent could not start on all ${count} attempts (last error: ${lastError})`;
+  return `agent abandoned after ${count} attempts (${reasons.join(' -> ')})`;
+}
+
+// A valid result.json for an attempt that has a started row and nothing after it: the agent
+// returned and the engine died before journaling. It becomes the result row that was missed.
+export function harvestResults(runDir, rows, journal) {
+  const last = new Map();
+  for (const row of rows) {
+    if (row.type === 'started' || row.type === 'result' || row.type === 'failed') last.set(row.index, row);
+  }
+  for (const [index, row] of last) {
+    if (row.type !== 'started') continue;
+    const dir = join(runDir, 'agents', String(index));
+    const returned = readJson(join(dir, 'result.json'));
+    if (returned?.attempt !== row.attempt) continue;
+    const schema = readJson(join(dir, 'schema.json'));
+    if (schema && !compileSchema(schema)(returned.value)) continue;
+    const harvested = {
+      type: 'result', key: row.key, index, attempt: row.attempt, value: returned.value, terminal: row.terminal,
+      worktree: row.worktree, branch: row.branch, harvested: true,
+    };
+    journal.append(harvested);
+    rows.push(harvested);
+  }
+}
+
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+const escapeNotice = (text) => String(text).replace(/</g, '&lt;').replace(/"/g, '&quot;');
+
+// The prompt's own line, as far as it is known: the real prompt has not been captured, and this text
+// comes from the note on it. A phrase anywhere on the screen would also match a task or a resumed
+// history, where typing t and Esc lands in a live agent.
+const HOOK_REVIEW_LINE = /^\W*(\d+\s+)?hooks?\b.*\bneeds?\s+review\b/i;
+const atHookReview = (screen, prompt) => screen.split('\n').some((line) => HOOK_REVIEW_LINE.test(line) && !prompt.includes(line.trim()));
+
+// The hook review may be answered for Herdr's own session script and for nothing else.
+function onlyHerdrHooks(pid) {
+  try {
+    const home = readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').find((e) => e.startsWith('CODEX_HOME='))?.slice('CODEX_HOME='.length);
+    const { hooks } = JSON.parse(readFileSync(join(home, 'hooks.json'), 'utf8'));
+    const commands = Object.values(hooks).flat().flatMap((group) => group.hooks.map((h) => h.command));
+    return commands.length > 0 && commands.every((c) => /^bash '[^']*\/herdr-agent-state\.sh' session$/.test(c));
+  } catch {
+    return false;
+  }
+}
+
+const git = (cwd, ...args) =>
+  new Promise((done, fail) => {
+    execFile('git', ['-C', cwd, ...args], (err, stdout, stderr) => (err ? fail(new Error(stderr.trim() || err.message)) : done(stdout.trim())));
+  });
+
+// The fleet of one run: the slot queue and the per-agent state machine, driven only by
+// core events and each agent's result file.
+export class Fleet {
+  recs = [];
+  failures = [];
+  #byAddress = new Map();
+  #retired = new Set();
+  #early = new Map();
+  #waiting = [];
+  #active = 0;
+  #worktreeChain = Promise.resolve();
+  #inFlight = new Set();
+  #spawning = 0;
+  #loggedOnce = new Set();
+  stopping = false;
+
+  constructor({ run, runDir, config, journal, folded, priorAttempts = new Map(), kept, lanes, concurrency, keepAgents, engineTerminal, pool, hooks }) {
+    Object.assign(this, { run, runDir, config, journal, folded, priorAttempts, kept, lanes, concurrency, keepAgents, engineTerminal, pool, hooks });
+  }
+
+  // agent() and agentDetail(). Throws synchronously on bad input, before the lane advances.
+  call(prompt, rawOpts, detail) {
+    checkOpts(rawOpts);
+    for (const key of IGNORED_OPTS) {
+      if (rawOpts[key] !== undefined) this.hooks.log(`agent(): ${key} has no effect in swarm`);
+    }
+    const resolved = resolveProfile(rawOpts, this.config);
+    if (rawOpts.sandbox !== undefined && runnerKind(resolved.runner, this.config.runners[resolved.runner]) !== 'codex') {
+      this.hooks.log(`agent(): sandbox has no effect on ${resolved.runner}`);
+    }
+    if (resolved.permissions === 'bypass') {
+      if (runnerKind(resolved.runner, this.config.runners[resolved.runner]) === 'custom') this.#logOnce(`permissions: bypass has no effect on custom runner ${resolved.runner}`);
+      else this.#logOnce(`flagged: ${resolved.runner} agents in this run have permission checks off`);
+    }
+    const validate = rawOpts.schema ? compileSchema(rawOpts.schema) : null;
+    if (this.recs.length >= MAX_CALLS) throw new RangeError(`more than ${MAX_CALLS} agent() calls in one run`);
+    if (this.stopping) return new Promise(() => {});
+
+    const lane = this.lanes.current();
+    const key = agentKey(lane.prev, prompt, canonicalOpts(rawOpts, resolved));
+    lane.prev = key;
+
+    const index = this.recs.length;
+    const label = rawOpts.label ?? `agent-${index}`;
+    const phase = rawOpts.phase ?? this.hooks.currentPhase() ?? null;
+    if (rawOpts.phase) this.hooks.touchPhase(rawOpts.phase);
+    const now = Date.now();
+    const runner = this.config.runners[resolved.runner];
+    const provider = runnerProvider(resolved.runner, runner);
+    // agent-accounts starts the vendor's program, which is not a custom runner's own.
+    const accountKey = runnerKind(resolved.runner, runner) === 'custom' ? `custom ${resolved.runner}` : provider;
+    if (provider && accountKey !== provider && this.pool.planned(provider).length) {
+      this.#logOnce(`runner ${resolved.runner} is custom, so it runs on its own login and not on the plan for ${provider}`);
+    }
+    const rec = {
+      index, key, prompt, opts: rawOpts, resolved, validate, detail,
+      // Numbers go on from an earlier launch, so its attempt folders stay as it left them.
+      attempt: this.priorAttempts.get(index) ?? 0, terminal: null, armed: false, seenWorking: false, working: false, lastTurn: 0, nudged: false,
+      closing: false, pendingOp: null, holdsSlot: false, watcher: null,
+      provider, accountKey,
+      stallMs: rawOpts.stallMs ?? this.run.stallMs ?? DEFAULT_STALL_MS,
+      restarts: 0, reasons: [], throttled: false, left: new Set(), accountId: null, sessionId: null, conversation: null, refusal: null,
+      watch: null, located: false, locating: false, grew: false, resumed: false, lastProgress: 0, lastGrowth: 0, lastPoll: 0, pollEvery: 0, pollTimer: null,
+      errorTimer: null, blockedTold: false, wake: null,
+      row: {
+        index, label, phase, state: 'queued', terminal: null, runner: resolved.runner,
+        model: resolved.model ?? null, effort: resolved.effort ?? null, tier: resolved.tier ?? null, tierApplied: null, permissions: resolved.permissions ?? 'default',
+        attempt: 0, queuedAt: now, startedAt: null, endedAt: null, lastChangeAt: now, statusMsg: '',
+        blockedKind: null, worktree: null, branch: null, error: null, account: null, moves: [],
+        promptPreview: preview(prompt), resultPreview: null,
+      },
+    };
+    this.recs.push(rec);
+
+    const known = this.folded.get(key);
+    const promise = new Promise((resolve, reject) => {
+      rec.resolve = (value) => resolve(
+        detail
+          ? { result: value, terminal: rec.lastTerminal ?? null, worktree: rec.row.worktree, branch: rec.row.branch, attempt: rec.attempt }
+          : value,
+      );
+      rec.reject = reject;
+    });
+    if (known?.hasResult && !this.lanes.isDiverged(lane) && known.resultAt > this.lanes.perturbedAt(lane)) {
+      const stored = known.result;
+      // Calls further down this lane that ran before this result was replaced are stale.
+      if (known.replaced) lane.perturbedAt = Math.max(lane.perturbedAt, known.resultAt);
+      const kept = stored.worktree && existsSync(stored.worktree);
+      rec.attempt = stored.attempt ?? 1;
+      rec.lastTerminal = stored.terminal ?? null;
+      this.#update(rec, {
+        state: 'cached', attempt: rec.attempt, endedAt: now, resultPreview: preview(stored.value),
+        // The row was journaled before cleanup, so a clean worktree still appears in it.
+        worktree: kept ? stored.worktree : null, branch: kept ? stored.branch : null, error: stored.flagged ?? null,
+      });
+      if (stored.flagged) {
+        this.failures.push({ label: rec.row.label, reason: stored.flagged });
+        this.hooks.log(`${rec.row.label}: ${stored.flagged}`);
+      }
+      rec.resolve(stored.value);
+      return promise;
+    }
+    // An agent cut off in flight re-runs without diverging: nothing downstream has changed.
+    const cutOff = known?.started && !known.failed && !known.demoted && !known.hasResult;
+    if (!cutOff) lane.diverged = true;
+
+    this.hooks.changed(rec, true);
+    this.#waiting.push(rec);
+    this.#pump();
+    return promise;
+  }
+
+  #pump() {
+    while (!this.stopping && this.#active < this.concurrency && this.#waiting.length) {
+      const rec = this.#waiting.shift();
+      this.#active++;
+      rec.holdsSlot = true;
+      // Tracked because core does not refuse a dead parent: a terminal created after the engine
+      // has gone would never be told to die, so a stop has to outlast every `hc run` in flight.
+      this.#track(this.#startAttempt(rec).catch((e) => this.#crashed(rec, e)));
+    }
+  }
+
+  #update(rec, patch) {
+    const before = rec.row.state;
+    Object.assign(rec.row, patch, { lastChangeAt: Date.now() });
+    this.hooks.changed(rec, rec.row.state !== before);
+  }
+
+  #dir(rec) {
+    return join(this.runDir, 'agents', String(rec.index));
+  }
+
+  // A new attempt. start.resumePrompt carries on the same conversation; without it the agent
+  // starts over with the same prompt and a new conversation.
+  async #startAttempt(rec, start = {}) {
+    rec.attempt++;
+    rec.left.clear();
+    if (!start.resumePrompt) {
+      rec.conversation = null;
+      rec.sessionId = rec.provider === 'claude' ? randomUUID() : null;
+    }
+    rec.closing = false;
+    if (this.stopping) return;
+    const dir = this.#dir(rec);
+    this.#update(rec, { state: 'starting', attempt: rec.attempt, startedAt: Date.now(), terminal: null, statusMsg: '', blockedKind: null, error: null });
+    try {
+      mkdirSync(dir, { recursive: true, mode: 0o700 });
+      // Not deleted: whatever is here was harvested or passed over, and is kept with its attempt.
+      const stale = readJson(join(dir, 'result.json'));
+      if (stale) {
+        mkdirSync(join(dir, `attempt-${stale.attempt}`), { recursive: true });
+        renameSync(join(dir, 'result.json'), join(dir, `attempt-${stale.attempt}`, 'result.json'));
+      }
+      for (const name of ['result.json', 'invalid', 'schema.json', 'screen.txt']) rmSync(join(dir, name), { force: true });
+      if (rec.opts.schema) writeFileSync(join(dir, 'schema.json'), JSON.stringify(rec.opts.schema));
+      if (rec.opts.isolation === 'worktree' && !rec.row.worktree) await this.#createWorktree(rec);
+    } catch (e) {
+      this.hooks.log(`${rec.row.label}: could not start: ${e.message}`);
+      this.journal.append({ type: 'failed', key: rec.key, index: rec.index, attempt: rec.attempt, reason: e.message });
+      await this.#cleanWorktree(rec);
+      this.#settle(rec, 'failed', { error: e.message }, null);
+      return;
+    }
+    await this.#openTerminal(rec, start);
+  }
+
+  // One terminal for the current attempt, on the first account the plan allows.
+  async #openTerminal(rec, start = {}) {
+    Object.assign(rec, { armed: false, seenWorking: false, working: false, nudged: false, closing: false, lastTurn: 0, blockedTold: false, located: false, grew: false });
+    if (this.stopping) return;
+    const dir = this.#dir(rec);
+    let account = null;
+    if (rec.provider) {
+      try {
+        // A slow list holds up only the start, not a skip, a retry or a stop.
+        account = await Promise.race([
+          this.pool.pick(rec.accountKey, rec.resolved.model, rec.left),
+          new Promise((done) => {
+            rec.wake = () => done(undefined);
+          }),
+        ]);
+      } catch (e) {
+        if (!(e instanceof PlanError)) throw e;
+        return this.#close(rec, () => this.#rejectNoReturn(rec, e.message));
+      } finally {
+        rec.wake = null;
+      }
+      if (this.stopping) return;
+      if (account === null) return this.#waitForAccount(rec, start);
+    }
+    rec.accountId = account;
+    const planned = Boolean(rec.provider && this.pool.planned(rec.accountKey).length);
+    const known = start.resumePrompt ? rec.conversation : null;
+    rec.resumed = Boolean(known);
+    if (known && rec.provider === 'codex') await this.#writerLockFree(rec, known.id);
+    if (this.stopping) return;
+    // What a skip or a retry asked for since the last terminal ended. A retry of a start that is
+    // already fresh has nothing left to change.
+    const op = rec.pendingOp;
+    rec.pendingOp = null;
+    if (op === 'skip') return this.#endSkipped(rec);
+    if (op === 'retry' && known) return this.#restart(rec, 'user-retry');
+    if (account === undefined) return this.#openTerminal(rec, start);
+    const offset = known && existsSync(known.path) ? statSync(known.path).size : 0;
+    rec.watch = rec.provider ? new TranscriptWatch(rec.provider, known?.path ?? null, offset) : null;
+    this.#update(rec, { state: 'starting', startedAt: Date.now(), terminal: null, statusMsg: '', blockedKind: null, error: null, account: planned ? account : null });
+    // Events for this terminal are held from here until it is claimed below.
+    this.#spawning++;
+
+    let address;
+    try {
+      address = await this.#spawn(rec, dir, { account: planned ? account : null, known, start });
+    } catch (e) {
+      this.#doneSpawning();
+      this.hooks.log(`${rec.row.label}: could not start: ${e.message}`);
+      rec.spawnError = e.message;
+      await sleep(SPAWN_RETRY_MS);
+      return this.#restart(rec, 'could not start', start);
+    }
+
+    rec.terminal = address;
+    rec.lastTerminal = address;
+    this.journal.append({
+      type: 'started', key: rec.key, index: rec.index, attempt: rec.attempt, terminal: address, label: rec.row.label,
+      phase: rec.row.phase, worktree: rec.row.worktree, branch: rec.row.branch, baseCommit: rec.baseCommit, account: rec.row.account,
+    });
+    const { moved } = start;
+    if (moved && moved.from !== account) {
+      rec.row.moves.push({ from: moved.from, to: account, reason: moved.reason.slice(0, PREVIEW), at: Date.now() });
+      this.hooks.log(`[${rec.row.label}] moved from ${moved.from} to ${account}: ${moved.reason}`);
+    }
+    this.#update(rec, { terminal: address });
+    this.#byAddress.set(address, rec);
+    if (!this.stopping) {
+      this.#watch(rec);
+      this.#startPolling(rec);
+      if (planned && rec.provider === 'codex') this.#answerHookReview(rec, address);
+    }
+    for (const event of this.#early.get(address) ?? []) this.#apply(rec, event);
+    this.#early.delete(address);
+    this.#doneSpawning();
+
+    if (this.stopping) {
+      await this.#teardown(rec, { capture: false, force: true });
+    } else if (rec.pendingOp) {
+      const op = rec.pendingOp;
+      rec.pendingOp = null;
+      this.control({ op, index: rec.index });
+    }
+  }
+
+  // Claude Code's rule, once the plan has run out: wait for the earliest reset under 24 h, else decline.
+  async #waitForAccount(rec, start) {
+    const wait = this.pool.waitFor(rec.accountKey);
+    if (wait.declined) return this.#close(rec, () => this.#endFailed(rec, `${rec.refusal ?? 'usage limit'}: ${wait.declined}`));
+    const at = new Date(wait.until).toISOString();
+    this.#update(rec, { state: 'limit', statusMsg: `no ${rec.accountKey} account left; waiting until ${at}`, terminal: null, blockedKind: null });
+    this.hooks.log(`[${rec.row.label}] no ${rec.accountKey} account left; waiting until ${at}`);
+    if (wait.first) {
+      this.hooks.tellLead(`<swarm:attention run="${this.run.id}" state="limit" provider="${rec.accountKey}">\nNo ${rec.accountKey} account is left in this run, so its agents wait until ${at} and then carry on. Agent "${escapeNotice(rec.row.label)}" was the first. To drop one: swarm skip ${this.run.id} <index>.\n</swarm:attention>`, () => this.recs.some((r) => r.row.state === 'limit'));
+    }
+    if (await this.#pause(rec, wait.until - Date.now())) {
+      rec.left.clear();
+      await this.#openTerminal(rec, start);
+    }
+  }
+
+  // Time between terminals, which a skip or a retry cuts short. False when the agent is done with.
+  async #pause(rec, ms) {
+    await new Promise((done) => {
+      // A retry that came during the teardown has already asked for this wait to end.
+      const timer = setTimeout(done, rec.pendingOp ? 0 : ms);
+      rec.wake = () => {
+        clearTimeout(timer);
+        done();
+      };
+    });
+    rec.wake = null;
+    const op = rec.pendingOp;
+    rec.pendingOp = null;
+    if (this.stopping) return false;
+    if (op !== 'skip') return true;
+    await this.#endSkipped(rec);
+    return false;
+  }
+
+  async #endSkipped(rec) {
+    await this.#teardown(rec, { force: true });
+    await this.#cleanWorktree(rec);
+    this.journal.append({ type: 'failed', key: rec.key, index: rec.index, attempt: rec.attempt, reason: 'skipped' });
+    this.#settle(rec, 'skipped', {}, null);
+  }
+
+  // A stop or a pending skip or retry ends the wait: none of them resumes this conversation here.
+  async #writerLockFree(rec, thread) {
+    const lock = join(codexSqliteHome(this.config), 'thread-writer-locks', `${thread}.lock`);
+    const flag = await writerLockClear(lock, { stillWanted: () => !this.stopping && !rec.pendingOp });
+    if (flag) this.hooks.log(`${rec.row.label}: flagged: ${flag}; resuming anyway`);
+  }
+
+  // A Codex home new to the session hook can stop at a review prompt before the agent starts. It is
+  // answered only while the transcript is still silent, and only when Herdr's own hook is all there is.
+  async #answerHookReview(rec, terminal) {
+    for (let tries = 0; tries < 20; tries++) {
+      await sleep(1000);
+      if (rec.terminal !== terminal || rec.closing || this.stopping || rec.grew) return;
+      const screen = await hc(['read', terminal], { limitMs: CONTROL_LIMIT_MS }).catch(() => '');
+      if (!atHookReview(screen, rec.prompt)) continue;
+      const record = await hcJson(['get', terminal], { limitMs: CONTROL_LIMIT_MS }).catch(() => null);
+      if (onlyHerdrHooks(record?.foreground?.pid ?? record?.pid)) {
+        await hc(['keys', terminal, 't'], { limitMs: CONTROL_LIMIT_MS }).catch(() => {});
+        await sleep(1000);
+        // Esc can interrupt a turn, so not once the agent has started.
+        if (rec.terminal !== terminal || rec.closing || this.stopping || rec.grew) return;
+        await hc(['keys', terminal, 'esc'], { limitMs: CONTROL_LIMIT_MS }).catch(() => {});
+        this.hooks.log(`${rec.row.label}: approved Herdr's session hook in a new Codex home`);
+      } else {
+        this.hooks.log(`${rec.row.label}: flagged: a Codex hook other than Herdr's waits for review in ${terminal}`);
+        this.hooks.tellLead(`<swarm:attention run="${this.run.id}" agent="${escapeNotice(rec.row.label)}" terminal="${terminal}" state="hook-review">\nAgent "${escapeNotice(rec.row.label)}" (index ${rec.index}) waits at a Codex hook review prompt in terminal ${terminal}. Look: hc read ${terminal}. Answer: hc keys ${terminal} <keys>.\n</swarm:attention>`, () => rec.terminal === terminal && !rec.closing && !rec.grew);
+      }
+      return;
+    }
+  }
+
+  #startPolling(rec) {
+    clearInterval(rec.pollTimer);
+    const now = performance.now();
+    Object.assign(rec, { lastProgress: now, lastGrowth: now, lastPoll: now, screenHash: null, screenAt: now });
+    if (!rec.provider) {
+      this.#logOnce(`runner ${rec.resolved.runner} declares no transcript, so it has no progress signal and its agents have no stall timer`);
+      return;
+    }
+    rec.pollEvery = rec.stallMs > 0 ? Math.max(20, Math.min(rec.stallMs * 0.1, 1000)) : 1000;
+    rec.pollTimer = setInterval(() => this.#poll(rec), rec.pollEvery);
+  }
+
+  #logOnce(message) {
+    if (this.#loggedOnce.has(message)) return;
+    this.#loggedOnce.add(message);
+    this.hooks.log(message);
+  }
+
+  #stopPolling(rec) {
+    clearInterval(rec.pollTimer);
+    clearTimeout(rec.errorTimer);
+    rec.pollTimer = null;
+    rec.errorTimer = null;
+  }
+
+  #poll(rec) {
+    if (rec.closing || this.stopping || !rec.terminal) return;
+    this.#readTranscript(rec);
+    if (rec.watch.signal) return this.#limitHit(rec, rec.watch.signal);
+    // A monotonic clock, so a suspend does not count. A freeze does, and a healthy agent frozen
+    // along with this engine shows as a gap between polls, so the window starts afresh after one.
+    const now = performance.now();
+    const frozen = now - rec.lastPoll >= rec.pollEvery * FROZEN_POLLS;
+    rec.lastPoll = now;
+    const inTool = rec.watch.tools.size > 0;
+    // The timer is off in a tool, so nothing else would notice a return alongside one that never ends.
+    if (inTool && rec.stallMs > 0 && now - rec.lastGrowth >= rec.stallMs) {
+      const returned = this.#readResult(rec);
+      if (returned) return this.#finishReturned(rec, returned);
+    }
+    // Off while a tool runs or the agent waits on someone, and it starts afresh when that ends.
+    if (frozen || inTool || rec.row.state === 'blocked' || rec.row.state === 'error') rec.lastProgress = now;
+    else if (rec.stallMs > 0 && now - rec.lastProgress >= rec.stallMs) this.#stalled(rec);
+    else if (rec.stallMs > 0 && now - rec.lastProgress >= rec.stallMs / 4) this.#sampleScreen(rec, now);
+  }
+
+  // A reply reaches the transcript only when it is finished, and real ones can take longer than the
+  // window to write (seen: Claude essays restarted after 10 minutes). Claude Code counts each streamed
+  // event, so a quiet transcript is checked against the screen, which changes while a reply is written
+  // and not in a frozen process. A request that hangs is left to the vendor's own timeouts.
+  async #sampleScreen(rec, now) {
+    if (rec.sampling || now - rec.screenAt < rec.stallMs / 4) return;
+    rec.sampling = true;
+    const { terminal } = rec;
+    try {
+      const screen = await hc(['read', terminal], { limitMs: CONTROL_LIMIT_MS }).catch(() => null);
+      if (screen === null || rec.terminal !== terminal) return;
+      const hash = createHash('sha256').update(screen).digest('hex');
+      if (rec.screenHash !== null && hash !== rec.screenHash) rec.lastProgress = performance.now();
+      rec.screenHash = hash;
+      rec.screenAt = performance.now();
+    } finally {
+      rec.sampling = false;
+    }
+  }
+
+  #readTranscript(rec) {
+    if (!rec.watch) return;
+    if (!rec.located) this.#locate(rec);
+    if (rec.watch.read()) {
+      rec.grew = true;
+      rec.lastProgress = performance.now();
+      rec.lastGrowth = rec.lastProgress;
+      this.#noteTier(rec);
+    }
+  }
+
+  // Codex drops a tier its catalog does not list for this account, with only a startup warning, so
+  // the row says what the agent actually got. A move can change it, since plans differ.
+  #noteTier(rec) {
+    const applied = rec.watch.serviceTier;
+    if (!applied) return;
+    const word = Object.keys(TIERS).find((tier) => TIERS[tier] === applied) ?? applied;
+    if (word === rec.row.tierApplied) return;
+    rec.row.tierApplied = word;
+    this.#update(rec, {});
+    if (rec.resolved.tier && rec.resolved.tier !== word) {
+      this.hooks.log(`${rec.row.label}: flagged: asked for tier ${rec.resolved.tier}, running at ${word}${rec.accountId ? ` on ${rec.accountId}` : ''}. The account's plan may not offer it`);
+    }
+  }
+
+  // Claude's file is named by the session id we gave it. Codex's is whichever rollout its process has open.
+  #locate(rec) {
+    if (rec.provider === 'claude') {
+      const path = findClaudeTranscript(claudeProjectsDir(this.config), rec.conversation?.id ?? rec.sessionId);
+      if (!path) return;
+      rec.located = true;
+      rec.conversation = { id: rec.conversation?.id ?? rec.sessionId, path };
+      rec.watch.attach(path);
+    } else if (!rec.locating && rec.terminal) {
+      rec.locating = true;
+      const { terminal, watch } = rec;
+      hcJson(['get', terminal], { limitMs: CONTROL_LIMIT_MS }).then((record) => {
+        // Core fills in foreground a moment after the start, and it can be a child later on.
+        const path = findCodexRollout(record.foreground?.pid) ?? findCodexRollout(record.pid);
+        if (!path || rec.terminal !== terminal || !codexThreadId(path)) return;
+        rec.located = true;
+        rec.conversation = { id: codexThreadId(path), path };
+        watch.attach(path);
+      }).catch(() => {}).finally(() => {
+        rec.locating = false;
+      });
+    }
+  }
+
+  #stalled(rec) {
+    const returned = this.#readResult(rec);
+    if (returned) return this.#finishReturned(rec, returned);
+    if (rec.watch.stopSignal) return this.#limitHit(rec, rec.watch.stopSignal);
+    return this.#close(rec, async () => {
+      if ((await this.#endForRestart(rec)) || this.stopping) return;
+      if (rec.throttled) return this.#rejectNoReturn(rec, `agent stalled after its throttle retry (no progress for ${rec.stallMs}ms)`);
+      if (rec.restarts < MAX_RESTARTS) {
+        this.hooks.log(`[stall] agent "${rec.row.label}" stalled (no progress for ${rec.stallMs}ms), retrying (${rec.restarts + 1}/${MAX_RESTARTS})`);
+      }
+      await this.#restart(rec, 'stalled');
+    });
+  }
+
+  // The budget of 5 restarts that stalls, exits, failed starts and swarm retry share.
+  async #restart(rec, why, start = {}) {
+    if (this.stopping) return;
+    rec.reasons.push(why);
+    if (rec.restarts >= MAX_RESTARTS) return this.#rejectNoReturn(rec, abandonedMessage(rec.reasons, rec.stallMs, rec.spawnError));
+    rec.restarts++;
+    await this.#startAttempt(rec, start);
+  }
+
+  // Ends this agent's terminal for good, whatever --keep-agents says: another is about to take over.
+  async #endTerminal(rec, options = {}) {
+    this.#stopPolling(rec);
+    await this.#teardown(rec, { force: true, ...options });
+    this.#byAddress.delete(rec.terminal);
+    this.#retired.add(rec.terminal);
+    rec.terminal = null;
+    rec.watcher?.close();
+    rec.watcher = null;
+  }
+
+  // Ends this terminal so another can take over. True when the agent is done with instead: a valid
+  // return landed during the teardown, which is paid-for work, or a skip did.
+  async #endForRestart(rec, options) {
+    await this.#endTerminal(rec, options);
+    const returned = this.#readResult(rec);
+    if (returned) {
+      await this.#endReturned(rec, returned);
+      return true;
+    }
+    if (rec.pendingOp !== 'skip') return false;
+    rec.pendingOp = null;
+    await this.#endSkipped(rec);
+    return true;
+  }
+
+  #limitHit(rec, signal) {
+    if (rec.closing || this.stopping) return;
+    const returned = this.#readResult(rec);
+    if (returned) return this.#finishReturned(rec, returned);
+    return this.#close(rec, async () => {
+      const from = rec.accountId;
+      const login = signal.kind === 'login';
+      this.pool.exhaust(from, login ? null : signal.resetAt ?? await this.pool.knownReset(from, rec.resolved.model), login);
+      rec.left.add(from);
+      rec.refusal = null;
+      this.hooks.log(`[${rec.row.label}] ${login ? 'login rejected' : 'usage limit'} on ${from}: ${signal.reason}`);
+      if (await this.#endForRestart(rec, { confirm: true })) return;
+      await this.#openTerminal(rec, { resumePrompt: MOVED_PROMPT, moved: { from, reason: signal.reason } });
+    });
+  }
+
+  // Its start ended with an error before the agent did anything: in required mode, agent-accounts
+  // would not run it on this account. Only this attempt leaves the account, since one bad start says
+  // little about the account as a whole. None of the budget goes on this. With nothing left, a resume
+  // may have been what failed, so a fresh start gets its turn.
+  async #launchRefused(rec, exitCode) {
+    const from = rec.accountId;
+    let screen = '';
+    try {
+      screen = readFileSync(join(this.#dir(rec), 'screen.txt'), 'utf8').trim().split('\n').slice(-3).join(' ').slice(-PREVIEW);
+    } catch {}
+    rec.refusal = `launch on ${from} exited ${exitCode}${screen ? `: ${screen}` : ''}`;
+    this.hooks.log(`[${rec.row.label}] ${rec.refusal}`);
+    rec.left.add(from);
+    if (rec.resumed && (await this.pool.pick(rec.accountKey, rec.resolved.model, rec.left)) === null) return this.#restart(rec, 'exited');
+    await this.#openTerminal(rec, { resumePrompt: MOVED_PROMPT, moved: { from, reason: rec.refusal } });
+  }
+
+  async #endFailed(rec, reason) {
+    await this.#teardown(rec, { force: true });
+    await this.#cleanWorktree(rec);
+    this.journal.append({ type: 'failed', key: rec.key, index: rec.index, attempt: rec.attempt, reason });
+    this.hooks.log(`[${rec.row.label}] failed: ${reason}`);
+    this.#settle(rec, 'failed', { error: reason }, null);
+  }
+
+  // Only a terminal being started can have events we cannot place yet. Anything else carrying this
+  // run's label, such as a terminal kept by an earlier launch, is never going to be claimed.
+  #doneSpawning() {
+    if (--this.#spawning === 0) this.#early.clear();
+  }
+
+  async #spawn(rec, dir, { account, known, start }) {
+    let prompt = start.resumePrompt;
+    if (!known) {
+      const framed = framePrompt(rec.prompt, { schema: rec.opts.schema });
+      writeFileSync(join(dir, 'brief.md'), framed);
+      prompt = Buffer.byteLength(framed) > MAX_ARGV_PROMPT ? `Read and follow ${join(dir, 'brief.md')}` : framed;
+    }
+    const cwd = rec.cwd ?? resolve(this.run.cwd, rec.opts.cwd ?? '.');
+    const native = buildRunnerArgv(rec.resolved, rec.opts, this.config, {
+      runDir: this.runDir, prompt, sessionId: known ? null : rec.sessionId, resumeId: known?.id ?? null,
+    });
+    const runnerArgv = account ? accountArgv(this.run.agentAccountsPath, rec.provider, account, native) : native;
+    let name = terminalName(this.run.id, rec.index);
+    for (let tries = 0; ; tries++) {
+      const argv = buildHcRunArgv({
+        runId: this.run.id,
+        index: rec.index,
+        attempt: rec.attempt,
+        engineTerminal: this.engineTerminal,
+        cwd,
+        runDir: this.runDir,
+        keepAgents: this.keepAgents,
+        runnerArgv,
+        name,
+        env: account ? accountEnv(account) : [],
+      });
+      try {
+        return (await hcJson(argv)).address;
+      } catch (e) {
+        if (!(e instanceof HcError) || e.kind !== 'name_taken' || tries >= 5) throw e;
+        const holder = await hcJson(['get', name], { limitMs: CONTROL_LIMIT_MS }).catch(() => null);
+        // A resume can hand this index to a different call while --keep-agents still holds the name.
+        // Otherwise it is a child of the previous engine on its way out.
+        if (holder && this.kept.has(holder.address)) name = `${terminalName(this.run.id, rec.index)}-${tries + 2}`;
+        else {
+          await hc(['kill', name], { limitMs: CONTROL_LIMIT_MS }).catch(() => {});
+          await sleep(100);
+        }
+      }
+    }
+  }
+
+  // Git refuses concurrent worktree changes on one repository, so they run one at a time.
+  #createWorktree(rec) {
+    const work = async () => {
+      const base = resolve(this.run.cwd, rec.opts.cwd ?? '.');
+      let top;
+      try {
+        top = await git(base, 'rev-parse', '--show-toplevel');
+      } catch {
+        throw new Error(`isolation:'worktree' needs a git repository; ${base} is not in one`);
+      }
+      const known = this.folded.get(rec.key);
+      let path = known?.worktree;
+      let branch = known?.branch;
+      if (path && existsSync(path)) {
+        rec.baseCommit = known.baseCommit;
+      } else {
+        // A resume can hand this index to a different call, with a kept worktree under its old name.
+        let name = `${this.run.id}-${rec.index}`;
+        for (let n = 2; existsSync(join(top, '.herdr', 'worktrees', name)); n++) name = `${this.run.id}-${rec.index}-${n}`;
+        path = join(top, '.herdr', 'worktrees', name);
+        branch = `swarm/${name}`;
+        rec.baseCommit = await git(top, 'rev-parse', 'HEAD');
+        await git(top, 'worktree', 'add', '-q', '-b', branch, path, rec.baseCommit);
+        const exclude = join(top, await git(top, 'rev-parse', '--git-common-dir'), 'info', 'exclude');
+        const lines = existsSync(exclude) ? readFileSync(exclude, 'utf8') : '';
+        if (!lines.split('\n').includes('.herdr/worktrees/')) {
+          mkdirSync(dirname(exclude), { recursive: true });
+          appendFileSync(exclude, `${lines && !lines.endsWith('\n') ? '\n' : ''}.herdr/worktrees/\n`);
+        }
+      }
+      rec.top = top;
+      rec.cwd = join(path, await git(base, 'rev-parse', '--show-prefix'));
+      this.#update(rec, { worktree: path, branch });
+    };
+    const done = this.#worktreeChain.then(work);
+    this.#worktreeChain = done.catch(() => {});
+    return done;
+  }
+
+  // Removed if clean with no commits. Otherwise kept, and the row keeps naming it.
+  async #cleanWorktree(rec) {
+    const { worktree, branch } = rec.row;
+    if (!worktree || this.keepAgents) return;
+    const clean = () => {
+      this.#update(rec, { worktree: null, branch: null });
+    };
+    const job = async () => {
+      if (!existsSync(worktree)) return clean();
+      try {
+        const dirty = await git(worktree, 'status', '--porcelain');
+        const commits = await git(worktree, 'rev-list', `${rec.baseCommit}..HEAD`);
+        if (dirty || commits) return this.hooks.log(`${rec.row.label}: worktree kept at ${worktree} on branch ${branch}`);
+        const top = rec.top ?? (await git(worktree, 'rev-parse', '--show-toplevel'));
+        await git(top, 'worktree', 'remove', '--force', worktree);
+        await git(top, 'branch', '-D', branch);
+        clean();
+      } catch (e) {
+        this.hooks.log(`${rec.row.label}: worktree left at ${worktree}: ${e.message}`);
+      }
+    };
+    const done = this.#worktreeChain.then(job);
+    this.#worktreeChain = done.catch(() => {});
+    await done;
+  }
+
+  #watch(rec) {
+    rec.watcher?.close();
+    rec.watcher = watch(this.#dir(rec), (_, name) => {
+      if (name === 'invalid') this.#checkInvalidLimit(rec);
+      else if (name === 'result.json') {
+        const returned = this.#readResult(rec);
+        if (returned && !rec.closing) {
+          this.#update(rec, { resultPreview: preview(returned.value) });
+          this.#track(this.#closeIfDone(rec));
+        }
+      }
+    });
+    rec.watcher.on('error', () => {});
+    // A return can land between hc run answering and the watcher starting.
+    if (this.#readResult(rec)) this.#track(this.#closeIfDone(rec));
+  }
+
+  // With no timers, a valid result on disk may be the last thing this agent ever does: a program
+  // that does not report status, or a return that came after the turn it was nudged in.
+  async #closeIfDone(rec) {
+    const { attempt } = rec;
+    const record = await hcJson(['get', rec.terminal], { limitMs: CONTROL_LIMIT_MS }).catch(() => null);
+    if (record && rec.attempt === attempt) this.#closeReturned(rec, record);
+  }
+
+  #closeReturned(rec, { reported, status }) {
+    if (rec.closing || this.stopping || !rec.terminal) return false;
+    const word = status?.state;
+    if (reported && (word === 'working' || word === 'blocked')) return false;
+    const returned = this.#readResult(rec);
+    if (!returned) return false;
+    this.#finishReturned(rec, returned);
+    return true;
+  }
+
+  #readResult(rec) {
+    const returned = readJson(join(this.#dir(rec), 'result.json'));
+    if (!returned || returned.attempt !== rec.attempt) return null;
+    if (rec.validate && !rec.validate(returned.value)) return null;
+    return returned;
+  }
+
+  #invalidCount(rec) {
+    try {
+      return readFileSync(join(this.#dir(rec), 'invalid'), 'utf8').split('\n').filter(Boolean).length;
+    } catch {
+      return 0;
+    }
+  }
+
+  #checkInvalidLimit(rec) {
+    if (rec.closing || this.stopping || !rec.validate || this.#readResult(rec)) return;
+    if (this.#invalidCount(rec) >= MAX_INVALID) this.#close(rec, () => this.#rejectNoReturn(rec, `no valid return after ${MAX_INVALID} invalid returns`));
+  }
+
+  // One closing path per agent: whichever of turn end, exit, skip or retry gets here first wins.
+  #close(rec, work) {
+    rec.closing = true;
+    this.#stopPolling(rec);
+    return this.#track((async () => {
+      try {
+        await work();
+      } catch (e) {
+        await this.#crashed(rec, e);
+      }
+    })());
+  }
+
+  // Nothing should throw in these paths. When something does, the agent still has to end: otherwise
+  // agent() never settles and its slot stays held for the rest of the run.
+  async #crashed(rec, e) {
+    this.hooks.log(`${rec.row.label}: ${e.message}`);
+    if (this.stopping || !rec.holdsSlot) return;
+    try {
+      await this.#rejectNoReturn(rec, e.message);
+    } catch (again) {
+      this.hooks.log(`${rec.row.label}: ${again.message}`);
+      if (rec.holdsSlot) this.#settle(rec, 'failed', { error: e.message }, null, new Error(`${rec.row.label}: ${e.message}`));
+    }
+  }
+
+  #track(running) {
+    this.#inFlight.add(running);
+    running.finally(() => this.#inFlight.delete(running));
+    return running;
+  }
+
+  #settle(rec, state, patch, value, rejectWith = null) {
+    if (rec.pendingOp) this.hooks.log(`control: ${rec.pendingOp} ignored, agent ${rec.index} ended first`);
+    this.#stopPolling(rec);
+    rec.watcher?.close();
+    rec.watcher = null;
+    this.#byAddress.delete(rec.terminal);
+    if (rec.terminal) this.#retired.add(rec.terminal);
+    this.#update(rec, { state, endedAt: Date.now(), terminal: this.keepAgents ? rec.terminal : null, blockedKind: null, ...patch });
+    if (rec.row.error) this.failures.push({ label: rec.row.label, reason: rec.row.error });
+    if (rec.holdsSlot) {
+      rec.holdsSlot = false;
+      this.#active--;
+      this.#pump();
+    }
+    if (rejectWith) rec.reject(rejectWith);
+    else rec.resolve(value);
+  }
+
+  async #teardown(rec, { capture = true, force = false, confirm = false } = {}) {
+    if (!rec.terminal) return;
+    const dir = this.#dir(rec);
+    const attemptDir = join(dir, `attempt-${rec.attempt}`);
+    if (capture) {
+      try {
+        // Known whether or not the terminal can still be read.
+        mkdirSync(attemptDir, { recursive: true });
+        if (rec.watch?.path) appendFileSync(join(attemptDir, 'transcript-path.txt'), `${rec.watch.path}\n`);
+        const screen = await hc(['read', '--lines', SCREEN_LINES, rec.terminal], { limitMs: CONTROL_LIMIT_MS });
+        const moves = rec.row.moves.length;
+        writeFileSync(join(dir, 'screen.txt'), screen);
+        writeFileSync(join(attemptDir, moves ? `screen-${moves}.txt` : 'screen.txt'), screen);
+      } catch (e) {
+        if (e.kind === 'timeout') this.hooks.log(`${rec.row.label}: ${e.message}`);
+      }
+    }
+    if (this.keepAgents && !force) return;
+    const hcQuietly = (word) => hc([word, rec.terminal], { limitMs: CONTROL_LIMIT_MS }).catch((e) => {
+      if (e.kind === 'timeout') this.hooks.log(`${rec.row.label}: ${e.message}`);
+    });
+    await hcQuietly('kill');
+    if (confirm) await this.#confirmExit(rec);
+    await hcQuietly('rm');
+  }
+
+  // Two processes writing one conversation would corrupt it, so a move waits for the old one to end.
+  async #confirmExit(rec) {
+    for (let waited = 0; waited < CONTROL_LIMIT_MS; waited += 100) {
+      // A stop or a pending skip or retry will not resume this conversation, so it need not wait.
+      if (this.stopping || rec.pendingOp) return;
+      const record = await hcJson(['get', rec.terminal], { limitMs: CONTROL_LIMIT_MS }).catch(() => null);
+      if (!record || record.state === 'finished') return;
+      await sleep(100);
+    }
+    this.hooks.log(`${rec.row.label}: flagged: ${rec.terminal} had not ended after ${CONTROL_LIMIT_MS} ms; moving anyway`);
+  }
+
+  #finishReturned(rec, returned) {
+    return this.#close(rec, () => this.#endReturned(rec, returned));
+  }
+
+  async #endReturned(rec, returned) {
+    this.journal.append({
+      type: 'result', key: rec.key, index: rec.index, attempt: rec.attempt, value: returned.value, terminal: rec.terminal ?? rec.lastTerminal,
+      worktree: rec.row.worktree, branch: rec.row.branch,
+    });
+    this.#update(rec, { state: 'returned', resultPreview: preview(returned.value) });
+    await this.#teardown(rec);
+    await this.#cleanWorktree(rec);
+    this.#settle(rec, 'done', {}, returned.value);
+  }
+
+  async #rejectNoReturn(rec, reason) {
+    await this.#teardown(rec);
+    await this.#cleanWorktree(rec);
+    this.journal.append({ type: 'failed', key: rec.key, index: rec.index, attempt: rec.attempt, reason });
+    const message = `${rec.row.label}: ${reason}`;
+    this.#settle(rec, 'failed', { error: reason }, null, new Error(message));
+  }
+
+  #turnEnded(rec) {
+    if (rec.closing || this.stopping) return;
+    const returned = this.#readResult(rec);
+    if (returned) return this.#finishReturned(rec, returned);
+    this.#readTranscript(rec);
+    rec.watch?.turnEnded();
+    if (rec.watch?.stopSignal) return this.#limitHit(rec, rec.watch.stopSignal);
+    if (rec.watch?.apiError) {
+      const reason = rec.watch.apiError;
+      return this.#close(rec, () => this.#endFailed(rec, reason));
+    }
+    // The first attempt only, once. A low turn after any restart gets the nudge below.
+    if (rec.restarts === 0 && !rec.throttled && !rec.nudged && !rec.resumed && rec.watch?.outputTokens !== null && rec.watch?.outputTokens < THROTTLED_UNDER_TOKENS) {
+      return this.#close(rec, async () => {
+        rec.throttled = true;
+        const sleepMs = this.config.recovery.throttleSleepMs;
+        this.hooks.log(`[${rec.row.label}] throttled response (${rec.watch.outputTokens} output tokens), sleeping ${Math.round(sleepMs / 1000)}s before retry`);
+        if ((await this.#endForRestart(rec)) || this.stopping) return;
+        this.#update(rec, { state: 'starting', statusMsg: 'throttled; waiting to retry', terminal: null, blockedKind: null });
+        rec.reasons.push('throttled');
+        if (await this.#pause(rec, sleepMs)) await this.#startAttempt(rec);
+      });
+    }
+    if (!rec.nudged) {
+      rec.nudged = true;
+      this.hooks.log(`${rec.row.label}: ended its turn without a return; nudged`);
+      this.#update(rec, { state: 'working' });
+      this.#sendNudge(rec);
+      return;
+    }
+    if (rec.validate) return this.#close(rec, () => this.#rejectNoReturn(rec, 'no valid return after the nudge'));
+    return this.#close(rec, async () => {
+      await this.#teardown(rec);
+      let screen = '';
+      try {
+        screen = readFileSync(join(this.#dir(rec), 'screen.txt'), 'utf8').trimEnd();
+      } catch {}
+      const flagged = 'flagged: no swarm return after the nudge; the value is captured screen text';
+      this.hooks.log(`${rec.row.label}: ${flagged}`);
+      this.journal.append({
+        type: 'result', key: rec.key, index: rec.index, attempt: rec.attempt, value: screen, flagged, terminal: rec.terminal,
+        worktree: rec.row.worktree, branch: rec.row.branch,
+      });
+      await this.#cleanWorktree(rec);
+      this.#settle(rec, 'done', { error: flagged, resultPreview: preview(screen) }, screen);
+    });
+  }
+
+  async #sendNudge(rec) {
+    const command = `${SWARM_BIN} return${rec.validate ? ' --json' : ''}`;
+    const what = rec.validate ? `the JSON object matching the schema in ${join(this.#dir(rec), 'schema.json')}` : 'your result as text';
+    const text = `You ended your turn without delivering a result. Run this command now with ${what} on stdin: ${command}`;
+    const attempt = rec.attempt;
+    while (!rec.closing && !this.stopping && rec.attempt === attempt) {
+      try {
+        await hc(['send', rec.terminal, text]);
+        return;
+      } catch (e) {
+        // finished: the exit event closes this agent. blocked/unavailable: it cannot take text yet.
+        if (e.kind === 'finished' || e.kind === 'not_found') return;
+        await sleep(500);
+      }
+    }
+  }
+
+  #apply(rec, event) {
+    if (event.type === 'snapshot') this.#onRecord(rec, event.record);
+    else if (event.type === 'status') this.#onStatus(rec, event.data.status);
+    else if (event.type === 'turn') this.#onTurn(rec, event.data);
+    else if (event.type === 'finished' || event.type === 'removed') this.#onFinished(rec);
+  }
+
+  #onStatus(rec, status) {
+    const word = status?.state;
+    if (!word || rec.closing) return;
+    const msg = status.msg ?? '';
+    if (word !== 'blocked') rec.blockedTold = false;
+    if (word !== 'error') {
+      clearTimeout(rec.errorTimer);
+      rec.errorTimer = null;
+    }
+    // Core's turn counter goes up each time the status leaves working, so this counts the same
+    // thing, and a snapshot can tell a turn end we handled from one we never saw.
+    if (word !== 'working' && rec.working) rec.lastTurn++;
+    rec.working = word === 'working';
+    if (word === 'working') {
+      rec.seenWorking = true;
+      rec.armed = true;
+      this.#update(rec, { state: 'working', statusMsg: msg, blockedKind: null });
+    } else if (word === 'blocked') {
+      rec.armed = rec.seenWorking;
+      this.#update(rec, { state: 'blocked', blockedKind: status.kind ?? null, statusMsg: msg });
+      if (!rec.blockedTold) {
+        rec.blockedTold = true;
+        this.#tellBlocked(rec);
+      }
+    } else if (word === 'error') {
+      rec.armed = rec.seenWorking;
+      this.#update(rec, { state: 'error', statusMsg: msg, blockedKind: null });
+      rec.errorTimer ??= setTimeout(() => this.#errorOutlasted(rec), this.config.recovery.errorGraceMs);
+    } else if ((word === 'done' || word === 'idle') && rec.armed) {
+      // Startup idle at turn 0 never gets here: nothing armed it.
+      rec.armed = false;
+      this.#turnEnded(rec);
+    } else if (word === 'done' || word === 'idle') {
+      // Off a startup dialog or error, with no turn begun. It no longer waits on anyone, so the row
+      // says so and the stall timer runs again.
+      if (rec.row.state === 'blocked' || rec.row.state === 'error') this.#update(rec, { state: 'starting', blockedKind: null, statusMsg: msg });
+    }
+  }
+
+  #tellBlocked(rec) {
+    const label = escapeNotice(rec.row.label);
+    const { terminal, blockedKind, statusMsg } = rec.row;
+    const why = [blockedKind, statusMsg].filter(Boolean).map(escapeNotice).join(': ');
+    this.hooks.tellLead(`<swarm:attention run="${this.run.id}" agent="${label}" terminal="${terminal}" state="blocked">
+Agent "${label}" (index ${rec.index}) is blocked in terminal ${terminal}${why ? ` (${why})` : ''}. Its stall timer is off until it moves.
+Look at it: hc read ${terminal}. Answer it: hc send --force ${terminal} "<answer>", or hc keys ${terminal} <keys>. Drop it: swarm skip ${this.run.id} ${rec.index}.
+</swarm:attention>`, () => rec.row.state === 'blocked' && rec.terminal === terminal);
+  }
+
+  // Status error that stayed for the whole grace period. The transcript says what kind it was.
+  #errorOutlasted(rec) {
+    rec.errorTimer = null;
+    if (rec.closing || this.stopping || !rec.terminal) return;
+    const returned = this.#readResult(rec);
+    if (returned) return this.#finishReturned(rec, returned);
+    this.#readTranscript(rec);
+    if (rec.watch?.stopSignal) return this.#limitHit(rec, rec.watch.stopSignal);
+    const reason = rec.watch?.apiError ?? rec.row.statusMsg ?? 'status error';
+    return this.#close(rec, () => this.#endFailed(rec, reason || 'status error'));
+  }
+
+  #onTurn(rec, { turn, state }) {
+    rec.lastTurn = Math.max(rec.lastTurn, turn);
+    if ((state === 'done' || state === 'idle') && rec.armed) {
+      rec.armed = false;
+      this.#turnEnded(rec);
+    }
+  }
+
+  // Its process ended with nothing delivered. The same conversation carries on in a new terminal,
+  // unless a resume already came to nothing, or there never was a conversation to carry on.
+  #onFinished(rec) {
+    if (rec.closing || this.stopping) return;
+    const returned = this.#readResult(rec);
+    if (returned) return this.#finishReturned(rec, returned);
+    this.#readTranscript(rec);
+    if (rec.watch?.stopSignal) return this.#limitHit(rec, rec.watch.stopSignal);
+    return this.#close(rec, async () => {
+      // Only a planned start can be refused, and only one that never got as far as doing anything.
+      const refusable = rec.row.account && !rec.grew && !rec.seenWorking;
+      const exitCode = refusable ? (await hcJson(['get', rec.terminal], { limitMs: CONTROL_LIMIT_MS }).catch(() => null))?.exit_code : 0;
+      const resumeFailed = rec.resumed && !rec.grew;
+      const carryOn = rec.conversation && !resumeFailed;
+      if (!exitCode) this.hooks.log(`${rec.row.label}: terminal ended without a return; ${carryOn ? 'resuming its conversation' : 'starting it again'}`);
+      if (await this.#endForRestart(rec)) return;
+      if (exitCode) return this.#launchRefused(rec, exitCode);
+      await this.#restart(rec, 'exited', carryOn ? { resumePrompt: EXIT_PROMPT } : {});
+    });
+  }
+
+  onEvent(event) {
+    if (event.terminal === this.engineTerminal) return;
+    const rec = this.#byAddress.get(event.terminal);
+    if (rec) return this.#apply(rec, event);
+    // Events can beat `hc run`'s reply to us, so hold them until we know whose terminal it is.
+    if (this.#spawning && !this.#retired.has(event.terminal)) {
+      if (!this.#early.has(event.terminal)) this.#early.set(event.terminal, []);
+      this.#early.get(event.terminal).push(event);
+    }
+  }
+
+  onSnapshot(terminals) {
+    const seen = new Map(terminals.map((t) => [t.address, t]));
+    for (const [address, rec] of [...this.#byAddress]) this.#onRecord(rec, seen.get(address));
+    if (!this.#spawning) return;
+    // A snapshot says more than anything held for a terminal, and covers the gap before it.
+    for (const t of terminals) {
+      if (t.address !== this.engineTerminal && !this.#byAddress.has(t.address) && !this.#retired.has(t.address)) {
+        this.#early.set(t.address, [{ type: 'snapshot', record: t }]);
+      }
+    }
+  }
+
+  #onRecord(rec, record) {
+    if (!record || record.state === 'finished') return this.#onFinished(rec);
+    if (this.#closeReturned(rec, record)) return;
+    if (record.turn > rec.lastTurn) {
+      rec.seenWorking = true;
+      rec.armed = true;
+      rec.lastTurn = record.turn;
+      // Core has already counted this leaving of working.
+      rec.working = false;
+    }
+    this.#onStatus(rec, record.status);
+  }
+
+  control({ op, index }) {
+    const rec = this.recs[index];
+    if (!rec) return this.hooks.log(`control: no agent ${index}`);
+    if (rec.row.state === 'queued') {
+      if (op !== 'skip') return;
+      const waiting = this.#waiting.indexOf(rec);
+      if (waiting >= 0) this.#waiting.splice(waiting, 1);
+      this.journal.append({ type: 'failed', key: rec.key, index, attempt: 0, reason: 'skipped' });
+      this.#settle(rec, 'skipped', {}, null);
+      return;
+    }
+    if (rec.wake) {
+      rec.pendingOp = op;
+      return rec.wake();
+    }
+    if (!LIVE_STATES.includes(rec.row.state)) return this.hooks.log(`control: ${op} ignored, agent ${index} is ${rec.row.state}`);
+    // Between terminals, or tearing one down: it is honoured before anything new starts.
+    if (rec.closing || !rec.terminal) {
+      rec.pendingOp = op;
+      return;
+    }
+    if (op === 'skip') {
+      this.#close(rec, () => this.#endSkipped(rec));
+    } else if (op === 'retry') {
+      this.#close(rec, async () => {
+        await this.#endTerminal(rec);
+        await this.#restart(rec, 'user-retry');
+      });
+    }
+  }
+
+  // Marks every agent still open as stopped, with no journal row: resume treats them as cut off.
+  // One that has a valid return is finished work, so it is journaled and not paid for again.
+  markStopped(reason) {
+    this.stopping = true;
+    this.pool?.stop();
+    const open = this.recs.filter((r) => r.row.state === 'queued' || LIVE_STATES.includes(r.row.state));
+    for (const rec of open) {
+      this.#stopPolling(rec);
+      rec.wake?.();
+      rec.watcher?.close();
+      const returned = !rec.closing && rec.terminal ? this.#readResult(rec) : null;
+      if (returned) {
+        this.journal.append({
+          type: 'result', key: rec.key, index: rec.index, attempt: rec.attempt, value: returned.value, terminal: rec.terminal,
+          worktree: rec.row.worktree, branch: rec.row.branch,
+        });
+        this.#update(rec, { state: 'done', endedAt: Date.now(), blockedKind: null, resultPreview: preview(returned.value) });
+      } else {
+        // A closing agent settles itself and overwrites this, unless the engine dies first.
+        this.#update(rec, { state: 'stopped', endedAt: Date.now(), error: reason, blockedKind: null });
+      }
+    }
+    return open.filter((r) => !r.closing);
+  }
+
+  // Script ended or stop was asked for: wait out closings in progress, then end the rest.
+  async stopRemaining(reason) {
+    const open = this.markStopped(reason);
+    await Promise.all(open.filter((r) => r.terminal).map(async (r) => {
+      await this.#teardown(r, { force: true });
+      this.#update(r, { terminal: null });
+    }));
+    await Promise.all([...this.#inFlight]);
+    return open;
+  }
+}

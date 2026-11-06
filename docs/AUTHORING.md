@@ -1,0 +1,385 @@
+# Writing and running swarm workflows
+
+swarm runs a JavaScript script that starts and steers real terminal agents through herdr-core.
+Each `agent()` call is a separate live Claude Code or Codex process in its own `hc` terminal, so
+you can mix vendors, watch any agent, and attach to one.
+
+## When to start one
+
+A workflow spends real tokens across many agents. **Workflows are opt-in.** Start one only when:
+
+- the user asked for a workflow, a fleet, or orchestration in their own words,
+- the user named a saved workflow, or
+- a skill or command you are following says to use one.
+
+Otherwise, describe what the workflow would do and roughly how many agents it would start, and ask
+first. Do not start one because the task looks large.
+
+## Which model your agents get
+
+An `agent()` call with no `profile` and no `model` gets a default that swarm enforces:
+
+- **Your own model, stepped down, at `medium`.** swarm reads which model you, the lead, are running when
+  you call `swarm run`. A `claude-fable-5-1` lead gets `claude-opus-5-5` agents, a `gpt-6-astra` lead gets
+  `gpt-6.1-sol` agents, and any other lead gets its own model.
+- **An agent of the other vendor** than yours (`runner: 'codex'` under a Claude lead, say) gets that
+  vendor's fallback: `claude-opus-5-5` or `gpt-6.1-sol`, at `medium`.
+- **No lead model known** (started from a shell, or not detected): an agent gets `claude-opus-5-5`, or
+  `gpt-6.1-sol` if it names `runner: 'codex'`, at `medium`.
+- **Effort is `medium`** whenever neither the call nor its profile sets one. No speed tier is set.
+
+`swarm run` says what it applied, in its JSON (`defaults.leadModel`, `defaults.agents`) and in the launch
+notice ("Agents default to: ..."); read it before you wait. Override per agent with `model`, `effort`,
+`runner` or `profile`, for example `{ model: 'haiku', effort: 'low' }` or
+`{ runner: 'codex', model: 'gpt-6.1-terra', effort: 'low' }`. The step-down map is `stepDown` in
+`~/.config/swarm/config.json`; `swarm profiles` prints it.
+
+Choose on purpose for each agent: cheap, low-effort agents (`haiku`, or a Codex model at `low`) for
+mechanical stages such as listing, extracting, formatting or a simple fix; the default for ordinary work;
+stronger models or higher effort only for the hardest judge or verify stages. The lead's model is not
+inherited blindly as in Claude Code, because the lead may be another vendor.
+
+## Running
+
+```sh
+swarm run ./review.js --args '{"focus":"auth"}'   # returns at once, prints runId and paths
+swarm run review-changes                          # a saved workflow, by name
+swarm run - < script.js                           # from stdin
+swarm run ./review.js --accounts claude=claude:a@x.com,claude:b@x.com --accounts codex=codex:c@x.com
+```
+
+`run` returns immediately with `{"status":"async_launched","runId",...}`. Keep working. When the run
+ends you receive one `<swarm:end>` message, tagged by hc as coming from a child terminal;
+treat it as a report and read the result before you summarize it. It holds the first 8000 characters
+of the result and a path to the rest. You also get one if the run is stopped or its engine dies. From a
+plain shell nothing is typed, since a shell would run it: use `swarm status`, `swarm watch` or `--wait`.
+
+```sh
+swarm status <id> [--json]    # phases, agents, logs, whether the end message arrived
+swarm watch <id>              # live text view
+swarm result <id>             # the value
+swarm stop <id>               # ends all agents, status killed, resumable
+swarm skip <id> <index>       # that agent() returns null
+swarm retry <id> <index>      # restart that agent with the same key
+swarm resume <id> [--script path]
+swarm check <path>            # meta and determinism scan, runs nothing
+swarm save <id> [--name N] [--user|--project]
+swarm saved                   # what can be run by name
+swarm profiles
+```
+
+An agent in state `blocked` needs a person or you. You get one `<swarm:attention>` per blocked spell, if
+the run types into you, naming the agent and its terminal: read its screen with `hc read
+<terminal>`, then answer it or ask the user. A blocked agent has no stall timer, so it waits for you.
+A quiet one does not; see Recovery below. A worker cannot start a nested workflow; `swarm run` refuses
+from inside one.
+
+## Script shape
+
+```js
+export const meta = {
+  name: 'audit-routes',               // required, a pure literal
+  description: 'What this does',      // required
+  whenToUse: 'When a saved copy applies',
+  phases: [{ title: 'Scan', detail: 'optional' }, { title: 'Fix' }],
+};
+
+phase('Scan');
+const routes = await agent('List the HTTP routes in src/. One per line.', { label: 'scan' });
+return routes;
+```
+
+`meta` must come first and contain only literals, so swarm can list and check a script without running
+it. Top-level `await` and `return` work. The returned value must be JSON and becomes the run's result.
+
+## API
+
+| Call | What it does |
+|---|---|
+| `agent(prompt, opts)` | Starts an agent. Text without `schema`, a validated object with it. |
+| `agentDetail(prompt, opts)` | Same agent, same cache entry. Returns `{result, terminal, worktree, branch, attempt}`. |
+| `parallel(thunks)` | Barrier over an array of functions. A thunk that throws gives `null`. Non-functions reject. |
+| `pipeline(items, ...stages)` | Each item flows through the stages on its own, no barrier. A stage receives `(prev, originalItem, index)`. A throw or `null` ends that item with `null`. |
+| `phase(title)`, `log(message)` | Progress shown in status and in the UI. |
+| `args` | JSON copy of `--args`. |
+| `budget` | `{total:null, spent(){return 0}, remaining(){return Infinity}}`. Inert; present for portability. |
+| `workflow()` | Throws: not in this version. |
+| `setTimeout`, `clearTimeout`, `console` | Provided. `console` goes to `log`. |
+
+`opts` fields: `label`, `phase`, `schema`, `isolation: 'worktree'`, `profile`, `runner`, `model`,
+`effort`, `tier`, `sandbox`, `cwd`, `stallMs`, `permissions`. `stallMs` is how long an agent may write nothing to its
+transcript before it is restarted: default 600000, or `SWARM_STALL_MS` when the run was launched, and 0
+switches it off. It is not part of the cache key. `sandbox` is passed to Codex (`read-only`, `workspace-write`,
+`danger-full-access`); on any other runner it has no effect and says so in the log, so do not count on
+it to make a Claude agent read-only. Any other value is rejected. A Codex agent delivers its result by writing into
+the run directory through `--add-dir`, so keep it able to write there; prefer the default
+`workspace-write` and tell a reviewer in its prompt not to edit files. Claude Code's `agentType`, `disallowedTools`
+and `bashCommandClamp` are accepted, logged and ignored, so its scripts keep running.
+
+Scripts have no `process`, `require`, `fetch`, `import()`, `eval`, `Function`, `WebAssembly` or
+`Temporal`. `Date.now()`, `Math.random()`, `new Date()`, `Date()` and `Intl.DateTimeFormat().format()`
+with no date throw, because they would break resume; `new Date(value)` and formatting a given date are
+fine. To use a time or a random value, pass it in through `args` or get it from an agent. Values cross
+into and out of `agent()` as JSON. Agents do the file and shell work; the script only
+decides what to ask next.
+
+Limits: 1000 `agent()` calls per run, cached ones included; 4096 items in one `parallel` or `pipeline`.
+Concurrency is `min(16, max(2, cpus-2))` unless `--concurrency` or the config says otherwise. Extra
+calls queue in order and an agent holds its slot until it is done.
+
+## What `agent()` can give you
+
+| What happened | You get |
+|---|---|
+| It delivered with `swarm return` | the string, or the validated object |
+| The same call has a result in the journal (resume) | the stored value, row state `cached` |
+| It stalled or exited and a restart then returned, or it moved account or waited out a usage limit | the value; you only see it in the log and the row |
+| Skipped | `null`, and the journal records it failed |
+| An API error it could not get past (status `error` for 30 s, or an error row at the end of a turn) | `null`, logged `[label] failed: <reason>` |
+| A usage limit, rejected login or refused start with no account left and no known reset under 24 h | `null`, logged `[label] failed: <reason>` |
+| It stalled, exited or could not start on all 6 attempts, or you ran `swarm retry` until the budget ran out | rejects, naming the reason, for example `agent stalled on all 6 attempts`; the journal records it failed |
+| It stalled after its one retry for a throttled turn | rejects |
+| Text agent still gave no return after the one nudge | its captured screen text, flagged in the log and the row |
+| The run was stopped | the promise never settles; the row says `stopped`, and resume runs it again |
+| Bad options, an unknown sandbox, the 1000-call cap, an unknown profile or effort, an invalid schema | rejects |
+| Schema agent gave no valid return after 5 invalid tries, or after the nudge | rejects, and the journal records it failed |
+
+So always handle `null`: `results.filter(Boolean)` after a fan-out. A bare `await agent()` that rejects
+stops the script unless you catch it; `parallel` and `pipeline` turn rejections into `null` for their
+slot.
+
+Agents deliver results with a command that swarm names in their prompt. The final message of an agent
+is not read. An agent that ends a turn without delivering gets one nudge, then the outcome above.
+
+## Recovery
+
+swarm watches each agent's transcript and restarts or moves it without the script seeing anything,
+until the budget runs out. A restart keeps the key, reuses a worktree as it was left, and holds the
+concurrency slot. Each attempt's screen and transcript path are kept in `agents/<i>/attempt-<n>/`.
+
+| What happened | What swarm does |
+|---|---|
+| Nothing written to the transcript for `stallMs`, no tool in flight, not blocked | Saves the screen, kills the terminal, starts over with the same prompt and a new conversation |
+| A valid return was already on disk | Takes it: no restart |
+| The first attempt's turn ended with no return and under 50 output tokens (throttled) | Sleeps 45 s and restarts once. A stall after that gets no restarts |
+| Its terminal ended or was lost with no return | Resumes the same conversation in a new terminal; if that comes to nothing, starts over |
+| `hc run` could not start it | Tries again |
+| `swarm retry` | Starts over |
+| Status `error` | Waits 30 s for it to clear, then reads the transcript for the reason |
+| Status `blocked` | Timer off, you are told, it waits. Answer with `hc send --force`, since a plain send refuses a blocked terminal |
+| `swarm skip` or `swarm retry` while it is between terminals | Honoured before anything new starts |
+
+Stalls, exits, failed starts and `swarm retry` share a budget of 5 restarts, so 6 attempts. A tool that
+hangs never trips the timer, and the status shows time in the tool. A custom runner has this only if
+its runner definition says `"transcript": "claude"` or `"codex"`; without it the stall timer is off for
+that runner, which the log says once, because killing a healthy silent program is worse.
+
+`swarm resume` also picks up an agent that returned just as the engine died: its `result.json` becomes
+its result, and it is not paid for again. Attempt numbers go on from the earlier launch, so its
+`attempt-<n>/` folders stay as they were.
+
+While you are busy, attention messages wait. When you free up you get the ones that still hold, in one message,
+and none after the run has ended. `attention.txt` in the run folder has them all.
+
+## Accounts
+
+Name the agent-accounts accounts to use before a run, primary first, one `--accounts` per provider, or
+set `accounts` in `config.json` as the default. Ids are full ids such as `claude:a@x.com`. The plan is
+stored with the run, so a resume keeps it. An unknown id, the wrong provider or a `:main` alias is
+refused at launch. An account with `spawnable: false` or `login: needs_reauth` is skipped with a log
+line; if that leaves a provider with no account, the `agent()` calls that reach it reject. A provider
+the plan does not name uses its native login, and with no plan nothing changes. A custom runner always
+runs on its own login, which the log says once if the plan names its provider, because agent-accounts
+would start the vendor's program in place of the runner's. swarm finds the CLI at
+`SWARM_AGENT_ACCOUNTS`, else `agent-accounts` on `PATH`. A list that does not answer within 30 s is
+refused at launch; during a run the last good list carries on.
+
+Each start takes the first account in plan order that is not exhausted in this run and is below 95% in
+every window that applies to its model. When a running agent hits a usage limit or has its login
+rejected, the engine marks the account exhausted until its reset, closes the agent, and resumes the same
+conversation on the next account: same attempt, no budget used, logged as `[label] moved from <a> to
+<b>: <reason>`. Other agents on that account run on until they hit the limit themselves; new starts skip
+it. A start that ends with an error before the agent does anything, which is what a refusal by
+agent-accounts looks like, moves the same way but leaves the account only for that attempt. With no account left, agents wait in state `limit` for the earliest reset under 24 h (at most two
+such waits a run for each kind of reset), you are told once, and they carry on from the start of the
+plan. With no known reset under 24 h, `agent()` gives `null`. `swarm status` and `state.json` show each
+agent's `account` and `moves`. The lead is never moved.
+
+## Resume
+
+`swarm resume <id>` re-runs the script from line 1 with the same run id. Each `agent()` call has a key
+made from its place in the script, its raw prompt, and its schema, isolation, sandbox, cwd and resolved
+runner, model, effort and tier. `label` and `phase` are not part of it. A call whose key has a result
+gets that result without starting a terminal.
+
+Edit the script and pass `--script` to change course. A changed call misses, and so does everything
+after it in the same lane, but `parallel` and `pipeline` slots have their own lanes, so finished
+siblings stay cached. An agent that was cut off in flight re-runs without disturbing what follows it.
+Calls that gave `null` or failed re-run, and so does what follows them in the lane. If the engine dies
+before those are done, the next resume still re-runs whatever is older than the new answer. To keep this
+working, make prompts a pure function of `args` and earlier results.
+
+A key must not depend on timing, so run concurrent work through `parallel` and `pipeline`. These two
+shapes do not meet that, and re-run agents on resume even with nothing changed:
+
+```js
+// Two chains on one lane interleave: use parallel([async () => { ...a, then b }, () => agent(c)]).
+await Promise.all([agent(a).then(() => agent(b)), agent(c).then(() => agent(d))]);
+
+// A call made while a fork of this lane is still open: await the fork first.
+const pending = parallel(thunks);
+await agent(a);
+await agent(b);
+await pending;
+```
+
+## Patterns
+
+**Pipeline by default.** With several items and several steps, use `pipeline`, so that one item never
+waits for another, and a failed item drops out on its own.
+
+```js
+const results = await pipeline(files,
+  (file) => agent(`Find bugs in ${file}`, { label: `find:${file}`, schema: FINDINGS }),
+  (found, file) => found.findings.length ? agent(`Fix these in ${file}: ${JSON.stringify(found)}`, { label: `fix:${file}`, isolation: 'worktree' }) : null,
+);
+return results.filter(Boolean);
+```
+
+Use `parallel` only when you truly need every answer before going on, for example to merge them.
+
+**Adversarial verify.** A reviewer tends to believe itself. Give each finding to a second agent whose
+job is to refute it, preferably from another vendor, and carry the verdict through instead of dropping
+findings, so a person can see what was disputed.
+
+```js
+const checked = await pipeline(reviewers,
+  (r) => agent(REVIEW, { label: `review:${r}`, profile: r, schema: FINDINGS }),
+  (review, r) => agent(`Try to prove each of these wrong: ${JSON.stringify(review)}`, { label: `verify:${r}`, profile: other(r), schema: VERDICTS }),
+);
+```
+
+The built-in `review-changes` workflow is a complete example.
+
+**Judge panel.** For a decision, ask several agents the same question independently, then have one
+more compare the answers. Vary vendor or angle, or the answers will all be the same.
+
+```js
+const views = await parallel(['opus', 'sol'].map((profile) => () => agent(QUESTION, { label: profile, profile })));
+return await agent(`Compare these answers and say which holds up, and why:\n${JSON.stringify(views.filter(Boolean))}`, { label: 'judge' });
+```
+
+**Loop until dry.** Keep searching until a round finds nothing new, with a limit you choose. The loop
+is deterministic because each prompt depends only on earlier results.
+
+```js
+const known = [];
+for (let round = 0; round < 6; round++) {
+  const { items } = await agent(`Find problems in src/ not in this list: ${JSON.stringify(known)}`, { label: `round-${round}`, schema: ITEMS });
+  if (items.length === 0) break;
+  known.push(...items);
+}
+return known;
+```
+
+**Work that changes files in parallel** needs `isolation: 'worktree'`, otherwise agents overwrite each
+other. A worktree goes in `.herdr/worktrees/` in the repository. If the agent left it clean with no
+commits, it and its branch are removed; otherwise it is kept and `agentDetail` tells you where:
+
+```js
+const { result, worktree, branch } = await agentDetail('Fix the login bug and commit', { isolation: 'worktree' });
+```
+
+## Profiles: mixing vendors
+
+A profile names a runner plus model, effort and tier. Two are built in, and `~/.config/swarm/config.json`
+merges over them:
+
+```json
+{"stepDown": {"claude-fable-5-1": "claude-opus-5-5", "gpt-6-astra": "gpt-6.1-sol"},
+ "profiles": {
+   "opus": {"runner": "claude", "model": "claude-opus-5-5", "effort": "medium"},
+   "sol": {"runner": "codex", "model": "gpt-6.1-sol", "effort": "xhigh", "tier": "ultrafast"}}}
+```
+
+An `agent()` call resolves in this order: `opts.profile`, else the default above (its runner is
+`opts.runner`, else the vendor of `opts.model`, else yours). `opts.model`, `opts.effort` and `opts.tier`
+override on top. A `defaultProfile` set in config.json is used only when nothing names a vendor and your
+model is not known. `model: 'opus'`, `'sonnet'` or `'haiku'`
+with no runner selects Claude. An effort the vendor does not have is rejected instead of ignored:
+Claude takes `low medium high xhigh max`, Codex `minimal low medium high xhigh`. Tier is `standard`,
+`fast` or `ultrafast`. Which tiers a model offers depends on the account's plan. Ultrafast on `gpt-6.1-sol`
+needs a `promax` account here, and a `pro` account drops it with only a startup warning. So each row has
+`tierApplied`, what the agent actually got, and the log flags a difference. Plan accounts accordingly.
+
+A Codex agent runs `--sandbox workspace-write` and keeps the approval policy in its config. Its
+`developer_instructions` are replaced for that session, because a workflow agent's turn is its whole life:
+ending it to wait for a job runner such as `codex-job` would end its work. A Claude agent
+keeps the permission mode in its settings, and it cannot use `AskUserQuestion`, because nobody is watching
+it. Either may stop as `blocked` if its settings send approvals to a person. `permissions: 'bypass'` on a profile or an `agent()` call turns all of those checks off: Claude gets
+`--permission-mode bypassPermissions`, Codex gets `--dangerously-bypass-approvals-and-sandbox`, and the log
+flags it. Use it only when the person asked for it. `permissions: 'default'` overrides a profile's bypass.
+
+The lead can be any vendor: the script does not care who launched it. Here a Claude lead writes a
+workflow in which the implementer is Claude and a Codex reviewer on the `sol` profile checks its work:
+
+```js
+export const meta = {
+  name: 'implement-and-review',
+  description: 'Claude implements a change in a worktree, Codex reviews it, Claude fixes what was confirmed.',
+  phases: [{ title: 'Implement' }, { title: 'Review' }, { title: 'Fix' }],
+};
+
+const REVIEW = {
+  type: 'object',
+  required: ['problems'],
+  properties: { problems: { type: 'array', items: { type: 'string' } } },
+};
+
+phase('Implement');
+const built = await agentDetail(`Implement this and commit it: ${args.task}`, {
+  label: 'implement',
+  profile: 'opus',
+  isolation: 'worktree',
+});
+// A clean worktree is removed, so no path means nothing was changed or committed.
+if (built.result === null || !built.worktree) return { failed: 'the implementer changed nothing', result: built.result };
+
+phase('Review');
+const review = await agent(
+  `Review the last commit in this worktree against the task "${args.task}". List real problems only.`,
+  { label: 'codex-review', profile: 'sol', cwd: built.worktree, schema: REVIEW },
+);
+
+phase('Fix');
+if (review?.problems.length) {
+  await agent(`Fix these problems and commit:\n${review.problems.join('\n')}`, {
+    label: 'fix',
+    model: 'sonnet',
+    cwd: built.worktree,
+  });
+}
+return { worktree: built.worktree, branch: built.branch, problems: review?.problems ?? null };
+```
+
+Started from a Claude session:
+
+```sh
+swarm check ./implement-and-review.js
+swarm run ./implement-and-review.js --args '{"task":"add rate limiting to /login"}'
+```
+
+Then the lead keeps working and reads the `<swarm:end>` when it arrives. A Codex lead runs
+the same script with the same commands.
+
+## Saved workflows
+
+Flat `.js` files, found in these directories with later ones winning: the package's `workflows/`,
+`~/.config/swarm/workflows`, then `.claude/workflows` and `.herdr/workflows` from the filesystem root
+down to the current directory. The name is `meta.name`. `swarm saved` lists them without executing
+anything, flags a file whose stem differs from its name, and lists a broken file with its error; a
+broken file never hides a good lower copy.
+
+`swarm save <id> --name N` keeps a run's script for later, rewriting `meta.name` if needed. It goes to
+your user directory, or to `.herdr/workflows` with `--project`, and refuses to overwrite without
+`--force`.

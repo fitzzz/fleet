@@ -1,0 +1,121 @@
+// D19: an agent() that names no model gets the lead's model, stepped down, at medium effort. The
+// lead's model is read from its vendor's own records, never from what it says.
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { FAKE, META, finished, hc, hcJson, launch, project, promptFor, returns, until } from './harness.mjs';
+
+const TIMEOUT = { timeout: 180000 };
+const lit = (value) => JSON.stringify(value);
+
+// A lead that looks like Claude Code or Codex to swarm: their records, under the project's fake root.
+async function startVendorLead(p, as, steps) {
+  const vendorArgs = as === 'claude' ? ['--session-id', randomUUID()] : [];
+  const argv = ['env', `XDG_CONFIG_HOME=${p.env.XDG_CONFIG_HOME}`, `XDG_STATE_HOME=${p.env.XDG_STATE_HOME}`,
+    process.execPath, FAKE, '--as', as, '--fake-root', p.dir, ...vendorArgs, promptFor(steps)];
+  return (await hcJson(['run', '--bg', '--no-notify', '--cwd', p.work, '--', ...argv])).address;
+}
+
+const runJson = (launched) => JSON.parse(readFileSync(join(launched.runDir, 'run.json'), 'utf8'));
+const rowsOf = (state) => state.agents.map(({ runner, model, effort, tier }) => ({ runner, model, effort, tier }));
+const TWO = `${META()}return [await agent(${lit(promptFor(returns('a')))}), await agent(${lit(promptFor(returns('b')))}, { runner: 'codex' })];`;
+
+test('a Fable lead that runs swarm itself gets Opus agents at medium, Sol for a codex runner, and is told so', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const log = p.scratch('lead.log');
+  const lead = await startVendorLead(p, 'claude', [{ status: 'idle' }, { status: 'working' }, { model: 'claude-fable-5-1' }, { swarmRun: p.script('two.js', TWO), logTo: log }, { status: 'done' }]);
+  await until(() => existsSync(log), 'the lead to run swarm');
+  const out = JSON.parse(readFileSync(log, 'utf8'));
+  assert.equal(out.code, 0, out.stderr);
+  const launched = JSON.parse(out.stdout);
+  assert.equal(launched.defaults.leadModel.model, 'claude-fable-5-1');
+  assert.equal(launched.defaults.leadModel.vendor, 'claude');
+  assert.match(launched.defaults.agents, /^claude claude-opus-5-5, effort medium \(the lead runs claude-fable-5-1; agents of the other vendor: codex gpt-6\.1-sol\)$/);
+  assert.match(launched.notice, /Agents default to: claude claude-opus-5-5, effort medium/);
+  assert.match(out.stderr, /Agents default to: claude claude-opus-5-5/);
+  assert.deepEqual(runJson(launched).leadDefault, { runner: 'claude', model: 'claude-opus-5-5' });
+  const { state } = await finished(launched);
+  assert.deepEqual(rowsOf(state), [
+    { runner: 'claude', model: 'claude-opus-5-5', effort: 'medium', tier: null },
+    { runner: 'codex', model: 'gpt-6.1-sol', effort: 'medium', tier: null },
+  ]);
+  assert.ok(state.logs.some((l) => l.message.startsWith('agents with no profile or model: claude claude-opus-5-5')));
+  await hc(['kill', lead]);
+});
+
+test('a lead started by a UI is found through its terminal, and its latest model wins over an earlier one', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const lead = await startVendorLead(p, 'claude', [{ status: 'idle' }, { model: 'claude-opus-5-5' }, { model: 'claude-sonnet-5' }]);
+  const sessions = join(p.dir, '.claude', 'sessions');
+  await until(() => existsSync(sessions), 'the lead to start');
+  await until(async () => (await hcJson(['get', lead])).reported, 'the lead to report');
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(returns('a')))});`, [], { env: { HC_TERMINAL_ID: lead } });
+  assert.equal(launched.defaults.leadModel.model, 'claude-sonnet-5');
+  const { state } = await finished(launched);
+  assert.deepEqual(rowsOf(state), [{ runner: 'claude', model: 'claude-sonnet-5', effort: 'medium', tier: null }]);
+  await hc(['kill', lead]);
+});
+
+test('an Astra lead gets Sol agents with no tier; a named model or effort still wins', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const lead = await startVendorLead(p, 'codex', [{ status: 'idle' }, { model: 'gpt-6-astra' }]);
+  await until(async () => (await hcJson(['get', lead])).reported, 'the lead to report');
+  const source = `${META()}return [await agent(${lit(promptFor(returns('a')))}), await agent(${lit(promptFor(returns('b')))}, { model: 'haiku' }), await agent(${lit(promptFor(returns('c')))}, { effort: 'low' })];`;
+  let launched;
+  // The rollout row is written a moment after the status report.
+  await until(async () => {
+    launched = await launch(p, source, [], { env: { HC_TERMINAL_ID: lead } });
+    return launched.defaults.leadModel.model === 'gpt-6-astra' || (await hc(['kill', runJson(launched).engineTerminal]), false);
+  }, 'the lead model to be read');
+  const { state } = await finished(launched);
+  assert.deepEqual(rowsOf(state), [
+    { runner: 'codex', model: 'gpt-6.1-sol', effort: 'medium', tier: null },
+    { runner: 'claude', model: 'haiku', effort: 'medium', tier: null },
+    { runner: 'codex', model: 'gpt-6.1-sol', effort: 'low', tier: null },
+  ]);
+  await hc(['kill', lead]);
+});
+
+test('with no lead model, an unnamed agent gets Opus and a codex one Sol, at medium, the output says why, and stepDown is configurable', TIMEOUT, async () => {
+  const p = project({ vendors: true, config: { defaultProfile: null } });
+  const launched = await launch(p, TWO);
+  assert.deepEqual(launched.defaults.leadModel, { vendor: null, model: null, source: null, reason: 'no lead terminal' });
+  assert.match(launched.notice, /Agents default to: claude claude-opus-5-5, or codex gpt-6\.1-sol for a codex runner, effort medium \(lead model not detected: no lead terminal\)/);
+  const { state } = await finished(launched);
+  assert.deepEqual(rowsOf(state), [
+    { runner: 'claude', model: 'claude-opus-5-5', effort: 'medium', tier: null },
+    { runner: 'codex', model: 'gpt-6.1-sol', effort: 'medium', tier: null },
+  ]);
+
+  const q = project({ vendors: true, config: { stepDown: { 'claude-fable-5-1': 'claude-sonnet-5' } } });
+  const lead = await startVendorLead(q, 'claude', [{ status: 'idle' }, { model: 'claude-fable-5-1' }]);
+  await until(async () => (await hcJson(['get', lead])).reported, 'the lead to report');
+  let mapped;
+  await until(async () => {
+    mapped = await launch(q, `${META()}return await agent(${lit(promptFor(returns('a')))});`, [], { env: { HC_TERMINAL_ID: lead } });
+    return mapped.defaults.leadModel.model === 'claude-fable-5-1' || (await hc(['kill', runJson(mapped).engineTerminal]), false);
+  }, 'the lead model to be read');
+  assert.equal((await finished(mapped)).state.agents[0].model, 'claude-sonnet-5');
+  // A resume from a plain shell cannot read a model, so it keeps the launch's default and its cache.
+  const resumed = JSON.parse((await q.run(['resume', mapped.runId], { env: { HC_TERMINAL_ID: '' } })).stdout);
+  assert.match(resumed.defaults.leadModel.reason, /^kept from the earlier launch/);
+  const again = await finished(resumed);
+  assert.equal(again.state.agents[0].state, 'cached');
+  await hc(['kill', lead]);
+});
+
+test('swarm profiles shows the step-down map, the fallbacks and the medium effort', TIMEOUT, async () => {
+  const p = project({ config: { stepDown: { 'claude-x': 'claude-y' } } });
+  const json = JSON.parse((await p.run(['profiles', '--json'])).stdout);
+  assert.equal(json.defaults.effort, 'medium');
+  assert.deepEqual(json.defaults.stepDown, { 'claude-fable-5-1': 'claude-opus-5-5', 'gpt-6-astra': 'gpt-6.1-sol', 'claude-x': 'claude-y' });
+  assert.deepEqual(json.defaults.fallback, { claude: 'claude-opus-5-5', codex: 'gpt-6.1-sol' });
+  assert.equal(json.profiles.opus.effort, 'medium');
+  const text = (await p.run(['profiles'])).stdout;
+  assert.match(text, /lead claude-fable-5-1 -> agents claude-opus-5-5/);
+  assert.match(text, /Any effort left unset is medium/);
+  assert.match(text, /an agent that names no vendor is claude/);
+  assert.deepEqual(json.defaults.noLead, { runner: 'claude', model: 'claude-opus-5-5', effort: 'medium' });
+});

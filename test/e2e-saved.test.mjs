@@ -1,0 +1,178 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { META, finished, launch, project, promptFor, returns } from './harness.mjs';
+
+const TIMEOUT = { timeout: 180000 };
+const lit = (value) => JSON.stringify(value);
+const saved = (name, description, value = description) => `export const meta = { name: ${lit(name)}, description: ${lit(description)}, whenToUse: 'tests' };\nreturn ${lit(value)};\n`;
+
+const put = (dir, file, source) => {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, file), source);
+};
+
+// Case 11
+test('precedence: built-in < user < .claude/.herdr walked up from cwd, nearest wins', TIMEOUT, async () => {
+  const p = project();
+  const user = join(p.env.XDG_CONFIG_HOME, 'swarm', 'workflows');
+  const nested = join(p.work, 'a', 'b');
+  mkdirSync(nested, { recursive: true });
+  const listing = async () => JSON.parse((await p.run(['saved', '--json'], { cwd: nested })).stdout);
+  const pick = async (name) => (await listing()).workflows.find((w) => w.name === name);
+
+  assert.equal((await pick('review-changes')).source, 'builtin');
+  put(user, 'review-changes.js', saved('review-changes', 'user copy'));
+  assert.equal((await pick('review-changes')).description, 'user copy');
+  put(join(p.work, '.claude', 'workflows'), 'review-changes.js', saved('review-changes', 'claude dir'));
+  assert.equal((await pick('review-changes')).description, 'claude dir');
+  put(join(p.work, '.herdr', 'workflows'), 'review-changes.js', saved('review-changes', 'herdr dir'));
+  assert.equal((await pick('review-changes')).description, 'herdr dir');
+  put(join(p.work, 'a', '.claude', 'workflows'), 'review-changes.js', saved('review-changes', 'nearer'));
+  assert.equal((await pick('review-changes')).description, 'nearer');
+  assert.equal((await pick('review-changes')).source, 'project');
+});
+
+test('a broken override is listed with its error and does not shadow; running by name uses the good copy', TIMEOUT, async () => {
+  const p = project();
+  const user = join(p.env.XDG_CONFIG_HOME, 'swarm', 'workflows');
+  put(user, 'tool.js', saved('tool', 'good one', 'from user'));
+  put(join(p.work, '.herdr', 'workflows'), 'tool.js', 'export const meta = { name: nope, description: "x" };');
+  const { workflows, broken } = JSON.parse((await p.run(['saved', '--json'])).stdout);
+  assert.equal(workflows.find((w) => w.name === 'tool').description, 'good one');
+  assert.equal(broken.length, 1);
+  assert.equal(broken[0].name, 'tool');
+  assert.match(broken[0].error, /pure literal/);
+  assert.match((await p.run(['saved'])).stdout, /BROKEN/);
+
+  const run = await p.run(['run', 'tool', '--wait']);
+  assert.equal(run.code, 0, run.stderr);
+  assert.equal(run.stdout.trim(), 'from user');
+  assert.match((await p.run(['run', 'nothing'])).stderr, /no saved workflow named "nothing"/);
+});
+
+test('a saved file that fails the determinism scan is broken and does not shadow a good lower copy', TIMEOUT, async () => {
+  const p = project();
+  const user = join(p.env.XDG_CONFIG_HOME, 'swarm', 'workflows');
+  put(user, 'w.js', saved('w', 'good one', 'from user'));
+  put(join(p.work, '.herdr', 'workflows'), 'w.js', `${META('w')}return Date.now();\n`);
+  const { workflows, broken } = JSON.parse((await p.run(['saved', '--json'])).stdout);
+  assert.equal(workflows.find((w) => w.name === 'w').description, 'good one');
+  assert.equal(broken.length, 1);
+  assert.match(broken[0].error, /Date\.now/);
+  const run = await p.run(['run', 'w', '--wait']);
+  assert.equal(run.code, 0, run.stderr);
+  assert.equal(run.stdout.trim(), 'from user');
+});
+
+test('a file whose stem differs is flagged and works by meta.name', TIMEOUT, async () => {
+  const p = project();
+  put(join(p.work, '.herdr', 'workflows'), 'other-stem.js', saved('real-name', 'd', 'ran'));
+  const { workflows } = JSON.parse((await p.run(['saved', '--json'])).stdout);
+  const entry = workflows.find((w) => w.name === 'real-name');
+  assert.equal(entry.stemDiffers, 'other-stem');
+  assert.equal((await p.run(['run', 'real-name', '--wait'])).stdout.trim(), 'ran');
+});
+
+test('save writes the script, renames meta.name, refuses to overwrite without --force', TIMEOUT, async () => {
+  const p = project();
+  const launched = await launch(p, `${META('original')}return await agent(${lit(promptFor(returns('saved run')))});`);
+  await finished(launched);
+
+  const user = await p.run(['save', launched.runId]);
+  assert.equal(user.code, 0, user.stderr);
+  const userPath = JSON.parse(user.stdout).path;
+  assert.equal(userPath, join(p.env.XDG_CONFIG_HOME, 'swarm', 'workflows', 'original.js'));
+
+  const renamed = await p.run(['save', launched.runId, '--name', 'better', '--project']);
+  assert.equal(renamed.code, 0, renamed.stderr);
+  const path = join(p.work, '.herdr', 'workflows', 'better.js');
+  assert.equal(JSON.parse(renamed.stdout).path, path);
+  assert.match(readFileSync(path, 'utf8'), /name: "better"/);
+  assert.equal(JSON.parse((await p.run(['check', path])).stdout).name, 'better');
+
+  const again = await p.run(['save', launched.runId, '--name', 'better', '--project']);
+  assert.equal(again.code, 1);
+  assert.match(again.stderr, /--force/);
+  assert.equal((await p.run(['save', launched.runId, '--name', 'better', '--project', '--force'])).code, 0);
+
+  const bad = await p.run(['save', launched.runId, '--name', '../evil']);
+  assert.equal(bad.code, 1);
+  assert.equal(existsSync(join(p.env.XDG_CONFIG_HOME, 'swarm', 'evil.js')), false);
+
+  const byName = await p.run(['run', 'better', '--wait']);
+  assert.equal(byName.stdout.trim(), 'saved run');
+});
+
+// Case 12
+test('check and run refuse Date.now; a route past the scan throws at runtime', TIMEOUT, async () => {
+  const p = project();
+  const direct = p.script('direct.js', `${META()}return Date.now();`);
+  const check = await p.run(['check', direct]);
+  assert.equal(check.code, 1);
+  assert.match(check.stderr, /line 2: Date\.now/);
+  const run = await p.run(['run', direct]);
+  assert.equal(run.code, 1);
+  assert.match(run.stderr, /unavailable in workflow scripts/);
+
+  const aliased = `${META()}const D = Date;\nreturn D.now();`;
+  const aliasedPath = p.script('aliased.js', aliased);
+  assert.equal((await p.run(['check', aliasedPath])).code, 0);
+  const { result } = await finished(await launch(p, aliased));
+  assert.equal(result.status, 'failed');
+  assert.match(result.error, /unavailable in workflow scripts \(breaks resume\)/);
+});
+
+test('meta problems are refused by check and run, from a path and from stdin', TIMEOUT, async () => {
+  const p = project();
+  for (const [source, why] of [
+    ["export const meta = { name: 'n' + 1, description: 'd' };", /pure literal/],
+    ["export const meta = { description: 'd' };", /meta\.name is required/],
+    ["export const meta = { name: 'n' };", /meta\.description is required/],
+    ['return 1;', /must start with/],
+    ['this is not javascript', /syntax error/],
+  ]) {
+    const path = p.script('bad.js', source);
+    const check = await p.run(['check', path]);
+    assert.equal(check.code, 1);
+    assert.match(check.stderr, why);
+    const piped = await p.run(['run', '-'], { input: source });
+    assert.equal(piped.code, 1);
+    assert.match(piped.stderr, why);
+  }
+  const ok = await p.run(['run', '-', '--wait'], { input: `${META()}return args;` });
+  assert.equal(ok.code, 0, ok.stderr);
+  assert.equal(ok.stdout.trim(), '');
+  const withArgs = await p.run(['run', '-', '--wait', '--args', '{"a":1}'], { input: `${META()}return args;` });
+  assert.deepEqual(JSON.parse(withArgs.stdout), { a: 1 });
+  assert.match((await p.run(['run', '-', '--args', '{bad'], { input: `${META()}return 1;` })).stderr, /--args is not JSON/);
+  assert.match((await p.run(['run', '-', '--concurrency', '999'], { input: `${META()}return 1;` })).stderr, /1 to 256/);
+});
+
+test('--skill prints the reference and profiles lists the merged config', TIMEOUT, async () => {
+  const p = project();
+  const skill = await p.run(['--skill']);
+  assert.match(skill.stdout, /opt-in/i);
+  assert.match(skill.stdout, /agentDetail/);
+  const { profiles, runners } = JSON.parse((await p.run(['profiles', '--json'])).stdout);
+  assert.deepEqual(Object.keys(profiles).sort(), ['fake', 'opus', 'sol']);
+  assert.equal(runners.codex.command[1], '--no-daemon');
+});
+
+test('the built-in review-changes runs both reviewers through pipeline and verify', TIMEOUT, async () => {
+  const finding = { file: 'a.js', line: 3, severity: 'P2', title: 'bug', evidence: 'because', verdict: 'confirmed', reason: 'seen' };
+  const steps = returns({ findings: [finding] });
+  const p = project({
+    runnerArgs: ['--default', JSON.stringify(steps)],
+    config: { profiles: { opus: { runner: 'fake' }, sol: { runner: 'fake' } } },
+  });
+  const check = await p.run(['check', join(import.meta.dirname, '..', 'workflows', 'review-changes.js')]);
+  assert.equal(check.code, 0, check.stderr);
+  const launched = JSON.parse((await p.run(['run', 'review-changes'])).stdout);
+  const { result, state } = await finished(launched);
+  assert.equal(result.status, 'completed', result.error);
+  assert.deepEqual(result.value.reviews.map((r) => [r.reviewer, r.verifier]), [['claude', 'codex'], ['codex', 'claude']]);
+  assert.equal(result.value.reviews[0].findings[0].verdict, 'confirmed');
+  assert.deepEqual(state.agents.map((a) => a.label).sort(), ['review:claude', 'review:codex', 'verify:claude', 'verify:codex']);
+});

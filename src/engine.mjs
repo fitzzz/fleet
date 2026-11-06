@@ -1,0 +1,323 @@
+import { spawn } from 'node:child_process';
+import { readFileSync, appendFileSync, watch, existsSync, writeFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { AccountPool } from './accounts.mjs';
+import { Fleet, harvestResults, loadConfig } from './agents.mjs';
+import { followEvents } from './hc.mjs';
+import { Journal, fold, readRows } from './journal.mjs';
+import { Lanes } from './keys.mjs';
+import { buildEnd, deliver, attentionSender } from './notify.mjs';
+import { runInSandbox } from './sandbox.mjs';
+import { StateWriter, readJson, releaseLock, takeLock, writeJsonAtomic } from './state.mjs';
+
+const runDir = process.argv[2];
+const file = (name) => join(runDir, name);
+const run = readJson(file('run.json'));
+if (run.hcPath) process.env.SWARM_HC = run.hcPath;
+
+try {
+  takeLock(runDir);
+} catch (e) {
+  console.error(e.message);
+  process.exit(1);
+}
+
+const engineTerminal = process.env.HC_TERMINAL_ID ?? run.engineTerminal;
+run.engineTerminal = engineTerminal;
+
+const startedAt = Date.now();
+// What agents that name no model get was settled at launch, from the lead's model (D19).
+const config = { ...loadConfig(run.configPath), leadDefault: run.leadDefault ?? null };
+const priorRows = readRows(file('journal.jsonl'));
+const journal = new Journal(file('journal.jsonl'));
+const launched = priorRows.find((r) => r.type === 'launched');
+journal.append({ type: launched ? 'resumed' : 'launched', scriptSha256: run.scriptSha256, version: run.version });
+harvestResults(runDir, priorRows, journal);
+
+const LOG_KEEP = 200;
+const LOG_CUT = 500;
+const phases = (run.phases ?? []).map((p, index) => ({ index, title: p.title, detail: p.detail ?? '', state: 'pending' }));
+let currentPhase = null;
+const logs = [];
+let status = 'running';
+let endedAt = null;
+let scriptError = null;
+let resultPreview = null;
+
+const addEvent = (row) => appendFileSync(file('events.jsonl'), `${JSON.stringify({ at: Date.now(), ...row })}\n`);
+
+function log(message) {
+  const text = String(message);
+  logs.push({ at: Date.now(), message: text.slice(0, LOG_CUT) });
+  if (logs.length > LOG_KEEP) logs.shift();
+  addEvent({ type: 'log', message: text });
+  state.mark();
+}
+
+function startPhase(title) {
+  let phase = phases.find((p) => p.title === title);
+  if (!phase) {
+    phase = { index: phases.length, title, detail: '', state: 'pending' };
+    phases.push(phase);
+  }
+  if (phase.state !== 'running') {
+    phase.state = 'running';
+    addEvent({ type: 'phase', index: phase.index, title });
+  }
+  state.mark();
+  return phase;
+}
+
+const closePhases = () => {
+  for (const p of phases) if (p.state === 'running') p.state = 'done';
+};
+
+const countRows = () => {
+  const counts = { queued: 0, running: 0, blocked: 0, limit: 0, done: 0, failed: 0, skipped: 0, stopped: 0, cached: 0 };
+  for (const { row } of fleet.recs) {
+    if (row.state in counts) counts[row.state]++;
+    else counts.running++;
+  }
+  return counts;
+};
+
+const state = new StateWriter(file('state.json'), () => ({
+  v: 1,
+  runId: run.id,
+  name: run.name,
+  description: run.description,
+  status,
+  startedAt,
+  endedAt,
+  cwd: run.cwd,
+  lead: run.lead ?? null,
+  engineTerminal,
+  scriptPath: file('script.js'),
+  error: scriptError,
+  resultPreview,
+  counts: countRows(),
+  phases: phases.map((p) => ({ ...p })),
+  agents: fleet.recs.map(({ row }) => ({ ...row })),
+  logs: [...logs],
+}));
+
+const attention = attentionSender(runDir, run.notify === false ? null : run.lead);
+const lanes = new Lanes();
+const fleet = new Fleet({
+  run,
+  runDir,
+  config,
+  journal,
+  folded: fold(priorRows),
+  priorAttempts: new Map(priorRows.filter((r) => r.type === 'started').map((r) => [r.index, r.attempt])),
+  kept: new Set(priorRows.filter((r) => r.type === 'result').map((r) => r.terminal)),
+  lanes,
+  concurrency: run.concurrency,
+  keepAgents: Boolean(run.keepAgents),
+  engineTerminal,
+  pool: new AccountPool({
+    plan: run.accounts ?? {}, bin: run.agentAccountsPath ?? null, log, list: run.accountList,
+    marginMs: config.recovery.limitMarginMs, memoMs: config.recovery.listMemoMs, limitMs: config.recovery.listLimitMs,
+  }),
+  hooks: {
+    log,
+    tellLead: attention.tell,
+    currentPhase: () => currentPhase,
+    touchPhase: startPhase,
+    changed(rec, stateChanged) {
+      if (stateChanged) {
+        const { index, label, state: word, terminal, attempt, blockedKind, phase } = rec.row;
+        addEvent({ type: 'agent', index, label, state: word, terminal, attempt, blockedKind, phase });
+      }
+      state.mark();
+    },
+  },
+});
+
+const events = followEvents(`swarm.run=${run.id}`, {
+  onEvent: (e) => fleet.onEvent(e),
+  onSnapshot: (terminals) => fleet.onSnapshot(terminals),
+});
+
+let ending = false;
+let outcomeWritten = false;
+let decided = null;
+
+function writeOutcome(finalStatus, value, error) {
+  if (outcomeWritten) return;
+  outcomeWritten = true;
+  status = finalStatus;
+  endedAt = Date.now();
+  scriptError = error;
+  resultPreview = value === null || value === undefined ? null : (typeof value === 'string' ? value : JSON.stringify(value)).slice(0, 200);
+  closePhases();
+  const counts = countRows();
+  const usage = {
+    agents: fleet.recs.length,
+    done: counts.done,
+    failed: counts.failed,
+    skipped: counts.skipped,
+    stopped: counts.stopped,
+    cached: counts.cached,
+    duration_ms: endedAt - startedAt,
+  };
+  writeJsonAtomic(file('result.json'), { status, value: value ?? null, error, failures: fleet.failures, usage });
+  writeFileSync(file('end.txt'), buildEnd({ run, runDir, status, value, error, failures: fleet.failures, usage }), { mode: 0o600 });
+  try {
+    state.flush();
+  } catch (e) {
+    addEvent({ type: 'log', message: `final state.json not written: ${e.message}` });
+  }
+}
+
+async function finish(finalStatus, value, error, reason) {
+  if (ending) return;
+  ending = true;
+  decided = { finalStatus, value, error, reason };
+  attention.stop();
+  const open = await fleet.stopRemaining(reason);
+  const unfinished = open.filter((r) => r.row.state !== 'done');
+  if (unfinished.length && finalStatus !== 'killed') {
+    log(`Stopped because the workflow finished without waiting for: ${unfinished.map((r) => r.row.label).join(', ')}`);
+  }
+  writeOutcome(finalStatus, value, error);
+  events.stop();
+  reportStatus('done');
+  await deliver(runDir, run.notify === false ? null : run.lead, { engine: engineTerminal });
+  releaseLock(runDir);
+  process.exit(0);
+}
+
+// The end of this process, however it came about: the watcher takes it from here. An outcome the
+// script already reached is kept, and only an interruption before that counts as killed.
+function endNow(interrupted) {
+  attention.stop();
+  if (!outcomeWritten) {
+    const { finalStatus, value, error, reason } = decided ?? { ...interrupted, value: null, reason: interrupted.error };
+    fleet.markStopped(reason);
+    writeOutcome(finalStatus, value, error);
+  }
+  events.stop();
+  releaseLock(runDir);
+}
+
+function onSignal() {
+  try {
+    endNow({ finalStatus: 'killed', error: 'stopped' });
+  } finally {
+    process.exit(0);
+  }
+}
+process.on('SIGHUP', onSignal);
+process.on('SIGTERM', onSignal);
+process.on('SIGINT', onSignal);
+
+process.on('uncaughtException', (e) => {
+  try {
+    endNow({ finalStatus: 'failed', error: e.stack ?? e.message });
+  } finally {
+    process.exit(1);
+  }
+});
+
+// Only now is this engine known to the world: a signal from here on writes an outcome.
+writeJsonAtomic(file('run.json'), run);
+
+// Core sweeps every process that carries this terminal's HC_SCOPE, so the watcher drops it and
+// leaves the session. The pipe ends when this process does, however it does.
+{
+  const notifier = join(dirname(fileURLToPath(import.meta.url)), 'notify.mjs');
+  const { HC_SCOPE, ...env } = process.env;
+  spawn(process.execPath, [notifier, runDir, engineTerminal], { detached: true, stdio: ['pipe', 'ignore', 'ignore'], env }).unref();
+}
+
+process.on('unhandledRejection', (reason) => log(`unhandled rejection in the script: ${reason?.message ?? reason}`));
+
+let controlOffset = 0;
+function readControl() {
+  if (!existsSync(file('control.jsonl'))) return;
+  const data = readFileSync(file('control.jsonl'));
+  const end = data.lastIndexOf(0x0a) + 1;
+  if (end <= controlOffset) return;
+  const lines = data.subarray(controlOffset, end).toString('utf8').split('\n').filter(Boolean);
+  controlOffset = end;
+  for (const line of lines) {
+    let op;
+    try {
+      op = JSON.parse(line);
+    } catch {
+      log(`control: unreadable line ${line.slice(0, 80)}`);
+      continue;
+    }
+    if (op.op === 'stop') finish('killed', null, 'stopped', 'stopped');
+    else if (op.op === 'skip' || op.op === 'retry') fleet.control(op);
+    else log(`control: unknown op ${op.op}`);
+  }
+}
+watch(runDir, (_, name) => {
+  if (name === 'control.jsonl') readControl();
+});
+readControl();
+
+const timers = new Map();
+let nextTimer = 1;
+
+// Nothing here may throw into the script: a host error object would hand it host Function.
+const host = {
+  agent(prompt, optsJson, detail, resolve, reject) {
+    try {
+      fleet.call(prompt, JSON.parse(optsJson), detail).then(
+        (value) => resolve(JSON.stringify(value ?? null)),
+        (e) => reject(e.message),
+      );
+    } catch (e) {
+      reject(e.message);
+    }
+  },
+  fork: (kind, count) => lanes.fork(kind, count),
+  inSlot: (fork, i, fn) => lanes.runSlot(fork, i, fn),
+  join: (fork) => lanes.join(fork),
+  failure(label, reason) {
+    fleet.failures.push({ label, reason });
+    log(`${label}: ${reason}`);
+  },
+  phase(title) {
+    if (currentPhase) {
+      const previous = phases.find((p) => p.title === currentPhase);
+      if (previous && previous.title !== title) previous.state = 'done';
+    }
+    currentPhase = title;
+    startPhase(title);
+  },
+  log,
+  setTimeout(fn, ms) {
+    const id = nextTimer++;
+    timers.set(id, setTimeout(() => {
+      timers.delete(id);
+      fn();
+    }, ms));
+    return id;
+  },
+  clearTimeout(id) {
+    clearTimeout(timers.get(id));
+    timers.delete(id);
+  },
+  done(json, error) {
+    if (error !== null) finish('failed', null, error, 'stopped: the script threw');
+    else finish('completed', JSON.parse(json), null, 'stopped: the workflow finished without waiting for it');
+  },
+};
+
+// hc tags a message with its sender only when both ends have reported a status. Without this
+// the lead would get the end message as bare text, as if a person had typed it.
+const reportStatus = (word) => process.stdout.write(`\x1b]7501;state=${word}:app=swarm\x1b\\`);
+reportStatus('working');
+
+if (run.agentDefaults) log(`agents with no profile or model: ${run.agentDefaults}`);
+state.flush();
+try {
+  runInSandbox(readFileSync(file('script.js'), 'utf8'), host, { args: run.args, filename: file('script.js') });
+} catch (e) {
+  finish('failed', null, e.stack ?? e.message, 'stopped: the script threw');
+}

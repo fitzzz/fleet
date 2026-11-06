@@ -1,0 +1,157 @@
+import * as acorn from 'acorn';
+
+export class ScriptError extends Error {}
+
+function parse(source) {
+  try {
+    return acorn.parse(source, {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+      allowReturnOutsideFunction: true,
+      allowHashBang: true,
+      locations: true,
+    });
+  } catch (e) {
+    throw new ScriptError(`syntax error: ${e.message}`);
+  }
+}
+
+function walk(node, visit) {
+  if (Array.isArray(node)) {
+    for (const item of node) walk(item, visit);
+  } else if (node && typeof node.type === 'string') {
+    visit(node);
+    for (const key of Object.keys(node)) {
+      const value = node[key];
+      if (value && typeof value === 'object' && key !== 'loc') walk(value, visit);
+    }
+  }
+}
+
+function literal(node) {
+  const refuse = (what, at = node) => {
+    throw new ScriptError(`meta must be a pure literal: ${what} at line ${at.loc.start.line}`);
+  };
+  switch (node.type) {
+    case 'Literal':
+      if (node.regex || node.bigint) refuse('regular expression or bigint');
+      return node.value;
+    case 'TemplateLiteral':
+      if (node.expressions.length) refuse('template with an expression');
+      return node.quasis[0].value.cooked;
+    case 'UnaryExpression':
+      if (node.operator === '-' && node.argument.type === 'Literal' && typeof node.argument.value === 'number') {
+        return -node.argument.value;
+      }
+      return refuse(`operator ${node.operator}`);
+    case 'ArrayExpression':
+      return node.elements.map((el) => (el === null ? refuse('array hole') : literal(el)));
+    case 'ObjectExpression': {
+      const out = {};
+      for (const prop of node.properties) {
+        if (prop.type !== 'Property' || prop.computed || prop.method || prop.shorthand || prop.kind !== 'init') {
+          refuse('spread, computed key, method or shorthand', prop);
+        }
+        const name = prop.key.type === 'Identifier' ? prop.key.name : String(prop.key.value);
+        if (name === '__proto__') refuse('__proto__', prop);
+        out[name] = literal(prop.value);
+      }
+      return out;
+    }
+    default:
+      return refuse(node.type);
+  }
+}
+
+function checkMeta(meta) {
+  for (const field of ['name', 'description']) {
+    if (typeof meta[field] !== 'string' || !meta[field].trim()) {
+      throw new ScriptError(`meta.${field} is required and must be a non-empty string`);
+    }
+  }
+  for (const field of ['title', 'whenToUse']) {
+    if (meta[field] !== undefined && typeof meta[field] !== 'string') {
+      throw new ScriptError(`meta.${field} must be a string`);
+    }
+  }
+  if (meta.phases !== undefined) {
+    if (!Array.isArray(meta.phases)) throw new ScriptError('meta.phases must be an array');
+    for (const phase of meta.phases) {
+      if (typeof phase?.title !== 'string' || !phase.title) throw new ScriptError('each meta.phases entry needs a title');
+      if (phase.detail !== undefined && typeof phase.detail !== 'string') {
+        throw new ScriptError('meta.phases[].detail must be a string');
+      }
+    }
+  }
+}
+
+// Parse a workflow script without executing anything. Returns its meta and AST.
+export function parseScript(source) {
+  const ast = parse(source);
+  const first = ast.body[0];
+  const decl = first?.declaration;
+  if (
+    first?.type !== 'ExportNamedDeclaration' ||
+    decl?.type !== 'VariableDeclaration' ||
+    decl.kind !== 'const' ||
+    decl.declarations.length !== 1 ||
+    decl.declarations[0].id.name !== 'meta' ||
+    !decl.declarations[0].init
+  ) {
+    throw new ScriptError('the script must start with: export const meta = {name, description, ...}');
+  }
+  walk(ast.body.slice(1), (node) => {
+    if (node.type === 'ImportDeclaration' || node.type.startsWith('Export')) {
+      throw new ScriptError(`only meta may be exported and imports are unavailable (line ${node.loc.start.line})`);
+    }
+    if (node.type === 'ImportExpression' || node.type === 'MetaProperty') {
+      throw new ScriptError(`import is unavailable in workflow scripts (line ${node.loc.start.line})`);
+    }
+    if (node.type === 'VariableDeclaration' && node.kind === 'await using') {
+      throw new ScriptError(`await using is unavailable in workflow scripts (line ${node.loc.start.line})`);
+    }
+  });
+  const init = decl.declarations[0].init;
+  const meta = literal(init);
+  if (init.type !== 'ObjectExpression') throw new ScriptError('meta must be an object literal');
+  checkMeta(meta);
+  return { meta, ast, exportStart: first.start, metaNode: init };
+}
+
+const isMember = (node, object, property) =>
+  node.type === 'MemberExpression' &&
+  node.object.type === 'Identifier' &&
+  node.object.name === object &&
+  (node.computed ? node.property.value === property : node.property.name === property);
+
+// The literal forms a reader would write by accident. Aliases get past this scan and hit
+// the runtime shims in the sandbox instead.
+export function scanDeterminism(ast) {
+  const found = [];
+  const flag = (node, what) => found.push({ line: node.loc.start.line, column: node.loc.start.column, what });
+  walk(ast, (node) => {
+    if (isMember(node, 'Date', 'now')) flag(node, 'Date.now');
+    else if (isMember(node, 'Math', 'random')) flag(node, 'Math.random');
+    else if (node.type === 'NewExpression' && node.callee.name === 'Date' && node.arguments.length === 0) flag(node, 'new Date()');
+    else if (node.type === 'CallExpression' && node.callee.type === 'Identifier' && node.callee.name === 'Date') flag(node, 'Date()');
+  });
+  return found;
+}
+
+// Everything `run`, `check` and the registry want to know, with errors as text a model can act on.
+export function checkScript(source) {
+  const { meta, ast } = parseScript(source);
+  const nondeterministic = scanDeterminism(ast);
+  if (nondeterministic.length) {
+    const lines = nondeterministic.map((f) => `line ${f.line}: ${f.what}`).join('; ');
+    throw new ScriptError(`unavailable in workflow scripts (breaks resume): ${lines}. Pass the value in through args, or get it from an agent.`);
+  }
+  return meta;
+}
+
+// Rewrites meta.name in place, leaving every other byte of the script alone.
+export function renameMeta(source, newName) {
+  const { metaNode } = parseScript(source);
+  const prop = metaNode.properties.find((p) => (p.key.name ?? p.key.value) === 'name');
+  return source.slice(0, prop.value.start) + JSON.stringify(newName) + source.slice(prop.value.end);
+}

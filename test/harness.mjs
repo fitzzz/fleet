@@ -1,0 +1,235 @@
+// Shared by the end-to-end tests. Refuses to run outside the isolated core made by test/run.mjs.
+import { execFile, execFileSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+export const SWARM = join(here, '..', 'bin', 'swarm');
+export const FAKE = join(here, 'fake-agent.mjs');
+const FAKE_ACCOUNTS = join(here, 'fake-agent-accounts');
+
+const ROOT = process.env.SWARM_TEST_ROOT;
+function refuseUnlessIsolated() {
+  const problems = [];
+  // HC_SOCKET beats HC_SESSION and XDG_RUNTIME_DIR, so with it set hc would reach some other core.
+  for (const name of ['HC_TERMINAL_ID', 'HC_TERMINAL_SOCKET', 'HC_SCOPE', 'HC_SOCKET']) if (process.env[name]) problems.push(`${name} must be unset`);
+  if (!ROOT) problems.push('SWARM_TEST_ROOT is not set');
+  if (!process.env.HC_SESSION?.startsWith('hft')) problems.push('HC_SESSION must be a test session');
+  for (const name of ['XDG_RUNTIME_DIR', 'XDG_STATE_HOME', 'XDG_DATA_HOME', 'XDG_CONFIG_HOME']) {
+    const value = process.env[name];
+    if (!value || !ROOT || !value.startsWith(`${ROOT}/`) || value.startsWith(homedir())) problems.push(`${name} must be under the test root`);
+  }
+  if (Buffer.byteLength(join(process.env.XDG_RUNTIME_DIR ?? '', 'herdr-core', `${process.env.HC_SESSION}.sock`)) >= 107) problems.push('socket path too long');
+  if (problems.length) throw new Error(`refusing to run outside an isolated core (use npm test): ${problems.join('; ')}`);
+}
+refuseUnlessIsolated();
+
+export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+export function swarm(args, { env = {}, input, cwd } = {}) {
+  return new Promise((resolve) => {
+    const child = execFile(SWARM, args, { env: { ...process.env, ...env }, cwd, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
+      resolve({ code: err ? (err.code ?? 1) : 0, stdout, stderr });
+    });
+    child.stdin.end(input ?? '');
+  });
+}
+
+export function hc(args, { env = {} } = {}) {
+  return new Promise((resolve) => {
+    execFile('hc', args, { env: { ...process.env, ...env }, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
+      resolve({ code: err ? (err.code ?? 1) : 0, stdout, stderr });
+    });
+  });
+}
+
+export async function hcJson(args, options) {
+  const out = await hc([args[0], '--json', ...args.slice(1)], options);
+  return JSON.parse(out.stdout);
+}
+
+let serial = 0;
+
+// A project dir plus its own swarm state and config, so tests in one file do not see each other's runs.
+export function project({ config = {}, runnerArgs = [], vendors = false, recovery = {} } = {}) {
+  const dir = mkdtempSync(join(ROOT, `p${process.pid}-${serial++}-`));
+  const cfg = join(dir, 'cfg');
+  const state = join(dir, 'st');
+  const work = join(dir, 'work');
+  mkdirSync(join(cfg, 'swarm'), { recursive: true });
+  mkdirSync(work, { recursive: true });
+  // The fake agent under the real runner kinds: real argv, real transcripts, all of it inside this project.
+  const standIns = vendors ? {
+    claude: { kind: 'claude', command: [FAKE, '--as', 'claude', '--fake-root', dir], args: [] },
+    codex: { kind: 'codex', command: [FAKE, '--as', 'codex', '--fake-root', dir, '--no-daemon'], args: [] },
+  } : {};
+  const full = {
+    defaultProfile: vendors ? 'cl' : 'fake',
+    ...config,
+    profiles: { fake: { runner: 'fake' }, ...(vendors ? { cl: { runner: 'claude' }, cx: { runner: 'codex' } } : {}), ...config.profiles },
+    runners: {
+      fake: { kind: 'custom', command: [process.execPath, FAKE], args: runnerArgs },
+      ...standIns,
+      ...config.runners,
+    },
+    recovery: { throttleSleepMs: 100, errorGraceMs: 200, limitMarginMs: 50, ...recovery },
+    transcripts: { claudeProjects: join(dir, '.claude', 'projects'), codexHome: join(dir, '.codex') },
+  };
+  writeFileSync(join(cfg, 'swarm', 'config.json'), JSON.stringify(full));
+  const env = { XDG_CONFIG_HOME: cfg, XDG_STATE_HOME: state };
+  return {
+    dir,
+    work,
+    env,
+    scratch: (name) => join(dir, name),
+    runsRoot: join(state, 'swarm', 'runs'),
+    script(name, source) {
+      const path = join(dir, name);
+      writeFileSync(path, source);
+      return path;
+    },
+    run: (args, options = {}) => swarm(args, { cwd: work, ...options, env: { ...env, ...options.env } }),
+  };
+}
+
+// A fake agent-accounts for this project, with SWARM_AGENT_ACCOUNTS to reach it. The list follows SCHEMA.md.
+export function fakeAccounts(p, accounts) {
+  const dir = join(p.dir, 'accounts');
+  mkdirSync(dir, { recursive: true });
+  const write = (rows) => writeFileSync(join(dir, 'list.json'), JSON.stringify({
+    schema: 'bahamut.agent-accounts/1',
+    generated_at: new Date().toISOString(),
+    accounts: rows.map(({ id, login = 'ok', spawnable, windows = [], stale = false }) => ({
+      id,
+      provider: id.split(':')[0],
+      label: id.split(':')[1],
+      email: id.split(':')[1],
+      plan: 'pro',
+      login,
+      ...(spawnable === undefined ? {} : { spawnable }),
+      launch_env: { AGENT_ACCOUNTS_ID: id },
+      usage: { observed_at: new Date().toISOString(), stale, windows, reset_credits: null, extra_usage: { enabled: false }, last_error: null, retry_after: null },
+    })),
+  }));
+  write(accounts);
+  const path = join(dir, 'agent-accounts');
+  writeFileSync(path, `#!/bin/bash\nexport FAKE_ACCOUNTS_DIR=${JSON.stringify(dir)}\nexec ${JSON.stringify(FAKE_ACCOUNTS)} "$@"\n`);
+  chmodSync(path, 0o755);
+  return {
+    dir,
+    relist: write,
+    relistRaw: (text) => writeFileSync(join(dir, 'list.json'), text),
+    hangAfter: (reads) => writeFileSync(join(dir, 'hang-after'), String(reads)),
+    failAfter: (reads) => writeFileSync(join(dir, 'fail-after'), String(reads)),
+    hungPids: () => (existsSync(join(dir, 'hung.pids')) ? readFileSync(join(dir, 'hung.pids'), 'utf8').trim().split('\n').map(Number) : []),
+    refuse(id, text) {
+      mkdirSync(join(dir, 'refuse'), { recursive: true });
+      writeFileSync(join(dir, 'refuse', id), text);
+    },
+    env: { SWARM_AGENT_ACCOUNTS: path },
+    runs: () => readLines(join(dir, 'runs.jsonl')),
+    listed: () => existsSync(join(dir, 'calls.log')),
+  };
+}
+
+export const claudeTranscript = (p, sessionId) => {
+  const projects = join(p.dir, '.claude', 'projects');
+  const project = readdirSync(projects).find((d) => existsSync(join(projects, d, `${sessionId}.jsonl`)));
+  return readFileSync(join(projects, project, `${sessionId}.jsonl`), 'utf8');
+};
+
+export const META = (name = 'test') => `export const meta = { name: ${JSON.stringify(name)}, description: 'a test workflow', phases: [{ title: 'One' }, { title: 'Two' }] };\n`;
+
+export const scenario = (steps) => `SCENARIO<<${JSON.stringify(steps)}>>`;
+
+// One real-looking turn: startup idle, then work, deliver, end of turn.
+export const turn = (...middle) => [{ status: 'idle' }, { sleep: 30 }, { status: 'working' }, ...middle, { status: 'done' }, { status: 'idle' }];
+export const returns = (value, ...before) => turn(...before, { return: value });
+export const promptFor = (steps, tag = '') => scenario(steps) + (tag ? ` ${tag}` : '');
+
+export async function launch(p, source, flags = [], options = {}) {
+  const path = p.script(`s${serial++}.js`, source);
+  const out = await p.run(['run', path, ...flags], options);
+  if (out.code !== 0) throw new Error(`swarm run failed: ${out.stderr}`);
+  return JSON.parse(out.stdout);
+}
+
+export const readState = (runDir) => {
+  try {
+    return JSON.parse(readFileSync(join(runDir, 'state.json'), 'utf8'));
+  } catch {
+    return null;
+  }
+};
+
+export const readLines = (path) => {
+  if (!existsSync(path)) return [];
+  return readFileSync(path, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
+};
+export const readEvents = (runDir) => readLines(join(runDir, 'events.jsonl'));
+export const readJournal = (runDir) => readLines(join(runDir, 'journal.jsonl'));
+
+export async function until(check, what = 'condition', timeoutMs = 60000) {
+  const start = Date.now();
+  for (;;) {
+    const value = await check();
+    if (value) return value;
+    if (Date.now() - start > timeoutMs) throw new Error(`timed out waiting for ${what}`);
+    await sleep(25);
+  }
+}
+
+// The engine has ended once result.json exists and the lock is gone.
+export async function finished(launched, timeoutMs = 120000) {
+  const { runDir } = launched;
+  await until(() => existsSync(join(runDir, 'result.json')) && !existsSync(join(runDir, 'lock')), 'the run to end', timeoutMs);
+  return {
+    result: JSON.parse(readFileSync(join(runDir, 'result.json'), 'utf8')),
+    state: readState(runDir),
+    events: readEvents(runDir),
+    journal: readJournal(runDir),
+  };
+}
+
+export async function liveChildren(runId) {
+  const { terminals } = await hcJson(['ls']);
+  return terminals.filter((t) => t.name?.startsWith(`sw-${runId.slice(3, 9)}-`));
+}
+
+export const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+
+export const engineOf = (launched) => JSON.parse(readFileSync(join(launched.runDir, 'run.json'))).engineTerminal;
+export const enginePid = (launched) => JSON.parse(readFileSync(join(launched.runDir, 'lock'))).pid;
+
+export const eventsChildOf = (launched) => {
+  const kids = execFileSync('pgrep', ['-P', String(enginePid(launched)), '-a'], { encoding: 'utf8' }).trim().split('\n');
+  return Number(kids.find((k) => k.includes(' events ')).split(' ')[0]);
+};
+
+export const startLead = async (p, steps, name = `lead-${process.pid}-${serial++}`) => {
+  const out = await hcJson(['run', '--bg', '--no-notify', '--name', name, '--cwd', p.work, '--', process.execPath, FAKE, promptFor(steps)]);
+  return out.address;
+};
+export const endsIn = (path) => (existsSync(path) ? readFileSync(path, 'utf8').split('<swarm:end ').length - 1 : 0);
+
+// An hc stand-in for one test: the body runs first, then the real hc.
+export function hcWrapper(p, body) {
+  const path = p.scratch(`hcw${serial++}`);
+  writeFileSync(path, `#!/bin/bash\n${body}\nexec hc "$@"\n`);
+  chmodSync(path, 0o755);
+  return path;
+}
+
+export const startedSinceResume = (journal) => {
+  const at = journal.findLastIndex((r) => r.type === 'resumed');
+  return journal.slice(at + 1).filter((r) => r.type === 'started').map((r) => r.label);
+};
+
+export const statesOf = (state) => Object.fromEntries(state.agents.map((a) => [a.label, a.state]));
+
+export const rowWhen = (launched, index, word) => until(() => {
+  const row = readState(launched.runDir)?.agents[index];
+  return row?.state === word && row;
+}, `agent ${index} ${word}`);
