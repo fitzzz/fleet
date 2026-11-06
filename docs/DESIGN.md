@@ -25,14 +25,14 @@ from it; only behaviour is reproduced.
 | D10 | `workflow()` nesting left out of v1; it throws a clear error | inferred |
 | D11 | Token `budget` kept as an inert object for script portability. Claude Code's is also inert in 2.1.318 | verified, then inferred |
 | D12 | Divergence on resume is per lane, not run wide. Deliberate improvement: finished siblings are not re-run | inferred |
-| D13 | The name `swarm` was a placeholder; replaced by D20 | inferred |
+| D13 | The first name, `hflow`, was a placeholder; replaced by D20 | inferred |
 | D14 | A replaced result invalidates only older results down its lane, by journal position. Claude Code perturbs the lane; doing so here would re-run the same calls on every later resume | inferred |
 | D15 | `sandbox` outside the codex runner is logged as having no effect, so a script can switch profiles. Unknown values reject on every runner. Rejecting it outright on claude is the other reading, for Fitz to choose | inferred |
 | D16 | Intl date formatting with no date throws like the other clock routes. With a date it works | inferred |
 | D17 | Parent calls made while a fork of theirs is still open can change key between launches, and chained `Promise.all` without a fork too. Documented, not solved: fixing it means leaving slot tails out of the chain | inferred |
 | D18 | Nothing is typed into a lead that has never reported OSC 7501: hc presses Enter, so a shell would run agent text. A shell where an agent once ran stays `reported` and is not caught | inferred |
 | D19 | An `agent()` that names no profile or model gets the lead's model, stepped down by a map in config (built in: `claude-fable-5-1` to `claude-opus-5-5`, `gpt-6-astra` to `gpt-6.1-sol`), at medium effort and no tier. The engine enforces it rather than leaving it to the script. An agent of the other vendor gets its vendor's fallback: `claude-opus-5-5` or `gpt-6.1-sol`, at medium. With no lead model known, one that names no vendor runs `claude-opus-5-5`, and one that names Claude or Codex gets that vendor's fallback, all at medium (Fitz first said high for the unnamed case, then corrected it to medium). Any effort left unset is medium, and the built-in `opus` profile is medium. See "Agent defaults" | stated by Fitz on 2026-11-06, except the `defaultProfile` rule, which is inferred |
-| D20 | The product is named `swarm`: the skill (`/swarm` in Claude Code, `$swarm` in Codex) and the CLI, with no `hflow` alias. The repository folder keeps its name. `SWARM_*` env vars, `~/.local/state/swarm`, the notice tags, the `swarm`, `swarm-bar` and `swarm-start` mods, the `swarm.runs` key, UI copy and the install links follow it. The config folder (`~/.config/swarm`), the hc labels (`swarm.run`, ...) and the agent terminal names (`sw-<run6>-<i>`) follow it too | stated by Fitz on 2026-11-06; config folder, labels and terminal names inferred |
+| D20 | The product is named `swarm`: the skill (`/swarm` in Claude Code, `$swarm` in Codex) and the CLI, with no `hflow` alias. The repository folder keeps its name. `SWARM_*` env vars, `~/.local/state/swarm`, the tags typed into the lead (D21), the `swarm`, `swarm-bar` and `swarm-start` mods, the `swarm.runs` key, UI copy and the install links follow it. The config folder (`~/.config/swarm`), the hc labels (`swarm.run`, ...) and the agent terminal names (`sw-<run6>-<i>`) follow it too | stated by Fitz on 2026-11-06; config folder, labels and terminal names inferred |
 | D21 | Two tags are typed into the lead. During a run, `<swarm:attention>...</swarm:attention>` (an agent blocked, no account left, a hook waiting for review). At the end, `<swarm:end>...</swarm:end>`, keeping the inner `<result>`, `<error>`, `<failures>` and `<usage/>`. Their closers are escaped in worker and script text like the others. Code and docs call them attention and end messages: `attention.txt`, `end.txt`, `end.sent`, and `end` in `swarm status --json` and `swarm ls --json` (was `notification`) | stated by Fitz on 2026-11-06, after an interim `<swarm:notice>`/`<swarm:notification>` |
 
 ## Verified facts this design relies on
@@ -82,10 +82,13 @@ src/meta.mjs           meta parser and determinism scan (acorn)
 src/registry.mjs       saved workflows
 src/state.mjs          state.json batcher
 src/notify.mjs         outbox and delivery to the lead
+src/lead.mjs           the lead's model and the agent default (D19)
 skill/SKILL.md         thin skill pointing at `swarm --skill`
 docs/AUTHORING.md      printed by `swarm --skill`
 workflows/             built-in saved workflows
 test/                  node --test, fake agent, isolated core
+ui/companion/          the Companion UI: three herdr-app mods and their install script
+install.sh             swarm's own setup: PATH link, skill links, Companion
 ```
 
 Node 22+, ESM. Dependencies: `ajv`, `acorn`. Tests: `node --test`.
@@ -463,3 +466,15 @@ Stated by Fitz on 2026-11-06: the Companion design wins the tournament. Source a
 be decided. Comparison page: https://claude.ai/artifact/DrAGdNkEhqt4abPiUqQ5aL
 Stated by Fitz on 2026-11-06: no ideas are taken from the other two designs. The trigger is the skill: `/swarm` in Claude
 Code, `$swarm` in Codex, with no keyword.
+
+Built into `ui/companion/` on 2026-11-06 from the tournament source, without its type files, with these
+changes (inferred fixes, no redesign): the bar asks `swarm paths --json` for the runs folder instead of
+guessing `$XDG_STATE_HOME` with `sh -c`; a new run's pane is sized to 220 px in the same tick as the split,
+so it no longer opens at half the tab and then shrinks; a pane being dismissed no longer resizes itself
+after it is gone (it showed "layout.resize failed"); key commands split only at the first colon, so labels
+such as `review:codex` work; Retry is offered on an agent in `error`, where `swarm retry` works, and no
+longer on a failed one, where it always refused; the start popup's list height fits rows with phases.
+The install script takes `--base` (the layout to extend), switches layouts only when the window shows that
+base, binds ctrl-shift-r only with `--key` (an edited `keys.json` stops receiving new default keys), refuses
+links and `~/Bahamut`, and has `--uninstall` and `--dry-run`. Exercised in an isolated window with keys
+sent to that window only and with `herdr-app do swarm.*` commands; see ui/companion/README.md.

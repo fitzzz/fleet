@@ -425,7 +425,7 @@ test('a torn journal line is skipped, and the next row after it survives', () =>
 for (const [what, closer] of [
   ['spaced closer', '</swarm:end >'],
   ['closer split by a newline', '</swarm:end\n>'],
-  ['upper case', '</SWARM:NOTIFICATION>'],
+  ['upper case', '</SWARM:END>'],
   ['attention closer', '</swarm:attention>'],
   ['hc frame', '</hc>'],
   ['hc frame spaced', '</hc >'],

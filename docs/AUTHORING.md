@@ -235,8 +235,20 @@ await pending;
 
 ## Patterns
 
+Pick a shape by the task, compose them freely, and keep the size to what the user asked for: "find any
+bugs" wants a few cheap agents, "be thorough" a larger pool and more verifiers. The six below are the
+common ones. Each example is cut down from a script a Claude lead wrote and ran with swarm, with
+`haiku` and `gpt-6.1-terra` at `low` for every agent. They use:
+
+```js
+const CODEX = { runner: 'codex', model: 'gpt-6.1-terra', effort: 'low' };
+const CLAUDE = { model: 'haiku', effort: 'low' };
+const NO_EDIT = 'Do not edit, create or delete any file, and do not commit.';
+```
+
 **Pipeline by default.** With several items and several steps, use `pipeline`, so that one item never
-waits for another, and a failed item drops out on its own.
+waits for another, and a failed item drops out on its own. Use `parallel` only when you truly need every
+answer before going on, for example to merge them.
 
 ```js
 const results = await pipeline(files,
@@ -246,41 +258,126 @@ const results = await pipeline(files,
 return results.filter(Boolean);
 ```
 
-Use `parallel` only when you truly need every answer before going on, for example to merge them.
+### 1. Classify and act
 
-**Adversarial verify.** A reviewer tends to believe itself. Give each finding to a second agent whose
-job is to refute it, preferably from another vendor, and carry the verdict through instead of dropping
-findings, so a person can see what was disputed.
-
-```js
-const checked = await pipeline(reviewers,
-  (r) => agent(REVIEW, { label: `review:${r}`, profile: r, schema: FINDINGS }),
-  (review, r) => agent(`Try to prove each of these wrong: ${JSON.stringify(review)}`, { label: `verify:${r}`, profile: other(r), schema: VERDICTS }),
-);
-```
-
-The built-in `review-changes` workflow is a complete example.
-
-**Judge panel.** For a decision, ask several agents the same question independently, then have one
-more compare the answers. Vary vendor or angle, or the answers will all be the same.
+When the right handling depends on what the input is. One agent with a `schema` whose field is an `enum`
+decides; only the matching handler runs, so the others cost nothing.
 
 ```js
-const views = await parallel(['opus', 'sol'].map((profile) => () => agent(QUESTION, { label: profile, profile })));
-return await agent(`Compare these answers and say which holds up, and why:\n${JSON.stringify(views.filter(Boolean))}`, { label: 'judge' });
+const CLASS = { type: 'object', required: ['kind', 'reason'],
+  properties: { kind: { type: 'string', enum: ['bug', 'feature', 'question'] }, reason: { type: 'string' } } };
+const HANDLERS = { bug: 'Explain what is wrong and how to fix it.', feature: 'Say how it would be built and what it raises.', question: 'Answer it directly.' };
+
+const label = await agent(`Classify this request as bug, feature or question: ${JSON.stringify(args.request)}`, { label: 'classify', schema: CLASS, ...CODEX });
+if (label === null) return { failed: 'the classifier returned nothing' };
+const answer = await agent(`${HANDLERS[label.kind]} ${NO_EDIT}\n\nRequest: ${JSON.stringify(args.request)}`, { label: `handle:${label.kind}`, ...CLAUDE });
+return { classification: label, answer };
 ```
 
-**Loop until dry.** Keep searching until a round finds nothing new, with a limit you choose. The loop
-is deterministic because each prompt depends only on earlier results.
+### 2. Fanout and synthesize
+
+When several independent views of one thing are worth more than one. Run them with `parallel`, which is
+a barrier, then one agent merges what came back. Give each a distinct angle, and say in the result which
+ones are missing.
+
+```js
+const ANGLES = [{ angle: 'correctness', ...CODEX }, { angle: 'input validation', ...CODEX }, { angle: 'readability', ...CLAUDE }];
+const reviews = (await parallel(ANGLES.map(({ angle, ...model }) => () =>
+  agent(`Review total.js from one angle only: ${angle}. ${NO_EDIT}`, { label: `review:${angle}`, schema: FINDINGS, ...model })
+    .then((r) => (r ? { angle, findings: r.findings } : null))))).filter(Boolean);
+if (reviews.length === 0) return { failed: 'no reviewer returned anything' };
+return await agent(`Merge these reviews into at most five bullets, dropping anything the code contradicts:\n${JSON.stringify(reviews)}`,
+  { label: 'synthesize', schema: SUMMARY, ...CLAUDE });
+```
+
+### 3. Adversarial verification
+
+When a claim or a finding must be right before anyone acts on it. Several verifiers, preferably of both
+vendors, each try to refute it, and it survives only if most fail. Claude Code calls this *adversarial
+verify*. Carry the verdicts through instead of dropping disputed findings.
+
+```js
+const claim = await agent(`Make one specific, testable claim about total() for one concrete input. ${NO_EDIT}`, { label: 'claim', schema: CLAIM, ...CLAUDE });
+if (claim === null) return { failed: 'no claim' };
+const VERIFY = `Try to prove this claim wrong by reading and running the code. Set refuted only if a run contradicts it. ${NO_EDIT}\n${JSON.stringify(claim)}`;
+const verdicts = (await parallel([CODEX, CODEX, CLAUDE].map((model, i) => () =>
+  agent(VERIFY, { label: `verify:${i}`, schema: VERDICT, ...model })))).filter(Boolean);
+return { claim, verdicts, survived: verdicts.filter((v) => !v.refuted).length >= 2 };
+```
+
+**Perspective-diverse verify** is the same with a different lens per verifier (correctness, security,
+performance, does it reproduce) instead of identical refuters, for a finding that can fail in more than
+one way. The built-in `review-changes` workflow has each vendor try to refute the other's findings.
+
+### 4. Generate and filter
+
+When you want the best few of many ideas. Generators of both vendors propose; one filter scores every
+idea against a rubric you state, removes duplicates, keeps the best and says why each other one went.
+Number the ideas yourself so the filter can name them, and check that every id came back.
+
+```js
+const batches = await parallel([['claude', CLAUDE], ['codex', CODEX]].map(([name, model]) => () =>
+  agent(`Propose up to six test cases for total(): input, expected output, the risk it guards. ${NO_EDIT}`, { label: `generate:${name}`, schema: CASES, ...model })));
+const ideas = batches.flatMap((b, g) => (b ? b.cases.map((c, i) => ({ id: `${g}-${i}`, ...c })) : []));
+const filtered = await agent(
+  `Score each case 0-3: catches a real risk, expected output is right (run it), not a duplicate. Keep the best five; list every other id under dropped with the reason. ${NO_EDIT}\n${JSON.stringify(ideas)}`,
+  { label: 'filter', schema: FILTERED, ...CODEX });
+const seen = filtered ? [...filtered.kept, ...filtered.dropped].map((x) => x.id) : [];
+return { filtered, unaccounted: ideas.map((i) => i.id).filter((id) => !seen.includes(id)) };
+```
+
+### 5. Tournament
+
+When there are several acceptable answers and you need one winner. Several attempts, then judges compare
+them in pairs, and a final judge picks. Show judges the entries as X and Y, not by name or vendor. A
+missing attempt gives the other a walkover. Claude Code's *judge panel* is the one-round form: several
+attempts from different angles, scored by judges, the winner improved with the best of the rest.
+
+```js
+const [a, b, c] = await parallel([CLAUDE, CODEX, CLAUDE].map((model, i) => () =>
+  agent(`Write a one-line JSDoc summary for total(). ${NO_EDIT}`, { label: `attempt:${'ABC'[i]}`, schema: SUMMARY, ...model })));
+const judge = (x, y, label, model) => agent(`Pick the more accurate, then clearer, summary.\nX: ${x.summary}\nY: ${y.summary}`,
+  { label, schema: VERDICT, ...model }).then((v) => (v ? (v.winner === 'X' ? x : y) : null));
+const finalist = a && b ? await judge(a, b, 'judge:semi', CODEX) : a ?? b;
+const champion = finalist && c ? await judge(finalist, c, 'judge:final', CLAUDE) : finalist ?? c;
+return { attempts: [a, b, c], champion };
+```
+
+### 6. Loop until done
+
+For discovery of unknown size (bugs, edge cases, missing tests). Run a finder, keep what is new, and run
+another with the updated list while a round finds anything; stop on a dry round or at a cap you choose.
+Claude Code calls it *loop-until-dry*. Dedupe in plain code, against everything seen, or rejected items
+come back every round. Do not drive the loop from `budget`: it is inert in swarm, so a loop that waits
+for it to run out never ends.
 
 ```js
 const known = [];
-for (let round = 0; round < 6; round++) {
-  const { items } = await agent(`Find problems in src/ not in this list: ${JSON.stringify(known)}`, { label: `round-${round}`, schema: ITEMS });
-  if (items.length === 0) break;
-  known.push(...items);
+let stopReason = 'reached the limit of 4 rounds';
+for (let round = 1; round <= 4; round++) {
+  const found = await agent(`List inputs total() mishandles that are not in this list (run each one). ${NO_EDIT}\n${JSON.stringify(known)}`,
+    { label: `find:${round}`, schema: FOUND, ...(round % 2 ? CLAUDE : CODEX) });
+  if (found === null) { stopReason = `round ${round} returned nothing`; break; }
+  const fresh = found.items.filter((f) => !known.some((k) => k.input === f.input));
+  if (fresh.length === 0) { stopReason = `round ${round} found nothing new`; break; }
+  known.push(...fresh);
 }
-return known;
+return { stopReason, known };
 ```
+
+### Shorter shapes
+
+- **Multi-modal sweep**: parallel agents that each search a different way (by file, by symbol, by
+  history, by runtime behaviour), when one way of looking will not find everything. A fanout without the
+  merge, or with a plain-code union.
+- **Completeness critic**: a last agent asked what is missing (a source unread, a claim unverified, an
+  angle not run); what it names becomes the next round of work, as in loop until done.
+- **No silent caps**: when a workflow bounds coverage (top five, a round limit, sampling), `log()` what was
+  dropped and return why it stopped, as the examples above do.
+
+Not in swarm v1: `workflow()` to nest one workflow in another throws, so compose patterns inside one
+script. `budget` is inert. Scripts have no randomness, so pass a seed in `args` if judges should see
+entries in a shuffled order.
 
 **Work that changes files in parallel** needs `isolation: 'worktree'`, otherwise agents overwrite each
 other. A worktree goes in `.herdr/worktrees/` in the repository. If the agent left it clean with no

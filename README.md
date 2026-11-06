@@ -4,8 +4,8 @@ Dynamic workflows for herdr-core: a JavaScript script drives a fleet of real,
 live terminal agents through `hc`. Each `agent()` call is a separate process, so a Claude lead can
 steer Codex workers and the reverse, and a person can attach to any of them.
 
-`swarm` is a plain `hc` program with no core patch. Every run has one engine process in its own hc
-terminal; agents are its children and die with it, so `hc kill <engine>` stops the fleet.
+Every run has one engine process in its own hc terminal; agents are its children and die with it, so
+`hc kill <engine>` stops the fleet.
 
 ## Install
 

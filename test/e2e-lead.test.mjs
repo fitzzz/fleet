@@ -2,7 +2,7 @@
 // lead's model is read from its vendor's own records, never from what it says.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { FAKE, META, finished, hc, hcJson, launch, project, promptFor, returns, until } from './harness.mjs';
@@ -75,6 +75,21 @@ test('an Astra lead gets Sol agents with no tier; a named model or effort still 
     { runner: 'claude', model: 'haiku', effort: 'medium', tier: null },
     { runner: 'codex', model: 'gpt-6.1-sol', effort: 'low', tier: null },
   ]);
+  await hc(['kill', lead]);
+});
+
+test('a Codex lead whose processes are out of sight (its sandbox) is found by CODEX_THREAD_ID', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const lead = await startVendorLead(p, 'codex', [{ status: 'idle' }, { model: 'gpt-6-astra' }]);
+  const sessions = join(p.dir, '.codex', 'sessions');
+  const walk = (dir) => (existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)])) : []);
+  await until(() => walk(sessions).some((f) => readFileSync(f, 'utf8').includes('gpt-6-astra')), 'the lead to write its model');
+  const rollout = walk(sessions)[0];
+  const thread = /([0-9a-f-]{36})\.jsonl$/.exec(rollout)[1];
+  // No lead terminal to look at, as from inside Codex's sandbox: only the thread id.
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(returns('a')))});`, [], { env: { CODEX_THREAD_ID: thread } });
+  assert.deepEqual(launched.defaults.leadModel, { vendor: 'codex', model: 'gpt-6-astra', source: rollout, reason: null });
+  assert.deepEqual(rowsOf((await finished(launched)).state), [{ runner: 'codex', model: 'gpt-6.1-sol', effort: 'medium', tier: null }]);
   await hc(['kill', lead]);
 });
 

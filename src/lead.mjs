@@ -2,7 +2,7 @@
 // so which model a workflow's agents get when a call names none. Rules: docs/DESIGN.md, D19.
 import { existsSync, readFileSync, readdirSync, readlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { claudeProjectsDir, codexThreadId, findClaudeTranscript, findCodexRollout } from './progress.mjs';
+import { claudeProjectsDir, codexSqliteHome, codexThreadId, findClaudeTranscript, findCodexRollout } from './progress.mjs';
 
 // Stated by Fitz: a lead on one of these hands agent work to the model it names.
 export const BUILTIN_STEP_DOWN = { 'claude-fable-5-1': 'claude-opus-5-5', 'gpt-6-astra': 'gpt-6.1-sol' };
@@ -89,7 +89,7 @@ export function claudeModel(pid, claudeHome) {
   return { vendor: 'claude', pid, model: model ?? null, source: transcript ?? path };
 }
 
-// Codex holds its rollout open; the latest thread settings or turn context names the model. A lead
+// Codex holds its rollout open, and its latest settings or turn context names the model. A lead
 // that ran swarm itself passed CODEX_THREAD_ID down, which picks its own thread out of several.
 export function codexModel(pid, threadId) {
   let rollout = null;
@@ -106,25 +106,58 @@ export function codexModel(pid, threadId) {
   }
   rollout ??= findCodexRollout(pid);
   if (!rollout) return null;
+  return { vendor: 'codex', pid, model: rolloutModel(rollout), source: rollout };
+}
+
+// The model in a Codex rollout: the later of the last settings row and the last turn context.
+function rolloutModel(rollout) {
   const text = readFileSync(rollout, 'utf8');
   const fromSettings = (row) => (row.payload?.type === 'thread_settings_applied' ? row.payload.thread_settings?.model : null);
   const fromTurn = (row) => (row.type === 'turn_context' ? row.payload?.model : null);
-  // Whichever came last wins.
   const a = text.lastIndexOf('"thread_settings_applied"');
   const b = text.lastIndexOf('"turn_context"');
-  const model = a > b ? lastMatch(text, '"thread_settings_applied"', fromSettings) ?? lastMatch(text, '"turn_context"', fromTurn)
-    : lastMatch(text, '"turn_context"', fromTurn) ?? lastMatch(text, '"thread_settings_applied"', fromSettings);
-  return { vendor: 'codex', pid, model: model ?? null, source: rollout };
+  return (a > b ? lastMatch(text, '"thread_settings_applied"', fromSettings) ?? lastMatch(text, '"turn_context"', fromTurn)
+    : lastMatch(text, '"turn_context"', fromTurn) ?? lastMatch(text, '"thread_settings_applied"', fromSettings)) ?? null;
 }
 
-// { vendor, model, pid, source } for the first Claude or Codex process found, or { vendor: null,
-// model: null, reason } saying why not.
+// Codex runs a lead's shell commands in a sandbox with its own pid namespace, so `swarm run` from a Codex
+// lead sees none of its processes. CODEX_THREAD_ID, which that shell has, names the rollout instead:
+// <codex home>/sessions/YYYY/MM/DD/rollout-...-<thread>.jsonl, newest days first.
+export function codexRolloutById(threadId, codexHome) {
+  const sessions = join(codexHome, 'sessions');
+  const desc = (dir) => {
+    try {
+      return readdirSync(dir).sort().reverse();
+    } catch {
+      return [];
+    }
+  };
+  let days = 0;
+  for (const y of desc(sessions)) {
+    for (const m of desc(join(sessions, y))) {
+      for (const d of desc(join(sessions, y, m))) {
+        const name = desc(join(sessions, y, m, d)).find((f) => f.endsWith(`-${threadId}.jsonl`));
+        if (name) return join(sessions, y, m, d, name);
+        if (++days >= 400) return null;
+      }
+    }
+  }
+  return null;
+}
+
+// { vendor, model, pid, source } for the first Claude or Codex process found, or for the Codex thread
+// the environment names, or { vendor: null, model: null, reason } saying why not.
 export function detectLead({ selfPid = process.pid, terminalPids = [], config = {}, env = process.env }) {
   const claudeHome = dirname(claudeProjectsDir(config));
   for (const pid of candidatePids(selfPid, terminalPids)) {
     const found = claudeModel(pid, claudeHome) ?? codexModel(pid, env.CODEX_THREAD_ID);
     if (found?.model) return found;
     if (found) return { ...found, reason: `no model in ${found.source} yet` };
+  }
+  const rollout = env.CODEX_THREAD_ID ? codexRolloutById(env.CODEX_THREAD_ID, codexSqliteHome(config)) : null;
+  if (rollout) {
+    const model = rolloutModel(rollout);
+    return { vendor: 'codex', pid: null, model, source: rollout, ...(model ? {} : { reason: `no model in ${rollout} yet` }) };
   }
   return { vendor: null, model: null, reason: terminalPids.length ? 'no Claude Code or Codex process found for the lead' : 'no lead terminal' };
 }
