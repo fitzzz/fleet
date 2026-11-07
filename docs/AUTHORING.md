@@ -44,6 +44,7 @@ Astra lead down and gives an agent of the other vendor that vendor's fallback.
 ## Running
 
 ```sh
+swarm run ./review.js --request "<the person's words>"   # always pass what they asked, verbatim
 swarm run ./review.js --args '{"focus":"auth"}'   # returns at once, prints runId and paths
 swarm run review-changes                          # a saved workflow, by name
 swarm run - < script.js                           # from stdin
@@ -56,10 +57,38 @@ treat it as a report and read the result before you summarize it. It holds the f
 of the result and a path to the rest. You also get one if the run is stopped or its engine dies. From a
 plain shell nothing is typed, since a shell would run it: use `swarm status`, `swarm watch` or `--wait`.
 
+**The request and the summary.** Always pass the person's request, in their own words, with
+`--request "<what they asked>"`; swarm keeps it in `run.json`. The `<swarm:end>` message ends with a line
+asking for the panel summary. After you read the result, run
+`swarm summary <id> "<plain answer to the request>"`, then reply to the person as usual. Until a summary
+arrives, or for a run with no lead, the panel shows the script's `report()` text (same rules), else one
+or two short excerpts of the returned value; a stopped or failed run gets swarm's own sentences. Above
+the text, swarm puts one status line such as `Done in 39s · 3 agents · 1 failed`.
+
+The summary is what the person sees first in Herdr's swarm panel, so write it for them, not for a
+program. Start from what they asked, the request you passed with `--request`, and work out what they
+wanted to know or have done. Then answer that, in plain English, as briefly as you can while keeping
+every detail that matters to them: the verdict, the number, the fix, the catch. Use technical terms only
+when the task itself was technical, and even then as plainly as you can. No field names, no JSON, no
+"the workflow returned". A caveat, a failure or a next step goes inside your sentences, not as a separate
+labelled item. Do not report problems that did not happen: no "nothing failed" or "no issues found"
+unless that absence is the answer they asked for. A few short sentences at most; a longer one is kept,
+with a note to you.
+
+| Asked | Summary |
+|---|---|
+| Review my last commit with a Claude and a Codex reviewer, tell me what they agree on | Both reviewers agree the commit is right: the quotes match the guidance word for word. Claude flagged one sentence that states the architects' reading as fact; it should say it's their reading. |
+| Fix the bug in total.js and have it reviewed | Fixed: total.js skipped the first item in the cart. Both reviewers say the fix is right, but neither re-ran the tests. |
+| Is total() right with prices like 0.10? | Not always: 3 × 0.10 comes out as 0.30000000000000004. Rounding to cents fixes every normal cart; only absurdly large quantities still go wrong. |
+| Find the best one-line description of total() | Best line: 'Returns the cart total: each item's price times its quantity, or 0 for an empty list.' |
+| (a run the person stopped) | You stopped this run. One agent had already failed 6 times without returning anything. Resume picks up from here. |
+
+
 ```sh
 swarm status <id> [--json]    # phases, agents, logs, whether the end message arrived
 swarm watch <id>              # live text view
 swarm result <id>             # the value
+swarm summary <id> "<text>"   # your plain answer to the request, shown in the panel
 swarm stop <id>               # ends all agents, status killed, resumable
 swarm skip <id> <index>       # that agent() returns null
 swarm retry <id> <index>      # restart that agent with the same key
@@ -94,6 +123,13 @@ return routes;
 `meta` must come first and contain only literals, so swarm can list and check a script without running
 it. Top-level `await` and `return` work. The returned value must be JSON and becomes the run's result.
 
+Make `meta.name` a few key words saying what this run is about, a shorthand for the experiment, such as
+`result-area-models`, not a generic `review`. Herdr's sidebar names the run's engine terminal after it
+(lowercased, other characters made `-`, at most 32; a second live run of the same name gets `-2`). Each
+agent's terminal is named after its `label` the same way, `propose:opus` becoming `propose-opus`, or
+`agent-<index>` without one; a label already in use gets `-2`, `-3`. Names are only shown: swarm finds its
+terminals by their `swarm.*` labels.
+
 ## API
 
 | Call | What it does |
@@ -104,6 +140,7 @@ it. Top-level `await` and `return` work. The returned value must be JSON and bec
 | `pipeline(items, ...stages)` | Each item flows through the stages on its own, no barrier. A stage receives `(prev, originalItem, index)`. A throw or `null` ends that item with `null`. |
 | `shuffle(items, seed)` | A new array in an order fixed by `seed` (a number or a string). The same seed always gives the same order, so a resume still hits the cache. Different seeds give different orders. |
 | `failures()` | `[{label, reason}]`: what has failed so far, one row per failure, sorted by label. See below. |
+| `report(text)` | The script's own words on the outcome, for the panel when no lead writes a summary (a saved workflow started from the popup). The last call wins; it goes to `result.json` as `report`. The value the script returns is unchanged. |
 | `phase(title)`, `log(message)` | Progress shown in status and in the UI. |
 | `args` | JSON copy of `--args`. |
 | `budget` | `{total:null, spent(){return 0}, remaining(){return Infinity}}`. Inert; present for portability. |
@@ -119,6 +156,14 @@ rejected. It is not how to make an agent read-only: Codex's `read-only` ignores 
 could not deliver its result. Use `readOnly: true`. Claude Code's `agentType`, `disallowedTools`
 and `bashCommandClamp` are accepted, logged and ignored, so its scripts keep running.
 
+**Folders Codex has never seen.** A Codex agent would stop at "Trust this folder?" in a git repository Codex
+does not know. swarm starts every Codex agent trusting its own working folder (a worktree included) for that
+session only, so it never stops there and nothing is saved. Trusting a folder lets its own `.codex/config.toml`
+apply: it can change the approval policy and add MCP servers and hooks, while swarm's `--sandbox` and instructions
+still win. A hook that this brings up for review is skipped, so it does not run, and the run logs a `flagged:` line.
+A `readOnly` agent takes none of that folder's hooks or MCP servers. Claude Code showed no trust prompt in new
+folders, so nothing changes for Claude agents.
+
 **`readOnly: true`** runs an agent that can read and cannot write, on both vendors, and it can still deliver
 its result. It is part of the cache key only when set. It throws at the call with `permissions: 'bypass'`
 or a `sandbox` other than `read-only`. What each vendor gets, and what real Haiku low and Terra low agents
@@ -129,14 +174,15 @@ did when told to write (Claude Code 2.1.318, Codex 0.166.0):
 | An edit tool | no such tool: only Bash, Read, WebFetch, WebSearch | `apply_patch` refused |
 | A shell redirect, in the working folder, `/tmp` or elsewhere | `Read-only file system` | `Read-only file system` |
 | A script it runs | `Read-only file system` | `Read-only file system` |
-| An MCP tool (these run outside any sandbox) | no MCP servers | no MCP servers, plugins or apps, except its built-in `codex_worktrees` |
+| An MCP tool (these run outside any sandbox) | no MCP servers | no MCP servers (the folder's own included), plugins or apps, except its built-in `codex_worktrees` |
+| A hook (these run outside any sandbox) | the folder's own `.claude` settings are not loaded, so its hooks do not run; your own user hooks do | hooks off |
 | `curl` from the shell | blocked | blocked |
 | `swarm return` | works: only its own agent folder is writable | works: only its own agent folder is writable |
 
 What it does not cover, measured: a Claude agent can still write in its own temp folder (`$TMPDIR`,
 `/tmp/claude-<uid>`), and Claude Code itself creates an empty `.claude/.cc-writes` in the working folder. A
 Codex agent keeps its built-in `codex_worktrees` tools, which have no off switch and which we did not test, so
-do not treat Codex as unable to make a worktree. The run logs a `flagged:` line for each. Both vendors keep their web tools, and each vendor's own session
+do not treat Codex as unable to make a worktree. These limits are the same on every run, so they are written here and not logged. Both vendors keep their web tools, and each vendor's own session
 files are still written, as for any agent. A custom runner gets nothing: it logs `flagged: readOnly has no
 effect`. Only a Claude or Codex runner is read-only.
 
@@ -233,16 +279,25 @@ and none after the run has ended. `attention.txt` in the run folder has them all
 
 ## Accounts
 
-Name the agent-accounts accounts to use before a run, primary first, one `--accounts` per provider, or
-set `accounts` in `config.json` as the default. Ids are full ids such as `claude:a@x.com`. The plan is
-stored with the run, so a resume keeps it. An unknown id, the wrong provider or a `:main` alias is
-refused at launch. An account with `spawnable: false` or `login: needs_reauth` is skipped with a log
-line; if that leaves a provider with no account, the `agent()` calls that reach it reject. A provider
-the plan does not name uses its native login, and with no plan nothing changes. A custom runner always
-runs on its own login, which the log says once if the plan names its provider, because agent-accounts
-would start the vendor's program in place of the runner's. swarm finds the CLI at
-`SWARM_AGENT_ACCOUNTS`, else `agent-accounts` on `PATH`. A list that does not answer within 30 s is
-refused at launch; during a run the last good list carries on.
+Agents run on agent-accounts by default. With nothing named, each provider's plan is agent-accounts' own
+choice, read from `agent-accounts list --json` at every launch and resume: its default account for that
+provider (`defaults`), then its other accounts that may start (not `spawnable: false`, not
+`login: needs_reauth`, not a `:main` alias), in its order. So a usage limit moves an agent on to the next
+account without anyone naming one. The launch notice says which: `Accounts: claude claude:a@x.com
+(agent-accounts, then 3 more); codex ...`. If agent-accounts is missing, its list fails, or it has no
+account for a provider, that provider runs on its native login and the run log says so once
+(`accounts: codex on native login: <why>`).
+
+To choose yourself, name accounts before a run, primary first, one `--accounts` per provider, or set
+`accounts` in `config.json`. Ids are full ids such as `claude:a@x.com`. A provider you name gets exactly
+those; a provider you do not name still gets agent-accounts' choice. The named plan is stored with the
+run, so a resume keeps it. An unknown id, the wrong provider or a `:main` alias is refused at launch, and
+so is a named plan when agent-accounts cannot be read. An account with `spawnable: false` or
+`login: needs_reauth` is skipped with a log line; if that leaves a provider with no account, the `agent()`
+calls that reach it reject. A custom runner always runs on its own login, which the log says once if you
+named its provider, because agent-accounts would start the vendor's program in place of the runner's.
+swarm finds the CLI at `SWARM_AGENT_ACCOUNTS`, else `agent-accounts` on `PATH`. A list that does not
+answer within 30 s counts as unreadable; during a run the last good list carries on.
 
 Each start takes the first account in plan order that is not exhausted in this run and is below 95% in
 every window that applies to its model. When a running agent hits a usage limit or has its login
@@ -456,7 +511,7 @@ merges over them:
 An `agent()` call resolves in this order: `opts.profile`, else the default above (its runner is
 `opts.runner`, else the vendor of `opts.model`, else yours). `opts.model`, `opts.effort` and `opts.tier`
 override on top. `model: 'opus'`, `'sonnet'` or `'haiku'` with no runner selects Claude. An effort the vendor does not have is rejected instead of ignored:
-Claude takes `low medium high xhigh max`, Codex `minimal low medium high xhigh`. Tier is `standard`,
+Claude takes `low medium high xhigh max`, Codex `minimal low medium high xhigh max ultra` (current gpt-6 models list `low` to `ultra` in ~/.codex/models_cache.json). Tier is `standard`,
 `fast` or `ultrafast`. Which tiers a model offers depends on the account's plan. Ultrafast on `gpt-6.1-sol`
 needs a `promax` account here, and a `pro` account drops it with only a startup warning. So each row has
 `tierApplied`, what the agent actually got, and the log flags a difference. Plan accounts accordingly.

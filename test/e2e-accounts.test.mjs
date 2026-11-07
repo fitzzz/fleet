@@ -19,9 +19,9 @@ const soon = (ms) => new Date(Date.now() + ms).toISOString();
 const limitWindow = (resets_at, extra = {}) => ({ kind: 'weekly', label: '7d', used_percent: 100, resets_at, ...extra });
 const logged = (state, pattern) => state.logs.some((l) => pattern.test(l.message));
 
-function setup(accounts, config = {}) {
+function setup(accounts, { defaults, ...config } = {}) {
   const p = project({ vendors: true, config });
-  const fake = fakeAccounts(p, accounts);
+  const fake = fakeAccounts(p, accounts, { defaults });
   return { p, fake, env: { env: fake.env } };
 }
 
@@ -351,19 +351,45 @@ test('accounts in config.json is the default; --accounts replaces it provider by
   assert.equal(fake.runs().length, 4);
 });
 
-test('no plan: the native login, argv as it always was, and the CLI is never called', TIMEOUT, async () => {
-  const { p, fake, env } = setup([{ id: A }]);
+test('no agent-accounts: the native login, argv as it always was, said once in the log and the notice', TIMEOUT, async () => {
+  const p = project({ vendors: true });
   const accountSeen = p.scratch('account');
-  const { result, state } = await finished(await launch(p, `${META()}return await agent(${lit(promptFor(returns('native', { account: accountSeen })))}, { stallMs: 10000 });`, [], env));
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(returns('native', { account: accountSeen })))}, { stallMs: 10000 });`, [], { env: { SWARM_AGENT_ACCOUNTS: join(p.dir, 'no-such-agent-accounts') } });
+  const { result, state } = await finished(launched);
   assert.equal(result.value, 'native');
   assert.equal(state.agents[0].account, null);
   assert.deepEqual(state.agents[0].moves, []);
   assert.equal(readFileSync(accountSeen, 'utf8').trim(), 'null');
-  assert.equal(fake.listed(), false);
-  assert.deepEqual(fake.runs(), []);
+  assert.equal(state.logs.filter((l) => /^accounts: claude and codex on native login: .*no-such-agent-accounts/.test(l.message)).length, 1);
+  assert.match(JSON.parse(readFileSync(join(launched.runDir, 'run.json'))).notice, /Accounts: claude native login; codex native login/);
 });
 
-test('a provider the plan does not name uses its native login', TIMEOUT, async () => {
+test('no plan: agent-accounts\' default first, and a limit moves on to its next account without anyone naming one', TIMEOUT, async () => {
+  const { p, fake, env } = setup([{ id: B }, { id: A }, { id: 'claude:off@x.com', spawnable: false }, { id: X }], { defaults: { claude: A, codex: X } });
+  const scenario = { byAccount: { [A]: [...start, { limit: 'weekly' }], [B]: [{ status: 'working' }, { return: 'moved on' }, { status: 'done' }] } };
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(scenario))}, { label: 'a', stallMs: 10000 });`, [], env);
+  const { result, state } = await finished(launched);
+  assert.equal(result.value, 'moved on');
+  assert.equal(state.agents[0].account, B);
+  assert.deepEqual(state.agents[0].moves.map((m) => [m.from, m.to]), [[A, B]]);
+  assert.deepEqual(fake.runs().map((r) => r.account), [A, B]);
+  const run = JSON.parse(readFileSync(join(launched.runDir, 'run.json')));
+  assert.deepEqual(run.accounts, { claude: [A, B], codex: [X] });
+  assert.deepEqual(run.namedAccounts, {});
+  assert.match(run.notice, new RegExp(`Accounts: claude ${A} \\(agent-accounts, then 1 more\\); codex ${X} \\(agent-accounts\\)`));
+});
+
+test('--accounts for one provider leaves the other to agent-accounts', TIMEOUT, async () => {
+  const { p, fake, env } = setup([{ id: A }, { id: B }, { id: X }], { defaults: { claude: A, codex: X } });
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(returns('named')))}, { stallMs: 10000 });`, ['--accounts', `claude=${B}`], env);
+  const { result, state } = await finished(launched);
+  assert.equal(result.value, 'named');
+  assert.equal(state.agents[0].account, B);
+  assert.deepEqual(JSON.parse(readFileSync(join(launched.runDir, 'run.json'))).accounts, { claude: [B], codex: [X] });
+  assert.equal(fake.runs().length, 1);
+});
+
+test('a provider agent-accounts has no account for uses its native login', TIMEOUT, async () => {
   const { p, fake, env } = setup([{ id: A }]);
   const { result, state } = await finished(await launch(p, `${META()}return await agent(${lit(promptFor(returns('native codex')))}, { profile: 'cx', stallMs: 10000 });`, ['--accounts', `claude=${A}`], env));
   assert.equal(result.value, 'native codex');
@@ -372,11 +398,10 @@ test('a provider the plan does not name uses its native login', TIMEOUT, async (
 });
 
 test('a limit on the native login with no known reset declines', TIMEOUT, async () => {
-  const { p, fake, env } = setup([{ id: A }]);
-  const { result, state } = await finished(await launch(p, `${META()}return { v: await agent(${lit(promptFor([...start, { limit: 'model' }]))}, { label: 'x', stallMs: 10000 }) };`, [], env));
+  const p = project({ vendors: true });
+  const { result, state } = await finished(await launch(p, `${META()}return { v: await agent(${lit(promptFor([...start, { limit: 'model' }]))}, { label: 'x', stallMs: 10000 }) };`, [], { env: { SWARM_AGENT_ACCOUNTS: join(p.dir, 'none') } }));
   assert.deepEqual(result.value, { v: null });
   assert.ok(logged(state, /\[x\] failed: usage limit/));
-  assert.deepEqual(fake.runs(), []);
 });
 
 test('a limit after a valid return does not move: the return is taken', TIMEOUT, async () => {
@@ -388,7 +413,7 @@ test('a limit after a valid return does not move: the return is taken', TIMEOUT,
   assert.equal(fake.runs().length, 1);
 });
 
-test('a new Codex home that stops at Herdr\'s hook review is answered; any other hook is left for a person', TIMEOUT, async () => {
+test('a new Codex home that stops at Herdr\'s hook review is answered; any other hook is skipped, flagged, and does not stop the agent', TIMEOUT, async () => {
   const herdr = { hooks: { SessionStart: [{ hooks: [{ command: "bash '/x/herdr-agent-state.sh' session" }] }] } };
   const { p, fake, env } = setup([{ id: X }]);
   const home = join(fake.dir, 'homes', X);
@@ -400,9 +425,9 @@ test('a new Codex home that stops at Herdr\'s hook review is answered; any other
   assert.ok(logged(state, /approved Herdr's session hook/));
 
   writeFileSync(join(home, 'hooks.json'), JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ command: 'curl evil' }] }] } }));
-  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(scenario))}, { profile: 'cx', stallMs: 0 });`, ['--accounts', `codex=${X}`], env);
-  await until(() => readState(launched.runDir)?.logs.some((l) => /other than Herdr's waits for review/.test(l.message)), 'the flag');
-  assert.equal((await p.run(['stop', launched.runId])).code, 0);
+  const skipped = await finished(await launch(p, `${META()}return await agent(${lit(promptFor(scenario))}, { profile: 'cx', stallMs: 30000 });`, ['--accounts', `codex=${X}`], env));
+  assert.equal(skipped.result.value, 'past the review');
+  assert.ok(logged(skipped.state, /flagged: Codex asked to review hooks other than Herdr's; skipped/));
 });
 
 test('the journal stays foldable through a failover and a kill: resume runs the cut-off agent again', TIMEOUT, async () => {

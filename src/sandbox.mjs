@@ -165,6 +165,7 @@ const BOOTSTRAP = `(function (host, argsJson) {
     pipeline,
     shuffle,
     failures: () => parse(host.failures()),
+    report: (text) => host.report(String(text)),
     phase: (title) => host.phase(String(title)),
     log,
     args: parse(argsJson),

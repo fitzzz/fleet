@@ -12,6 +12,23 @@ script. It is the full reference: when a workflow is appropriate, the script API
 A user who invoked this skill with a task has asked for a workflow: write the script, `swarm check` it,
 `swarm run` it, tell them it started, and keep working until its `<swarm:end>` arrives.
 
+**Names.** Make `meta.name` a few key words saying what the run is about, a shorthand for the experiment
+(`result-area-models`, not `review`): Herdr's sidebar names the run's terminal after it. Give each agent a
+short `label` such as `propose:opus`; its terminal is named after it.
+
+**Request and summary.** Always pass the person's request verbatim: `swarm run <script> --request "<their
+words>"`. When `<swarm:end>` arrives, read the result, then run `swarm summary <id> "<text>"` before you
+reply: the panel shows it first. Work out what they wanted from their request and answer that in plain
+English, very briefly, keeping every detail that matters to them (the verdict, the number, the fix, the
+catch); technical terms only when the task was technical. Caveats go inside your sentences, not as
+labelled items, and do not report problems that did not happen ("nothing failed"). Example, asked "fix the bug in total.js and
+have it reviewed": "Fixed: total.js skipped the first item in the cart. Both reviewers say the fix is
+right, but neither re-ran the tests." `swarm --skill` has more examples. A script can call `report(text)`
+for runs with no lead.
+
+**Accounts.** Agents run on agent-accounts by default: its default account per provider, then its other
+enabled ones, so a usage limit moves an agent on by itself. `--accounts` overrides that per provider.
+
 **Models.** An `agent()` with no `model` or `profile` gets a default that swarm enforces. A
 `claude-fable-5-1` lead gets `claude-opus-5-5` agents, a `gpt-6-astra` lead gets `gpt-6.1-sol`, any other
 lead gets its own model, all at `medium` effort. An agent of the other vendor gets `claude-opus-5-5` or
@@ -24,7 +41,7 @@ with `model`, `effort`, `runner` or `profile`. The map is `stepDown` in `~/.conf
 prompt or `sandbox` for this. Measured with real agents: edit tools, shell redirects, scripts, `curl` and MCP
 tools cannot write, and `swarm return` still delivers. Not covered: a Claude agent can write in its own temp
 folder, Claude Code creates an empty `.claude/.cc-writes` in the working folder, and a Codex agent keeps its
-built-in `codex_worktrees` tools, untested. The run logs a `flagged:` line for each. It has no effect on a custom runner, and needs `bubblewrap` and `socat` for Claude.
+built-in `codex_worktrees` tools, untested. These are not logged per run. It has no effect on a custom runner, and needs `bubblewrap` and `socat` for Claude.
 
 **Script helpers.** `shuffle(items, seed)` gives judges a fair order that stays the same on a resume, and
 `failures()` returns `[{label, reason}]`, so a script can see why `parallel()` or `pipeline()` gave a `null`.

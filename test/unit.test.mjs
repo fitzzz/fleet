@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import * as accounts from '../src/accounts.mjs';
-import { AccountPool, PlanError, accountArgv, accountEnv, checkPlan, parsePlanFlags, readCatalog, writerLockHeld } from '../src/accounts.mjs';
-import { CODEX_AGENT_INSTRUCTIONS, buildHcRunArgv, buildRunnerArgv, framePrompt, harvestResults, loadConfig, resolveProfile, runnerProvider } from '../src/agents.mjs';
+import { AccountPool, PlanError, accountArgv, accountEnv, checkPlan, defaultPlan, parsePlanFlags, readCatalog, writerLockHeld } from '../src/accounts.mjs';
+import { CODEX_AGENT_INSTRUCTIONS, buildHcRunArgv, buildRunnerArgv, framePrompt, harvestResults, loadConfig, nameWithSuffix, resolveProfile, runnerProvider, terminalName } from '../src/agents.mjs';
 import { hc, followEvents } from '../src/hc.mjs';
 import { Journal, fold, readRows } from '../src/journal.mjs';
 import { leadDefault } from '../src/lead.mjs';
@@ -48,10 +48,22 @@ test('codex argv is exact and has --add-dir for the run dir', () => {
   ]);
 });
 
+test('terminal names: a label made fit for hc, with a suffix when it is taken', () => {
+  assert.equal(terminalName('propose:opus', 'agent-1'), 'propose-opus');
+  assert.equal(terminalName('Review: src/a.js', 'agent-1'), 'review-src-a-js');
+  assert.equal(terminalName('::', 'agent-4'), 'agent-4');
+  assert.equal(terminalName('x'.repeat(40), 'a'), 'x'.repeat(32));
+  assert.equal(terminalName('a'.repeat(31) + ':b', 'a'), 'a'.repeat(31), 'cut at 32, then no dangling dash');
+  assert.ok(/^[a-z0-9_-]{1,32}$/.test(terminalName('Ünïcode name! with spaces & more than thirty-two characters', 'z')));
+  assert.equal(nameWithSuffix('propose-opus', 2), 'propose-opus-2');
+  assert.equal(nameWithSuffix('x'.repeat(32), 12), `${'x'.repeat(29)}-12`);
+  assert.equal(nameWithSuffix('a', 1), 'a');
+});
+
 test('hc run argv wraps the runner in env and labels it', () => {
   assert.deepEqual(
     buildHcRunArgv({ runId: 'wf_abcdef123456', index: 7, attempt: 2, engineTerminal: 't30', cwd: '/p', runDir: '/r', runnerArgv: ['claude', 'x'] }),
-    ['run', '--bg', '--no-notify', '--name', 'sw-abcdef-7', '--parent', 't30', '--label', 'swarm.run=wf_abcdef123456', '--label', 'swarm.call=7', '--label', 'swarm.engine=t30',
+    ['run', '--bg', '--no-notify', '--name', 'agent-7', '--parent', 't30', '--label', 'swarm.run=wf_abcdef123456', '--label', 'swarm.call=7', '--label', 'swarm.engine=t30',
       '--cwd', '/p', '--', 'env', 'SWARM_RUN_DIR=/r', 'SWARM_CALL=7', 'SWARM_ATTEMPT=2', 'claude', 'x'],
   );
 });
@@ -64,7 +76,8 @@ test('a custom runner gets only its command, args and the prompt', () => {
 
 test('unknown effort, tier, profile and runner reject; aliases select claude', () => {
   assert.throws(() => resolveProfile({ profile: 'opus', effort: 'minimal' }, config), /unknown effort "minimal"/);
-  assert.throws(() => resolveProfile({ profile: 'sol', effort: 'max' }, config), /unknown effort "max"/);
+  assert.throws(() => resolveProfile({ profile: 'sol', effort: 'huge' }, config), /unknown effort "huge"/);
+  assert.equal(resolveProfile({ profile: 'sol', effort: 'max' }, config).effort, 'max');
   assert.throws(() => resolveProfile({ profile: 'sol', tier: 'gold' }, config), /unknown tier/);
   assert.throws(() => resolveProfile({ profile: 'nope' }, config), /unknown profile/);
   assert.throws(() => resolveProfile({ runner: 'nope' }, config), /unknown runner/);
@@ -375,6 +388,8 @@ test('end: one Models line, grouped by what really ran, under the limit with any
   assert.equal(text.match(/<\/swarm:end>/gi).length, 1);
   assert.match(text.split('\n')[2], /^Models: 2 x/);
   assert.doesNotMatch(buildEnd({ run, runDir: '/r', status: 'completed', value: 'v', error: null, failures: [], usage }), /Models:/);
+  // Its last line asks the lead for the panel summary.
+  assert.equal(text.split('\n').at(-2), 'Write the panel summary: swarm summary wf_x "<plain answer to the request>"');
   const full = buildEnd({ run, runDir: '/r', status: 'failed', value: 'v'.repeat(8000), error: 'e'.repeat(8000), failures: Array.from({ length: 2000 }, (_, i) => ({ label: `l${i}`, reason: 'r'.repeat(100) })), usage, models: crowd });
   assert.ok(Buffer.byteLength(full) <= 100000, String(Buffer.byteLength(full)));
   assert.match(full, /Models: 1 /);
@@ -391,7 +406,7 @@ test('end: content cannot close the frame, long results point at the file', () =
   assert.equal(text.match(/<\/swarm:end>/gi).length, 1);
   assert.match(text, /completed in 12m, 1 agents/);
   assert.match(text, /\.\.\. full result: \/r\/result\.json<\/result>/);
-  assert.match(text, /<usage agents="1" done="1" failed="0" skipped="0" stopped="0" cached="0" duration_ms="720000"\/>/);
+  assert.match(text, /<usage agents="1" done="1" duration_ms="720000"\/>/);
   assert.match(text, /swarm resume wf_x --script \/r\/script\.js/);
   const stopped = buildEnd({ run: { id: 'wf_x', name: 'n' }, runDir: '/r', status: 'killed', value: null, error: 'stopped', failures: [], usage });
   assert.doesNotMatch(stopped, /<result>/);
@@ -1165,6 +1180,16 @@ test('knownReset skips a reset it cannot read', async () => {
   assert.equal(await poolOver([bad], { claude: ['claude:a'] }).pool.knownReset('claude:a', 'm'), null);
 });
 
+test('with no account named, a provider runs on agent-accounts default first, then its other accounts that may start', () => {
+  const a = (id, extra = {}) => ({ id, provider: id.split(':')[0], login: 'ok', ...extra });
+  const accounts = [a('claude:main'), a('claude:x@a.com'), a('claude:y@a.com'), a('claude:off@a.com', { spawnable: false }), a('claude:old@a.com', { login: 'needs_reauth' }), a('codex:z@a.com')];
+  assert.deepEqual(defaultPlan('claude', { accounts, defaults: { claude: 'claude:y@a.com' } }), ['claude:y@a.com', 'claude:x@a.com']);
+  // A default that may not start is passed over; the others still serve.
+  assert.deepEqual(defaultPlan('claude', { accounts, defaults: { claude: 'claude:off@a.com' } }), ['claude:x@a.com', 'claude:y@a.com']);
+  assert.deepEqual(defaultPlan('codex', { accounts, defaults: {} }), ['codex:z@a.com']);
+  assert.deepEqual(defaultPlan('codex', { accounts: [], defaults: {} }), []);
+});
+
 test('readCatalog refuses what is not a list, and a list that does not answer', async () => {
   for (const text of ['null', '3', '{"schema":"bahamut.agent-accounts/1"}', '{"schema":"bahamut.agent-accounts/1","accounts":{}}', '{"schema":"bahamut.agent-accounts/1","accounts":[null]}']) {
     await assert.rejects(readCatalog(listCli(text).bin), PlanError, text);
@@ -1243,6 +1268,19 @@ test('a Claude agent has no way to ask a person, since nobody is watching it', (
   assert.ok(argv.slice(argv.indexOf('--disallowedTools'), argv.indexOf('--')).includes('AskUserQuestion'));
 });
 
+test('a codex agent trusts its own working folder for this session, as one inline table; claude gets nothing', () => {
+  const codex = resolveProfile({ model: 'gpt-6.1-terra' }, config);
+  const cwd = '/home/u/.local/share/a "b"/repo';
+  const argv = buildRunnerArgv(codex, {}, config, { runDir: '/r', cwd, prompt: 'p' });
+  // A dotted key would split at the dot in .local and do nothing.
+  assert.equal(argv[argv.indexOf(`projects={${JSON.stringify(cwd)}={trust_level="trusted"}}`) - 1], '-c');
+  assert.ok(!argv.some((a) => a.startsWith('projects."')));
+  assert.ok(buildRunnerArgv(codex, { readOnly: true }, config, { runDir: '/r', cwd, prompt: 'p' }).includes(`projects={${JSON.stringify(cwd)}={trust_level="trusted"}}`));
+  assert.ok(!buildRunnerArgv(codex, {}, config, { runDir: '/r', prompt: 'p' }).some((a) => a.startsWith('projects=')));
+  const claude = resolveProfile({ model: 'haiku' }, config);
+  assert.ok(!buildRunnerArgv(claude, {}, config, { runDir: '/r', cwd, prompt: 'p' }).some((a) => /projects|trust/.test(a)));
+});
+
 test('readOnly: what each vendor is given, and existing keys do not change', () => {
   assert.match(framePrompt('p', { readOnly: true }), /You can read but not write/);
   assert.doesNotMatch(framePrompt('p', {}), /You can read but not write/);
@@ -1254,6 +1292,7 @@ test('readOnly: what each vendor is given, and existing keys do not change', () 
   assert.equal(settings.sandbox.allowUnsandboxedCommands, false);
   assert.equal(argv[argv.indexOf('--tools') + 1], 'Bash,Read,WebFetch,WebSearch');
   assert.ok(argv.includes('--strict-mcp-config'));
+  assert.equal(argv[argv.indexOf('--setting-sources') + 1], 'user');
   assert.equal(argv.at(-1), 'p');
   assert.equal(argv.at(-2), '--');
   assert.ok(!buildRunnerArgv(claude, {}, config, { runDir: '/r', prompt: 'p' }).includes('--settings'));
@@ -1262,8 +1301,10 @@ test('readOnly: what each vendor is given, and existing keys do not change', () 
   const cx = buildRunnerArgv(codex, { readOnly: true }, config, { runDir: '/r', agentDir: '/r/agents/3', cwd: '/w', prompt: 'p' });
   assert.ok(cx.includes('default_permissions="swarm-read-only"'));
   assert.ok(cx.includes('permissions.swarm-read-only.filesystem={":root"="read","/r/agents/3"="write"}'));
-  assert.ok(buildRunnerArgv(codex, { readOnly: true }, config, { runDir: '/r', agentDir: '/a', cwd: '/w', mcpServers: ['rea', 'laravel-boost'], prompt: 'p' }).includes('mcp_servers.laravel-boost.enabled=false'));
-  for (const feature of ['apps', 'plugins', 'computer_use', 'browser_use']) assert.ok(cx.includes(feature), feature);
+  const servers = [{ name: 'rea', transport: 'stdio' }, { name: 'docs.web', transport: 'streamable_http' }];
+  assert.ok(buildRunnerArgv(codex, { readOnly: true }, config, { runDir: '/r', agentDir: '/a', cwd: '/w', mcpServers: servers, prompt: 'p' })
+    .includes('mcp_servers={"rea"={command="true",enabled=false},"docs.web"={url="http://127.0.0.1:9",enabled=false}}'));
+  for (const feature of ['apps', 'plugins', 'computer_use', 'browser_use', 'hooks']) assert.ok(cx.includes(feature), feature);
   assert.equal(cx[cx.indexOf('--ask-for-approval') + 1], 'never');
   assert.ok(!cx.includes('--add-dir'));
   assert.ok(!cx.includes('--sandbox'));

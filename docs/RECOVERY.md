@@ -182,8 +182,11 @@ empty turn. The real test has to cover that.
   Only the inode is compared: on btrfs `/proc/locks` shows the filesystem's device (seen here: `00:1d`) and `stat` a
   subvolume's (`0:37`). An unreadable `/proc/locks` is flagged and the move goes on (inferred).
 - **Hook review:** only a line that starts with the count and the word "hook" counts, and not one quoted in the agent's own
-  prompt. A phrase anywhere on the screen would match task text. The real prompt has still not been captured, so if its
-  words differ it goes unanswered and the agent stalls (inferred).
+  prompt. A phrase anywhere on the screen would match task text. The real prompt, captured on 2026-11-06 with a folder's
+  own hook: "Hooks need review / 1 hook is new or changed." with "1. Review hooks 2. Trust all and continue 3. Continue
+  without trusting", "esc skip". Herdr's own hook alone, in an account's home, is approved; anything else is skipped with
+  Esc, so it does not run, and logged as flagged. Measured: Esc skipped it, the hook did not run, and Codex's config was
+  unchanged (D28).
 - **Custom runners** stay on their own login under a plan, with one log line, since `agent-accounts run` starts the vendor's
   program (inferred).
 

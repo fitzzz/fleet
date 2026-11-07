@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { META, engineOf, finished, hc, hcJson, hcWrapper, launch, liveChildren, endsIn, project, promptFor, readJournal, readState, returns, sleep, startLead, turn, until } from './harness.mjs';
+import { META, engineOf, finished, hc, hcJson, hcWrapper, launch, agentTerminals, endsIn, project, promptFor, readJournal, readState, returns, sleep, startLead, turn, until } from './harness.mjs';
 
 const TIMEOUT = { timeout: 180000 };
 const lit = (value) => JSON.stringify(value);
@@ -15,11 +15,11 @@ test('swarm stop ends all children, status killed, no failed rows', TIMEOUT, asy
   const p = project();
   const launched = await launch(p, fleetScript, ['--concurrency', '3']);
   await until(() => readState(launched.runDir)?.counts?.running === 3 && readState(launched.runDir).agents.filter((a) => a.state === 'working').length === 3, 'three working');
-  assert.equal((await liveChildren(launched.runId)).length, 3);
+  assert.equal((await agentTerminals(launched.runId)).length, 3);
   const stopped = await p.run(['stop', launched.runId, '--json']);
   assert.equal(stopped.code, 0, stopped.stderr);
   assert.deepEqual(JSON.parse(stopped.stdout), { runId: launched.runId, status: 'killed' });
-  assert.deepEqual(await liveChildren(launched.runId), []);
+  assert.deepEqual(await agentTerminals(launched.runId), []);
   const state = readState(launched.runDir);
   assert.equal(state.status, 'killed');
   assert.equal(readJournal(launched.runDir).filter((r) => r.type === 'failed').length, 0);
@@ -32,7 +32,7 @@ test('hc kill on the engine ends all children, status killed, no failed rows', T
   const launched = await launch(p, fleetScript, ['--concurrency', '3']);
   await until(() => readState(launched.runDir)?.agents.filter((a) => a.state === 'working').length === 3, 'three working');
   assert.equal((await hc(['kill', engineOf(launched)])).code, 0);
-  await until(async () => (await liveChildren(launched.runId)).length === 0, 'children to end');
+  await until(async () => (await agentTerminals(launched.runId)).length === 0, 'children to end');
   const state = readState(launched.runDir);
   assert.equal(state.status, 'killed');
   assert.equal(readJournal(launched.runDir).filter((r) => r.type === 'failed').length, 0);
@@ -85,7 +85,7 @@ test('a run outlives its lead; a gone lead leaves the outbox and status says und
   await hc(['kill', lead]);
   await sleep(500);
   assert.equal((await hcJson(['get', engineOf(launched)])).state, 'live');
-  assert.equal((await liveChildren(launched.runId)).length, 1);
+  assert.equal((await agentTerminals(launched.runId)).length, 1);
   writeFileSync(gate, 'go');
   const { result } = await finished(launched);
   assert.equal(result.value, 'orphaned');
@@ -101,9 +101,9 @@ test('killing the engine during a burst of starts leaves no agent behind', TIMEO
   await until(() => engineOf(launched), 'the engine');
   await hc(['kill', engineOf(launched)]);
   await until(() => readState(launched.runDir)?.status === 'killed', 'killed');
-  await until(async () => (await liveChildren(launched.runId)).length === 0, 'children to end', 10000);
+  await until(async () => (await agentTerminals(launched.runId)).length === 0, 'children to end', 10000);
   await sleep(1500);
-  assert.deepEqual(await liveChildren(launched.runId), []);
+  assert.deepEqual(await agentTerminals(launched.runId), []);
 });
 
 test('stopping sends the lead a short end message', TIMEOUT, async () => {
@@ -192,7 +192,7 @@ test('a lost engine shows as killed, leaves the outbox undelivered, and resumes'
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor(turn({ waitFile: gate }, { return: 'back' })))});`, [], { env: { HC_TERMINAL_ID: lead } });
   await until(() => readState(launched.runDir)?.agents[0]?.state === 'working', 'working');
   process.kill(JSON.parse(readFileSync(join(launched.runDir, 'lock'))).pid, 'SIGKILL');
-  await until(async () => (await liveChildren(launched.runId)).length === 0, 'children to die with the engine');
+  await until(async () => (await agentTerminals(launched.runId)).length === 0, 'children to die with the engine');
   const status = JSON.parse((await p.run(['status', launched.runId, '--json'])).stdout);
   assert.equal(status.status, 'killed');
   assert.equal(status.engineAlive, false);
@@ -218,7 +218,7 @@ test('--keep-agents leaves the terminal live after the run; a stop right after l
   const quick = await launch(p, fleetScript);
   const stopped = await p.run(['stop', quick.runId, '--json']);
   assert.equal(JSON.parse(stopped.stdout).status, 'killed');
-  assert.deepEqual(await liveChildren(quick.runId), []);
+  assert.deepEqual(await agentTerminals(quick.runId), []);
 });
 
 test('swarm return outside a worker explains itself', TIMEOUT, async () => {

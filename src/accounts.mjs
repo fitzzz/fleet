@@ -5,7 +5,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { CONTROL_LIMIT_MS } from './hc.mjs';
 
 const SCHEMA = 'bahamut.agent-accounts/1';
-const PROVIDERS = ['claude', 'codex'];
+export const PROVIDERS = ['claude', 'codex'];
 const NEAR_LIMIT = 95;
 const DAY_MS = 86400000;
 const MAX_WAITS = 2;
@@ -27,6 +27,7 @@ export function parsePlanFlags(values = []) {
   return plan;
 }
 
+// The accounts, and the default agent-accounts names for each provider.
 export function readCatalog(bin, { limitMs = CONTROL_LIMIT_MS, signal } = {}) {
   return new Promise((resolve, reject) => {
     execFile(bin, ['list', '--json'], { maxBuffer: 64 * 1024 * 1024, timeout: limitMs, killSignal: 'SIGKILL', signal }, (err, stdout, stderr) => {
@@ -40,7 +41,7 @@ export function readCatalog(bin, { limitMs = CONTROL_LIMIT_MS, signal } = {}) {
       }
       if (doc?.schema !== SCHEMA) return reject(new PlanError(`${bin} list --json has schema ${doc?.schema}, expected ${SCHEMA}`));
       if (!Array.isArray(doc.accounts) || !doc.accounts.every((a) => a && typeof a === 'object')) return reject(new PlanError(`${bin} list --json has no list of accounts`));
-      resolve(doc.accounts);
+      resolve({ accounts: doc.accounts, defaults: doc.defaults && typeof doc.defaults === 'object' ? doc.defaults : {} });
     });
   });
 }
@@ -51,6 +52,14 @@ const whyNotStartable = (account) => {
   if (account.login === 'needs_reauth') return 'its login needs reauth';
   return null;
 };
+
+// agent-accounts' own choice for a provider nobody named: its default first, then its other accounts
+// that may start, in its order. Empty when it offers none.
+export function defaultPlan(provider, { accounts, defaults }) {
+  const ids = accounts.filter((a) => a.provider === provider && !a.id.endsWith(':main') && !whyNotStartable(a)).map((a) => a.id);
+  const first = defaults[provider];
+  return ids.includes(first) ? [first, ...ids.filter((id) => id !== first)] : ids;
+}
 
 // Throws on what can never work. An account that cannot start today is left to pick(), which skips it.
 export function checkPlan(plan, accounts) {
@@ -143,7 +152,7 @@ export class AccountPool {
   // Cached by the CLI and refreshed about every 30 minutes, so this only has to be recent.
   async #accounts() {
     if (this.#catalog && Date.now() - this.#readAt < this.memoMs) return this.#catalog;
-    this.#reading ??= readCatalog(this.bin, { limitMs: this.limitMs, signal: this.#stopper.signal }).then((accounts) => {
+    this.#reading ??= readCatalog(this.bin, { limitMs: this.limitMs, signal: this.#stopper.signal }).then(({ accounts }) => {
       this.#catalog = accounts;
       this.#readAt = Date.now();
     }).catch((e) => {

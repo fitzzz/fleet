@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { META, engineOf, finished, hc, launch, project, promptFor, readJournal, readState, returns, rowWhen, startedSinceResume, statesOf, turn, until } from './harness.mjs';
+import { META, agentTerminals as agentTerminalsOf, engineOf, finished, hc, launch, project, promptFor, readJournal, readState, returns, rowWhen, startedSinceResume, statesOf, turn, until } from './harness.mjs';
 
 const TIMEOUT = { timeout: 180000 };
 const lit = (value) => JSON.stringify(value);
@@ -26,7 +26,7 @@ return { a, b, c, d };`;
   const launched = await launch(p, body);
   const first = await finished(launched);
   assert.equal(first.result.status, 'completed');
-  const agentTerminals = async () => JSON.parse((await hc(['ls', '--all', '--json'])).stdout).terminals.filter((t) => t.name?.startsWith(`sw-${launched.runId.slice(3, 9)}-`)).length;
+  const agentTerminals = async () => (await agentTerminalsOf(launched.runId, true)).length;
   const before = await agentTerminals();
 
   const again = await resume(p, launched);

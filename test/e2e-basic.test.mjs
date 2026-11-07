@@ -2,10 +2,36 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { META, enginePid, finished, hcJson, launch, liveChildren, endsIn, project, promptFor, readState, returns, rowWhen, sleep, startLead, turn, until } from './harness.mjs';
+import { META, enginePid, finished, hcJson, launch, agentTerminals, endsIn, project, promptFor, readState, returns, rowWhen, sleep, startLead, turn, until } from './harness.mjs';
 
 const TIMEOUT = { timeout: 180000 };
 const lit = (value) => JSON.stringify(value);
+
+test('the request, report() and the lead summary: kept where the panel reads them, failures once', TIMEOUT, async () => {
+  const p = project();
+  const body = `${META()}report('first'); const [a, b] = await parallel([() => agent(${lit(promptFor(returns('A')))}, { label: 'a' }), () => agent('x', { label: 'bad', runner: 'nope' })]); report('Plain words for a person'); return { a, b };`;
+  const launched = await launch(p, body, ['--request', '  Is it right?  ']);
+  const { result } = await finished(launched);
+  assert.equal(JSON.parse(readFileSync(join(launched.runDir, 'run.json'))).request, 'Is it right?');
+  assert.equal(result.report, 'Plain words for a person');
+  assert.deepEqual(result.value, { a: 'A', b: null });
+  // The same rows failures() gives the script (an agent's failure once, without its slot's echo).
+  assert.deepEqual(result.distinctFailures, [{ label: 'parallel[1]', reason: 'unknown runner "nope". Known: claude, codex, fake' }]);
+  assert.match(readFileSync(join(launched.runDir, 'end.txt'), 'utf8'), new RegExp(`Write the panel summary: swarm summary ${launched.runId} `));
+
+  const short = await p.run(['summary', launched.runId, 'Yes: both checks pass.']);
+  assert.equal(short.code, 0, short.stderr);
+  assert.equal(short.stderr, '');
+  const status = JSON.parse((await p.run(['status', launched.runId, '--json'])).stdout);
+  assert.equal(status.summary, 'Yes: both checks pass.');
+  assert.equal(status.request, 'Is it right?');
+  const long = await p.run(['summary', launched.runId, 'A sentence that goes on. '.repeat(30)]);
+  assert.equal(long.code, 0);
+  assert.match(long.stderr, /kept, but it is \d+ characters/);
+  assert.equal((await p.run(['summary', launched.runId, 'x'.repeat(5000)])).code, 0, 'kept, however long');
+  assert.equal(JSON.parse((await p.run(['status', launched.runId, '--json'])).stdout).summary.length, 5000);
+  assert.equal((await p.run(['summary', launched.runId, '   '])).code, 1);
+});
 
 // Case 1
 test('text and schema results, parallel barrier, pipeline, phase and log', TIMEOUT, async () => {
@@ -58,7 +84,7 @@ return { text, obj, both, piped, seen };`;
   assert.ok(state.agents.every((a) => a.terminal === null && a.state === 'done'));
   assert.equal(journal.filter((r) => r.type === 'result').length, 6);
   assert.equal(journal[0].type, 'launched');
-  assert.deepEqual(await liveChildren(launched.runId), []);
+  assert.deepEqual(await agentTerminals(launched.runId), []);
 });
 
 // Case 2
@@ -342,7 +368,7 @@ return 'finished early';`);
   assert.equal(result.value, 'finished early');
   assert.equal(state.agents[0].state, 'stopped');
   assert.ok(state.logs.some((l) => /without waiting for: forgotten/.test(l.message)));
-  assert.deepEqual(await liveChildren(launched.runId), []);
+  assert.deepEqual(await agentTerminals(launched.runId), []);
 });
 
 test('a launch says what started and how to stop it, in its output and in run.json', TIMEOUT, async () => {
@@ -357,7 +383,7 @@ test('a launch says what started and how to stop it, in its output and in run.js
   assert.match(run.notice, /notice-run/);
   assert.match(run.notice, /a test workflow/);
   assert.match(run.notice, new RegExp(`swarm stop ${launched.runId}`));
-  assert.match(run.notice, /Accounts: native login/);
+  assert.match(run.notice, /Accounts: claude native login; codex native login/);
   assert.match(run.notice, /Lead: /);
   await finished(launched);
   const status = await p.run(['status', launched.runId, '--json']);

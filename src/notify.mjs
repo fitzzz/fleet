@@ -65,8 +65,10 @@ export function buildEnd({ run, runDir, status, value, error, failures, usage, m
     lines.push(`<result>${escapeClosers(cut)}</result>`);
   }
   const closing = [
-    `<usage agents="${usage.agents}" done="${usage.done}" failed="${usage.failed}" skipped="${usage.skipped}" stopped="${usage.stopped}" cached="${usage.cached}" duration_ms="${usage.duration_ms}"/>`,
+    // Only what happened: a problem that did not is not reported (Fitz, 2026-11-06).
+    `<usage ${['agents', 'done', 'failed', 'skipped', 'stopped', 'cached'].filter((k) => k === 'agents' || usage[k]).map((k) => `${k}="${usage[k]}"`).join(' ')} duration_ms="${usage.duration_ms}"/>`,
     `Run dir: ${runDir}. To continue from cached results: swarm resume ${run.id} --script ${join(runDir, 'script.js')}`,
+    `Write the panel summary: swarm summary ${run.id} "<plain answer to the request>"`,
     '</swarm:end>',
   ];
   if (failures.length) {

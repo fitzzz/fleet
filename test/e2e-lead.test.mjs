@@ -2,8 +2,9 @@
 // lead's model is read from its vendor's own records, never from what it says.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { FAKE, META, finished, hc, hcJson, launch, project, promptFor, returns, turn, until } from './harness.mjs';
 
@@ -41,7 +42,6 @@ test('a Fable lead that runs swarm itself gets Opus agents at medium, Sol for a 
     { runner: 'claude', model: 'claude-opus-5-5', effort: 'medium', tier: null },
     { runner: 'codex', model: 'gpt-6.1-sol', effort: 'medium', tier: null },
   ]);
-  assert.ok(state.logs.some((l) => l.message.startsWith('agents with no profile or model: claude claude-opus-5-5')));
   await hc(['kill', lead]);
 });
 
@@ -178,4 +178,31 @@ return parallel([
   const { result, state } = await finished(launched);
   assert.deepEqual(result.value, ['c', 'x'], JSON.stringify(result.failures));
   assert.ok(state.agents.every((a) => a.readOnly));
+});
+
+test('a codex agent is started trusting the folder it runs in, a worktree included, so it never stops at the Codex trust prompt', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const repo = p.scratch('repo');
+  mkdirSync(join(repo, 'sub'), { recursive: true });
+  const git = (...args) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args]);
+  writeFileSync(join(repo, 'sub', 'f.txt'), 'f\n');
+  git('init', '-q');
+  git('add', '.');
+  git('commit', '-q', '-m', 'x');
+  const launched = await launch(p, `${META()}
+return parallel([
+  () => agent(${lit(promptFor(returns('a')))}, { runner: 'codex', model: 'gpt-6.1-terra', cwd: ${lit(join(repo, 'sub'))} }),
+  () => agent(${lit(promptFor(returns('b')))}, { runner: 'codex', model: 'gpt-6.1-terra', cwd: ${lit(join(repo, 'sub'))}, isolation: 'worktree', label: 'wt' }),
+]);`);
+  const { result, state } = await finished(launched);
+  assert.deepEqual(result.value, ['a', 'b'], JSON.stringify(result.failures));
+  const starts = readFileSync(join(p.dir, 'argv.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((s) => s.as === 'codex');
+  assert.equal(starts.length, 2);
+  for (const start of starts) {
+    // The folder itself, not its repository's root: naming a worktree's root from below it makes Codex save trust.
+    assert.ok(start.argv.includes(`projects={${JSON.stringify(start.cwd)}={trust_level="trusted"}}`), JSON.stringify(start));
+  }
+  assert.ok(starts.some((s) => s.cwd === join(repo, 'sub')));
+  assert.ok(starts.some((s) => /\/\.herdr\/worktrees\/[^/]+\/sub$/.test(s.cwd)), JSON.stringify(starts.map((s) => s.cwd)));
+  assert.ok(state.agents.every((a) => a.state === 'done'));
 });

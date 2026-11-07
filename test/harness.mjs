@@ -96,12 +96,13 @@ export function project({ config = {}, runnerArgs = [], vendors = false, recover
 }
 
 // A fake agent-accounts for this project, with SWARM_AGENT_ACCOUNTS to reach it. The list follows SCHEMA.md.
-export function fakeAccounts(p, accounts) {
+export function fakeAccounts(p, accounts, { defaults } = {}) {
   const dir = join(p.dir, 'accounts');
   mkdirSync(dir, { recursive: true });
   const write = (rows) => writeFileSync(join(dir, 'list.json'), JSON.stringify({
     schema: 'bahamut.agent-accounts/1',
     generated_at: new Date().toISOString(),
+    ...(defaults ? { defaults } : {}),
     accounts: rows.map(({ id, login = 'ok', spawnable, windows = [], stale = false }) => ({
       id,
       provider: id.split(':')[0],
@@ -194,9 +195,14 @@ export async function finished(launched, timeoutMs = 120000) {
   };
 }
 
-export async function liveChildren(runId) {
-  const { terminals } = await hcJson(['ls']);
-  return terminals.filter((t) => t.name?.startsWith(`sw-${runId.slice(3, 9)}-`));
+// A run's agent terminals, found by label as swarm finds them: the run's terminals less its engines.
+export async function agentTerminals(runId, finishedToo = false) {
+  const ls = (...labels) => hcJson(['ls', ...(finishedToo ? ['--all'] : []), '--label', `swarm.run=${runId}`, ...labels.flatMap((l) => ['--label', l])]);
+  // Engines first: one that exits between the two calls must not read as an agent.
+  const engines = await ls('swarm.role=engine');
+  const all = await ls();
+  const engine = new Set(engines.terminals.map((t) => t.address));
+  return all.terminals.filter((t) => !engine.has(t.address));
 }
 
 export const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();

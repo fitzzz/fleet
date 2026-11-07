@@ -293,16 +293,28 @@ test('a terminal kept by an earlier launch is never killed for its name', async 
   fleet.call('p', {}, false);
   await until(() => fleet.recs[0].terminal === 't2', 'the terminal');
   assert.equal(calls('kill').length, 0, logs.join('\n'));
-  assert.equal(nameOf(calls('run')[1]), 'sw-abcdef-0-2');
+  assert.equal(nameOf(calls('run')[1]), 'agent-0-2');
 });
 
 test('a dying child of the previous engine is killed for its name', async () => {
   const { fleet, calls, write } = harness();
-  write({ ...BASE, run: [{ kind: 'name_taken' }, { out: { address: 't2' } }], get: [{ out: { address: 't9', state: 'live' } }] });
-  fleet.call('p', {}, false);
+  write({ ...BASE, run: [{ kind: 'name_taken' }, { out: { address: 't2' } }], get: [{ out: { address: 't9', state: 'live', labels: { 'swarm.run': 'wf_abcdef123456', 'swarm.call': '0' } } }] });
+  fleet.call('p', { label: 'propose:opus' }, false);
   await until(() => fleet.recs[0].terminal === 't2', 'the terminal');
-  assert.match(calls('kill')[0], /sw-abcdef-0/);
-  assert.equal(nameOf(calls('run')[1]), 'sw-abcdef-0');
+  assert.match(calls('kill')[0], /propose-opus/);
+  assert.equal(nameOf(calls('run')[1]), 'propose-opus');
+});
+
+test('a name another run or another agent holds is never killed for: the new terminal gets a suffix', async () => {
+  const { fleet, calls, write } = harness();
+  write({ ...BASE, run: [{ kind: 'name_taken' }, { kind: 'name_taken' }, { out: { address: 't2' } }], get: [
+    { out: { address: 't9', state: 'live', labels: { 'swarm.run': 'wf_otherrun0000', 'swarm.call': '0' } } },
+    { out: { address: 't10', state: 'live', labels: { 'swarm.run': 'wf_abcdef123456', 'swarm.call': '3' } } },
+  ] });
+  fleet.call('p', { label: 'propose:opus' }, false);
+  await until(() => fleet.recs[0].terminal === 't2', 'the terminal');
+  assert.equal(calls('kill').length, 0);
+  assert.deepEqual(calls('run').map(nameOf), ['propose-opus', 'propose-opus-2', 'propose-opus-3']);
 });
 
 test('a call over the 1000 cap and an unknown sandbox reject; a sandbox outside codex is logged', async () => {
@@ -331,7 +343,8 @@ test('readOnly: what cannot hold throws at the call, and what it does not cover 
   assert.throws(() => fleet.call('p', { readOnly: true }, false), /cannot work from .*it holds the run folder/);
   fleet.call('p', { readOnly: true, cwd: '/somewhere/else', label: 'ok' }, false);
   assert.equal(fleet.recs.at(-1).row.readOnly, true);
-  assert.ok(logs.some((m) => /^flagged: readOnly on claude holds for Bash, scripts and edit tools\. Not covered/.test(m)), logs.join('\n'));
+  // What readOnly cannot cover is the same on every run, so it is documented, not logged.
+  assert.ok(!logs.some((m) => /readOnly on claude/.test(m)), logs.join('\n'));
   fleet.call('q', { readOnly: true, runner: 'mine', label: 'mine' }, false);
   assert.ok(logs.some((m) => /flagged: readOnly has no effect on custom runner mine/.test(m)), logs.join('\n'));
 });

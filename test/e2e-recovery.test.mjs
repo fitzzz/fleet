@@ -7,7 +7,7 @@ import { connect } from 'node:net';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
-  META, engineOf, enginePid, eventsChildOf, finished, hc, hcJson, hcWrapper, launch, liveChildren, endsIn, project, promptFor, readEvents,
+  META, engineOf, enginePid, eventsChildOf, finished, hc, hcJson, hcWrapper, launch, agentTerminals, endsIn, project, promptFor, readEvents,
   readJournal, readState, returns, rowWhen, sleep, startLead, startedSinceResume, statesOf, turn, until,
 } from './harness.mjs';
 
@@ -158,7 +158,7 @@ return kept;`, ['--keep-agents']);
   await rowWhen(launched, 1, 'working');
   const kept = readState(launched.runDir).agents[0].terminal;
   assert.equal((await p.run(['stop', launched.runId])).code, 0);
-  assert.deepEqual((await liveChildren(launched.runId)).map((t) => t.address), [kept]);
+  assert.deepEqual((await agentTerminals(launched.runId)).map((t) => t.address), [kept]);
   await hc(['kill', kept]);
 });
 
@@ -171,8 +171,8 @@ return kept;`, ['--keep-agents']);
   await rowWhen(launched, 1, 'working');
   const { terminal: kept } = readState(launched.runDir).agents[0];
   await hc(['kill', engineOf(launched)]);
-  await until(async () => (await liveChildren(launched.runId)).length === 1, 'the worker to end', 20000);
-  assert.deepEqual((await liveChildren(launched.runId)).map((t) => t.address), [kept]);
+  await until(async () => (await agentTerminals(launched.runId)).length === 1, 'the worker to end', 20000);
+  assert.deepEqual((await agentTerminals(launched.runId)).map((t) => t.address), [kept]);
   await hc(['kill', kept]);
 });
 
@@ -192,7 +192,7 @@ test('swarm stop after SIGKILL under --keep-agents leaves no worker running', TI
     }
   }, 'the engine to die');
   assert.equal((await p.run(['stop', launched.runId])).code, 0);
-  assert.deepEqual(await liveChildren(launched.runId), []);
+  assert.deepEqual(await agentTerminals(launched.runId), []);
   writeFileSync(gate, 'go');
   await sleep(300);
   assert.equal(existsSync(marker), false);
@@ -267,7 +267,7 @@ test('a spawn that keeps failing is tried 6 times, then rejects with a journal r
 test('a spawn that fails once starts on the next try', TIMEOUT, async () => {
   const p = project();
   const once = p.scratch('failed-once');
-  const wrapper = hcWrapper(p, `if [ "$1" = run ] && [ ! -e ${JSON.stringify(once)} ]; then for a in "$@"; do case "$a" in sw-*) touch ${JSON.stringify(once)}; echo '{"error":{"kind":"unavailable","message":"not now"}}' >&2; exit 3;; esac; done; fi`);
+  const wrapper = hcWrapper(p, `if [ "$1" = run ] && [ ! -e ${JSON.stringify(once)} ]; then for a in "$@"; do case "$a" in swarm.call=*) touch ${JSON.stringify(once)}; echo '{"error":{"kind":"unavailable","message":"not now"}}' >&2; exit 3;; esac; done; fi`);
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor(returns('started')))});`, [], { env: { SWARM_HC: wrapper } });
   const { result, state } = await finished(launched);
   assert.equal(result.value, 'started');
@@ -423,8 +423,7 @@ test('a clean run leaves no terminal record behind, the engine included', TIMEOU
   const p = project();
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor(returns('x')))});`);
   await finished(launched);
-  const six = launched.runId.slice(3, 9);
-  await until(async () => !(await hcJson(['ls', '--all'])).terminals.some((t) => t.name === `swarm-${six}` || t.name?.startsWith(`sw-${six}-`)), 'the records to go', 20000);
+  await until(async () => (await hcJson(['ls', '--all', '--label', `swarm.run=${launched.runId}`])).terminals.length === 0, 'the records to go', 20000);
 });
 
 // Resume after a plain stop
@@ -452,7 +451,7 @@ test('the promise of a stopped agent never settles', TIMEOUT, async () => {
 
 test('skip during starting takes effect once the terminal is known', TIMEOUT, async () => {
   const p = project();
-  const wrapper = hcWrapper(p, 'if [ "$1" = run ]; then for a in "$@"; do case "$a" in sw-*) sleep 1.5; break;; esac; done; fi');
+  const wrapper = hcWrapper(p, 'if [ "$1" = run ]; then for a in "$@"; do case "$a" in swarm.call=*) sleep 1.5; break;; esac; done; fi');
   const launched = await launch(p, `${META()}return { v: await agent(${lit(promptFor(forever))}) };`, [], { env: { SWARM_HC: wrapper } });
   await rowWhen(launched, 0, 'starting');
   assert.equal((await p.run(['skip', launched.runId, '0'])).code, 0);
@@ -491,7 +490,7 @@ test('stop with agents running and queued reports them as stopped, not failed', 
   assert.equal(outcome.usage.stopped, 4);
   assert.equal(outcome.usage.failed, 0);
   assert.equal(readState(launched.runDir).counts.stopped, 4);
-  assert.match(readFileSync(join(launched.runDir, 'end.txt'), 'utf8'), /failed="0" skipped="0" stopped="4"/);
+  assert.match(readFileSync(join(launched.runDir, 'end.txt'), 'utf8'), /<usage agents="4" stopped="4" duration_ms/);
   assert.ok(readState(launched.runDir).agents.every((a) => a.state === 'stopped'));
 });
 

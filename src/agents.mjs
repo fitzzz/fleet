@@ -1,6 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, watch, writeFileSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
+import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Ajv from 'ajv';
@@ -38,7 +39,9 @@ const PREVIEW = 200;
 //   not deliver. Approval is off, since an approved command leaves the sandbox.
 // - Both: no MCP servers. They run outside the sandbox and can write anywhere. Claude has a flag for
 //   it. Codex does not: mcp_servers={} merges, and leaves them all there. Plugins and apps go with
-//   these features, and the servers in its config are switched off by name, as it lists them.
+//   these features, and every server it lists is switched off by name. `.enabled=false` alone is not
+//   enough for a server from the folder's own .codex/config.toml: Codex then refuses to start, so each
+//   gets a whole stand-in entry of its own transport. Hooks are off too: they run outside the sandbox.
 const CLAUDE_READ_ONLY_TOOLS = 'Bash,Read,WebFetch,WebSearch';
 const claudeReadOnlySettings = (cwd, agentDir) => JSON.stringify({
   sandbox: {
@@ -50,24 +53,28 @@ const claudeReadOnlySettings = (cwd, agentDir) => JSON.stringify({
   },
 });
 const CODEX_READ_ONLY_PROFILE = 'swarm-read-only';
-const CODEX_READ_ONLY_OFF = ['apps', 'plugins', 'computer_use', 'browser_use'].flatMap((feature) => ['--disable', feature]);
+const CODEX_READ_ONLY_OFF = ['apps', 'plugins', 'computer_use', 'browser_use', 'hooks'].flatMap((feature) => ['--disable', feature]);
+const serverOff = ({ name, transport }) => `${JSON.stringify(name)}=${transport === 'stdio' ? '{command="true",enabled=false}' : '{url="http://127.0.0.1:9",enabled=false}'}`;
 const codexReadOnlyArgs = (agentDir, mcpServers) => [
   '--ask-for-approval', 'never',
   ...CODEX_READ_ONLY_OFF,
-  ...mcpServers.flatMap((name) => ['-c', `mcp_servers.${name}.enabled=false`]),
+  ...(mcpServers.length ? ['-c', `mcp_servers={${mcpServers.map(serverOff).join(',')}}`] : []),
   '-c', `default_permissions="${CODEX_READ_ONLY_PROFILE}"`,
   '-c', `permissions.${CODEX_READ_ONLY_PROFILE}.filesystem={":root"="read",${JSON.stringify(agentDir)}="write"}`,
 ];
-const READ_ONLY_FLAGS = {
-  claude: 'flagged: readOnly on claude holds for Bash, scripts and edit tools. Not covered: Claude\'s temp folder stays writable, and Claude Code itself creates an empty .claude/.cc-writes in the working directory',
-  codex: 'flagged: readOnly on codex holds for the shell, scripts and apply_patch. Not covered: its built-in codex_worktrees tools have no off switch and were not tested',
-};
+
+// Nobody is watching an agent, so it must never stop at "Trust this folder?". This trusts its working
+// folder for this session and writes nothing. The inline table matters: Codex splits a dotted -c key
+// at every dot, so projects."/a/.local/b".trust_level does nothing. It must name the folder itself:
+// naming a linked worktree's root from a folder under it makes Codex save the main repository as
+// trusted in the person's config.toml (measured).
+const codexTrustArgs = (cwd) => (cwd ? ['-c', `projects={${JSON.stringify(cwd)}={trust_level="trusted"}}`] : []);
 
 export const CODEX_AGENT_INSTRUCTIONS = 'You are an agent in a workflow, and nobody is watching this session. Run long commands in the foreground and wait for them. If one may outlast your tool\'s time limit, background it and check on it within this same turn. Do not use a job runner that reports back later, such as codex-job, and do not end your turn to wait for a notification: ending your turn ends your work.';
 
 const EFFORTS = {
   claude: ['low', 'medium', 'high', 'xhigh', 'max'],
-  codex: ['minimal', 'low', 'medium', 'high', 'xhigh'],
+  codex: ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
 };
 // Our word for each tier, and Codex's. Which of them a model offers depends on the account's plan.
 const TIERS = { standard: 'default', fast: 'priority', ultrafast: 'ultrafast' };
@@ -197,7 +204,8 @@ export function buildRunnerArgv(resolved, opts, config, { swarm = SWARM_BIN, run
       ...(resolved.effort ? ['--effort', resolved.effort] : []),
       ...claudeSession,
       ...(bypass ? ['--permission-mode', 'bypassPermissions'] : []),
-      ...(opts.readOnly ? ['--settings', claudeReadOnlySettings(cwd, agentDir), '--strict-mcp-config', '--tools', CLAUDE_READ_ONLY_TOOLS] : []),
+      // The folder's own .claude settings could add hooks, which run outside the sandbox: user settings only.
+      ...(opts.readOnly ? ['--settings', claudeReadOnlySettings(cwd, agentDir), '--setting-sources', 'user', '--strict-mcp-config', '--tools', CLAUDE_READ_ONLY_TOOLS] : []),
       '--allowedTools', `Bash(${swarm} return:*)`,
       // AskUserQuestion: nobody is watching this agent. Claude Code denies it to its subagents too.
       '--disallowedTools', 'Agent', 'Workflow', 'AskUserQuestion',
@@ -212,6 +220,7 @@ export function buildRunnerArgv(resolved, opts, config, { swarm = SWARM_BIN, run
       ...(resolved.effort ? ['-c', `model_reasoning_effort=${resolved.effort}`] : []),
       ...(resolved.tier ? ['-c', `service_tier=${TIERS[resolved.tier]}`] : []),
       '-c', `developer_instructions=${JSON.stringify(CODEX_AGENT_INSTRUCTIONS)}`,
+      ...codexTrustArgs(cwd),
       ...(opts.readOnly ? codexReadOnlyArgs(agentDir, mcpServers) : bypass ? ['--dangerously-bypass-approvals-and-sandbox'] : [
         '--sandbox', opts.sandbox ?? 'workspace-write',
         '--add-dir', runDir,
@@ -225,7 +234,7 @@ export function buildRunnerArgv(resolved, opts, config, { swarm = SWARM_BIN, run
   return [...start, prompt];
 }
 
-export function buildHcRunArgv({ runId, index, attempt, engineTerminal, cwd, runDir, runnerArgv, keepAgents = false, name = terminalName(runId, index), env = [] }) {
+export function buildHcRunArgv({ runId, index, attempt, engineTerminal, cwd, runDir, runnerArgv, keepAgents = false, name = `agent-${index}`, env = [] }) {
   return [
     'run', '--bg', '--no-notify',
     '--name', name,
@@ -241,7 +250,14 @@ export function buildHcRunArgv({ runId, index, attempt, engineTerminal, cwd, run
   ];
 }
 
-const terminalName = (runId, index) => `sw-${runId.slice(3, 9)}-${index}`;
+// What a terminal is called in Herdr's sidebar. hc allows 1-32 of a-z 0-9 - _ and one live terminal
+// per name, so "propose:Opus" becomes propose-opus, and a name in use gets -2, -3. Only shown: swarm
+// finds its terminals by address and by their swarm.* labels, never by name.
+export function terminalName(text, fallback) {
+  const clean = (s) => String(s).toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/-{2,}/g, '-').slice(0, 32).replace(/^[-_]+|[-_]+$/g, '');
+  return clean(text) || clean(fallback);
+}
+export const nameWithSuffix = (base, n) => (n < 2 ? base : `${base.slice(0, 32 - String(n).length - 1).replace(/[-_]+$/, '')}-${n}`);
 
 export function framePrompt(prompt, { schema, swarm = SWARM_BIN, readOnly = false }) {
   const deliver = schema
@@ -310,6 +326,8 @@ const preview = (value) => {
   const text = typeof value === 'string' ? value : JSON.stringify(value) ?? '';
   return text.slice(0, PREVIEW);
 };
+// A row's result: its preview, and whether it is text, which the panel shows, or a value, which it does not.
+const resultFields = (value) => ({ resultPreview: preview(value), resultKind: typeof value === 'string' ? 'text' : 'value' });
 
 const LIVE_STATES = ['starting', 'working', 'blocked', 'error', 'returned', 'limit'];
 const EXIT_PROMPT = 'Your terminal closed before you delivered your result. Continue where you left off, and deliver your result with the same command.';
@@ -358,7 +376,25 @@ const escapeNotice = (text) => String(text).replace(/</g, '&lt;').replace(/"/g, 
 const HOOK_REVIEW_LINE = /^\W*(\d+\s+)?hooks?\b.*\bneeds?\s+review\b/i;
 const atHookReview = (screen, prompt) => screen.split('\n').some((line) => HOOK_REVIEW_LINE.test(line) && !prompt.includes(line.trim()));
 
-// The hook review may be answered for Herdr's own session script and for nothing else.
+// A folder's own .codex can bring hooks, from the working folder up to its repository's root.
+// Trusting the folder (see codexTrustArgs) is what lets Codex see them.
+function folderHooks(cwd) {
+  for (let dir = cwd; dir && dir !== homedir(); dir = dirname(dir)) {
+    const config = readText(join(dir, '.codex', 'config.toml'));
+    if (existsSync(join(dir, '.codex', 'hooks.json')) || /^\s*\[+\s*hooks\b|^\s*hooks\s*=/m.test(config)) return true;
+    if (existsSync(join(dir, '.git')) || dir === dirname(dir)) return false;
+  }
+  return false;
+}
+const readText = (path) => {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    return '';
+  }
+};
+
+// The hook review may be approved for Herdr's own session script and for nothing else.
 function onlyHerdrHooks(pid) {
   try {
     const home = readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').find((e) => e.startsWith('CODEX_HOME='))?.slice('CODEX_HOME='.length);
@@ -428,7 +464,7 @@ export class Fleet {
     const provider = runnerProvider(resolved.runner, runner);
     // agent-accounts starts the vendor's program, which is not a custom runner's own.
     const accountKey = runnerKind(resolved.runner, runner) === 'custom' ? `custom ${resolved.runner}` : provider;
-    if (provider && accountKey !== provider && this.pool.planned(provider).length) {
+    if (provider && accountKey !== provider && (this.run.namedAccounts ?? this.run.accounts)?.[provider]) {
       this.#logOnce(`runner ${resolved.runner} is custom, so it runs on its own login and not on the plan for ${provider}`);
     }
     const rec = {
@@ -442,12 +478,12 @@ export class Fleet {
       watch: null, located: false, locating: false, grew: false, resumed: false, lastProgress: 0, lastGrowth: 0, lastPoll: 0, pollEvery: 0, pollTimer: null,
       errorTimer: null, blockedTold: false, wake: null,
       row: {
-        index, label, phase, state: 'queued', terminal: null, runner: resolved.runner,
+        index, label, phase, state: 'queued', terminal: null, runner: resolved.runner, runnerKind: runnerKind(resolved.runner, runner),
         model: resolved.model ?? null, effort: resolved.effort ?? null, tier: resolved.tier ?? null, tierApplied: null, permissions: resolved.permissions ?? 'default',
         ranModel: null, ranEffort: null, readOnly: rawOpts.readOnly === true,
         attempt: 0, queuedAt: now, startedAt: null, endedAt: null, lastChangeAt: now, statusMsg: '',
         blockedKind: null, worktree: null, branch: null, error: null, account: null, moves: [],
-        promptPreview: preview(prompt), resultPreview: null,
+        promptPreview: preview(prompt), resultPreview: null, resultKind: null,
       },
     };
     this.recs.push(rec);
@@ -469,7 +505,7 @@ export class Fleet {
       rec.attempt = stored.attempt ?? 1;
       rec.lastTerminal = stored.terminal ?? null;
       this.#update(rec, {
-        state: 'cached', attempt: rec.attempt, endedAt: now, resultPreview: preview(stored.value),
+        state: 'cached', attempt: rec.attempt, endedAt: now, ...resultFields(stored.value),
         // The row was journaled before cleanup, so a clean worktree still appears in it.
         worktree: kept ? stored.worktree : null, branch: kept ? stored.branch : null, error: stored.flagged ?? null,
         ranModel: stored.ranModel ?? null, ranEffort: stored.ranEffort ?? null,
@@ -497,7 +533,6 @@ export class Fleet {
     if (opts.sandbox !== undefined && opts.sandbox !== 'read-only') throw new Error(`agent(): readOnly cannot be combined with sandbox: '${opts.sandbox}'`);
     const kind = runnerKind(resolved.runner, this.config.runners[resolved.runner]);
     if (kind === 'custom') this.#logOnce(`flagged: readOnly has no effect on custom runner ${resolved.runner}, so its agents can write`);
-    if (READ_ONLY_FLAGS[kind]) this.#logOnce(READ_ONLY_FLAGS[kind]);
     if (kind !== 'claude') return;
     const cwd = resolve(this.run.cwd, opts.cwd ?? '.');
     if (opts.isolation !== 'worktree' && (this.runDir === cwd || this.runDir.startsWith(`${cwd}/`))) {
@@ -630,7 +665,7 @@ export class Fleet {
     if (!this.stopping) {
       this.#watch(rec);
       this.#startPolling(rec);
-      if (planned && rec.provider === 'codex') this.#answerHookReview(rec, address);
+      if (runnerKind(rec.resolved.runner, this.config.runners[rec.resolved.runner]) === 'codex') this.#answerHookReview(rec, address, planned);
     }
     for (const event of this.#early.get(address) ?? []) this.#apply(rec, event);
     this.#early.delete(address);
@@ -694,16 +729,18 @@ export class Fleet {
     if (flag) this.hooks.log(`${rec.row.label}: flagged: ${flag}; resuming anyway`);
   }
 
-  // A Codex home new to the session hook can stop at a review prompt before the agent starts. It is
-  // answered only while the transcript is still silent, and only when Herdr's own hook is all there is.
-  async #answerHookReview(rec, terminal) {
+  // Codex stops at "Hooks need review" before the agent starts when a hook is new: Herdr's own in an
+  // account home new to it, or a folder's own. Nobody is watching, so it never waits there. Herdr's hook
+  // alone, in an account's home, is approved. Anything else is skipped, so those hooks do not run for this
+  // agent and nothing is saved. Only while the transcript is still silent.
+  async #answerHookReview(rec, terminal, planned) {
     for (let tries = 0; tries < 20; tries++) {
       await sleep(1000);
       if (rec.terminal !== terminal || rec.closing || this.stopping || rec.grew) return;
       const screen = await hc(['read', terminal], { limitMs: CONTROL_LIMIT_MS }).catch(() => '');
       if (!atHookReview(screen, rec.prompt)) continue;
       const record = await hcJson(['get', terminal], { limitMs: CONTROL_LIMIT_MS }).catch(() => null);
-      if (onlyHerdrHooks(record?.foreground?.pid ?? record?.pid)) {
+      if (planned && onlyHerdrHooks(record?.foreground?.pid ?? record?.pid) && !folderHooks(rec.spawnCwd)) {
         await hc(['keys', terminal, 't'], { limitMs: CONTROL_LIMIT_MS }).catch(() => {});
         await sleep(1000);
         // Esc can interrupt a turn, so not once the agent has started.
@@ -711,8 +748,8 @@ export class Fleet {
         await hc(['keys', terminal, 'esc'], { limitMs: CONTROL_LIMIT_MS }).catch(() => {});
         this.hooks.log(`${rec.row.label}: approved Herdr's session hook in a new Codex home`);
       } else {
-        this.hooks.log(`${rec.row.label}: flagged: a Codex hook other than Herdr's waits for review in ${terminal}`);
-        this.hooks.tellLead(`<swarm:attention run="${this.run.id}" agent="${escapeNotice(rec.row.label)}" terminal="${terminal}" state="hook-review">\nAgent "${escapeNotice(rec.row.label)}" (index ${rec.index}) waits at a Codex hook review prompt in terminal ${terminal}. Look: hc read ${terminal}. Answer: hc keys ${terminal} <keys>.\n</swarm:attention>`, () => rec.terminal === terminal && !rec.closing && !rec.grew);
+        await hc(['keys', terminal, 'esc'], { limitMs: CONTROL_LIMIT_MS }).catch(() => {});
+        this.hooks.log(`${rec.row.label}: flagged: Codex asked to review hooks other than Herdr's; skipped, so they do not run for this agent`);
       }
       return;
     }
@@ -938,14 +975,17 @@ export class Fleet {
       writeFileSync(join(dir, 'brief.md'), framed);
       prompt = Buffer.byteLength(framed) > MAX_ARGV_PROMPT ? `Read and follow ${join(dir, 'brief.md')}` : framed;
     }
-    const cwd = rec.cwd ?? resolve(this.run.cwd, rec.opts.cwd ?? '.');
+    const cwd = resolve(rec.cwd ?? resolve(this.run.cwd, rec.opts.cwd ?? '.'));
+    rec.spawnCwd = cwd;
     const def = this.config.runners[rec.resolved.runner];
     const mcpServers = rec.opts.readOnly && runnerKind(rec.resolved.runner, def) === 'codex' ? await this.#codexMcpServers(def, account, cwd) : [];
     const native = buildRunnerArgv(rec.resolved, rec.opts, this.config, {
       runDir: this.runDir, agentDir: dir, cwd, mcpServers, prompt, sessionId: known ? null : rec.sessionId, resumeId: known?.id ?? null,
     });
     const runnerArgv = account ? accountArgv(this.run.agentAccountsPath, rec.provider, account, native) : native;
-    let name = terminalName(this.run.id, rec.index);
+    const base = terminalName(rec.row.label, `agent-${rec.index}`);
+    let name = base;
+    let suffix = 1;
     for (let tries = 0; ; tries++) {
       const argv = buildHcRunArgv({
         runId: this.run.id,
@@ -962,11 +1002,13 @@ export class Fleet {
       try {
         return (await hcJson(argv)).address;
       } catch (e) {
-        if (!(e instanceof HcError) || e.kind !== 'name_taken' || tries >= 5) throw e;
+        if (!(e instanceof HcError) || e.kind !== 'name_taken' || tries >= 50) throw e;
         const holder = await hcJson(['get', name], { limitMs: CONTROL_LIMIT_MS }).catch(() => null);
-        // A resume can hand this index to a different call while --keep-agents still holds the name.
-        // Otherwise it is a child of the previous engine on its way out.
-        if (holder && this.kept.has(holder.address)) name = `${terminalName(this.run.id, rec.index)}-${tries + 2}`;
+        // Only this same agent's terminal from the previous engine, on its way out, is ended for its name.
+        // Anything else keeps it: another run's agent, another agent with the same label, or a terminal
+        // --keep-agents kept from an earlier launch.
+        const ours = holder?.labels?.['swarm.run'] === this.run.id && holder.labels['swarm.call'] === String(rec.index) && !this.kept.has(holder.address);
+        if (holder && !ours) name = nameWithSuffix(base, ++suffix);
         else {
           await hc(['kill', name], { limitMs: CONTROL_LIMIT_MS }).catch(() => {});
           await sleep(100);
@@ -978,23 +1020,25 @@ export class Fleet {
   // What a read-only Codex agent has to switch off, as that account's Codex lists it. A listing that
   // fails stops the start, which is retried: an agent must not run read-only with these still on.
   #codexMcpServers(def, account, cwd) {
-    const known = this.#mcpLists.get(account);
+    // A trusted folder's own .codex/config.toml can add servers, so the list is per folder and trusts it too.
+    const memo = `${account}\0${cwd}`;
+    const known = this.#mcpLists.get(memo);
     if (known) return known;
-    const native = [...def.command, ...(def.args ?? []), ...CODEX_READ_ONLY_OFF, 'mcp', 'list', '--json'];
+    const native = [...def.command, ...(def.args ?? []), ...CODEX_READ_ONLY_OFF, ...codexTrustArgs(cwd), 'mcp', 'list', '--json'];
     const [bin, ...args] = account ? accountArgv(this.run.agentAccountsPath, 'codex', account, native) : native;
     const env = { ...process.env, ...Object.fromEntries((account ? accountEnv(account) : []).map((e) => e.split(/=(.*)/s))) };
     const listing = new Promise((done, fail) => {
       execFile(bin, args, { cwd, env, maxBuffer: 16 * 1024 * 1024 }, (err, stdout) => {
         if (err) return fail(new Error(`could not list Codex's MCP servers: ${err.message}`));
         try {
-          done(JSON.parse(stdout).filter((server) => server.enabled !== false).map((server) => server.name));
+          done(JSON.parse(stdout).filter((server) => server.enabled !== false).map((server) => ({ name: server.name, transport: server.transport?.type ?? 'stdio' })));
         } catch (e) {
           fail(new Error(`could not read Codex's MCP servers: ${e.message}`));
         }
       });
     });
-    this.#mcpLists.set(account, listing);
-    listing.catch(() => this.#mcpLists.delete(account));
+    this.#mcpLists.set(memo, listing);
+    listing.catch(() => this.#mcpLists.delete(memo));
     return listing;
   }
 
@@ -1070,7 +1114,7 @@ export class Fleet {
       else if (name === 'result.json') {
         const returned = this.#readResult(rec);
         if (returned && !rec.closing) {
-          this.#update(rec, { resultPreview: preview(returned.value) });
+          this.#update(rec, resultFields(returned.value));
           this.#track(this.#closeIfDone(rec));
         }
       }
@@ -1216,7 +1260,7 @@ export class Fleet {
       type: 'result', key: rec.key, index: rec.index, attempt: rec.attempt, value: returned.value, terminal: rec.terminal ?? rec.lastTerminal,
       worktree: rec.row.worktree, branch: rec.row.branch, ranModel: rec.row.ranModel, ranEffort: rec.row.ranEffort,
     });
-    this.#update(rec, { state: 'returned', resultPreview: preview(returned.value) });
+    this.#update(rec, { state: 'returned', ...resultFields(returned.value) });
     await this.#teardown(rec);
     await this.#cleanWorktree(rec);
     this.#settle(rec, 'done', {}, returned.value);
@@ -1274,7 +1318,7 @@ export class Fleet {
         worktree: rec.row.worktree, branch: rec.row.branch, ranModel: rec.row.ranModel, ranEffort: rec.row.ranEffort,
       });
       await this.#cleanWorktree(rec);
-      this.#settle(rec, 'done', { error: flagged, resultPreview: preview(screen) }, screen);
+      this.#settle(rec, 'done', { error: flagged, resultPreview: preview(screen), resultKind: 'text' }, screen);
     });
   }
 
@@ -1475,7 +1519,7 @@ Look at it: hc read ${terminal}. Answer it: hc send --force ${terminal} "<answer
           type: 'result', key: rec.key, index: rec.index, attempt: rec.attempt, value: returned.value, terminal: rec.terminal,
           worktree: rec.row.worktree, branch: rec.row.branch, ranModel: rec.row.ranModel, ranEffort: rec.row.ranEffort,
         });
-        this.#update(rec, { state: 'done', endedAt: Date.now(), blockedKind: null, resultPreview: preview(returned.value) });
+        this.#update(rec, { state: 'done', endedAt: Date.now(), blockedKind: null, ...resultFields(returned.value) });
       } else {
         // A closing agent settles itself and overwrites this, unless the engine dies first.
         this.#update(rec, { state: 'stopped', endedAt: Date.now(), error: reason, blockedKind: null });

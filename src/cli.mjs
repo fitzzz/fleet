@@ -4,8 +4,8 @@ import { accessSync, appendFileSync, constants, existsSync, mkdirSync, readFileS
 import { cpus } from 'node:os';
 import { basename, delimiter, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { PlanError, checkPlan, parsePlanFlags, readCatalog } from './accounts.mjs';
-import { ConfigError, SWARM_BIN, MAX_INVALID, PKG_ROOT, compileSchema, configPath, loadConfig } from './agents.mjs';
+import { PROVIDERS, PlanError, checkPlan, defaultPlan, parsePlanFlags, readCatalog } from './accounts.mjs';
+import { ConfigError, SWARM_BIN, MAX_INVALID, PKG_ROOT, compileSchema, configPath, loadConfig, nameWithSuffix, terminalName } from './agents.mjs';
 import { HcError, hc, hcJson } from './hc.mjs';
 import { ScriptError, checkScript } from './meta.mjs';
 import { ENGINE_LOST, endStatus, sweep } from './notify.mjs';
@@ -57,14 +57,33 @@ function stallOption() {
   return ms;
 }
 
-// A plan is checked before anything starts. It needs the CLI only when it names an account. The list
-// it read goes to the engine with it, so one bad read just after this one costs nothing.
-async function checkedAccounts(plan, known, config) {
-  if (!Object.keys(plan).length) return { agentAccountsPath: known ?? null, accountList: null };
-  const agentAccountsPath = findProgram('agent-accounts', process.env.SWARM_AGENT_ACCOUNTS || known);
-  const accounts = await readCatalog(agentAccountsPath, { limitMs: config.recovery.listLimitMs });
-  checkPlan(plan, accounts);
-  return { agentAccountsPath, accountList: { accounts, readAt: Date.now() } };
+// The accounts each provider runs on. A provider named with --accounts or in config.json gets those,
+// checked before anything starts. Any other gets agent-accounts' own choice, read afresh at every
+// launch: its default, then its other accounts that may start, so a limit moves an agent on without
+// anyone naming accounts. With no agent-accounts, or nothing usable in it, that provider runs on its
+// native login and accountsNote says why. The list read goes to the engine, so one bad read just
+// after this one costs nothing.
+async function checkedAccounts(named, known, config) {
+  let agentAccountsPath = null;
+  let list = null;
+  let why = null;
+  try {
+    agentAccountsPath = findProgram('agent-accounts', process.env.SWARM_AGENT_ACCOUNTS || known);
+    list = await readCatalog(agentAccountsPath, { limitMs: config.recovery.listLimitMs });
+  } catch (e) {
+    if (Object.keys(named).length || !(e instanceof PlanError || e instanceof UsageError)) throw e;
+    why = e.message;
+  }
+  if (list) checkPlan(named, list.accounts);
+  const accounts = { ...named };
+  const native = [];
+  for (const provider of PROVIDERS.filter((p) => !named[p])) {
+    const ids = list ? defaultPlan(provider, list) : [];
+    if (ids.length) accounts[provider] = ids;
+    else native.push(provider);
+  }
+  const accountsNote = native.length ? `accounts: ${native.join(' and ')} on native login: ${why ?? 'agent-accounts lists no account that can start'}` : null;
+  return { accounts, namedAccounts: named, agentAccountsPath, accountsNote, accountList: list && { accounts: list.accounts, readAt: Date.now() } };
 }
 
 // SWARM_CALL can be unset by a worker; the swarm.call label is held by core.
@@ -86,11 +105,17 @@ function refuseIfDisabled() {
 // What a person should know when a run starts, whoever started it. It needs no answer. The lead can
 // relay it, and a mod can show it from run.json.
 function launchNotice(run, verb = 'started') {
-  const accounts = Object.entries(run.accounts ?? {}).map(([provider, ids]) => `${provider}=${ids.join(',')}`).join('; ');
+  const named = run.namedAccounts ?? run.accounts ?? {};
+  const accounts = PROVIDERS.map((p) => {
+    const ids = run.accounts?.[p] ?? [];
+    if (!ids.length) return `${p} native login`;
+    if (named[p]) return `${p}=${ids.join(',')}`;
+    return `${p} ${ids[0]} (agent-accounts${ids.length > 1 ? `, then ${ids.length - 1} more` : ''})`;
+  }).join('; ');
   return [
     `swarm ${verb} workflow "${run.name}": ${run.description}`,
     `  Lead: ${run.lead ?? 'none'}. Folder: ${run.cwd}`,
-    `  Accounts: ${accounts || 'native login'}`,
+    `  Accounts: ${accounts}`,
     `  Agents default to: ${run.agentDefaults}`,
     `  Stop it: swarm stop ${run.id}. Follow it: swarm watch ${run.id}`,
   ].join('\n');
@@ -134,22 +159,28 @@ async function launchEngine(runDir, run) {
   };
   if (!existsSync(run.cwd)) giveUp(`cannot start the engine: the directory ${run.cwd} does not exist`);
   const engine = join(PKG_ROOT, 'src', 'engine.mjs');
-  const argv = [
-    'run', '--bg', '--no-notify', '--outlive-parent',
-    '--name', `swarm-${run.id.slice(3, 9)}`,
-    '--label', `swarm.run=${run.id}`,
-    '--label', 'swarm.role=engine',
-    '--cwd', run.cwd,
-    '--', process.execPath, engine, runDir,
-  ];
+  // Named after the workflow in Herdr's sidebar; swarm itself finds it by its labels.
+  const base = terminalName(run.name, 'swarm');
+  let name = base;
+  let suffix = 1;
   for (let tries = 0; ; tries++) {
+    const argv = [
+      'run', '--bg', '--no-notify', '--outlive-parent',
+      '--name', name,
+      '--label', `swarm.run=${run.id}`,
+      '--label', 'swarm.role=engine',
+      '--cwd', run.cwd,
+      '--', process.execPath, engine, runDir,
+    ];
     try {
       return (await hcJson(argv)).address;
     } catch (e) {
       if (!(e instanceof HcError)) throw e;
-      // After a stop or a resume, the old engine's terminal can take a moment to finish.
-      if (e.kind !== 'name_taken' || tries >= 20) giveUp(`cannot start the engine in ${run.cwd}: ${e.message}`);
-      await sleep(100);
+      if (e.kind !== 'name_taken' || tries >= 50) giveUp(`cannot start the engine in ${run.cwd}: ${e.message}`);
+      // After a stop or a resume, this run's old engine can take a moment to finish. Another run's keeps its name.
+      const holder = await hcJson(['get', name]).catch(() => null);
+      if (holder && holder.labels?.['swarm.run'] !== run.id) name = nameWithSuffix(base, ++suffix);
+      else await sleep(100);
     }
   }
 }
@@ -211,7 +242,7 @@ async function cmdRun(argv) {
   const o = args(argv, {
     args: { type: 'string' }, cwd: { type: 'string' }, concurrency: { type: 'string' },
     'keep-agents': { type: 'boolean' }, wait: { type: 'boolean' }, json: { type: 'boolean' },
-    accounts: { type: 'string', multiple: true },
+    accounts: { type: 'string', multiple: true }, request: { type: 'string' },
   }, 1);
   refuseIfDisabled();
   await refuseFromWorker();
@@ -219,8 +250,7 @@ async function cmdRun(argv) {
   const config = loadConfig();
   const { source } = readRunSource(o._[0], cwd);
   const meta = checkScript(source);
-  const accounts = { ...config.accounts, ...parsePlanFlags(o.accounts) };
-  const checked = await checkedAccounts(accounts, undefined, config);
+  const checked = await checkedAccounts({ ...config.accounts, ...parsePlanFlags(o.accounts) }, undefined, config);
   const stallMs = stallOption();
   let scriptArgs = null;
   if (o.args !== undefined) {
@@ -243,6 +273,8 @@ async function cmdRun(argv) {
     phases: meta.phases ?? [],
     cwd,
     lead: process.env.HC_TERMINAL_ID ?? null,
+    // The person's own words, as the lead passed them, for the summary the lead writes at the end.
+    request: o.request?.trim() || null,
     notify: await leadWantsNotice(process.env.HC_TERMINAL_ID, o.wait),
     engineTerminal: null,
     scriptSha256: createHash('sha256').update(source).digest('hex'),
@@ -252,7 +284,6 @@ async function cmdRun(argv) {
     keepAgents: Boolean(o['keep-agents']),
     configPath: configPath(),
     hcPath: findProgram('hc', process.env.SWARM_HC),
-    accounts,
     ...checked,
     stallMs,
     ...(await leadDefaults(process.env.HC_TERMINAL_ID, config)),
@@ -290,7 +321,7 @@ async function cmdResume(argv) {
     checkScript(readFileSync(scriptPath, 'utf8'));
   }
   const config = loadConfig(run.configPath);
-  Object.assign(run, await checkedAccounts(run.accounts ?? {}, run.agentAccountsPath, config));
+  Object.assign(run, await checkedAccounts(run.namedAccounts ?? run.accounts ?? {}, run.agentAccountsPath, config));
   run.stallMs = stallOption() ?? run.stallMs;
   run.lead = process.env.HC_TERMINAL_ID ?? run.lead;
   run.notify = await leadWantsNotice(run.lead, o.wait);
@@ -305,7 +336,7 @@ async function cmdResume(argv) {
   run.notice = launchNotice(run, 'resumed');
   writeJsonAtomic(join(runDir, 'run.json'), run);
   // One end message per launch, and stale control lines must not replay.
-  for (const name of ['end.sent', 'end.txt', 'result.json', 'control.jsonl', 'state.json']) {
+  for (const name of ['end.sent', 'end.txt', 'result.json', 'summary.json', 'control.jsonl', 'state.json']) {
     rmSync(join(runDir, name), { force: true });
   }
   const terminal = await launchEngine(runDir, run);
@@ -327,8 +358,12 @@ function describe(runDir) {
   const lost = engineLost(runDir);
   return {
     ...state,
+    // result.json is written before state.json, so it wins in the moment between the two.
+    ...(outcome ? { status: outcome.status } : {}),
     ...(lost ? { status: 'killed', error: ENGINE_LOST } : {}),
     notice: run.notice ?? null,
+    request: run.request ?? null,
+    summary: readJson(join(runDir, 'summary.json'))?.text ?? null,
     engineAlive: Boolean(lockOwner(runDir)),
     runDir,
     end: endStatus(runDir, run),
@@ -357,6 +392,22 @@ function renderRun(view) {
   if (view.end.state !== 'pending') lines.push(`end: ${view.end.state}${view.end.reason ? ` (${view.end.reason})` : ''}`);
   lines.push(`run dir: ${view.runDir}`);
   return lines.join('\n');
+}
+
+// A summary a person reads in a few seconds. Longer is kept, with a note to the lead that wrote it.
+const SUMMARY_SOFT = 400;
+
+// The lead's plain answer to the person's request, which the panel shows as the run's result.
+function cmdSummary(argv) {
+  const o = args(argv, { json: { type: 'boolean' } }, 2);
+  const runDir = runDirOf(o._[0]);
+  const text = o._[1].trim();
+  if (!text) fail('swarm summary: the summary is empty');
+  writeJsonAtomic(join(runDir, 'summary.json'), { text, at: Date.now(), by: process.env.HC_TERMINAL_ID ?? null });
+  const sentences = text.split(/[.!?](\s|$)/).filter((s) => s.trim()).length;
+  const long = text.length > SUMMARY_SOFT || sentences > 4;
+  if (long) process.stderr.write(`swarm summary: kept, but it is ${text.length} characters and ${sentences} sentences. The panel summary should be a few short sentences: the answer to the request and the details that matter.\n`);
+  if (o.json) printJson({ ok: true, runId: o._[0], length: text.length, long });
 }
 
 function cmdStatus(argv) {
@@ -561,12 +612,13 @@ function cmdProfiles(argv) {
 
 const USAGE = `swarm ${VERSION}: dynamic workflows for herdr-core, any agent
 
-  swarm run <name|path|-> [--args JSON] [--cwd D] [--concurrency N] [--keep-agents] [--accounts P=ID,ID]... [--wait] [--json]
+  swarm run <name|path|-> [--request TEXT] [--args JSON] [--cwd D] [--concurrency N] [--keep-agents] [--accounts P=ID,ID]... [--wait] [--json]
   swarm resume <runId> [--script path]
   swarm ls [--all] [--json]
   swarm status <runId> [--json]
   swarm watch <runId>
   swarm result <runId>
+  swarm summary <runId> <text>        the lead's plain answer to the request, shown in the panel
   swarm stop <runId>
   swarm skip <runId> <index>
   swarm retry <runId> <index>
@@ -586,6 +638,7 @@ const COMMANDS = {
   status: cmdStatus,
   watch: cmdWatch,
   result: cmdResult,
+  summary: cmdSummary,
   stop: cmdStop,
   skip: (argv) => cmdAgentOp('skip', argv),
   retry: (argv) => cmdAgentOp('retry', argv),

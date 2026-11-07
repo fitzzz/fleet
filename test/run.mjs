@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // `npm test`: makes an isolated hc core, runs node --test against it, then stops only that core.
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -27,6 +27,12 @@ for (const dir of Object.values(dirs)) mkdirSync(dir, { mode: 0o700 });
 
 const env = { ...process.env, ...dirs, HC_SESSION: session, SWARM_TEST_ROOT: root };
 for (const name of ['HC_SOCKET', 'HC_TERMINAL_ID', 'HC_TERMINAL_SOCKET', 'HC_SCOPE', 'SWARM_CALL', 'SWARM_RUN_DIR', 'SWARM_ATTEMPT', 'SWARM_HC', 'SWARM_STALL_MS', 'SWARM_AGENT_ACCOUNTS', 'AGENT_ACCOUNTS_ID', 'AGENT_ACCOUNTS_REQUIRED']) delete env[name];
+// A run uses agent-accounts by default, found on PATH. Tests never reach the person's real one: this
+// stand-in comes first and lists nothing, so runs fall back to the native login. A test that wants
+// accounts sets SWARM_AGENT_ACCOUNTS to its own fake.
+mkdirSync(join(root, 'bin'));
+writeFileSync(join(root, 'bin', 'agent-accounts'), '#!/bin/sh\necho "the real agent-accounts is not used in tests" >&2\nexit 1\n', { mode: 0o755 });
+env.PATH = `${join(root, 'bin')}${delimiter}${env.PATH}`;
 
 const started = spawnSync('hc', ['server', 'start', '--json'], { env, encoding: 'utf8' });
 if (started.status !== 0) {

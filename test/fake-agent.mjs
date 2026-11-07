@@ -22,6 +22,8 @@ if (as === 'codex' && argv.includes('mcp') && argv.includes('list')) {
   process.exit(0);
 }
 const root = flag('--fake-root');
+// Each start's command line and folder, so tests can check what a real agent would have been given.
+if (root && as) appendFileSync(join(root, 'argv.jsonl'), `${JSON.stringify({ as, cwd: process.cwd(), argv })}\n`);
 const account = process.env.AGENT_ACCOUNTS_ID ?? null;
 
 let prompt = argv.at(-1) ?? '';
@@ -278,7 +280,9 @@ if (parsed.preamble) {
 // A Codex home new to the session hook stops here before the agent starts, its transcript silent.
 if (parsed.hookReview) {
   process.stdout.write('1 hook needs review. Press t to trust.\r\n');
-  while (!allInput.includes('t') || !allInput.includes('\x1b')) await sleep(20);
+  // Esc closes the review, with the hooks trusted if t came first, else skipped.
+  while (!allInput.includes('\x1b')) await sleep(20);
+  process.stdout.write(allInput.includes('t') ? 'hooks trusted\r\n' : 'hooks skipped\r\n');
 }
 
 if (as) {

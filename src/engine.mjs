@@ -37,6 +37,7 @@ harvestResults(runDir, priorRows, journal);
 
 const LOG_KEEP = 200;
 const LOG_CUT = 500;
+const REPORT_LIMIT = 4000;
 const phases = (run.phases ?? []).map((p, index) => ({ index, title: p.title, detail: p.detail ?? '', state: 'pending' }));
 let currentPhase = null;
 const logs = [];
@@ -44,6 +45,8 @@ let status = 'running';
 let endedAt = null;
 let scriptError = null;
 let resultPreview = null;
+// The script's own words on the outcome, from report(); the last call wins.
+let reportText = null;
 
 const addEvent = (row) => appendFileSync(file('events.jsonl'), `${JSON.stringify({ at: Date.now(), ...row })}\n`);
 
@@ -162,7 +165,8 @@ function writeOutcome(finalStatus, value, error) {
     cached: counts.cached,
     duration_ms: endedAt - startedAt,
   };
-  writeJsonAtomic(file('result.json'), { status, value: value ?? null, error, failures: fleet.failures, usage });
+  // failures has a parallel()/pipeline() slot's echo of an agent's failure; distinctFailures lists each once.
+  writeJsonAtomic(file('result.json'), { status, value: value ?? null, error, report: reportText, failures: fleet.failures, distinctFailures: scriptFailures(), usage });
   writeFileSync(file('end.txt'), buildEnd({ run, runDir, status, value, error, failures: fleet.failures, usage, models: modelsLine(fleet.recs.map((r) => r.row)) }), { mode: 0o600 });
   try {
     state.flush();
@@ -293,6 +297,9 @@ const host = {
     log(`${label}: ${reason}`);
   },
   failures: () => JSON.stringify(scriptFailures()),
+  report(text) {
+    reportText = text.slice(0, REPORT_LIMIT);
+  },
   phase(title) {
     if (currentPhase) {
       const previous = phases.find((p) => p.title === currentPhase);
@@ -325,7 +332,7 @@ const host = {
 const reportStatus = (word) => process.stdout.write(`\x1b]7501;state=${word}:app=swarm\x1b\\`);
 reportStatus('working');
 
-if (run.agentDefaults) log(`agents with no profile or model: ${run.agentDefaults}`);
+if (run.accountsNote) log(run.accountsNote);
 state.flush();
 try {
   runInSandbox(readFileSync(file('script.js'), 'utf8'), host, { args: run.args, filename: file('script.js') });

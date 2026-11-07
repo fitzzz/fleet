@@ -46,15 +46,25 @@ out of the run.
 
 **When a run starts, whoever started it:** a pane titled `swarm` opens under the terminal that ran
 `swarm run`. That is usually your Claude or Codex lead, after its skill started the workflow. Your
-keyboard stays where it was. For the first minute the pane shows swarm's launch notice: the
-workflow, the lead, the accounts, and how to stop it. If you are looking at another tab or space, a
+keyboard stays where it was. swarm's launch notice (the workflow, the lead, the accounts, and how to
+stop it) goes to the lead, and the pane keeps it behind its **Notice** button, closed until you ask
+for it (Fitz, 2026-11-06: too much at the top). If you are looking at another tab or space, a
 notification also appears: "Workflow started: review-and-fix, t1 started it in my-project › fix
 bugs". Clicking it takes you there. There is no dialog.
 
-**While it runs:** the pane lists the phases, each with its agents. One line per agent shows its
-state, runner, model and effort, account, and tier. When the tier you asked for differs from the
-one applied, it shows as "⚑ ultrafast → standard". Extra lines appear only when something needs
-explaining:
+**While it runs:** the header reads `name · running · 3m 12s · started by t1 · 4 working · 1 done`.
+The pane lists the phases, each with its agents. Click a phase (its chevron shows which way it is
+folded) to show or hide its agents. A phase folds by itself to its summary row, such as `✓ Propose 5/5`,
+once every agent in it is done, cached, skipped or stopped. A phase with a failed agent stays open, so the
+error shows, and its row says `· 1 failed`. A phase you opened or closed by hand stays as you left it, for
+that run. One line per agent shows its state, the vendor's icon (Herdr's own Claude and Codex icons) with
+the model and the effort as signal bars (one to five lit, coloured calm to hot: green low, blue medium,
+purple high, amber xhigh, red max; ultra lights all five, each in its level's colour; hover for the word), and its account: the agent-accounts login in short (`fitimb` for
+`claude:fitimb@gmail.com`; hover for the full id), `native` for the vendor's own login, `–` before it
+starts. The tier column appears only when a tier was asked for or Codex applied a non-standard one; a
+difference shows as "⚑ ultrafast → standard". A finished agent with a text result shows its first line;
+one that returned a value (a schema object) shows nothing there (`swarm result` has it). Extra lines
+appear only when something needs explaining:
 
 - an account move, with the reason;
 - swarm's flag about the tier;
@@ -62,18 +72,24 @@ explaining:
   "Retry" to start it again now. A failed agent has no Retry: it has already given the script `null`;
 - an agent that **needs you**. Its line is red and has "Answer in t7 ▸" and "Skip".
 
-The header counts the agents that need you. The pane grows to fit, up to 460 px. In every other tab,
+The header counts the agents that need you. The pane grows to fit, up to 460 px, and gives the room back
+as phases fold. In every other tab,
 the run's pill in the tab bar shows its current phase, how many agents are done, and "1 needs you"
 in red. Clicking the pill takes you to the run's tab.
 
 **Looking at an agent:** click its line. Its live terminal opens over the tab (Herdr's peek). You can
 answer it there, or use "↗ keep" to give it a pane.
 
-**Stopping:** click **■ Stop** in the pane header. One click, with no confirmation. A stopped run can
+**Stopping:** click **■ Stop** in the pane header (its text in royal red, `#E23D57`). One click, with no confirmation. A stopped run can
 be resumed, so nothing is lost. The pane says what stopping did, and offers **▶ Resume**.
 
-**When it ends:** the result appears at the top of the pane, and the agents fold away ("Agents ▸"
-brings them back). The tab-bar pill stays until you have seen the run in its tab. "Dismiss" removes
+**When it ends:** a card under the header: one dim status line (`Done in 39s · 3 agents`, naming failed,
+skipped or stopped agents only when there are any), then plain prose answering what was asked: the
+lead's `swarm summary` once it writes one, else the script's `report()`, else one or two short excerpts of
+the returned value (never raw JSON); a stopped or failed run says so in swarm's words, with each failure
+once. **View result ▸** opens the full value
+under the card. The agents fold away; "Agents ▸" brings them back directly under the header, above the
+card. The top run's header stays in place while the pane scrolls. The tab-bar pill stays until you have seen the run in its tab. "Dismiss" removes
 the run from the pane. The pane closes when its last run is dismissed. If you close the pane while
 a run is live, it stays closed, and the pill brings it back.
 
@@ -103,6 +119,6 @@ each run's folder. Nothing goes to the network beyond Herdr's own connection to 
 ## Commands
 
 `herdr-app do swarm.<command>` reaches the pane in the shown tab: `stop`, `resume`, `close`, `notice`,
-`dismiss`, and `peek:<label>`, `skip:<label>`, `retry:<label>` (a label may contain colons). The bar takes
+`agents` (fold or unfold a finished run's agents), `view` (open or close the full result), `dismiss`, and `peek:<label>`, `skip:<label>`, `retry:<label>` (a label may contain colons). The bar takes
 `swarm-bar.start`, `swarm-bar.open` and `swarm-bar.refresh`; the popup `swarm-start.pick:<name>`,
 `swarm-start.report` and `swarm-start.start`.
