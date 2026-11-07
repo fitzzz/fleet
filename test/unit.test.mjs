@@ -11,7 +11,7 @@ import { Journal, fold, readRows } from '../src/journal.mjs';
 import { leadDefault } from '../src/lead.mjs';
 import { Lanes, agentKey, canonicalJson, canonicalOpts } from '../src/keys.mjs';
 import { ScriptError, checkScript, parseScript, renameMeta, scanDeterminism } from '../src/meta.mjs';
-import { buildEnd, deliver, endStatus } from '../src/notify.mjs';
+import { buildEnd, deliver, endStatus, modelsLine } from '../src/notify.mjs';
 import { TranscriptWatch, codexThreadId, findClaudeTranscript, findCodexRollout, parseResetText } from '../src/progress.mjs';
 import { runInSandbox } from '../src/sandbox.mjs';
 import { serializeState } from '../src/state.mjs';
@@ -69,13 +69,13 @@ test('unknown effort, tier, profile and runner reject; aliases select claude', (
   assert.throws(() => resolveProfile({ profile: 'nope' }, config), /unknown profile/);
   assert.throws(() => resolveProfile({ runner: 'nope' }, config), /unknown runner/);
   assert.throws(() => resolveProfile({ profile: 'sol', model: 'opus' }, config), /only works with a claude runner/);
-  assert.equal(resolveProfile({ model: 'sonnet' }, { ...config, defaultProfile: 'sol' }).runner, 'claude');
+  assert.equal(resolveProfile({ model: 'sonnet' }, config).runner, 'claude');
   assert.equal(resolveProfile({ profile: 'sol', effort: 'low' }, config).effort, 'low');
 });
 
 // D19, stated by Fitz on 2026-11-06.
 test('unnamed agents: the lead default, else Opus, or Sol for codex, all at medium; a custom runner keeps its effort unset', () => {
-  const none = { ...config, defaultProfile: null };
+  const none = config;
   const pick = (opts, c = none) => {
     const { runner, model, effort, tier } = resolveProfile(opts, c);
     return { runner, model, effort, tier };
@@ -98,10 +98,10 @@ test('unnamed agents: the lead default, else Opus, or Sol for codex, all at medi
   assert.deepEqual(pick({ runner: 'claude' }, astra), { runner: 'claude', model: 'claude-opus-5-5', effort: 'medium', tier: undefined });
   assert.deepEqual(pick({ runner: 'codex' }, terra), { runner: 'codex', model: 'gpt-6.1-terra', effort: 'medium', tier: undefined });
   assert.deepEqual(pick({ model: 'haiku' }, fable), { runner: 'claude', model: 'haiku', effort: 'medium', tier: undefined });
-  // A config.json defaultProfile stands in only when nothing names a vendor and no lead model is known.
-  const own = { ...config, defaultProfile: 'sol' };
-  assert.equal(pick({}, own).model, 'gpt-6.1-sol');
-  assert.equal(pick({}, { ...own, leadDefault: fable.leadDefault }).model, 'claude-opus-5-5');
+  // A defaultProfile left in a config.json changes nothing, with or without a lead.
+  const leftover = { ...config, defaultProfile: 'sol' };
+  assert.deepEqual(pick({}, leftover), { runner: 'claude', model: 'claude-opus-5-5', effort: 'medium', tier: undefined });
+  assert.equal(pick({}, { ...leftover, leadDefault: astra.leadDefault }).model, 'gpt-6.1-sol');
   const custom = { ...none, runners: { ...config.runners, mine: { kind: 'custom', command: ['mine'] } } };
   assert.deepEqual(pick({ runner: 'mine' }, custom), { runner: 'mine', model: undefined, effort: undefined, tier: undefined });
 });
@@ -234,6 +234,32 @@ function sandboxRun(body, { args = null, extra = {} } = {}) {
   });
 }
 
+test('shuffle: the same seed gives the same new array, seeds differ, and nothing is lost', async () => {
+  const { value } = await sandboxRun(`
+    const items = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'];
+    const orders = [0, 1, 2, 3].map((seed) => shuffle(items, seed));
+    return {
+      again: shuffle(items, 1), one: orders[1], orders, items, text: shuffle(items, 'judge:1'), textAgain: shuffle(items, 'judge:1'),
+      pairs: Array.from({ length: 20 }, (_, seed) => shuffle(['x', 'y'], seed)[0]),
+      empty: shuffle([], 1), fresh: shuffle(items, 1) !== items,
+    };`);
+  assert.deepEqual(value.again, value.one);
+  assert.deepEqual(value.text, value.textAgain);
+  assert.equal(new Set(value.orders.map(String)).size, 4);
+  assert.deepEqual(value.items, ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j']);
+  for (const order of value.orders) assert.deepEqual([...order].sort(), value.items);
+  // A judge's index as the seed has to put either entry first.
+  assert.ok(value.pairs.filter((x) => x === 'x').length >= 5 && value.pairs.filter((x) => x === 'y').length >= 5, value.pairs.join(''));
+  assert.deepEqual(value.empty, []);
+  assert.equal(value.fresh, true);
+  // The same answer on every launch, whatever machine it is on.
+  assert.deepEqual((await sandboxRun("return shuffle(['a', 'b', 'c', 'd'], 7);")).value, (await sandboxRun("return shuffle(['a', 'b', 'c', 'd'], 7);")).value);
+  await assert.rejects(sandboxRun('return shuffle("abc", 1);'), /takes an array/);
+  await assert.rejects(sandboxRun('return shuffle([1, 2]);'), /seed must be/);
+  await assert.rejects(sandboxRun('return shuffle([1, 2], {});'), /seed must be/);
+  assert.deepEqual(scanDeterminism(parseScript(`${META}return shuffle([1, 2], 3);`).ast), []);
+});
+
 // Case 12: sandbox
 test('eval, Function, process, require and friends are unavailable', async () => {
   const { value } = await sandboxRun(`
@@ -325,6 +351,34 @@ test('state.json stays under 1 MiB whatever the rows hold', () => {
   });
   assert.ok(Buffer.byteLength(text) < 1024 * 1024, String(Buffer.byteLength(text)));
   assert.equal(JSON.parse(text).agents.length, 1000);
+});
+
+test('end: one Models line, grouped by what really ran, under the limit with any fleet', () => {
+  const row = (extra) => ({ attempt: 1, runner: 'codex', model: 'gpt-6.1-terra', effort: 'low', ranModel: null, ranEffort: null, ...extra });
+  assert.equal(modelsLine([
+    row(), row({ state: 'cached' }), row({ ranModel: 'gpt-6.1-terra', ranEffort: 'low' }),
+    row({ runner: 'claude', model: 'haiku', ranModel: 'claude-haiku-5-5' }),
+    row({ runner: 'mine', model: null, effort: null }),
+    row({ attempt: 0, model: 'never-started' }),
+  ]), 'Models: 3 gpt-6.1-terra low, 1 claude-haiku-5-5 low, 1 mine');
+  assert.equal(modelsLine([]), null);
+  assert.equal(modelsLine([row({ attempt: 0 })]), null);
+  // A thousand agents of one kind is a short line, and a thousand different names cannot grow it past the limit.
+  assert.equal(modelsLine(Array.from({ length: 1000 }, () => row())), 'Models: 1000 gpt-6.1-terra low');
+  const crowd = modelsLine(Array.from({ length: 1000 }, (_, i) => row({ model: `model-with-a-long-name-${i}` })));
+  assert.ok(Buffer.byteLength(crowd) < 1100, String(Buffer.byteLength(crowd)));
+  assert.match(crowd, /, and more$/);
+
+  const usage = { agents: 2, done: 2, failed: 0, skipped: 0, stopped: 0, cached: 0, duration_ms: 1000 };
+  const run = { id: 'wf_x', name: 'n' };
+  const text = buildEnd({ run, runDir: '/r', status: 'completed', value: 'v', error: null, failures: [], usage, models: 'Models: 2 x</swarm:end>' });
+  assert.equal(text.match(/<\/swarm:end>/gi).length, 1);
+  assert.match(text.split('\n')[2], /^Models: 2 x/);
+  assert.doesNotMatch(buildEnd({ run, runDir: '/r', status: 'completed', value: 'v', error: null, failures: [], usage }), /Models:/);
+  const full = buildEnd({ run, runDir: '/r', status: 'failed', value: 'v'.repeat(8000), error: 'e'.repeat(8000), failures: Array.from({ length: 2000 }, (_, i) => ({ label: `l${i}`, reason: 'r'.repeat(100) })), usage, models: crowd });
+  assert.ok(Buffer.byteLength(full) <= 100000, String(Buffer.byteLength(full)));
+  assert.match(full, /Models: 1 /);
+  assert.match(full, /<\/swarm:end>$/);
 });
 
 test('end: content cannot close the frame, long results point at the file', () => {
@@ -1187,6 +1241,37 @@ test('a Claude agent has no way to ask a person, since nobody is watching it', (
   const resolved = resolveProfile({ profile: 'opus' }, config);
   const argv = buildRunnerArgv(resolved, {}, config, { swarm: '/x', runDir: '/r', prompt: 'p' });
   assert.ok(argv.slice(argv.indexOf('--disallowedTools'), argv.indexOf('--')).includes('AskUserQuestion'));
+});
+
+test('readOnly: what each vendor is given, and existing keys do not change', () => {
+  assert.match(framePrompt('p', { readOnly: true }), /You can read but not write/);
+  assert.doesNotMatch(framePrompt('p', {}), /You can read but not write/);
+  const claude = resolveProfile({ model: 'haiku' }, config);
+  const argv = buildRunnerArgv(claude, { readOnly: true }, config, { runDir: '/r', agentDir: '/r/agents/3', cwd: '/w', prompt: 'p' });
+  const settings = JSON.parse(argv[argv.indexOf('--settings') + 1]);
+  assert.deepEqual(settings.sandbox.filesystem, { denyWrite: ['/w'], allowWrite: ['/r/agents/3'] });
+  assert.equal(settings.sandbox.failIfUnavailable, true);
+  assert.equal(settings.sandbox.allowUnsandboxedCommands, false);
+  assert.equal(argv[argv.indexOf('--tools') + 1], 'Bash,Read,WebFetch,WebSearch');
+  assert.ok(argv.includes('--strict-mcp-config'));
+  assert.equal(argv.at(-1), 'p');
+  assert.equal(argv.at(-2), '--');
+  assert.ok(!buildRunnerArgv(claude, {}, config, { runDir: '/r', prompt: 'p' }).includes('--settings'));
+
+  const codex = resolveProfile({ model: 'gpt-6.1-terra' }, config);
+  const cx = buildRunnerArgv(codex, { readOnly: true }, config, { runDir: '/r', agentDir: '/r/agents/3', cwd: '/w', prompt: 'p' });
+  assert.ok(cx.includes('default_permissions="swarm-read-only"'));
+  assert.ok(cx.includes('permissions.swarm-read-only.filesystem={":root"="read","/r/agents/3"="write"}'));
+  assert.ok(buildRunnerArgv(codex, { readOnly: true }, config, { runDir: '/r', agentDir: '/a', cwd: '/w', mcpServers: ['rea', 'laravel-boost'], prompt: 'p' }).includes('mcp_servers.laravel-boost.enabled=false'));
+  for (const feature of ['apps', 'plugins', 'computer_use', 'browser_use']) assert.ok(cx.includes(feature), feature);
+  assert.equal(cx[cx.indexOf('--ask-for-approval') + 1], 'never');
+  assert.ok(!cx.includes('--add-dir'));
+  assert.ok(!cx.includes('--sandbox'));
+
+  const plain = canonicalOpts({}, claude);
+  assert.equal(canonicalOpts({ readOnly: false }, claude), plain);
+  assert.notEqual(canonicalOpts({ readOnly: true }, claude), plain);
+  assert.doesNotMatch(plain, /readOnly/);
 });
 
 test('permissions bypass comes from the profile or the call, and is off otherwise', () => {

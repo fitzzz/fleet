@@ -241,7 +241,7 @@ test('Claude Code options are accepted and logged as having no effect; a sandbox
   const { result, state } = await finished(launched);
   assert.equal(result.value, 'x');
   assert.ok(state.logs.some((l) => /agentType has no effect/.test(l.message)));
-  assert.ok(state.logs.some((l) => /sandbox has no effect on fake/.test(l.message)));
+  assert.ok(state.logs.some((l) => /sandbox has no effect on claude/.test(l.message)));
 });
 
 test('stallMs that is not a number of milliseconds rejects', TIMEOUT, async () => {

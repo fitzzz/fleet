@@ -66,11 +66,12 @@ export function project({ config = {}, runnerArgs = [], vendors = false, recover
     codex: { kind: 'codex', command: [FAKE, '--as', 'codex', '--fake-root', dir, '--no-daemon'], args: [] },
   } : {};
   const full = {
-    defaultProfile: vendors ? 'cl' : 'fake',
     ...config,
     profiles: { fake: { runner: 'fake' }, ...(vendors ? { cl: { runner: 'claude' }, cx: { runner: 'codex' } } : {}), ...config.profiles },
     runners: {
       fake: { kind: 'custom', command: [process.execPath, FAKE], args: runnerArgs },
+      // An agent that names nothing runs on the claude runner, so the fake agent stands in there too.
+      claude: { kind: 'custom', command: [process.execPath, FAKE], args: runnerArgs },
       ...standIns,
       ...config.runners,
     },

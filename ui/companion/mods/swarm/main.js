@@ -1,8 +1,9 @@
 // The companion: a pane under the terminal that started a workflow, in that tab.
 // Props: { tab }. It shows every run whose home is that tab (shared "swarm.runs",
 // kept by the swarm-bar mod), newest first, as a tree of phases and agents.
-// Click an agent to peek at its live terminal. Data: `swarm status <id> --json`,
-// refreshed when the run's folder changes, plus result.json once a run ends.
+// Click an agent to peek at its live terminal. Data: `swarm status <id> --json`, on the run's
+// own machine, refreshed when the run's folder changes, plus result.json once a run ends.
+// A run's key in the registry is its id here, <machine>/<id> for another machine's run.
 // Key commands (keys.json "swarm.<command>", or `herdr-app do swarm.<command>`):
 // stop, resume, close, notice, peek:<label>, skip:<label>, retry:<label>, dismiss.
 
@@ -15,6 +16,9 @@ const spinner = (color, size = 11) => svg("mods/workspace-chrome/spinner.svg").s
 const LIVE_ROW = new Set(["starting", "working", "blocked", "error", "limit"]);
 const ENDED_ROW = new Set(["returned", "done", "cached"]);
 const NOTICE_MS = 60000;
+const REMOTE_FOLLOW_MS = 1500;
+// Without the "<machine>/" a remote id has here. Props are stored as given, on the tab's machine.
+const bare = (id) => id?.slice(id.indexOf("/") + 1);
 const MAX_PX = 460;
 
 const ago = (ms) => {
@@ -50,8 +54,18 @@ export default class Companion extends View {
   ids() {
     const reg = shared("swarm.runs") ?? {};
     return Object.keys(reg)
-      .filter((id) => reg[id].tab === props()?.tab && !reg[id].dismissed)
+      .filter((id) => bare(reg[id].tab) === bare(props()?.tab) && !reg[id].dismissed)
       .sort((a, b) => (reg[b].startedAt ?? 0) - (reg[a].startedAt ?? 0));
+  }
+
+  machine(key) {
+    return shared("swarm.runs")?.[key]?.machine ?? null;
+  }
+
+  // An agent's terminal, as this window can reach it.
+  address(key, terminal) {
+    const machine = this.machine(key);
+    return machine ? `${machine}/${terminal}` : terminal;
   }
 
   sync(cx, all) {
@@ -62,12 +76,12 @@ export default class Companion extends View {
 
   fetch(id, cx) {
     cx.spawn(async (cx) => {
-      const r = await exec("swarm", ["status", id, "--json"]).catch(() => null);
+      const r = await exec("swarm", ["status", bare(id), "--json"], { on: this.machine(id) }).catch(() => null);
       if (r?.code !== 0) return;
       const s = JSON.parse(r.stdout);
       this.runs[id] = s;
       if (FINAL.has(s.status) && !(id in this.results)) {
-        const text = await readTextFile(`${s.runDir}/result.json`).catch(() => null);
+        const text = await readTextFile(`${s.runDir}/result.json`, { on: this.machine(id) }).catch(() => null);
         this.results[id] = text ? JSON.parse(text) : null;
       }
       // Stopping ends when the run ends; resuming when it runs again.
@@ -83,13 +97,19 @@ export default class Companion extends View {
     this.watching.add(id);
     cx.spawn(async (cx) => {
       while (!FINAL.has(this.runs[id]?.status)) {
-        try {
-          await watchFolder(dir);
-        } catch {
-          break;
+        const on = this.machine(id);
+        // Another machine's folder cannot be watched from here.
+        if (on) {
+          await cx.sleep(REMOTE_FOLLOW_MS);
+        } else {
+          try {
+            await watchFolder(dir);
+          } catch {
+            break;
+          }
+          await cx.sleep(400);
         }
-        await cx.sleep(400);
-        const r = await exec("swarm", ["status", id, "--json"]).catch(() => null);
+        const r = await exec("swarm", ["status", bare(id), "--json"], { on }).catch(() => null);
         if (r?.code === 0) this.runs[id] = JSON.parse(r.stdout);
         cx.notify();
       }
@@ -101,7 +121,7 @@ export default class Companion extends View {
   swarm(id, args, word, cx) {
     if (word) this.busy[id] = { word, from: this.runs[id]?.status };
     cx.spawn(async (cx) => {
-      const r = await exec("swarm", args).catch((e) => ({ code: 1, stderr: String(e) }));
+      const r = await exec("swarm", args, { on: this.machine(id) }).catch((e) => ({ code: 1, stderr: String(e) }));
       if (r.code !== 0) {
         delete this.busy[id];
         notify({ title: `swarm ${args[0]} failed`, body: (r.stderr || r.stdout).trim().split("\n")[0], level: "error" });
@@ -126,7 +146,7 @@ export default class Companion extends View {
   }
 
   myPane() {
-    return panes().find((p) => p.mod === "swarm" && p.tab === props()?.tab)?.pane;
+    return panes().find((p) => p.mod === "swarm" && bare(p.tab) === bare(props()?.tab))?.pane;
   }
 
   command(c, cx) {
@@ -138,14 +158,14 @@ export default class Companion extends View {
     const s = this.runs[id];
     if (!s) return;
     const row = s.agents.find((a) => a.label === label);
-    if (verb === "stop") this.swarm(id, ["stop", id], "stopping", cx);
-    else if (verb === "resume") this.swarm(id, ["resume", id], "resuming", cx);
+    if (verb === "stop") this.swarm(id, ["stop", bare(id)], "stopping", cx);
+    else if (verb === "resume") this.swarm(id, ["resume", bare(id)], "resuming", cx);
     else if (verb === "close") this.closePane();
     else if (verb === "dismiss") this.dismiss(id);
     else if (verb === "notice") this.noticeOpen[id] = !this.noticeShown(id, s);
-    else if (verb === "peek" && row?.terminal) run("terminal.peek", { terminal: row.terminal });
-    else if (verb === "skip" && row) this.swarm(id, ["skip", id, String(row.index)], null, cx);
-    else if (verb === "retry" && row) this.swarm(id, ["retry", id, String(row.index)], null, cx);
+    else if (verb === "peek" && row?.terminal) run("terminal.peek", { terminal: this.address(id, row.terminal) });
+    else if (verb === "skip" && row) this.swarm(id, ["skip", bare(id), String(row.index)], null, cx);
+    else if (verb === "retry" && row) this.swarm(id, ["retry", bare(id), String(row.index)], null, cx);
   }
 
   noticeShown(id, s) {
@@ -225,7 +245,7 @@ export default class Companion extends View {
       .gap(10)
       .items_center()
       .when(blocked, (el) => el.bg(t.blocked + "1f"))
-      .when(Boolean(live), (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)).on_click(() => run("terminal.peek", { terminal: a.terminal })))
+      .when(Boolean(live), (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)).on_click(() => run("terminal.peek", { terminal: this.address(id, a.terminal) })))
       .child(div().flex_none().text_color(t.border).child(last ? "└─" : "├─"))
       .child(this.glyph(t, a.state))
       .child(div().w(140).flex_none().truncate().text_color(t.foreground).when(blocked, (el) => el.font_bold()).child(a.label))
@@ -246,10 +266,10 @@ export default class Companion extends View {
         .child(div().w(14).flex_none())
         .child(div().flex_1().min_w(0).truncate().text_color(w.color).child(w.text))
         .when(i === 0 && blocked, (el) =>
-          el.child(this.button(t, `answer-${id}-${a.index}`, `Answer in ${a.terminal} ▸`, t.blocked, () => run("terminal.peek", { terminal: a.terminal })))
-            .child(this.button(t, `skip-${id}-${a.index}`, "Skip", null, (cx) => this.swarm(id, ["skip", id, String(a.index)], null, cx))))
+          el.child(this.button(t, `answer-${id}-${a.index}`, `Answer in ${a.terminal} ▸`, t.blocked, () => run("terminal.peek", { terminal: this.address(id, a.terminal) })))
+            .child(this.button(t, `skip-${id}-${a.index}`, "Skip", null, (cx) => this.swarm(id, ["skip", bare(id), String(a.index)], null, cx))))
         .when(i === why.length - 1 && a.state === "error" && !FINAL.has(s.status), (el) =>
-          el.child(this.button(t, `retry-${id}-${a.index}`, "Retry", null, (cx) => this.swarm(id, ["retry", id, String(a.index)], null, cx)))),
+          el.child(this.button(t, `retry-${id}-${a.index}`, "Retry", null, (cx) => this.swarm(id, ["retry", bare(id), String(a.index)], null, cx)))),
     );
     return [line, ...extra];
   }
@@ -310,8 +330,8 @@ export default class Companion extends View {
       .when(c.blocked > 0, (el) => el.child(div().flex_none().px(8).h(20).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(11.5).font_semibold().text_color(t.blocked).child(`${c.blocked} needs you`)))
       .when(Boolean(s.notice), (el) => el.child(div().id(`notice-${id}`).flex_none().text_size(11.5).text_color(t.dim).cursor_pointer().hover((st) => st.text_color(t.foreground))
         .on_click((_e, cx) => { this.noticeOpen[id] = !this.noticeShown(id, s); cx.notify(); }).child(this.noticeShown(id, s) ? "hide notice" : "notice")))
-      .when(!final && !busy, (el) => el.child(this.button(t, `stop-${id}`, "■ Stop", t.foreground, (cx) => this.swarm(id, ["stop", id], "stopping", cx))))
-      .when(s.status === "killed" && !busy, (el) => el.child(this.button(t, `resume-${id}`, "▶ Resume", t.foreground, (cx) => this.swarm(id, ["resume", id], "resuming", cx))))
+      .when(!final && !busy, (el) => el.child(this.button(t, `stop-${id}`, "■ Stop", t.foreground, (cx) => this.swarm(id, ["stop", bare(id)], "stopping", cx))))
+      .when(s.status === "killed" && !busy, (el) => el.child(this.button(t, `resume-${id}`, "▶ Resume", t.foreground, (cx) => this.swarm(id, ["resume", bare(id)], "resuming", cx))))
       .when(final, (el) => el.child(this.button(t, `fold-${id}`, newest ? (this.folded[id] ? "Agents ▸" : "Agents ▾") : this.folded[id] ? "Open ▸" : "Fold ▾", null, (cx) => { this.folded[id] = !this.folded[id]; cx.notify(); }))
         .child(this.button(t, `dismiss-${id}`, "Dismiss", null, () => this.dismiss(id))));
   }
@@ -319,7 +339,7 @@ export default class Companion extends View {
   result(t, id, s) {
     const r = this.results[id];
     if (s.status === "killed") {
-      return div().px(34).py(6).text_color(t.muted).child(`Stopped. Unfinished agents were ended; finished ones are kept. Resume carries on from here (swarm resume ${id}).`);
+      return div().px(34).py(6).text_color(t.muted).child(`Stopped. Unfinished agents were ended; finished ones are kept. Resume carries on from here (swarm resume ${bare(id)}).`);
     }
     const value = r?.value ?? null;
     const text = s.status === "failed" ? r?.error ?? s.error ?? "failed" : typeof value === "string" ? value : JSON.stringify(value, null, 2);
@@ -334,9 +354,9 @@ export default class Companion extends View {
       .border_l(2)
       .border_color(s.status === "failed" ? t.ansi1 : t.done)
       .bg(t.surface)
-      .child(div().pb(4).text_size(11).text_color(t.dim).child(s.status === "failed" ? "Error" : `Result · swarm result ${id}`))
+      .child(div().pb(4).text_size(11).text_color(t.dim).child(s.status === "failed" ? "Error" : `Result · swarm result ${bare(id)}`))
       .children(shown.map((l) => div().text_color(t.foreground).child(l || " ")))
-      .when(lines.length > shown.length, (el) => el.child(div().text_color(t.dim).child(`… ${lines.length - shown.length} more lines: swarm result ${id}`)));
+      .when(lines.length > shown.length, (el) => el.child(div().text_color(t.dim).child(`… ${lines.length - shown.length} more lines: swarm result ${bare(id)}`)));
   }
 
   notice(t, s) {

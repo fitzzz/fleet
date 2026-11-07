@@ -16,6 +16,11 @@ const SWARM = join(dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'swarm'
 const argv = process.argv.slice(2);
 const flag = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : null);
 const as = flag('--as');
+// A readOnly agent's Codex is asked which MCP servers to switch off, before it starts.
+if (as === 'codex' && argv.includes('mcp') && argv.includes('list')) {
+  process.stdout.write(JSON.stringify([{ name: 'rea', enabled: true }, { name: 'off-already', enabled: false }]));
+  process.exit(0);
+}
 const root = flag('--fake-root');
 const account = process.env.AGENT_ACCOUNTS_ID ?? null;
 
@@ -95,7 +100,7 @@ const write = (row) => writeSync(vendor.fd, `${JSON.stringify({ timestamp: now()
 const claudeUser = (content) => write({ type: 'user', uuid: randomUUID(), sessionId: vendor.id, cwd: process.cwd(), version: '2.1.318', message: { role: 'user', content } });
 const claudeAssistant = (content, usage, extra = {}) => write({
   type: 'assistant', uuid: randomUUID(), sessionId: vendor.id, cwd: process.cwd(), version: '2.1.318', ...extra,
-  message: { id: `msg_${randomUUID()}`, type: 'message', role: 'assistant', model: 'claude-opus-5-5', content, stop_reason: 'end_turn', usage: { input_tokens: 3, output_tokens: usage }, ...extra.message },
+  message: { id: `msg_${randomUUID()}`, type: 'message', role: 'assistant', model: flag('--model') ?? 'claude-opus-5-5', content, stop_reason: 'end_turn', usage: { input_tokens: 3, output_tokens: usage }, ...extra.message },
 });
 const claudeError = (error, apiErrorStatus, text) => claudeAssistant([{ type: 'text', text }], 0, {
   isApiErrorMessage: true, error, ...(apiErrorStatus ? { apiErrorStatus } : {}), message: { model: '<synthetic>', stop_reason: 'stop_sequence' },
@@ -290,6 +295,8 @@ if (as) {
   }
   else {
     if (!vendor.resumed) write({ type: 'session_meta', payload: { id: vendor.id, cwd: process.cwd(), cli_version: '0.166.0' } });
+    // As the real one does at the start of each turn, for an agent told which model to use.
+    if (flag('-m')) write({ type: 'turn_context', payload: { model: flag('-m'), effort: argv.find((x) => x.startsWith('model_reasoning_effort='))?.split('=')[1] } });
     codexEvent({ type: 'task_started', turn_id: randomUUID() });
     codexItem({ type: 'message', role: 'user', content: [{ type: 'input_text', text: prompt }] });
   }

@@ -37,7 +37,7 @@ function harness(rules = {}, { config = {}, pool } = {}) {
   const fleet = new Fleet({
     run: { id: 'wf_abcdef123456', cwd: dir },
     runDir: dir,
-    config: { defaultProfile: 'stub', profiles: { stub: { runner: 'stub' } }, runners: { stub: { kind: 'custom', command: ['stub'] } }, recovery: { errorGraceMs: 30000 }, ...config },
+    config: { profiles: {}, runners: { claude: { kind: 'custom', command: ['stub'] } }, recovery: { errorGraceMs: 30000 }, ...config },
     journal: new Journal(join(dir, 'journal.jsonl')),
     folded: new Map(),
     lanes: new Lanes(),
@@ -310,13 +310,34 @@ test('a call over the 1000 cap and an unknown sandbox reject; a sandbox outside 
   assert.throws(() => fleet.call('p', { sandbox: 'bogus' }, false), /unknown sandbox "bogus"/);
   fleet.concurrency = 0;
   fleet.call('p', { sandbox: 'read-only', label: 'quiet' }, false);
-  assert.ok(logs.some((m) => /sandbox has no effect on stub/.test(m)), logs.join('\n'));
+  assert.ok(logs.some((m) => /sandbox has no effect on claude/.test(m)), logs.join('\n'));
   for (let i = 1; i < 1000; i++) fleet.call(`p${i}`, {}, false);
   assert.throws(() => fleet.call('over', {}, false), /more than 1000 agent\(\) calls/);
 });
 
+test('readOnly: what cannot hold throws at the call, and what it does not cover is flagged in the log', async () => {
+  const { fleet, logs } = harness({}, { config: {
+    profiles: { wild: { runner: 'claude', permissions: 'bypass' } },
+    runners: { claude: { kind: 'claude', command: ['stub'] }, mine: { kind: 'custom', command: ['stub'] } },
+    transcripts: { claudeProjects: '/nowhere' },
+  } });
+  fleet.concurrency = 0;
+  assert.throws(() => fleet.call('p', { readOnly: true, permissions: 'bypass' }, false), /readOnly cannot be combined with permissions: 'bypass'/);
+  assert.throws(() => fleet.call('p', { readOnly: true, profile: 'wild' }, false), /readOnly cannot be combined with permissions: 'bypass'/);
+  assert.throws(() => fleet.call('p', { readOnly: true, sandbox: 'workspace-write' }, false), /readOnly cannot be combined with sandbox: 'workspace-write'/);
+  assert.throws(() => fleet.call('p', { readOnly: 'yes' }, false), /readOnly must be true or false/);
+  assert.equal(fleet.recs.length, 0);
+  // This fleet's cwd is its run folder, the case a deny over the working directory cannot serve.
+  assert.throws(() => fleet.call('p', { readOnly: true }, false), /cannot work from .*it holds the run folder/);
+  fleet.call('p', { readOnly: true, cwd: '/somewhere/else', label: 'ok' }, false);
+  assert.equal(fleet.recs.at(-1).row.readOnly, true);
+  assert.ok(logs.some((m) => /^flagged: readOnly on claude holds for Bash, scripts and edit tools\. Not covered/.test(m)), logs.join('\n'));
+  fleet.call('q', { readOnly: true, runner: 'mine', label: 'mine' }, false);
+  assert.ok(logs.some((m) => /flagged: readOnly has no effect on custom runner mine/.test(m)), logs.join('\n'));
+});
+
 // Nothing should throw in these paths. When something does, the script must still get an answer.
-const claudeRunner = (dir) => ({ runners: { stub: { kind: 'claude', command: ['stub'] } }, transcripts: { claudeProjects: join(dir, 'nowhere') } });
+const claudeRunner = (dir) => ({ runners: { claude: { kind: 'claude', command: ['stub'] } }, transcripts: { claudeProjects: join(dir, 'nowhere') } });
 
 test('a throw while starting an agent settles it as failed and frees its slot', async () => {
   const pool = { planned: () => [], pick: async () => { throw new TypeError('boom at the start'); }, stop() {} };

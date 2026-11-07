@@ -188,13 +188,12 @@ async function leadDefaults(lead, config) {
 }
 
 // One line a lead can act on: what its unnamed agents will run.
-function describeDefaults(run, config) {
+function describeDefaults(run) {
   const lead = run.leadModel?.model ? `the lead runs ${run.leadModel.model}` : `lead model not detected: ${run.leadModel?.reason ?? 'no lead'}`;
   if (run.leadDefault) {
     const other = run.leadDefault.runner === 'claude' ? `codex ${FALLBACK_MODELS.codex}` : `claude ${FALLBACK_MODELS.claude}`;
     return `${run.leadDefault.runner} ${run.leadDefault.model}, effort ${DEFAULT_EFFORT} (${lead}; agents of the other vendor: ${other})`;
   }
-  if (config.defaultProfile) return `profile ${config.defaultProfile} from ${run.configPath} (${lead})`;
   return `claude ${FALLBACK_MODELS.claude}, or codex ${FALLBACK_MODELS.codex} for a codex runner, effort ${DEFAULT_EFFORT} (${lead})`;
 }
 
@@ -258,7 +257,7 @@ async function cmdRun(argv) {
     stallMs,
     ...(await leadDefaults(process.env.HC_TERMINAL_ID, config)),
   };
-  run.agentDefaults = describeDefaults(run, config);
+  run.agentDefaults = describeDefaults(run);
   run.notice = launchNotice(run);
   writeJsonAtomic(join(runDir, 'run.json'), run);
   const terminal = await launchEngine(runDir, run);
@@ -300,7 +299,7 @@ async function cmdResume(argv) {
   const now = await leadDefaults(run.lead, config);
   if (now.leadModel.model || !run.leadModel?.model) Object.assign(run, now);
   else run.leadModel = { ...run.leadModel, reason: `kept from the earlier launch: ${now.leadModel.reason}` };
-  run.agentDefaults = describeDefaults(run, config);
+  run.agentDefaults = describeDefaults(run);
   run.engineTerminal = null;
   run.version = VERSION;
   run.notice = launchNotice(run, 'resumed');
@@ -546,17 +545,17 @@ function cmdPaths(argv) {
 function cmdProfiles(argv) {
   const o = args(argv, { json: { type: 'boolean' } });
   const config = loadConfig();
-  const { defaultProfile, profiles, runners } = config;
+  const { profiles, runners } = config;
   const stepDown = { ...BUILTIN_STEP_DOWN, ...config.stepDown };
-  const defaults = { effort: DEFAULT_EFFORT, stepDown, fallback: FALLBACK_MODELS, noLead: { runner: 'claude', model: FALLBACK_MODELS.claude, effort: DEFAULT_EFFORT }, defaultProfile };
-  if (o.json) return printJson({ defaultProfile, profiles, runners, defaults });
+  const defaults = { effort: DEFAULT_EFFORT, stepDown, fallback: FALLBACK_MODELS, noLead: { runner: 'claude', model: FALLBACK_MODELS.claude, effort: DEFAULT_EFFORT } };
+  if (o.json) return printJson({ profiles, runners, defaults });
   for (const [name, p] of Object.entries(profiles)) {
     const fields = Object.entries(p).map(([k, v]) => `${k}=${v}`).join(' ');
-    process.stdout.write(`${name === defaultProfile ? '*' : ' '} ${name}  ${fields}\n`);
+    process.stdout.write(`  ${name}  ${fields}\n`);
   }
   process.stdout.write(`\nAn agent() with no profile or model runs the lead's model at effort ${DEFAULT_EFFORT}, stepped down:\n`);
   for (const [from, to] of Object.entries(stepDown)) process.stdout.write(`  lead ${from} -> agents ${to}\n`);
-  process.stdout.write(`With no lead model known, or for an agent of the other vendor: claude ${FALLBACK_MODELS.claude}, codex ${FALLBACK_MODELS.codex}, effort ${DEFAULT_EFFORT}; an agent that names no vendor is claude${defaultProfile ? `, or your config's defaultProfile ${defaultProfile}` : ''}.\n`);
+  process.stdout.write(`With no lead model known, or for an agent of the other vendor: claude ${FALLBACK_MODELS.claude}, codex ${FALLBACK_MODELS.codex}, effort ${DEFAULT_EFFORT}; an agent that names no vendor is claude.\n`);
   process.stdout.write(`Any effort left unset is ${DEFAULT_EFFORT}. Change the step-down map with "stepDown" in ${configPath()}.\n`);
 }
 
@@ -597,6 +596,9 @@ const COMMANDS = {
   profiles: cmdProfiles,
   paths: cmdPaths,
 };
+
+// `swarm --skill | head` is a normal way to read: a reader that stops early is not an error.
+process.stdout.on('error', (e) => process.exit(e.code === 'EPIPE' ? 0 : 1));
 
 const [command, ...rest] = process.argv.slice(2);
 try {

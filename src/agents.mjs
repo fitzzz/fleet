@@ -29,6 +29,40 @@ const PREVIEW = 200;
 // A workflow agent's turn is its whole life. Settings that send long commands to a job runner which
 // reports back later would end it early: seen with a real Codex agent, whose developer instructions
 // outranked the task's words. So the agent gets these instead, for this session only.
+// What a readOnly agent runs with, all of it measured against real agents (see AUTHORING.md):
+// - Claude: only these built-in tools, and Claude Code's own sandbox around Bash. Bash cannot leave the
+//   sandbox, and with no working sandbox Claude refuses to start. The sandbox lets Bash write to the
+//   working directory and to Claude's temp folder unless told otherwise, and a deny beats an allow, so
+//   a working directory that holds the agent's folder cannot work.
+// - Codex: a permissions profile, because --sandbox read-only ignores --add-dir and the agent could
+//   not deliver. Approval is off, since an approved command leaves the sandbox.
+// - Both: no MCP servers. They run outside the sandbox and can write anywhere. Claude has a flag for
+//   it. Codex does not: mcp_servers={} merges, and leaves them all there. Plugins and apps go with
+//   these features, and the servers in its config are switched off by name, as it lists them.
+const CLAUDE_READ_ONLY_TOOLS = 'Bash,Read,WebFetch,WebSearch';
+const claudeReadOnlySettings = (cwd, agentDir) => JSON.stringify({
+  sandbox: {
+    enabled: true,
+    failIfUnavailable: true,
+    autoAllowBashIfSandboxed: true,
+    allowUnsandboxedCommands: false,
+    filesystem: { denyWrite: [cwd], allowWrite: [agentDir] },
+  },
+});
+const CODEX_READ_ONLY_PROFILE = 'swarm-read-only';
+const CODEX_READ_ONLY_OFF = ['apps', 'plugins', 'computer_use', 'browser_use'].flatMap((feature) => ['--disable', feature]);
+const codexReadOnlyArgs = (agentDir, mcpServers) => [
+  '--ask-for-approval', 'never',
+  ...CODEX_READ_ONLY_OFF,
+  ...mcpServers.flatMap((name) => ['-c', `mcp_servers.${name}.enabled=false`]),
+  '-c', `default_permissions="${CODEX_READ_ONLY_PROFILE}"`,
+  '-c', `permissions.${CODEX_READ_ONLY_PROFILE}.filesystem={":root"="read",${JSON.stringify(agentDir)}="write"}`,
+];
+const READ_ONLY_FLAGS = {
+  claude: 'flagged: readOnly on claude holds for Bash, scripts and edit tools. Not covered: Claude\'s temp folder stays writable, and Claude Code itself creates an empty .claude/.cc-writes in the working directory',
+  codex: 'flagged: readOnly on codex holds for the shell, scripts and apply_patch. Not covered: its built-in codex_worktrees tools have no off switch and were not tested',
+};
+
 export const CODEX_AGENT_INSTRUCTIONS = 'You are an agent in a workflow, and nobody is watching this session. Run long commands in the foreground and wait for them. If one may outlast your tool\'s time limit, background it and check on it within this same turn. Do not use a job runner that reports back later, such as codex-job, and do not end your turn to wait for a notification: ending your turn ends your work.';
 
 const EFFORTS = {
@@ -40,13 +74,11 @@ const TIERS = { standard: 'default', fast: 'priority', ultrafast: 'ultrafast' };
 const CLAUDE_ALIASES = ['opus', 'sonnet', 'haiku'];
 const SANDBOXES = ['read-only', 'workspace-write', 'danger-full-access'];
 const PERMISSIONS = ['default', 'bypass'];
-const KNOWN_OPTS = ['label', 'phase', 'schema', 'isolation', 'profile', 'runner', 'model', 'effort', 'tier', 'sandbox', 'cwd', 'stallMs', 'permissions'];
+const KNOWN_OPTS = ['label', 'phase', 'schema', 'isolation', 'profile', 'runner', 'model', 'effort', 'tier', 'sandbox', 'cwd', 'stallMs', 'permissions', 'readOnly'];
 // Accepted so Claude Code workflow scripts run unchanged; they have no effect here.
 const IGNORED_OPTS = ['agentType', 'disallowedTools', 'bashCommandClamp'];
 
 const BUILTIN_CONFIG = {
-  // Only a config.json that sets one uses it, and only when the lead's model is not known (D19).
-  defaultProfile: null,
   concurrency: null,
   accounts: null,
   // How long the recovery paths sit still. Tests shrink these; nothing else should need to.
@@ -100,16 +132,10 @@ const vendorOfModel = (model) => (CLAUDE_ALIASES.includes(model) || /^claude-/.t
 
 // What a call that names no profile runs on (D19). The runner is the one it names, else its model's
 // vendor, else the lead's, else Claude; with no model given, the lead's (stepped-down) model when the
-// lead is that vendor, else the vendor's fallback. With no vendor named and no lead model, a
-// defaultProfile that config.json sets stands in.
+// lead is that vendor, else the vendor's fallback.
 function defaultBase(opts, config) {
   const lead = config.leadDefault ?? null;
   const runner = opts.runner ?? (opts.model !== undefined ? vendorOfModel(opts.model) : null) ?? lead?.runner ?? null;
-  if (runner === null && config.defaultProfile) {
-    const base = config.profiles[config.defaultProfile];
-    if (!base) throw new Error(`defaultProfile "${config.defaultProfile}" is not a known profile`);
-    return base;
-  }
   const name = runner ?? 'claude';
   if (opts.model !== undefined) return { runner: name };
   if (lead && lead.runner === name) return { runner: name, model: lead.model };
@@ -156,7 +182,7 @@ export function resolveProfile(opts, config) {
 
 // sessionId names a new Claude conversation. resumeId is the conversation to carry on with; every
 // other flag stays as it was.
-export function buildRunnerArgv(resolved, opts, config, { swarm = SWARM_BIN, runDir, prompt, sessionId = null, resumeId = null }) {
+export function buildRunnerArgv(resolved, opts, config, { swarm = SWARM_BIN, runDir, agentDir = runDir, cwd = null, mcpServers = [], prompt, sessionId = null, resumeId = null }) {
   const def = config.runners[resolved.runner];
   const start = [...def.command, ...(def.args ?? [])];
   const kind = runnerKind(resolved.runner, def);
@@ -171,6 +197,7 @@ export function buildRunnerArgv(resolved, opts, config, { swarm = SWARM_BIN, run
       ...(resolved.effort ? ['--effort', resolved.effort] : []),
       ...claudeSession,
       ...(bypass ? ['--permission-mode', 'bypassPermissions'] : []),
+      ...(opts.readOnly ? ['--settings', claudeReadOnlySettings(cwd, agentDir), '--strict-mcp-config', '--tools', CLAUDE_READ_ONLY_TOOLS] : []),
       '--allowedTools', `Bash(${swarm} return:*)`,
       // AskUserQuestion: nobody is watching this agent. Claude Code denies it to its subagents too.
       '--disallowedTools', 'Agent', 'Workflow', 'AskUserQuestion',
@@ -185,7 +212,7 @@ export function buildRunnerArgv(resolved, opts, config, { swarm = SWARM_BIN, run
       ...(resolved.effort ? ['-c', `model_reasoning_effort=${resolved.effort}`] : []),
       ...(resolved.tier ? ['-c', `service_tier=${TIERS[resolved.tier]}`] : []),
       '-c', `developer_instructions=${JSON.stringify(CODEX_AGENT_INSTRUCTIONS)}`,
-      ...(bypass ? ['--dangerously-bypass-approvals-and-sandbox'] : [
+      ...(opts.readOnly ? codexReadOnlyArgs(agentDir, mcpServers) : bypass ? ['--dangerously-bypass-approvals-and-sandbox'] : [
         '--sandbox', opts.sandbox ?? 'workspace-write',
         '--add-dir', runDir,
       ]),
@@ -216,7 +243,7 @@ export function buildHcRunArgv({ runId, index, attempt, engineTerminal, cwd, run
 
 const terminalName = (runId, index) => `sw-${runId.slice(3, 9)}-${index}`;
 
-export function framePrompt(prompt, { schema, swarm = SWARM_BIN }) {
+export function framePrompt(prompt, { schema, swarm = SWARM_BIN, readOnly = false }) {
   const deliver = schema
     ? [
         `- When finished, deliver the result as a JSON object on stdin:`,
@@ -241,6 +268,7 @@ export function framePrompt(prompt, { schema, swarm = SWARM_BIN }) {
     '',
     'How this works:',
     '- Do the task. Do not start other agents or workflows.',
+    ...(readOnly ? ['- You can read but not write: files, and network from the shell, are blocked here. Do not look for a way around it. The command below still works.'] : []),
     '- Stay in this turn until you have delivered your result. There is no later turn: do not end it to wait for a background job or a notification. Wait for long commands here, or check on them here.',
     ...deliver,
     '- A nonzero exit prints why. Fix it and call the command again.',
@@ -263,6 +291,7 @@ function checkOpts(opts) {
   for (const key of ['label', 'phase', 'profile', 'runner', 'model', 'effort', 'tier', 'sandbox', 'cwd', 'permissions']) {
     if (opts[key] !== undefined && typeof opts[key] !== 'string') throw new TypeError(`agent(): ${key} must be a string`);
   }
+  if (opts.readOnly !== undefined && typeof opts.readOnly !== 'boolean') throw new TypeError('agent(): readOnly must be true or false');
   if (opts.stallMs !== undefined && !(Number.isFinite(opts.stallMs) && opts.stallMs >= 0)) {
     throw new TypeError('agent(): stallMs must be a number of milliseconds, 0 to switch the stall timer off');
   }
@@ -360,6 +389,7 @@ export class Fleet {
   #inFlight = new Set();
   #spawning = 0;
   #loggedOnce = new Set();
+  #mcpLists = new Map();
   stopping = false;
 
   constructor({ run, runDir, config, journal, folded, priorAttempts = new Map(), kept, lanes, concurrency, keepAgents, engineTerminal, pool, hooks }) {
@@ -380,6 +410,7 @@ export class Fleet {
       if (runnerKind(resolved.runner, this.config.runners[resolved.runner]) === 'custom') this.#logOnce(`permissions: bypass has no effect on custom runner ${resolved.runner}`);
       else this.#logOnce(`flagged: ${resolved.runner} agents in this run have permission checks off`);
     }
+    if (rawOpts.readOnly) this.#checkReadOnly(rawOpts, resolved);
     const validate = rawOpts.schema ? compileSchema(rawOpts.schema) : null;
     if (this.recs.length >= MAX_CALLS) throw new RangeError(`more than ${MAX_CALLS} agent() calls in one run`);
     if (this.stopping) return new Promise(() => {});
@@ -413,6 +444,7 @@ export class Fleet {
       row: {
         index, label, phase, state: 'queued', terminal: null, runner: resolved.runner,
         model: resolved.model ?? null, effort: resolved.effort ?? null, tier: resolved.tier ?? null, tierApplied: null, permissions: resolved.permissions ?? 'default',
+        ranModel: null, ranEffort: null, readOnly: rawOpts.readOnly === true,
         attempt: 0, queuedAt: now, startedAt: null, endedAt: null, lastChangeAt: now, statusMsg: '',
         blockedKind: null, worktree: null, branch: null, error: null, account: null, moves: [],
         promptPreview: preview(prompt), resultPreview: null,
@@ -440,6 +472,7 @@ export class Fleet {
         state: 'cached', attempt: rec.attempt, endedAt: now, resultPreview: preview(stored.value),
         // The row was journaled before cleanup, so a clean worktree still appears in it.
         worktree: kept ? stored.worktree : null, branch: kept ? stored.branch : null, error: stored.flagged ?? null,
+        ranModel: stored.ranModel ?? null, ranEffort: stored.ranEffort ?? null,
       });
       if (stored.flagged) {
         this.failures.push({ label: rec.row.label, reason: stored.flagged });
@@ -456,6 +489,20 @@ export class Fleet {
     this.#waiting.push(rec);
     this.#pump();
     return promise;
+  }
+
+  // Throws what cannot hold at the call, where the script can see it, before any money is spent.
+  #checkReadOnly(opts, resolved) {
+    if (resolved.permissions === 'bypass') throw new Error("agent(): readOnly cannot be combined with permissions: 'bypass'");
+    if (opts.sandbox !== undefined && opts.sandbox !== 'read-only') throw new Error(`agent(): readOnly cannot be combined with sandbox: '${opts.sandbox}'`);
+    const kind = runnerKind(resolved.runner, this.config.runners[resolved.runner]);
+    if (kind === 'custom') this.#logOnce(`flagged: readOnly has no effect on custom runner ${resolved.runner}, so its agents can write`);
+    if (READ_ONLY_FLAGS[kind]) this.#logOnce(READ_ONLY_FLAGS[kind]);
+    if (kind !== 'claude') return;
+    const cwd = resolve(this.run.cwd, opts.cwd ?? '.');
+    if (opts.isolation !== 'worktree' && (this.runDir === cwd || this.runDir.startsWith(`${cwd}/`))) {
+      throw new Error(`agent(): readOnly on claude cannot work from ${cwd}: it holds the run folder ${this.runDir}, and the agent could not deliver its result. Set cwd to a folder that does not hold it`);
+    }
   }
 
   #pump() {
@@ -745,6 +792,8 @@ export class Fleet {
       rec.lastProgress = performance.now();
       rec.lastGrowth = rec.lastProgress;
       this.#noteTier(rec);
+      rec.row.ranModel = rec.watch.model ?? rec.row.ranModel;
+      rec.row.ranEffort = rec.watch.effort ?? rec.row.ranEffort;
     }
   }
 
@@ -885,13 +934,15 @@ export class Fleet {
   async #spawn(rec, dir, { account, known, start }) {
     let prompt = start.resumePrompt;
     if (!known) {
-      const framed = framePrompt(rec.prompt, { schema: rec.opts.schema });
+      const framed = framePrompt(rec.prompt, { schema: rec.opts.schema, readOnly: rec.opts.readOnly });
       writeFileSync(join(dir, 'brief.md'), framed);
       prompt = Buffer.byteLength(framed) > MAX_ARGV_PROMPT ? `Read and follow ${join(dir, 'brief.md')}` : framed;
     }
     const cwd = rec.cwd ?? resolve(this.run.cwd, rec.opts.cwd ?? '.');
+    const def = this.config.runners[rec.resolved.runner];
+    const mcpServers = rec.opts.readOnly && runnerKind(rec.resolved.runner, def) === 'codex' ? await this.#codexMcpServers(def, account, cwd) : [];
     const native = buildRunnerArgv(rec.resolved, rec.opts, this.config, {
-      runDir: this.runDir, prompt, sessionId: known ? null : rec.sessionId, resumeId: known?.id ?? null,
+      runDir: this.runDir, agentDir: dir, cwd, mcpServers, prompt, sessionId: known ? null : rec.sessionId, resumeId: known?.id ?? null,
     });
     const runnerArgv = account ? accountArgv(this.run.agentAccountsPath, rec.provider, account, native) : native;
     let name = terminalName(this.run.id, rec.index);
@@ -922,6 +973,29 @@ export class Fleet {
         }
       }
     }
+  }
+
+  // What a read-only Codex agent has to switch off, as that account's Codex lists it. A listing that
+  // fails stops the start, which is retried: an agent must not run read-only with these still on.
+  #codexMcpServers(def, account, cwd) {
+    const known = this.#mcpLists.get(account);
+    if (known) return known;
+    const native = [...def.command, ...(def.args ?? []), ...CODEX_READ_ONLY_OFF, 'mcp', 'list', '--json'];
+    const [bin, ...args] = account ? accountArgv(this.run.agentAccountsPath, 'codex', account, native) : native;
+    const env = { ...process.env, ...Object.fromEntries((account ? accountEnv(account) : []).map((e) => e.split(/=(.*)/s))) };
+    const listing = new Promise((done, fail) => {
+      execFile(bin, args, { cwd, env, maxBuffer: 16 * 1024 * 1024 }, (err, stdout) => {
+        if (err) return fail(new Error(`could not list Codex's MCP servers: ${err.message}`));
+        try {
+          done(JSON.parse(stdout).filter((server) => server.enabled !== false).map((server) => server.name));
+        } catch (e) {
+          fail(new Error(`could not read Codex's MCP servers: ${e.message}`));
+        }
+      });
+    });
+    this.#mcpLists.set(account, listing);
+    listing.catch(() => this.#mcpLists.delete(account));
+    return listing;
   }
 
   // Git refuses concurrent worktree changes on one repository, so they run one at a time.
@@ -1137,9 +1211,10 @@ export class Fleet {
   }
 
   async #endReturned(rec, returned) {
+    this.#readTranscript(rec);
     this.journal.append({
       type: 'result', key: rec.key, index: rec.index, attempt: rec.attempt, value: returned.value, terminal: rec.terminal ?? rec.lastTerminal,
-      worktree: rec.row.worktree, branch: rec.row.branch,
+      worktree: rec.row.worktree, branch: rec.row.branch, ranModel: rec.row.ranModel, ranEffort: rec.row.ranEffort,
     });
     this.#update(rec, { state: 'returned', resultPreview: preview(returned.value) });
     await this.#teardown(rec);
@@ -1196,7 +1271,7 @@ export class Fleet {
       this.hooks.log(`${rec.row.label}: ${flagged}`);
       this.journal.append({
         type: 'result', key: rec.key, index: rec.index, attempt: rec.attempt, value: screen, flagged, terminal: rec.terminal,
-        worktree: rec.row.worktree, branch: rec.row.branch,
+        worktree: rec.row.worktree, branch: rec.row.branch, ranModel: rec.row.ranModel, ranEffort: rec.row.ranEffort,
       });
       await this.#cleanWorktree(rec);
       this.#settle(rec, 'done', { error: flagged, resultPreview: preview(screen) }, screen);
@@ -1398,7 +1473,7 @@ Look at it: hc read ${terminal}. Answer it: hc send --force ${terminal} "<answer
       if (returned) {
         this.journal.append({
           type: 'result', key: rec.key, index: rec.index, attempt: rec.attempt, value: returned.value, terminal: rec.terminal,
-          worktree: rec.row.worktree, branch: rec.row.branch,
+          worktree: rec.row.worktree, branch: rec.row.branch, ranModel: rec.row.ranModel, ranEffort: rec.row.ranEffort,
         });
         this.#update(rec, { state: 'done', endedAt: Date.now(), blockedKind: null, resultPreview: preview(returned.value) });
       } else {

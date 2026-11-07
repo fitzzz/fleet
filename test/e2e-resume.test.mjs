@@ -252,3 +252,81 @@ test('a flagged result replayed from the journal is still reported', TIMEOUT, as
   assert.match(readFileSync(`${launched.runDir}/end.txt`, 'utf8'), /flagged/);
   assert.match(second.state.agents[0].error, /^flagged:/);
 });
+
+test('shuffle: judges keep their order across a resume, so every call is a cache hit', TIMEOUT, async () => {
+  const p = project();
+  const body = `${META()}
+const entries = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+const orders = [0, 1, 2].map((seed) => shuffle(entries, seed));
+const picks = await parallel(orders.map((order, i) => () => agent(${lit(promptFor(returns('pick')))} + order.join(','), { label: 'judge:' + i })));
+return { orders, picks };`;
+  const launched = await launch(p, body);
+  const first = await finished(launched);
+  assert.equal(first.result.status, 'completed');
+  assert.equal(new Set(first.result.value.orders.map(String)).size, 3);
+  const second = await finished(await resume(p, launched));
+  assert.deepEqual(second.result.value, first.result.value);
+  assert.deepEqual(startedSinceResume(second.journal), []);
+  assert.equal(second.state.counts.cached, 3);
+});
+
+test('failures: what a script sees is one row per failure, sorted, and the same on a resume', TIMEOUT, async () => {
+  const p = project();
+  const body = `${META()}
+const before = failures();
+const values = await parallel([
+  () => agent(${lit(promptFor(returns('fine')))}, { label: 'fine' }),
+  () => agent(${lit(promptFor([{ exit: 1 }], 'gone'))}, { label: 'gone' }),
+  () => { throw new Error('my own error'); },
+  () => agent('bad option', { effort: 1 }),
+]);
+const piped = await pipeline([1], () => agent(${lit(promptFor([{ exit: 1 }], 'piped'))}, { label: 'also-gone' }));
+const seen = failures();
+let caught = null;
+try {
+  await agent(${lit(promptFor([{ exit: 1 }], 'caught'))}, { label: 'caught' });
+} catch (e) {
+  caught = e.message;
+}
+seen[0].label = 'a script cannot change the record';
+return { before, values, piped, seen, later: failures(), caught };`;
+  const launched = await launch(p, body);
+  const first = await finished(launched);
+  assert.equal(first.result.status, 'completed', first.result.error);
+  const { before, values, piped, seen, later, caught } = first.result.value;
+  assert.deepEqual(before, []);
+  assert.deepEqual(values, ['fine', null, null, null]);
+  assert.deepEqual(piped, [null]);
+  const exited = 'agent exited without returning on all 6 attempts';
+  assert.deepEqual(later, [
+    { label: 'also-gone', reason: exited },
+    { label: 'caught', reason: exited },
+    { label: 'gone', reason: exited },
+    { label: 'parallel[2]', reason: 'my own error' },
+    { label: 'parallel[3]', reason: 'agent(): effort must be a string' },
+  ]);
+  assert.equal(seen.length, 4);
+  assert.match(caught, /caught/);
+  // The end message and result.json keep their rows as they were, the slots' included.
+  assert.ok(first.result.failures.some((f) => f.label === 'parallel[1]'));
+
+  const second = await finished(await resume(p, launched));
+  assert.deepEqual(second.result.value.later, later);
+  assert.deepEqual(second.result.value.seen.slice(1), seen.slice(1));
+  assert.equal(second.state.agents.find((a) => a.label === 'fine').state, 'cached');
+});
+
+test('failures: a flagged result read from the cache is listed as it was the first time', TIMEOUT, async () => {
+  const p = project();
+  const body = `${META()}
+const text = await agent(${lit(promptFor([...turn(), { waitLine: true }, { status: 'working' }, { status: 'done' }, { status: 'idle' }], 'mute'))}, { label: 'mute' });
+return { saw: failures(), got: typeof text };`;
+  const launched = await launch(p, body);
+  const first = await finished(launched);
+  assert.equal(first.result.status, 'completed', first.result.error);
+  assert.equal(first.result.value.saw.length, 1);
+  assert.match(first.result.value.saw[0].reason, /^flagged: no swarm return after the nudge/);
+  const second = await finished(await resume(p, launched));
+  assert.deepEqual(startedSinceResume(second.journal), []);
+  assert.deepEqual(second.result.value, first.result.value);
+});

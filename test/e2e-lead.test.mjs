@@ -2,10 +2,10 @@
 // lead's model is read from its vendor's own records, never from what it says.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { FAKE, META, finished, hc, hcJson, launch, project, promptFor, returns, until } from './harness.mjs';
+import { FAKE, META, finished, hc, hcJson, launch, project, promptFor, returns, turn, until } from './harness.mjs';
 
 const TIMEOUT = { timeout: 180000 };
 const lit = (value) => JSON.stringify(value);
@@ -94,7 +94,8 @@ test('a Codex lead whose processes are out of sight (its sandbox) is found by CO
 });
 
 test('with no lead model, an unnamed agent gets Opus and a codex one Sol, at medium, the output says why, and stepDown is configurable', TIMEOUT, async () => {
-  const p = project({ vendors: true, config: { defaultProfile: null } });
+  // A defaultProfile left in a config.json is ignored: it does not change the no-lead default.
+  const p = project({ vendors: true, config: { defaultProfile: 'sol' } });
   const launched = await launch(p, TWO);
   assert.deepEqual(launched.defaults.leadModel, { vendor: null, model: null, source: null, reason: 'no lead terminal' });
   assert.match(launched.notice, /Agents default to: claude claude-opus-5-5, or codex gpt-6\.1-sol for a codex runner, effort medium \(lead model not detected: no lead terminal\)/);
@@ -128,9 +129,53 @@ test('swarm profiles shows the step-down map, the fallbacks and the medium effor
   assert.deepEqual(json.defaults.stepDown, { 'claude-fable-5-1': 'claude-opus-5-5', 'gpt-6-astra': 'gpt-6.1-sol', 'claude-x': 'claude-y' });
   assert.deepEqual(json.defaults.fallback, { claude: 'claude-opus-5-5', codex: 'gpt-6.1-sol' });
   assert.equal(json.profiles.opus.effort, 'medium');
+  assert.ok(!('defaultProfile' in json));
+  assert.ok(!('defaultProfile' in json.defaults));
   const text = (await p.run(['profiles'])).stdout;
   assert.match(text, /lead claude-fable-5-1 -> agents claude-opus-5-5/);
   assert.match(text, /Any effort left unset is medium/);
   assert.match(text, /an agent that names no vendor is claude/);
   assert.deepEqual(json.defaults.noLead, { runner: 'claude', model: 'claude-opus-5-5', effort: 'medium' });
+});
+
+test('the end message says which models ran, grouped, for a mixed-vendor run with a resume', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const body = `${META()}
+const claude = (tag, extra) => agent(${lit(promptFor(returns('c', { say: 'hello', tokens: 100 })))} + tag, { runner: 'claude', model: 'claude-haiku-5-5', effort: 'low', label: 'c' + tag, ...extra });
+const codex = (tag) => agent(${lit(promptFor(returns('x')))} + tag, { runner: 'codex', model: 'gpt-6.1-terra', effort: 'low', label: 'x' + tag });
+return parallel([() => codex(1), () => codex(2), () => codex(3), () => claude(1)]);`;
+  const launched = await launch(p, body);
+  const first = await finished(launched);
+  assert.equal(first.result.status, 'completed', first.result.error);
+  const line = 'Models: 3 gpt-6.1-terra low, 1 claude-haiku-5-5 low';
+  const end = readFileSync(join(launched.runDir, 'end.txt'), 'utf8');
+  assert.ok(end.split('\n').includes(line), end);
+  assert.ok(end.indexOf(line) < end.indexOf('</swarm:end>'));
+  assert.equal(first.state.agents.find((a) => a.label === 'c1').ranModel, 'claude-haiku-5-5');
+
+  // Cached agents still say what they ran on, and a model the vendor switched to wins over the one asked for.
+  const out = await p.run(['resume', launched.runId]);
+  const second = await finished(JSON.parse(out.stdout));
+  assert.ok(readFileSync(join(launched.runDir, 'end.txt'), 'utf8').split('\n').includes(line));
+  assert.equal(second.state.counts.cached, 4);
+
+  const q = project({ vendors: true });
+  const switched = await launch(q, `${META()}return agent(${lit(promptFor(turn({ model: 'claude-sonnet-5' }, { return: 'ok' })))}, { runner: 'claude', model: 'haiku', effort: 'low' });`);
+  const third = await finished(switched);
+  assert.ok(readFileSync(join(switched.runDir, 'end.txt'), 'utf8').split('\n').includes('Models: 1 claude-sonnet-5 low'));
+  assert.equal(third.state.agents[0].model, 'haiku');
+});
+
+test('readOnly reaches both vendors at the real command line', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const elsewhere = p.scratch('elsewhere');
+  mkdirSync(elsewhere);
+  const launched = await launch(p, `${META()}
+return parallel([
+  () => agent(${lit(promptFor(returns('c')))}, { runner: 'claude', model: 'haiku', effort: 'low', readOnly: true, cwd: ${lit(elsewhere)} }),
+  () => agent(${lit(promptFor(returns('x')))}, { runner: 'codex', model: 'gpt-6.1-terra', effort: 'low', readOnly: true }),
+]);`);
+  const { result, state } = await finished(launched);
+  assert.deepEqual(result.value, ['c', 'x'], JSON.stringify(result.failures));
+  assert.ok(state.agents.every((a) => a.readOnly));
 });

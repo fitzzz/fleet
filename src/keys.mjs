@@ -30,6 +30,7 @@ export function canonicalOpts(opts, resolved) {
     effort: resolved.effort,
     tier: resolved.tier,
     permissions: resolved.permissions === 'bypass' ? 'bypass' : undefined,
+    readOnly: opts.readOnly ? true : undefined,
   });
 }
 

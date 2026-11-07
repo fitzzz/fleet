@@ -1,5 +1,5 @@
 #!/bin/bash
-# install.sh [--dry-run] [--uninstall] [--no-app] [--base LAYOUT] [--key]
+# install.sh [--dry-run] [--uninstall] [--no-app | --app-only] [--base LAYOUT] [--key]
 # swarm's own setup. It makes, for the person running it:
 #   ~/.local/bin/swarm             link to bin/swarm              ($SWARM_BIN_DIR overrides the folder)
 #   ~/.claude/skills/swarm         link to skill/, so /swarm      ($CLAUDE_CONFIG_DIR overrides ~/.claude)
@@ -7,21 +7,28 @@
 #   the Companion UI in the Herdr app home                       ($HERDR_APP_HOME overrides ~/.config/herdr-app)
 # It changes nothing that is already there and is not its own, and nothing inside ~/Bahamut ($BAHAMUT):
 # it checks every path first and stops before writing if one is taken. --base and --key go to
-# ui/companion/install.sh. --uninstall removes only links that point into this checkout, and the
+# ui/companion/install.sh. --no-app is for a machine that only runs leads, --app-only for one that only
+# has a window on other machines' spaces. --uninstall removes only links that point into this checkout, and the
 # Companion's own files. Restore and removal notes: README.md, "Install".
 set -euo pipefail
 REPO=$(cd "$(dirname "$0")" && pwd)
-DRY=0 UNINSTALL=0 APP=1 UI=()
+DRY=0 UNINSTALL=0 APP=1 CLI=1 UI=()
 while [ $# -gt 0 ]; do
   case $1 in
     --dry-run) DRY=1; UI+=(--dry-run); shift ;;
     --uninstall) UNINSTALL=1; UI+=(--uninstall); shift ;;
     --no-app) APP=0; shift ;;
+    --app-only) CLI=0; shift ;;
     --base) UI+=(--base "$2"); shift 2 ;;
     --key) UI+=(--key); shift ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
 done
+[ $APP = 1 ] || [ $CLI = 1 ] || { echo "--no-app and --app-only leave nothing to install" >&2; exit 2; }
+if [ $CLI = 0 ]; then
+  if [ $UNINSTALL = 1 ] && [ ! -f "${HERDR_APP_HOME:-$HOME/.config/herdr-app}/layouts/main.json" ]; then exit 0; fi
+  exec "$REPO/ui/companion/install.sh" "${UI[@]}"
+fi
 BAHAMUT=$(realpath -m "${BAHAMUT:-$HOME/Bahamut}")
 APP_HOME=${HERDR_APP_HOME:-$HOME/.config/herdr-app}
 # link path -> what it points at

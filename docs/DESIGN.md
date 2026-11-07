@@ -31,9 +31,15 @@ from it; only behaviour is reproduced.
 | D16 | Intl date formatting with no date throws like the other clock routes. With a date it works | inferred |
 | D17 | Parent calls made while a fork of theirs is still open can change key between launches, and chained `Promise.all` without a fork too. Documented, not solved: fixing it means leaving slot tails out of the chain | inferred |
 | D18 | Nothing is typed into a lead that has never reported OSC 7501: hc presses Enter, so a shell would run agent text. A shell where an agent once ran stays `reported` and is not caught | inferred |
-| D19 | An `agent()` that names no profile or model gets the lead's model, stepped down by a map in config (built in: `claude-fable-5-1` to `claude-opus-5-5`, `gpt-6-astra` to `gpt-6.1-sol`), at medium effort and no tier. The engine enforces it rather than leaving it to the script. An agent of the other vendor gets its vendor's fallback: `claude-opus-5-5` or `gpt-6.1-sol`, at medium. With no lead model known, one that names no vendor runs `claude-opus-5-5`, and one that names Claude or Codex gets that vendor's fallback, all at medium (Fitz first said high for the unnamed case, then corrected it to medium). Any effort left unset is medium, and the built-in `opus` profile is medium. See "Agent defaults" | stated by Fitz on 2026-11-06, except the `defaultProfile` rule, which is inferred |
+| D19 | An `agent()` that names no profile or model gets the lead's model, stepped down by a map in config (built in: `claude-fable-5-1` to `claude-opus-5-5`, `gpt-6-astra` to `gpt-6.1-sol`), at medium effort and no tier. The engine enforces it rather than leaving it to the script. An agent of the other vendor gets its vendor's fallback: `claude-opus-5-5` or `gpt-6.1-sol`, at medium. With no lead model known, one that names no vendor runs `claude-opus-5-5`, and one that names Claude or Codex gets that vendor's fallback, all at medium (Fitz first said high for the unnamed case, then corrected it to medium). Any effort left unset is medium, and the built-in `opus` profile is medium. See "Agent defaults" | stated by Fitz on 2026-11-06 |
 | D20 | The product is named `swarm`: the skill (`/swarm` in Claude Code, `$swarm` in Codex) and the CLI, with no `hflow` alias. The repository folder keeps its name. `SWARM_*` env vars, `~/.local/state/swarm`, the tags typed into the lead (D21), the `swarm`, `swarm-bar` and `swarm-start` mods, the `swarm.runs` key, UI copy and the install links follow it. The config folder (`~/.config/swarm`), the hc labels (`swarm.run`, ...) and the agent terminal names (`sw-<run6>-<i>`) follow it too | stated by Fitz on 2026-11-06; config folder, labels and terminal names inferred |
 | D21 | Two tags are typed into the lead. During a run, `<swarm:attention>...</swarm:attention>` (an agent blocked, no account left, a hook waiting for review). At the end, `<swarm:end>...</swarm:end>`, keeping the inner `<result>`, `<error>`, `<failures>` and `<usage/>`. Their closers are escaped in worker and script text like the others. Code and docs call them attention and end messages: `attention.txt`, `end.txt`, `end.sent`, and `end` in `swarm status --json` and `swarm ls --json` (was `notification`) | stated by Fitz on 2026-11-06, after an interim `<swarm:notice>`/`<swarm:notification>` |
+| D22 | One `Models:` line inside `<swarm:end>`, grouped by what really ran (the vendor's records, else what was asked for), for each agent that started. Fix stated by Fitz on 2026-11-06; the shape is inferred, proposed by the coordinator | stated, shape inferred |
+| D23 | `agent(prompt, { readOnly: true })` on both vendors, in the cache key only when set, an error with `permissions: 'bypass'`. Fix stated by Fitz on 2026-11-06; the shape is inferred. The proposal was `--sandbox read-only` for Codex. Measured: that mode ignores `--add-dir`, so `swarm return` is refused, and it leaves MCP tools on, which run outside it. So Codex gets a permissions profile with only the agent's folder writable, approval off, and its MCP servers, plugins and apps off. `codex_worktrees`, built into its terminal UI, has no switch and stays, flagged and untested: testing it needs a trusted git repository, and it would make a worktree in a real one. Claude gets a tool allow list, Claude Code's sandbox with no way out, and no MCP servers. An error for a Claude `cwd` that holds the run folder is inferred: in that sandbox a deny beats an allow, so the agent could not deliver | stated, shape inferred |
+| D24 | `shuffle(items, seed)`: a script global, FNV-1a then mulberry32 and Fisher-Yates, so it is the same on every machine. Fix stated by Fitz on 2026-11-06; the shape is inferred | stated, shape inferred |
+| D25 | `failures()`: a script global returning `[{label, reason}]`. Fix stated by Fitz on 2026-11-06; the shape is inferred. Inferred too: one row per failure (the slot's echo of an agent's failure stays only in `<failures>`), sorted by label so finishing order changes nothing, and a skip is not listed | stated, shape inferred |
+| D26 | The Companion works per machine. Stated by Fitz on 2026-11-06: runs on any machine with a space in the window show there, and every action works on the run's own machine. Inferred: registry keys are `<machine>/<id>`; a remote run is polled, its list every 5 s and live progress every 2 s; a machine with no `swarm` is asked again every 30 s, in silence; a mod pane's `tab` prop has no machine prefix, because props are stored on the tab's machine and its own window knows it without one | stated, details inferred |
+| D27 | `install.sh --app-only` installs only the window's side. Inferred, from the coordinator's question. A base layout that already has the `swarm-bar` slot gets no `swarm.json` and no layout switch, since wrapping it again would add a second slot | inferred |
 
 ## Verified facts this design relies on
 
@@ -210,7 +216,7 @@ slot held for the whole agent. 1000 `agent()` calls per run, cached included. 40
 `~/.config/swarm/config.json`, merged over built-ins:
 
 ```json
-{"defaultProfile":null,"concurrency":null,
+{"concurrency":null,
  "stepDown":{"claude-fable-5-1":"claude-opus-5-5","gpt-6-astra":"gpt-6.1-sol"},
  "profiles":{
    "opus":{"runner":"claude","model":"claude-opus-5-5","effort":"medium"},
@@ -249,11 +255,9 @@ not trust a script left to choose not to burn tokens, so the engine sets the def
    one that names Claude gets `claude-opus-5-5`, one that names Codex `gpt-6.1-sol`; all at medium.
 4. Any effort left unset by the call and its profile is `medium`; a custom runner gets none, as
    before. No tier is set by a default.
-5. A `defaultProfile` in config.json takes the place of rule 3's first case (inferred: Fitz called the
-   config default risky as the fallback, so nothing sets it built in; tests and a person who sets it
-   on purpose still can).
-
-Rules 1 to 4 are stated by Fitz on 2026-11-06.
+5. There is no config setting for the no-lead default: `defaultProfile` was removed (stated by Fitz on
+   2026-11-06), so one left in a config.json is ignored like any unknown key. Tests plug in stand-ins by
+   overriding a runner's command.
 6. `run.json` keeps `leadModel` (`vendor`, `model`, `source`, `reason`), `leadDefault` and the sentence
    `agentDefaults`; the launch notice says "Agents default to: ...", `swarm run` and `swarm resume` put
    `defaults: {leadModel, agents}` in their JSON, the engine logs it, and `swarm profiles` prints the map.
@@ -475,6 +479,6 @@ after it is gone (it showed "layout.resize failed"); key commands split only at 
 such as `review:codex` work; Retry is offered on an agent in `error`, where `swarm retry` works, and no
 longer on a failed one, where it always refused; the start popup's list height fits rows with phases.
 The install script takes `--base` (the layout to extend), switches layouts only when the window shows that
-base, binds ctrl-shift-r only with `--key` (an edited `keys.json` stops receiving new default keys), refuses
+base, binds ctrl-shift-s only with `--key`, under `global` so it works in any layout (stated by Fitz on 2026-11-06; an edited `keys.json` stops receiving new default keys), refuses
 links and `~/Bahamut`, and has `--uninstall` and `--dry-run`. Exercised in an isolated window with keys
 sent to that window only and with `herdr-app do swarm.*` commands; see ui/companion/README.md.

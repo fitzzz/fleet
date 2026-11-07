@@ -104,6 +104,9 @@ export class TranscriptWatch {
   signal = null;
   fullWindow = null;
   serviceTier = null;
+  // What the vendor says ran. Claude's transcript names the model but not the effort.
+  model = null;
+  effort = null;
   #messageTokens = new Map();
   #seen;
   #parsed;
@@ -183,6 +186,7 @@ export class TranscriptWatch {
         return;
       }
       this.apiError = null;
+      if (message?.model && !message.model.startsWith('<')) this.model = message.model;
       // Every content block of one API message has its own row, each with that message's usage.
       const tokens = message?.usage?.output_tokens;
       if (message?.id && typeof tokens === 'number') {
@@ -204,7 +208,10 @@ export class TranscriptWatch {
 
   #codexRow({ type, payload }) {
     if (!payload) return;
-    if (type === 'response_item') {
+    if (type === 'turn_context') {
+      this.model = payload.model ?? this.model;
+      this.effort = payload.effort ?? this.effort;
+    } else if (type === 'response_item') {
       if (CODEX_CALLS.includes(payload.type) && payload.call_id) this.tools.add(payload.call_id);
       // A local_shell_call may be answered by a function_call_output: the call id is what pairs them.
       else if (payload.type?.endsWith('_output') && payload.call_id) this.tools.delete(payload.call_id);

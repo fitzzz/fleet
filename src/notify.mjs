@@ -10,6 +10,7 @@ const CLOSERS = /<\/(?=\s*(?:swarm:end|swarm:attention|hc|result|failures|error)
 const NAME_LIMIT = 200;
 const RESULT_LIMIT = 8000;
 const FAILURES_LIMIT = 40000;
+const MODELS_LIMIT = 1000;
 // It travels as one argument of `hc send`, and Linux allows 128 KiB for one.
 const TOTAL_BYTES = 100000;
 const MAX_SEND_FAILURES = 60;
@@ -35,12 +36,28 @@ function humanDuration(ms) {
   return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
 
-export function buildEnd({ run, runDir, status, value, error, failures, usage }) {
+// One line, however large the fleet: what each agent that got as far as starting really ran, grouped.
+// Cached agents count under what they ran as when they ran. An agent that never started counts nowhere.
+export function modelsLine(rows) {
+  const groups = new Map();
+  for (const row of rows) {
+    if (!row.attempt) continue;
+    const what = [row.ranModel ?? row.model ?? row.runner, row.ranEffort ?? row.effort].filter(Boolean).join(' ');
+    groups.set(what, (groups.get(what) ?? 0) + 1);
+  }
+  if (!groups.size) return null;
+  const sorted = [...groups].sort(([a, m], [b, n]) => n - m || (a < b ? -1 : 1));
+  const text = `Models: ${sorted.map(([what, count]) => `${count} ${what}`).join(', ')}`;
+  return Buffer.byteLength(text) > MODELS_LIMIT ? `${cutBytes(text, MODELS_LIMIT)}, and more` : text;
+}
+
+export function buildEnd({ run, runDir, status, value, error, failures, usage, models = null }) {
   const shortName = escapeClosers(run.name.slice(0, NAME_LIMIT));
   const verb = status === 'killed' ? 'was stopped after' : `${status} in`;
   const pointer = join(runDir, 'result.json');
   const lines = [`<swarm:end run="${run.id}" status="${status}" name="${shortName.replace(/"/g, '&quot;')}">`];
   lines.push(`Summary: ${shortName} ${verb} ${humanDuration(usage.duration_ms)}, ${usage.agents} agents.`);
+  if (models) lines.push(escapeClosers(models));
   if (error && error !== 'stopped') lines.push(`<error>${escapeClosers(error.slice(0, RESULT_LIMIT))}</error>`);
   if (value !== null && value !== undefined) {
     const text = typeof value === 'string' ? value : JSON.stringify(value);
@@ -224,7 +241,7 @@ function lostOutbox(runDir, run) {
     cached: counts.cached ?? 0,
     duration_ms: state?.startedAt ? Date.now() - state.startedAt : 0,
   };
-  const text = buildEnd({ run, runDir, status: 'killed', value: null, error: ENGINE_LOST, failures: [], usage });
+  const text = buildEnd({ run, runDir, status: 'killed', value: null, error: ENGINE_LOST, failures: [], usage, models: modelsLine(state?.agents ?? []) });
   writeFileSync(join(runDir, 'end.txt'), text, { mode: 0o600 });
 }
 

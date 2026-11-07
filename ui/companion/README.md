@@ -19,7 +19,11 @@ right end of the tab bar. It switches the window to `swarm` only when the window
 layout, so nothing the person had is lost; otherwise pick it with ctrl-shift-l. Run it again to update,
 and again after the base layout changes: `swarm.json` is a copy and does not follow it.
 
-`--key` also binds ctrl-shift-r (start a workflow) under `layout:swarm` in `keys.json`. It is off by
+A base layout that already has the slot (a block with `"content": {"mod": "swarm-bar"}`) needs no copy, so
+no `swarm.json` is written and the layout does not change.
+
+`--key` also binds ctrl-shift-s (start a workflow) under `global` in `keys.json`, so it works in any layout,
+with or without the slot. A key already bound to something else stays as it is, and it says so. It is off by
 default because any edit makes `keys.json` the person's for good: the app stops adding new default keys to
 an edited file. Without it, "▶ Workflows" in the tab bar does the same.
 
@@ -34,7 +38,7 @@ bookkeeping and harmless.
 **When nothing is running:** "▶ Workflows" sits at the right end of the tab bar. The layout loses no
 height and has no extra panes.
 
-**Starting one by name:** click "▶ Workflows" or press ctrl-shift-r. Type part of the name, then press
+**Starting one by name:** click "▶ Workflows" or press ctrl-shift-s. Type part of the name, then press
 Enter or click a row. Each row shows the description and the phases. The workflow runs in the folder
 of the pane you were in. If that pane is an agent, "Report back to t1" is ticked. swarm then treats
 that agent as the lead and types the result into it when the run ends. Untick it to keep the agent
@@ -73,12 +77,28 @@ brings them back). The tab-bar pill stays until you have seen the run in its tab
 the run from the pane. The pane closes when its last run is dismissed. If you close the pane while
 a run is live, it stays closed, and the pill brings it back.
 
+## Several machines
+
+A window can show spaces on other machines (`hc machine ls`). The bar watches this computer and every
+machine that has a space in the window. A run on another machine shows its pill, its pane opens under that
+machine's lead, and Stop, Resume, Skip, Retry, Dismiss and peeking at an agent all act on that machine. Its
+list is read every 5 s and its progress every 2 s, because another machine's folder cannot be watched. A
+machine without swarm is asked again every 30 s and shows nothing: no toast, no error. The start popup lists
+saved workflows from the focused pane's machine and starts the run there; "Report back" passes that
+machine's own terminal id.
+
+Runs are kept in shared `swarm.runs` under their id for this computer and `<machine>/<id>` for another, so
+two machines never share a row. Two windows looking at the same machine each keep their own rows; the pane
+lives in that machine's layout, so both show it. Tested with an isolated window on omarchy-zenbook showing
+spaces on omarchy-threadripper, with fake agents and with a real Opus lead running Haiku low and Terra low
+agents.
+
 ## Programs it runs
 
 `swarm paths --json` (where the runs are), `swarm ls --all --json`, `swarm status <id> --json`,
 `swarm saved --json`, `env [HC_TERMINAL_ID=<t>] swarm run <name>`, `swarm stop|resume <id>` and
-`swarm skip|retry <id> <index>`. It reads `state.json` and `result.json` in each run's folder. Nothing goes
-to the network.
+`swarm skip|retry <id> <index>`, each on the run's own machine. It reads `state.json` and `result.json` in
+each run's folder. Nothing goes to the network beyond Herdr's own connection to its machines.
 
 ## Commands
 

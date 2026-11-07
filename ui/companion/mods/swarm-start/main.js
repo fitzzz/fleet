@@ -1,14 +1,16 @@
 // Start a saved workflow by name: a popup over the window (mod.open swarm-start, the
 // "Workflows" button in the tab bar, or its key). Type to filter, ↑/↓, Enter to start,
-// Esc to leave. It runs `swarm run <name>` in the focused pane's folder; the companion
-// pane then opens under that pane. When that pane is an agent, "Report back" makes it
+// Esc to leave. It runs `swarm run <name>` in the focused pane's folder, on that pane's machine
+// (saved workflows are listed from there too); the companion pane then opens under that pane. When that pane is an agent, "Report back" makes it
 // the run's lead, so swarm types the result into it at the end, as if it had started it.
 // Key commands (`swarm-start.<command>`): pick:<name> (filter to it), start, report.
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { exec, focused, panes, props, closeOverlay, theme, home, shared, setShared, nextCommand } from "herdr";
+import { exec, focused, panes, spaces, props, closeOverlay, theme, home, shared, setShared, nextCommand } from "herdr";
 
+// exec rejects when the program is not there. On another machine that is the likely reason, so say it.
+const notRun = (e, machine) => ({ code: 1, stderr: /cannot (start|run) swarm/.test(String(e)) ? `swarm is not installed on ${machine ?? "this computer"}` : String(e) });
 const short = (p) => (p && p.startsWith(home()) ? "~" + p.slice(home().length) : p ?? "");
 
 export default class SwarmStart extends View {
@@ -23,13 +25,15 @@ export default class SwarmStart extends View {
     // The pane the person was in: a mod pane (this popup's own copy, a viewer) falls back to the tab's first terminal.
     this.from = panes().find((p) => p.pane === f?.pane && p.terminal) ?? panes().find((p) => p.tab === f?.tab && p.terminal) ?? null;
     this.report = Boolean(this.from?.status);
+    const tab = this.from?.tab ?? f?.tab;
+    this.machine = spaces().find((s) => s.tabs.some((x) => x.id === tab))?.machine ?? null;
     this.handle = cx.focus_handle();
     this.input = InputState.new({ placeholder: "Workflow name…" });
     this.input.on("change", (_e, cx) => { this.filter = this.input.value(); this.at = 0; cx.notify(); });
     this.input.on("submit", (_e, cx) => this.start(this.rows()[this.at], cx));
     this.input.focus();
     cx.spawn(async (cx) => {
-      const r = await exec("swarm", ["saved", "--json"], { cwd: this.from?.cwd ?? undefined }).catch((e) => ({ code: 1, stderr: String(e) }));
+      const r = await exec("swarm", ["saved", "--json"], { cwd: this.from?.cwd ?? undefined, on: this.machine }).catch((e) => notRun(e, this.machine));
       if (r.code === 0) ({ workflows: this.saved, broken: this.broken } = JSON.parse(r.stdout));
       else this.error = (r.stderr || r.stdout).trim();
       cx.notify();
@@ -59,12 +63,13 @@ export default class SwarmStart extends View {
     if (!w || this.starting) return;
     this.starting = w.name;
     this.error = null;
-    const lead = this.report && this.from?.status ? this.from.terminal : null;
+    // swarm on that machine knows its terminals by their local ids.
+    const lead = this.report && this.from?.status ? this.from.terminal.slice(this.from.terminal.indexOf("/") + 1) : null;
     const f = focused();
     cx.spawn(async (cx) => {
       // HC_TERMINAL_ID is how swarm knows its lead; without "Report back" the run has none.
       const env = lead ? [`HC_TERMINAL_ID=${lead}`] : ["-u", "HC_TERMINAL_ID"];
-      const r = await exec("env", [...env, "swarm", "run", w.name], { cwd: this.from?.cwd ?? undefined }).catch((e) => ({ code: 1, stderr: String(e) }));
+      const r = await exec("env", [...env, "swarm", "run", w.name], { cwd: this.from?.cwd ?? undefined, on: this.machine }).catch((e) => notRun(e, this.machine));
       const out = r.code === 0 ? JSON.parse(r.stdout) : null;
       if (!out?.runId) {
         this.starting = null;
@@ -73,7 +78,7 @@ export default class SwarmStart extends View {
         return;
       }
       const reg = { ...(shared("swarm.runs") ?? {}) };
-      reg[out.runId] = { tab: this.from?.tab ?? f?.tab, pane: this.from?.pane ?? null, name: w.name, startedAt: Date.now(), by: "you" };
+      reg[this.machine ? `${this.machine}/${out.runId}` : out.runId] = { machine: this.machine, tab: this.from?.tab ?? f?.tab, pane: this.from?.pane ?? null, name: w.name, startedAt: Date.now(), by: "you" };
       setShared("swarm.runs", reg);
       closeOverlay(props().overlay);
     });
@@ -133,7 +138,7 @@ export default class SwarmStart extends View {
       .when(Boolean(this.error), (el) => el.child(div().text_size(12).text_color(t.ansi1).child(this.error)))
       .child(
         v_flex().gap(6).pt(8).border_t(1).border_color(t.border).text_size(12).text_color(t.muted)
-          .child(div().child(`Runs in ${short(this.from?.cwd) || "the home folder"}. Its pane opens under ${this.from ? `${this.from.terminal} in this tab` : "this tab"}.`))
+          .child(div().child(`Runs in ${(this.machine ? this.from?.cwd : short(this.from?.cwd)) || "the home folder"}${this.machine ? ` on ${this.machine}` : ""}. Its pane opens under ${this.from ? `${this.from.terminal} in this tab` : "this tab"}.`))
           .when(Boolean(agent), (el) => el.child(
             h_flex().id("swarm-report").gap(8).items_center().cursor_pointer()
               .on_click((_e, cx) => { this.report = !this.report; cx.notify(); })

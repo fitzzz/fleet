@@ -64,6 +64,39 @@ const BOOTSTRAP = `(function (host, argsJson) {
     }
   };
 
+  // Which errors came from an agent that failed, rather than from the script's own code.
+  const agentErrors = new WeakSet();
+  const agentError = (message) => {
+    const e = new Error(message);
+    agentErrors.add(e);
+    return e;
+  };
+
+  // FNV-1a over the seed's text, then mulberry32 and Fisher-Yates: the same order for the same seed,
+  // on every machine and every launch.
+  const { imul, floor } = Math;
+  const shuffle = (items, seed) => {
+    if (!Array.isArray(items)) throw new TypeError('shuffle() takes an array, then a seed');
+    if (typeof seed !== 'number' && typeof seed !== 'string') throw new TypeError('shuffle(): seed must be a number or a string');
+    const text = String(seed);
+    let state = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) state = imul(state ^ text.charCodeAt(i), 16777619);
+    const next = () => {
+      state = (state + 0x6d2b79f5) | 0;
+      let t = imul(state ^ (state >>> 15), 1 | state);
+      t = (t + imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const out = items.slice();
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = floor(next() * (i + 1));
+      const held = out[i];
+      out[i] = out[j];
+      out[j] = held;
+    }
+    return out;
+  };
+
   const call = (prompt, opts, detail) => new Promise((resolve, reject) => {
     if (typeof prompt !== 'string') throw new TypeError('agent() prompt must be a string');
     let json;
@@ -74,7 +107,7 @@ const BOOTSTRAP = `(function (host, argsJson) {
     }
     host.agent(prompt, json, detail,
       (text) => resolve(parse(text)),
-      (message) => reject(new Error(message)));
+      (message, failed) => reject(failed ? agentError(message) : new Error(message)));
   });
 
   const fanOut = (kind, count, work) => {
@@ -97,7 +130,7 @@ const BOOTSTRAP = `(function (host, argsJson) {
       try {
         return await thunks[i]();
       } catch (e) {
-        host.failure('parallel[' + i + ']', show(e));
+        host.failure('parallel[' + i + ']', show(e), agentErrors.has(e));
         return null;
       }
     });
@@ -115,7 +148,7 @@ const BOOTSTRAP = `(function (host, argsJson) {
         try {
           value = await stage(value, items[i], i);
         } catch (e) {
-          host.failure('pipeline[' + i + ']', show(e));
+          host.failure('pipeline[' + i + ']', show(e), agentErrors.has(e));
           return null;
         }
         if (value === null) return null;
@@ -130,6 +163,8 @@ const BOOTSTRAP = `(function (host, argsJson) {
     agentDetail: (prompt, opts) => call(prompt, opts, true),
     parallel,
     pipeline,
+    shuffle,
+    failures: () => parse(host.failures()),
     phase: (title) => host.phase(String(title)),
     log,
     args: parse(argsJson),

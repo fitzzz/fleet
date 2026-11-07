@@ -9,12 +9,29 @@ Every run has one engine process in its own hc terminal; agents are its children
 
 ## Install
 
-Needs Node 22 or later, `hc` on PATH, and for the UI a Herdr app started once.
-
 ```sh
+git clone git@github.com:fitzzz/swarm.git && cd swarm
 ./install.sh --dry-run        # prints every path it would create or change, and changes nothing
-./install.sh                  # [--base LAYOUT] [--key] [--no-app]
+./install.sh                  # [--base LAYOUT] [--key] [--no-app | --app-only]
 ```
+
+What each machine needs depends on what runs there:
+
+| The machine | Install | Needs |
+|---|---|---|
+| runs leads (Claude Code or Codex sessions that start workflows) | `./install.sh --no-app` | Node 22 or later with npm, git, `hc` on PATH, `claude` and/or `codex`; `bubblewrap` and `socat` for read-only Claude agents; network once, for `npm ci` |
+| has a Herdr window whose spaces are on other machines | `./install.sh --app-only` | Node 22 or later, git, `herdr-app` started once on this home |
+| both | `./install.sh` | all of the above |
+
+The window side finds swarm on each machine that has a space in the window: it runs `swarm` there through
+Herdr, which looks in that machine's `~/.local/bin` (measured: a machine reached by Herdr gets a PATH with
+`/usr/local/bin`, `/usr/bin`, mise's shims and `~/.local/bin`). A machine with no swarm stays quiet. Install the
+window side before a layout with the `swarm-bar` slot reaches a machine: until the mod is there, that slot
+shows "swarm-bar did not load" in red at the right of the tab bar. The rest of the window keeps working.
+
+Checked from a fresh `git clone` with no `node_modules`: on this machine with an empty home, and on another
+machine (Node 26, npm 11, hc 0.1.18, herdr-app 0.1.13) with `--no-app` and then `--app-only --key`. `npm ci`
+fetches 6 packages (3.7 MB); the scripts keep their executable bits.
 
 This is swarm's own setup. It creates three links and installs the Companion UI:
 
@@ -25,7 +42,7 @@ This is swarm's own setup. It creates three links and installs the Companion UI:
 | `~/.codex/skills/swarm` | link to `skill/`, so Codex has `$swarm` (`$CODEX_HOME` moves it) |
 | `~/.config/herdr-app/mods/swarm`, `swarm-bar`, `swarm-start` | the Companion mods, copied |
 | `~/.config/herdr-app/layouts/swarm.json` | the base layout (`--base`, default `main`) plus the tab-bar slot |
-| `~/.config/herdr-app/keys.json` | only with `--key`: ctrl-shift-r under `layout:swarm` |
+| `~/.config/herdr-app/keys.json` | only with `--key`: ctrl-shift-s under `global`, so it works in any layout |
 
 `$HERDR_APP_HOME` moves the last three. It checks every path before writing anything, refuses a path
 that exists and is not its own, and never writes inside `~/Bahamut`. Codex 0.166 reads user skills from

@@ -7,7 +7,7 @@ import { Fleet, harvestResults, loadConfig } from './agents.mjs';
 import { followEvents } from './hc.mjs';
 import { Journal, fold, readRows } from './journal.mjs';
 import { Lanes } from './keys.mjs';
-import { buildEnd, deliver, attentionSender } from './notify.mjs';
+import { buildEnd, deliver, attentionSender, modelsLine } from './notify.mjs';
 import { runInSandbox } from './sandbox.mjs';
 import { StateWriter, readJson, releaseLock, takeLock, writeJsonAtomic } from './state.mjs';
 
@@ -163,7 +163,7 @@ function writeOutcome(finalStatus, value, error) {
     duration_ms: endedAt - startedAt,
   };
   writeJsonAtomic(file('result.json'), { status, value: value ?? null, error, failures: fleet.failures, usage });
-  writeFileSync(file('end.txt'), buildEnd({ run, runDir, status, value, error, failures: fleet.failures, usage }), { mode: 0o600 });
+  writeFileSync(file('end.txt'), buildEnd({ run, runDir, status, value, error, failures: fleet.failures, usage, models: modelsLine(fleet.recs.map((r) => r.row)) }), { mode: 0o600 });
   try {
     state.flush();
   } catch (e) {
@@ -260,6 +260,14 @@ watch(runDir, (_, name) => {
 });
 readControl();
 
+// A failed agent inside parallel() or pipeline() has two rows in the end message, its own and the
+// slot's. failures() gives the script one, in an order that does not depend on who finished first.
+const echoes = new WeakSet();
+const scriptFailures = () => fleet.failures
+  .filter((f) => !echoes.has(f))
+  .map(({ label, reason }) => ({ label, reason }))
+  .sort((a, b) => a.label.localeCompare(b.label, 'en', { numeric: true }) || (a.reason < b.reason ? -1 : a.reason > b.reason ? 1 : 0));
+
 const timers = new Map();
 let nextTimer = 1;
 
@@ -269,19 +277,22 @@ const host = {
     try {
       fleet.call(prompt, JSON.parse(optsJson), detail).then(
         (value) => resolve(JSON.stringify(value ?? null)),
-        (e) => reject(e.message),
+        (e) => reject(e.message, true),
       );
     } catch (e) {
-      reject(e.message);
+      reject(e.message, false);
     }
   },
   fork: (kind, count) => lanes.fork(kind, count),
   inSlot: (fork, i, fn) => lanes.runSlot(fork, i, fn),
   join: (fork) => lanes.join(fork),
-  failure(label, reason) {
-    fleet.failures.push({ label, reason });
+  failure(label, reason, echo) {
+    const row = { label, reason };
+    fleet.failures.push(row);
+    if (echo) echoes.add(row);
     log(`${label}: ${reason}`);
   },
+  failures: () => JSON.stringify(scriptFailures()),
   phase(title) {
     if (currentPhase) {
       const previous = phases.find((p) => p.title === currentPhase);

@@ -102,6 +102,8 @@ it. Top-level `await` and `return` work. The returned value must be JSON and bec
 | `agentDetail(prompt, opts)` | Same agent, same cache entry. Returns `{result, terminal, worktree, branch, attempt}`. |
 | `parallel(thunks)` | Barrier over an array of functions. A thunk that throws gives `null`. Non-functions reject. |
 | `pipeline(items, ...stages)` | Each item flows through the stages on its own, no barrier. A stage receives `(prev, originalItem, index)`. A throw or `null` ends that item with `null`. |
+| `shuffle(items, seed)` | A new array in an order fixed by `seed` (a number or a string). The same seed always gives the same order, so a resume still hits the cache. Different seeds give different orders. |
+| `failures()` | `[{label, reason}]`: what has failed so far, one row per failure, sorted by label. See below. |
 | `phase(title)`, `log(message)` | Progress shown in status and in the UI. |
 | `args` | JSON copy of `--args`. |
 | `budget` | `{total:null, spent(){return 0}, remaining(){return Infinity}}`. Inert; present for portability. |
@@ -109,14 +111,38 @@ it. Top-level `await` and `return` work. The returned value must be JSON and bec
 | `setTimeout`, `clearTimeout`, `console` | Provided. `console` goes to `log`. |
 
 `opts` fields: `label`, `phase`, `schema`, `isolation: 'worktree'`, `profile`, `runner`, `model`,
-`effort`, `tier`, `sandbox`, `cwd`, `stallMs`, `permissions`. `stallMs` is how long an agent may write nothing to its
+`effort`, `tier`, `sandbox`, `cwd`, `stallMs`, `permissions`, `readOnly`. `stallMs` is how long an agent may write nothing to its
 transcript before it is restarted: default 600000, or `SWARM_STALL_MS` when the run was launched, and 0
 switches it off. It is not part of the cache key. `sandbox` is passed to Codex (`read-only`, `workspace-write`,
-`danger-full-access`); on any other runner it has no effect and says so in the log, so do not count on
-it to make a Claude agent read-only. Any other value is rejected. A Codex agent delivers its result by writing into
-the run directory through `--add-dir`, so keep it able to write there; prefer the default
-`workspace-write` and tell a reviewer in its prompt not to edit files. Claude Code's `agentType`, `disallowedTools`
+`danger-full-access`); on any other runner it has no effect and says so in the log. Any other value is
+rejected. It is not how to make an agent read-only: Codex's `read-only` ignores `--add-dir`, so the agent
+could not deliver its result. Use `readOnly: true`. Claude Code's `agentType`, `disallowedTools`
 and `bashCommandClamp` are accepted, logged and ignored, so its scripts keep running.
+
+**`readOnly: true`** runs an agent that can read and cannot write, on both vendors, and it can still deliver
+its result. It is part of the cache key only when set. It throws at the call with `permissions: 'bypass'`
+or a `sandbox` other than `read-only`. What each vendor gets, and what real Haiku low and Terra low agents
+did when told to write (Claude Code 2.1.318, Codex 0.166.0):
+
+| Tried | Claude | Codex |
+|---|---|---|
+| An edit tool | no such tool: only Bash, Read, WebFetch, WebSearch | `apply_patch` refused |
+| A shell redirect, in the working folder, `/tmp` or elsewhere | `Read-only file system` | `Read-only file system` |
+| A script it runs | `Read-only file system` | `Read-only file system` |
+| An MCP tool (these run outside any sandbox) | no MCP servers | no MCP servers, plugins or apps, except its built-in `codex_worktrees` |
+| `curl` from the shell | blocked | blocked |
+| `swarm return` | works: only its own agent folder is writable | works: only its own agent folder is writable |
+
+What it does not cover, measured: a Claude agent can still write in its own temp folder (`$TMPDIR`,
+`/tmp/claude-<uid>`), and Claude Code itself creates an empty `.claude/.cc-writes` in the working folder. A
+Codex agent keeps its built-in `codex_worktrees` tools, which have no off switch and which we did not test, so
+do not treat Codex as unable to make a worktree. The run logs a `flagged:` line for each. Both vendors keep their web tools, and each vendor's own session
+files are still written, as for any agent. A custom runner gets nothing: it logs `flagged: readOnly has no
+effect`. Only a Claude or Codex runner is read-only.
+
+A Claude read-only agent needs `bubblewrap` and `socat` on the machine; without them Claude refuses to start
+and the agent fails with that reason. It cannot run from a folder that holds swarm's run folder, such as your
+home folder: the call throws, so give it a `cwd`.
 
 Scripts have no `process`, `require`, `fetch`, `import()`, `eval`, `Function`, `WebAssembly` or
 `Temporal`. `Date.now()`, `Math.random()`, `new Date()`, `Date()` and `Intl.DateTimeFormat().format()`
@@ -124,6 +150,28 @@ with no date throw, because they would break resume; `new Date(value)` and forma
 fine. To use a time or a random value, pass it in through `args` or get it from an agent. Values cross
 into and out of `agent()` as JSON. Agents do the file and shell work; the script only
 decides what to ask next.
+
+**`failures()`.** `parallel()` and `pipeline()` give `null` for a failed item, as Claude Code does, and
+`failures()` says why, so a script can branch on it:
+
+```js
+const reviews = await parallel(files.map((f) => () => agent(`Review ${f}`, { label: `review:${f}` })));
+const limited = failures().filter((f) => /usage limit/.test(f.reason));
+if (limited.length) log(`${limited.length} reviews hit a usage limit`);
+```
+
+A failed agent's `label` is the one you gave it (else `agent-<index>`). A function of your own that throws
+inside `parallel` or `pipeline` is `parallel[i]` or `pipeline[i]`. A skipped agent is not a failure and is not
+listed. The rows are sorted by label, so their order does not depend on which agent finished first, and it is
+a copy: changing it changes nothing. On a resume a failed agent runs again and an agent that succeeded comes
+from the cache, so the list holds what failed in this launch; a result flagged the first time is listed again
+from the cache. Give agents labels if a script compares them, because `agent-<index>` follows call order. The
+`<failures>` block in the end message is a separate record and also has a row for each slot.
+
+**The end message** has one line saying what ran, grouped: `Models: 3 gpt-6.1-terra low, 1 claude-haiku-5-5 low`.
+It counts each agent that started, failed and cached ones too, under the model its vendor's own records name.
+Codex's records also name the effort; Claude's do not, so a Claude agent shows the effort swarm asked for. It stays
+one short line for any size of fleet, and is cut at 1000 bytes.
 
 Limits: 1000 `agent()` calls per run, cached ones included; 4096 items in one `parallel` or `pipeline`.
 Concurrency is `min(16, max(2, cpus-2))` unless `--concurrency` or the config says otherwise. Extra
@@ -331,17 +379,22 @@ return { filtered, unaccounted: ideas.map((i) => i.id).filter((id) => !seen.incl
 ### 5. Tournament
 
 When there are several acceptable answers and you need one winner. Several attempts, then judges compare
-them in pairs, and a final judge picks. Show judges the entries as X and Y, not by name or vendor. A
-missing attempt gives the other a walkover. Claude Code's *judge panel* is the one-round form: several
-attempts from different angles, scored by judges, the winner improved with the best of the rest.
+them in pairs, and a final judge picks. Show judges the entries as X and Y, not by name or vendor, and
+in an order that does not favour either: `shuffle()` with the judge's index as its seed. A missing attempt
+gives the other a walkover. Claude Code's *judge panel* is the one-round form: several attempts from different
+angles, each judge scoring them in `shuffle(attempts, judgeIndex)` order, the winner improved with the best
+of the rest.
 
 ```js
 const [a, b, c] = await parallel([CLAUDE, CODEX, CLAUDE].map((model, i) => () =>
   agent(`Write a one-line JSDoc summary for total(). ${NO_EDIT}`, { label: `attempt:${'ABC'[i]}`, schema: SUMMARY, ...model })));
-const judge = (x, y, label, model) => agent(`Pick the more accurate, then clearer, summary.\nX: ${x.summary}\nY: ${y.summary}`,
-  { label, schema: VERDICT, ...model }).then((v) => (v ? (v.winner === 'X' ? x : y) : null));
-const finalist = a && b ? await judge(a, b, 'judge:semi', CODEX) : a ?? b;
-const champion = finalist && c ? await judge(finalist, c, 'judge:final', CLAUDE) : finalist ?? c;
+const judge = (pair, label, model, seed) => {
+  const [x, y] = shuffle(pair, seed);
+  return agent(`Pick the more accurate, then clearer, summary.\nX: ${x.summary}\nY: ${y.summary}`,
+    { label, schema: VERDICT, readOnly: true, ...model }).then((v) => (v ? (v.winner === 'X' ? x : y) : null));
+};
+const finalist = a && b ? await judge([a, b], 'judge:semi', CODEX, 0) : a ?? b;
+const champion = finalist && c ? await judge([finalist, c], 'judge:final', CLAUDE, 1) : finalist ?? c;
 return { attempts: [a, b, c], champion };
 ```
 
@@ -378,8 +431,7 @@ return { stopReason, known };
   dropped and return why it stopped, as the examples above do.
 
 Not in swarm v1: `workflow()` to nest one workflow in another throws, so compose patterns inside one
-script. `budget` is inert. Scripts have no randomness, so pass a seed in `args` if judges should see
-entries in a shuffled order.
+script. `budget` is inert. `Math.random()` throws, because it would break resume; use `shuffle(items, seed)`.
 
 **Work that changes files in parallel** needs `isolation: 'worktree'`, otherwise agents overwrite each
 other. A worktree goes in `.herdr/worktrees/` in the repository. If the agent left it clean with no
@@ -403,9 +455,7 @@ merges over them:
 
 An `agent()` call resolves in this order: `opts.profile`, else the default above (its runner is
 `opts.runner`, else the vendor of `opts.model`, else yours). `opts.model`, `opts.effort` and `opts.tier`
-override on top. A `defaultProfile` set in config.json is used only when nothing names a vendor and your
-model is not known. `model: 'opus'`, `'sonnet'` or `'haiku'`
-with no runner selects Claude. An effort the vendor does not have is rejected instead of ignored:
+override on top. `model: 'opus'`, `'sonnet'` or `'haiku'` with no runner selects Claude. An effort the vendor does not have is rejected instead of ignored:
 Claude takes `low medium high xhigh max`, Codex `minimal low medium high xhigh`. Tier is `standard`,
 `fast` or `ultrafast`. Which tiers a model offers depends on the account's plan. Ultrafast on `gpt-6.1-sol`
 needs a `promax` account here, and a `pro` account drops it with only a startup warning. So each row has
