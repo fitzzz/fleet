@@ -75,7 +75,7 @@ export function project({ config = {}, runnerArgs = [], vendors = false, recover
       ...standIns,
       ...config.runners,
     },
-    recovery: { throttleSleepMs: 100, errorGraceMs: 200, limitMarginMs: 50, ...recovery },
+    recovery: { throttleSleepMs: 100, errorGraceMs: 200, limitMarginMs: 50, helperStartMs: 50, ...recovery },
     transcripts: { claudeProjects: join(dir, '.claude', 'projects'), codexHome: join(dir, '.codex') },
   };
   writeFileSync(join(cfg, 'swarm', 'config.json'), JSON.stringify(full));
@@ -219,6 +219,23 @@ export const startLead = async (p, steps, name = `lead-${process.pid}-${serial++
   const out = await hcJson(['run', '--bg', '--no-notify', '--name', name, '--cwd', p.work, '--', process.execPath, FAKE, promptFor(steps)]);
   return out.address;
 };
+// The last thing a launch does, after every agent of it has been ended and every send to the lead has
+// been made: its watcher removes the engine's record. From here nothing of that launch can act, and
+// a start still on its way is refused, since its parent is gone. So what has not happened by now
+// never will. Reached only when the record goes, however the engine ended.
+export const launchClosed = (engine) => until(async () => (await hc(['get', '--json', engine])).code !== 0, `the record of ${engine} to go`);
+
+// What reaches a terminal arrives in order, so once this key has arrived, so has anything typed before it.
+// A key and not hc send, which waits for a person to pause (about 5 s here).
+const F12 = '\x1b[24~';
+export async function typedSoFar(lead, path) {
+  const marks = () => (existsSync(path) ? readFileSync(path, 'utf8').split(F12).length - 1 : 0);
+  const before = marks();
+  const pressed = await hc(['keys', lead, 'f12']);
+  if (pressed.code !== 0) throw new Error(`could not press a key in the lead: ${pressed.stderr}`);
+  await until(() => marks() > before, 'the key to arrive');
+}
+
 export const endsIn = (path) => (existsSync(path) ? readFileSync(path, 'utf8').split('<swarm:end ').length - 1 : 0);
 
 // An hc stand-in for one test: the body runs first, then the real hc.

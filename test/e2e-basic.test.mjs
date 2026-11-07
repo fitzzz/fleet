@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { META, enginePid, finished, hcJson, launch, agentTerminals, endsIn, project, promptFor, readState, returns, rowWhen, sleep, startLead, turn, until } from './harness.mjs';
+import { META, SWARM, enginePid, finished, hcJson, launch, launchClosed, agentTerminals, endsIn, project, promptFor, readJournal, readState, returns, rowWhen, sleep, startLead, turn, typedSoFar, until } from './harness.mjs';
 
 const TIMEOUT = { timeout: 180000 };
 const lit = (value) => JSON.stringify(value);
@@ -215,10 +216,11 @@ return 1;`);
 test('config concurrency sets the limit', TIMEOUT, async () => {
   const p = project({ config: { concurrency: 1 } });
   const launched = await launch(p, `${META()}return await parallel([0, 1].map((i) => () => agent(${lit(promptFor(turn({ sleep: 600000 })))} + i)));`);
+  // Both calls were made before the first could start, so with room the second would be past queued.
   await rowWhen(launched, 0, 'working');
-  await sleep(300);
   assert.equal(readState(launched.runDir).agents[1].state, 'queued');
   assert.equal((await p.run(['stop', launched.runId])).code, 0);
+  assert.deepEqual(readJournal(launched.runDir).filter((r) => r.type === 'started').map((r) => r.index), [0]);
 });
 
 test('--wait exits nonzero on a failed run and on a lost engine', TIMEOUT, async () => {
@@ -241,23 +243,29 @@ test('--wait does not type the end message into the lead', TIMEOUT, async () => 
   const lead = await startLead(p, [{ logInput: input }, { status: 'idle' }]);
   const run = await p.run(['run', p.script('w.js', `${META()}return 'quiet';`), '--wait'], { env: { HC_TERMINAL_ID: lead } });
   assert.equal(run.stdout.trim(), 'quiet');
-  await sleep(1500);
+  const [runId] = readdirSync(p.runsRoot);
+  await launchClosed(JSON.parse(readFileSync(join(p.runsRoot, runId, 'run.json'), 'utf8')).engineTerminal);
+  await typedSoFar(lead, input);
   assert.equal(endsIn(input), 0);
 });
 
 test('watch follows a live run until it ends', TIMEOUT, async () => {
   const p = project();
   const gate = p.scratch('gate');
-  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(turn({ waitFile: gate }, { return: 'x' })))});`);
+  const finish = p.scratch('finish');
+  const steps = turn({ waitFile: gate }, { status: 'working', msg: 'second stretch' }, { waitFile: finish }, { return: 'x' });
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(steps))});`);
   await rowWhen(launched, 0, 'working');
-  const watching = p.run(['watch', launched.runId]);
-  let returned = false;
-  watching.then(() => { returned = true; });
-  await sleep(1200);
-  assert.equal(returned, false);
+  const watching = spawn(SWARM, ['watch', launched.runId], { env: { ...process.env, ...p.env }, cwd: p.work, stdio: ['ignore', 'pipe', 'ignore'] });
+  let stdout = '';
+  watching.stdout.on('data', (chunk) => { stdout += chunk; });
+  const ended = new Promise((done) => watching.once('close', done));
+  await until(() => /working/.test(stdout), 'its first view');
+  // A change made after that view: it shows only if watch is still following.
   writeFileSync(gate, 'go');
-  const { stdout } = await watching;
-  assert.match(stdout, /working/);
+  await until(() => /second stretch/.test(stdout), 'its view of what changed since');
+  writeFileSync(finish, 'go');
+  await ended;
   assert.match(stdout, /completed/);
 });
 

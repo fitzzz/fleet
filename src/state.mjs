@@ -1,4 +1,4 @@
-import { mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync, closeSync } from 'node:fs';
+import { linkSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -40,28 +40,62 @@ function pidAlive(pid, start) {
   return now === null || start === null || now === start;
 }
 
-export function lockOwner(runDir) {
-  const lock = readJson(join(runDir, 'lock'));
+const liveOwner = (path) => {
+  const lock = readJson(path);
   return lock && pidAlive(lock.pid, lock.start) ? lock : null;
-}
+};
 
-export function takeLock(runDir) {
-  const path = join(runDir, 'lock');
-  for (let tries = 0; tries < 2; tries++) {
-    try {
-      const fd = openSync(path, 'wx', 0o600);
-      writeFileSync(fd, JSON.stringify({ pid: process.pid, start: processStart(process.pid), at: Date.now() }));
-      closeSync(fd);
-      return;
-    } catch (e) {
-      if (e.code !== 'EEXIST') throw e;
-      const owner = lockOwner(runDir);
+export const lockOwner = (runDir) => liveOwner(join(runDir, 'lock'));
+
+// This one lock file, not whatever is at the path now.
+const fileId = (path) => {
+  try {
+    const { ino, mtimeMs } = statSync(path);
+    return `${ino}-${mtimeMs}`;
+  } catch {
+    return null;
+  }
+};
+
+// The lock is written first and linked into place, so it never exists without its owner in it, and
+// only one link can win. A dead owner's lock is replaced by rename, so the path is never empty for a
+// newcomer to link into, and only by whoever holds a claim named after that exact file. Several
+// engines can see the same dead lock, but one claim exists at a time, and its holder looks again
+// before replacing, so one that arrives late finds the lock has changed. A claim is itself a lock, so
+// one left by an engine that died here is taken over in the same way.
+function takeLockFile(path) {
+  const tmp = `${path}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify({ pid: process.pid, start: processStart(process.pid), at: Date.now() }), { mode: 0o600 });
+  try {
+    for (let tries = 0; tries < 8; tries++) {
+      try {
+        linkSync(tmp, path);
+        return;
+      } catch (e) {
+        if (e.code !== 'EEXIST') throw e;
+      }
+      const seen = fileId(path);
+      const owner = liveOwner(path);
       if (owner) throw new Error(`run is locked by a live engine (pid ${owner.pid})`);
-      unlinkSync(path);
+      if (!seen) continue;
+      const claim = `${path}.${seen}`;
+      takeLockFile(claim);
+      try {
+        if (fileId(path) === seen && !liveOwner(path)) {
+          renameSync(tmp, path);
+          return;
+        }
+      } finally {
+        rmSync(claim, { force: true });
+      }
     }
+  } finally {
+    rmSync(tmp, { force: true });
   }
   throw new Error('could not take the run lock');
 }
+
+export const takeLock = (runDir) => takeLockFile(join(runDir, 'lock'));
 
 export function releaseLock(runDir) {
   try {

@@ -1,15 +1,15 @@
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { accessSync, appendFileSync, constants, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { accessSync, appendFileSync, constants, existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { basename, delimiter, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { PROVIDERS, PlanError, checkPlan, defaultPlan, parsePlanFlags, readCatalog } from './accounts.mjs';
 import { ConfigError, SWARM_BIN, MAX_INVALID, PKG_ROOT, compileSchema, configPath, loadConfig, nameWithSuffix, terminalName } from './agents.mjs';
-import { HcError, hc, hcJson } from './hc.mjs';
+import { HcError, hc, hcJson, socketForbidden } from './hc.mjs';
 import { ScriptError, checkScript } from './meta.mjs';
 import { ENGINE_LOST, endStatus, sweep } from './notify.mjs';
-import { BUILTIN_STEP_DOWN, DEFAULT_EFFORT, FALLBACK_MODELS, detectLead, leadDefault } from './lead.mjs';
+import { BUILTIN_STEP_DOWN, DEFAULT_EFFORT, FALLBACK_MODELS, codexLeadTerminal, detectLead, leadDefault } from './lead.mjs';
 import { listSaved, saveWorkflow } from './registry.mjs';
 import { lockOwner, readJson, runsRoot, writeJsonAtomic } from './state.mjs';
 
@@ -49,13 +49,15 @@ function findProgram(name, override) {
 }
 
 // The core starts programs with its own environment, so what a launch finds is kept in run.json.
-function stallOption() {
-  const value = process.env.SWARM_STALL_MS;
+function windowOption(name, timer) {
+  const value = process.env[name];
   if (value === undefined || value === '') return null;
   const ms = Number(value);
-  if (!Number.isFinite(ms) || ms < 0) fail('SWARM_STALL_MS must be a number of milliseconds, 0 to switch the stall timer off');
+  if (!Number.isFinite(ms) || ms < 0) fail(`${name} must be a number of milliseconds, 0 to switch the ${timer} off`);
   return ms;
 }
+const stallOption = () => windowOption('SWARM_STALL_MS', 'stall timer');
+const toolStallOption = () => windowOption('SWARM_TOOL_STALL_MS', 'tool timer');
 
 // The accounts each provider runs on. A provider named with --accounts or in config.json gets those,
 // checked before anything starts. Any other gets agent-accounts' own choice, read afresh at every
@@ -87,6 +89,14 @@ async function checkedAccounts(named, known, config) {
 }
 
 // SWARM_CALL can be unset by a worker; the swarm.call label is held by core.
+// Everything below reads its lead from HC_TERMINAL_ID. In a Codex lead's shell it may be missing or another pane's.
+async function settleLead(command) {
+  if (!process.env.CODEX_THREAD_ID) return;
+  const lead = await codexLeadTerminal({ command, config: loadConfig() });
+  if (lead) process.env.HC_TERMINAL_ID = lead;
+  else delete process.env.HC_TERMINAL_ID;
+}
+
 async function refuseFromWorker() {
   const refuse = () => fail('swarm run and resume are not available from a workflow agent. Do the work yourself, or return and let the lead decide.');
   if (process.env.SWARM_CALL) refuse();
@@ -230,12 +240,27 @@ function describeDefaults(run) {
 
 const defaultsJson = (run) => ({ leadModel: run.leadModel, agents: run.agentDefaults });
 
-const tellNoNotice = (runId) => process.stderr.write(`swarm: this terminal's program does not report status, so nothing will be typed into it when the run ends. Follow it with: swarm status ${runId}, swarm watch ${runId}, or run with --wait.\n`);
+// Said to the lead at launch, in the output it reads: Codex's own instructions tell it to set up a watcher otherwise.
+function tellEnd(run) {
+  const follow = `Follow it with: swarm status ${run.id}, swarm watch ${run.id}, or run with --wait.`;
+  if (run.notify) process.stderr.write(`swarm: when the run ends, <swarm:end> is typed into this session's terminal (${run.lead}) and starts a new turn. Do not wait for it: no codex-job, no swarm watch, no polling. Carry on, or end your turn.\n`);
+  else if (run.lead) process.stderr.write(`swarm: this terminal's program does not report status, so nothing will be typed into it when the run ends. ${follow}\n`);
+  else if (process.env.CODEX_THREAD_ID) process.stderr.write(`swarm: could not tell which terminal this Codex session is in, so nothing will be typed into it when the run ends. ${follow}\n`);
+}
+
+const pidNamespace = () => readlinkSync('/proc/self/ns/pid');
+
+// Codex's sandbox has its own pid namespace, so from there the engine's pid looks dead (a lead was told a live
+// run was killed, and resumed it). There only the lock file itself can be read.
+function engineHeld(runDir) {
+  const launchedIn = readJson(join(runDir, 'run.json'))?.pidNamespace;
+  return launchedIn && launchedIn !== pidNamespace() ? existsSync(join(runDir, 'lock')) : Boolean(lockOwner(runDir));
+}
 
 // The engine records its terminal right after taking the lock, so a known terminal with no
 // live lock and no outcome means it was lost, not that it has yet to start.
 function engineLost(runDir) {
-  return Boolean(readJson(join(runDir, 'run.json'))?.engineTerminal) && !lockOwner(runDir) && !existsSync(join(runDir, 'result.json'));
+  return Boolean(readJson(join(runDir, 'run.json'))?.engineTerminal) && !engineHeld(runDir) && !existsSync(join(runDir, 'result.json'));
 }
 
 async function cmdRun(argv) {
@@ -245,6 +270,7 @@ async function cmdRun(argv) {
     accounts: { type: 'string', multiple: true }, request: { type: 'string' },
   }, 1);
   refuseIfDisabled();
+  await settleLead(`swarm run ${o._[0] === '-' ? '' : o._[0]}`);
   await refuseFromWorker();
   const cwd = resolve(o.cwd ?? process.cwd());
   const config = loadConfig();
@@ -252,6 +278,7 @@ async function cmdRun(argv) {
   const meta = checkScript(source);
   const checked = await checkedAccounts({ ...config.accounts, ...parsePlanFlags(o.accounts) }, undefined, config);
   const stallMs = stallOption();
+  const toolStallMs = toolStallOption();
   let scriptArgs = null;
   if (o.args !== undefined) {
     try {
@@ -277,6 +304,7 @@ async function cmdRun(argv) {
     request: o.request?.trim() || null,
     notify: await leadWantsNotice(process.env.HC_TERMINAL_ID, o.wait),
     engineTerminal: null,
+    pidNamespace: pidNamespace(),
     scriptSha256: createHash('sha256').update(source).digest('hex'),
     version: VERSION,
     args: scriptArgs,
@@ -286,6 +314,7 @@ async function cmdRun(argv) {
     hcPath: findProgram('hc', process.env.SWARM_HC),
     ...checked,
     stallMs,
+    toolStallMs,
     ...(await leadDefaults(process.env.HC_TERMINAL_ID, config)),
   };
   run.agentDefaults = describeDefaults(run);
@@ -294,13 +323,14 @@ async function cmdRun(argv) {
   const terminal = await launchEngine(runDir, run);
   process.stderr.write(`${run.notice}\n`);
   if (o.wait) return waitAndPrint(runDir, o.json);
-  if (run.lead && !run.notify) tellNoNotice(id);
+  tellEnd(run);
   printJson({ status: 'async_launched', runId: id, terminal, scriptPath, runDir, notify: run.notify, notice: run.notice, defaults: defaultsJson(run) });
 }
 
 async function cmdResume(argv) {
   const o = args(argv, { script: { type: 'string' }, wait: { type: 'boolean' }, json: { type: 'boolean' } }, 1);
   refuseIfDisabled();
+  await settleLead(`swarm resume ${o._[0]}`);
   await refuseFromWorker();
   const runDir = runDirOf(o._[0]);
   const owner = lockOwner(runDir);
@@ -323,6 +353,7 @@ async function cmdResume(argv) {
   const config = loadConfig(run.configPath);
   Object.assign(run, await checkedAccounts(run.namedAccounts ?? run.accounts ?? {}, run.agentAccountsPath, config));
   run.stallMs = stallOption() ?? run.stallMs;
+  run.toolStallMs = toolStallOption() ?? run.toolStallMs;
   run.lead = process.env.HC_TERMINAL_ID ?? run.lead;
   run.notify = await leadWantsNotice(run.lead, o.wait);
   // A resume from somewhere the lead's model cannot be read keeps the launch's default, so cached
@@ -332,6 +363,7 @@ async function cmdResume(argv) {
   else run.leadModel = { ...run.leadModel, reason: `kept from the earlier launch: ${now.leadModel.reason}` };
   run.agentDefaults = describeDefaults(run);
   run.engineTerminal = null;
+  run.pidNamespace = pidNamespace();
   run.version = VERSION;
   run.notice = launchNotice(run, 'resumed');
   writeJsonAtomic(join(runDir, 'run.json'), run);
@@ -342,7 +374,7 @@ async function cmdResume(argv) {
   const terminal = await launchEngine(runDir, run);
   process.stderr.write(`${run.notice}\n`);
   if (o.wait) return waitAndPrint(runDir, o.json);
-  if (run.lead && !run.notify) tellNoNotice(run.id);
+  tellEnd(run);
   printJson({ status: 'async_launched', runId: run.id, terminal, scriptPath, runDir, notify: run.notify, notice: run.notice, defaults: defaultsJson(run) });
 }
 
@@ -364,7 +396,7 @@ function describe(runDir) {
     notice: run.notice ?? null,
     request: run.request ?? null,
     summary: readJson(join(runDir, 'summary.json'))?.text ?? null,
-    engineAlive: Boolean(lockOwner(runDir)),
+    engineAlive: engineHeld(runDir),
     runDir,
     end: endStatus(runDir, run),
   };
@@ -631,17 +663,34 @@ const USAGE = `swarm ${VERSION}: dynamic workflows for herdr-core, any agent
   swarm --skill                       authoring reference for agents
 `;
 
+// Codex's sandbox lets none of this work: no socket to the core, the run folders read-only. Said first and
+// plainly, because the raw error (ENOENT on a mkdir, "cannot start core") tells a lead nothing.
+const outsideSandbox = (name, command) => async (argv) => {
+  const writable = () => {
+    try {
+      mkdirSync(runsRoot(), { recursive: true });
+      accessSync(runsRoot(), constants.W_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const blocked = (await socketForbidden()) ? "the connection to Herdr's core" : writable() ? null : `writing to ${runsRoot()}`;
+  if (blocked) fail(`swarm ${name} cannot work inside this sandbox: it blocks ${blocked}. Nothing was changed. Run the same command again outside it: from Codex, with sandbox_permissions: "require_escalated". Do not wrap it in codex-job or systemd.`);
+  return command(argv);
+};
+
 const COMMANDS = {
-  run: cmdRun,
-  resume: cmdResume,
+  run: outsideSandbox('run', cmdRun),
+  resume: outsideSandbox('resume', cmdResume),
   ls: cmdLs,
   status: cmdStatus,
   watch: cmdWatch,
   result: cmdResult,
-  summary: cmdSummary,
-  stop: cmdStop,
-  skip: (argv) => cmdAgentOp('skip', argv),
-  retry: (argv) => cmdAgentOp('retry', argv),
+  summary: outsideSandbox('summary', cmdSummary),
+  stop: outsideSandbox('stop', cmdStop),
+  skip: outsideSandbox('skip', (argv) => cmdAgentOp('skip', argv)),
+  retry: outsideSandbox('retry', (argv) => cmdAgentOp('retry', argv)),
   return: cmdReturn,
   save: cmdSave,
   saved: cmdSaved,

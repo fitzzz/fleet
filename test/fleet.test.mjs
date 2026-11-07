@@ -115,9 +115,9 @@ test('both the status and the turn event of one turn end give one turn end', asy
   status('done');
   fleet.onEvent({ terminal: 't1', type: 'turn', data: { turn: 1, state: 'done' } });
   await until(() => calls('send').length === 1, 'the nudge');
-  await sleep(100);
-  assert.equal(calls('send').length, 1);
+  // Events are handled as they are delivered, and a second turn end would start closing right there.
   assert.equal(fleet.recs[0].closing, false);
+  assert.equal(calls('send').length, 1);
 });
 
 test('a snapshot does not count a turn end already handled, when its turn event was lost', async () => {
@@ -128,10 +128,9 @@ test('a snapshot does not count a turn end already handled, when its turn event 
   status('done');
   await until(() => calls('send').length === 1, 'the nudge');
   fleet.onSnapshot([snapshotRow({ turn: 1, status: { state: 'done' } })]);
-  await sleep(100);
+  assert.equal(fleet.recs[0].closing, false);
   assert.equal(calls('kill').length, 0);
   assert.equal(fleet.recs[0].row.state, 'working');
-  assert.equal(fleet.recs[0].closing, false);
 });
 
 test('blocked counts as leaving working: a later snapshot at that turn is no new turn end', async () => {
@@ -141,13 +140,12 @@ test('blocked counts as leaving working: a later snapshot at that turn is no new
   status('working');
   status('blocked');
   fleet.onSnapshot([snapshotRow({ turn: 1, status: { state: 'blocked' } })]);
-  await sleep(50);
   assert.equal(fleet.recs[0].row.state, 'blocked');
   status('working');
   status('done');
   await until(() => calls('send').length === 1, 'the nudge');
   fleet.onSnapshot([snapshotRow({ turn: 2, status: { state: 'done' } })]);
-  await sleep(100);
+  assert.equal(fleet.recs[0].closing, false);
   assert.equal(calls('kill').length, 0);
 });
 
@@ -167,7 +165,6 @@ test('turn ends seen only in snapshots are counted once each', async () => {
   fleet.onSnapshot([snapshotRow({ turn: 1, status: { state: 'done' } })]);
   await until(() => calls('send').length === 1, 'the nudge');
   fleet.onSnapshot([snapshotRow({ turn: 1, status: { state: 'done' } })]);
-  await sleep(50);
   assert.equal(fleet.recs[0].closing, false);
   fleet.onSnapshot([snapshotRow({ turn: 2, status: { state: 'done' } })]);
   assert.equal(await value, 'screen');
@@ -178,7 +175,8 @@ test('startup idle in a snapshot at turn 0 is not a turn end', async () => {
   fleet.call('p', {}, false);
   await started();
   fleet.onSnapshot([snapshotRow({ status: { state: 'idle' } })]);
-  await sleep(100);
+  assert.equal(fleet.recs[0].nudged, false);
+  assert.equal(fleet.recs[0].closing, false);
   assert.equal(calls('send').length, 0);
 });
 
@@ -199,11 +197,14 @@ for (const [what, record] of [
 
 for (const word of ['working', 'blocked']) {
   test(`a valid result stays open while a snapshot shows ${word}`, async () => {
-    const { fleet, returned, started } = harness();
+    const { fleet, calls, returned, started } = harness();
     fleet.call('p', {}, false);
     await started();
     returned('on disk');
     fleet.onSnapshot([snapshotRow({ status: { state: word } })]);
+    assert.equal(fleet.recs[0].closing, false);
+    // The result file's own check asks core, and it says working.
+    await until(() => calls('get').length >= 1, 'the check of the result file');
     await sleep(100);
     assert.equal(fleet.recs[0].closing, false);
   });
@@ -232,7 +233,9 @@ test('events of a terminal nobody is starting are not held', async () => {
   await until(() => calls('run').length === 1, 'hc run');
   writeFileSync(gate, 'go');
   await started();
-  await sleep(100);
+  // What is held is applied the moment the terminal is known, so a held turn end would have nudged by now.
+  assert.equal(fleet.recs[0].nudged, false);
+  assert.equal(fleet.recs[0].closing, false);
   assert.equal(calls('send').length, 0);
 });
 

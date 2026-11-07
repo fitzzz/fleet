@@ -2,6 +2,7 @@
 // so which model a workflow's agents get when a call names none. Rules: docs/DESIGN.md, D19.
 import { existsSync, readFileSync, readdirSync, readlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { hc, hcJson } from './hc.mjs';
 import { claudeProjectsDir, codexSqliteHome, codexThreadId, findClaudeTranscript, findCodexRollout } from './progress.mjs';
 
 // Stated by Fitz: a lead on one of these hands agent work to the model it names.
@@ -160,6 +161,62 @@ export function detectLead({ selfPid = process.pid, terminalPids = [], config = 
     return { vendor: 'codex', pid: null, model, source: rollout, ...(model ? {} : { reason: `no model in ${rollout} yet` }) };
   }
   return { vendor: null, model: null, reason: terminalPids.length ? 'no Claude Code or Codex process found for the lead' : 'no lead terminal' };
+}
+
+// How much of a prompt identifies a pane: long enough not to be chance, short enough to fit a narrow pane's
+// first line. A shorter prompt ("yes") says nothing.
+const PROMPT_CHARS = 48;
+const MIN_MARK_CHARS = 12;
+const squeeze = (text) => text.replace(/\s+/g, '');
+
+// What only the lead's own pane should show now, with whitespace removed because the pane wraps it.
+export function codexLeadMarks(prompt, command) {
+  return [prompt && squeeze(prompt).slice(0, PROMPT_CHARS), command && squeeze(command)].filter((mark) => mark?.length >= MIN_MARK_CHARS);
+}
+
+// The one pane showing the most marks. A tie is not an answer: a wrong pick types into someone else's agent.
+export function pickCodexLead(panes, marks) {
+  const scored = panes.map(({ address, text }) => {
+    const shown = squeeze(text);
+    return { address, score: marks.filter((mark) => shown.includes(mark)).length };
+  });
+  const best = Math.max(0, ...scored.map((pane) => pane.score));
+  const top = scored.filter((pane) => pane.score === best);
+  return best > 0 && top.length === 1 ? top[0].address : null;
+}
+
+const isCodexDaemon = (pid) => {
+  try {
+    return readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').includes('app-server');
+  } catch {
+    return false;
+  }
+};
+
+// The terminal a `swarm` run by a Codex lead belongs to. Codex normally runs a lead's commands under its shared app-server
+// daemon, not under the pane, so they get the daemon's environment: no HC_TERMINAL_ID, or the one of the pane
+// that happened to start the daemon (both measured, Codex 0.166). With CODEX_THREAD_ID set, HC_TERMINAL_ID
+// therefore counts only if that terminal's program is an ancestor, as with `codex --no-daemon`. Nothing links a
+// thread to a pane, so otherwise the pane is recognised by what it shows: a Codex pane in mid-turn with this
+// thread's latest prompt or this very command on its screen.
+export async function codexLeadTerminal({ command, config = {}, env = process.env, selfPid = process.pid }) {
+  const claimed = env.HC_TERMINAL_ID;
+  const thread = env.CODEX_THREAD_ID;
+  if (claimed) {
+    const record = await hcJson(['get', claimed]).catch(() => null);
+    // The daemon can be a child of the pane that started it, so whatever is above the daemon does not count.
+    const ancestors = candidatePids(selfPid, []);
+    const daemon = ancestors.findIndex(isCodexDaemon);
+    const ours = daemon < 0 ? ancestors : ancestors.slice(0, daemon);
+    if (record && [record.pid, record.foreground?.pid].some((pid) => ours.includes(pid))) return claimed;
+  }
+  const rollout = codexRolloutById(thread, codexSqliteHome(config)) ?? (env.CODEX_HOME ? codexRolloutById(thread, env.CODEX_HOME) : null);
+  const prompt = rollout && lastMatch(readFileSync(rollout, 'utf8'), '"UserMessage"', (row) => (row.payload?.item?.type === 'UserMessage' ? row.payload.item.content?.find((part) => part.text)?.text : null));
+  const marks = codexLeadMarks(prompt, command);
+  const { terminals } = await hcJson(['ls']).catch(() => ({ terminals: [] }));
+  const busy = terminals.filter((t) => t.agent === 'codex' && ['working', 'blocked'].includes(t.status));
+  const panes = await Promise.all(busy.map(async ({ address }) => ({ address, text: await hc(['read', address, '--lines', '2000']).catch(() => '') })));
+  return pickCodexLead(panes, marks);
 }
 
 // What an agent() with no profile, runner or model gets: the lead's model, stepped down when the map

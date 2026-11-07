@@ -8,11 +8,11 @@ import { AccountPool, PlanError, accountArgv, accountEnv, checkPlan, defaultPlan
 import { CODEX_AGENT_INSTRUCTIONS, buildHcRunArgv, buildRunnerArgv, framePrompt, harvestResults, loadConfig, nameWithSuffix, resolveProfile, runnerProvider, terminalName } from '../src/agents.mjs';
 import { hc, followEvents } from '../src/hc.mjs';
 import { Journal, fold, readRows } from '../src/journal.mjs';
-import { leadDefault } from '../src/lead.mjs';
+import { codexLeadMarks, leadDefault, pickCodexLead } from '../src/lead.mjs';
 import { Lanes, agentKey, canonicalJson, canonicalOpts } from '../src/keys.mjs';
 import { ScriptError, checkScript, parseScript, renameMeta, scanDeterminism } from '../src/meta.mjs';
 import { buildEnd, deliver, endStatus, modelsLine } from '../src/notify.mjs';
-import { TranscriptWatch, codexThreadId, findClaudeTranscript, findCodexRollout, parseResetText } from '../src/progress.mjs';
+import { TranscriptWatch, codexThreadId, findClaudeTranscript, findCodexRollout, parseResetText, processesUnder, toolWorked } from '../src/progress.mjs';
 import { runInSandbox } from '../src/sandbox.mjs';
 import { serializeState } from '../src/state.mjs';
 
@@ -1381,4 +1381,127 @@ test('the cache key changes with bypass and stays as it was without it', () => {
   const wild = resolveProfile({ profile: 'opus', permissions: 'bypass' }, config);
   assert.notEqual(canonicalOpts({}, plain), canonicalOpts({}, wild));
   assert.ok(!canonicalOpts({}, plain).includes('permissions'));
+});
+
+// What toolWorked is given: pid -> when it started and what it has used. Helpers started before 100 s.
+const usage = (startedAt, cpu = 0, io = 0) => ({ name: 'p', startedAt, cpu, io });
+test('tool work: any change in what the tool started is work', () => {
+  const tool = usage(100, 5, 50);
+  const worked = (before, after) => toolWorked(new Map(before), new Map(after), 100, 60000);
+  assert.equal(worked([[1, tool]], [[1, tool]]), false);
+  assert.equal(worked([[1, tool]], [[1, { ...tool, cpu: 6 }]]), true);
+  assert.equal(worked([[1, tool]], [[1, { ...tool, io: 51 }]]), true);
+  assert.equal(worked([[1, tool]], [[1, tool], [2, usage(120)]]), true, 'a new process');
+  assert.equal(worked([[1, tool], [2, usage(120)]], [[1, tool]]), true, 'one that ended');
+});
+
+test('tool work: a helper counts only when it works hard', () => {
+  const server = usage(50, 500, 5000);
+  const worked = (after) => toolWorked(new Map([[1, server]]), new Map([[1, after]]), 100, 60000);
+  assert.equal(worked(server), false);
+  assert.equal(worked({ ...server, io: 9000 }), false, 'an idle server reads and writes');
+  // 1% of the 60 s between looks is 600 ms, which is 60 ticks.
+  assert.equal(worked({ ...server, cpu: 559 }), false);
+  assert.equal(worked({ ...server, cpu: 560 }), true);
+  assert.equal(toolWorked(new Map([[1, server]]), new Map(), 100, 60000), false, 'one that ended says nothing about the tool');
+});
+
+test('processesUnder finds what runs under a process, not the process itself', async () => {
+  const { spawn } = await import('node:child_process');
+  const parent = spawn('sh', ['-c', 'sleep 30 & echo $!; wait'], { stdio: ['ignore', 'pipe', 'ignore'] });
+  const child = await new Promise((done) => parent.stdout.once('data', (data) => done(Number(data))));
+  const found = processesUnder(parent.pid);
+  parent.kill('SIGKILL');
+  process.kill(child, 'SIGKILL');
+  assert.deepEqual([...found.keys()], [child]);
+  assert.equal(found.get(child).name, 'sleep');
+  assert.equal(typeof found.get(child).startedAt, 'number');
+  assert.equal(processesUnder(2 ** 22 + 1), null, 'a process that is not there');
+});
+
+test('processesUnder is not put off by threads ending as it looks', async () => {
+  const { spawn } = await import('node:child_process');
+  const churn = "const { Worker } = require('worker_threads'); setInterval(() => new Worker('1', { eval: true }), 2); require('child_process').spawn('sleep', ['30'], { stdio: 'ignore' });";
+  const parent = spawn(process.execPath, ['-e', churn], { stdio: 'ignore' });
+  let found = new Map();
+  for (let waited = 0; found?.size === 0 && waited < 5000; waited += 20) {
+    await new Promise((done) => setTimeout(done, 20));
+    found = processesUnder(parent.pid) ?? new Map();
+  }
+  const child = [...found.keys()][0];
+  try {
+    assert.equal(found.size, 1);
+    for (const end = Date.now() + 1000; Date.now() < end;) assert.deepEqual([...processesUnder(parent.pid).keys()], [child]);
+  } finally {
+    parent.kill('SIGKILL');
+    if (child) process.kill(child, 'SIGKILL');
+  }
+});
+
+test('transcript: Codex only asking about a command is not work, and anything it does is', () => {
+  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'poll-'));
+  const path = join(dir, 'rollout.jsonl');
+  writeFileSync(path, '');
+  const watch = new TranscriptWatch('codex', path);
+  const worked = (...rows) => {
+    const before = watch.work;
+    appendFileSync(path, rows.map((row) => `${JSON.stringify(row)}\n`).join(''));
+    watch.read();
+    return watch.work > before;
+  };
+  const item = (payload) => ({ type: 'response_item', payload });
+  const call = (id, name, field) => item({ type: 'custom_tool_call', call_id: id, name, ...field });
+  assert.equal(worked(item({ type: 'message', role: 'assistant', content: [] })), true);
+  assert.equal(worked(call('a', 'exec', { input: 'text(await tools.exec_command({cmd:"make"}))' })), true);
+  assert.equal(worked(item({ type: 'custom_tool_call_output', call_id: 'a', output: 'Script running with cell ID 3' })), true);
+  assert.equal(watch.polling, false);
+  assert.equal(worked(item({ type: 'function_call', call_id: 'b', name: 'wait', arguments: '{"cell_id":"3"}' })), false);
+  assert.equal(watch.polling, true);
+  assert.equal(worked(item({ type: 'function_call_output', call_id: 'b', output: 'Script running' }), { type: 'event_msg', payload: { type: 'token_count' } }, item({ type: 'reasoning' }), item({ type: 'message', role: 'assistant', content: [] })), false);
+  for (const input of ['const r = await tools.write_stdin({session_id:1,chars:"",yield_time_ms:60000}); text(JSON.stringify(r));', "await tools.write_stdin({session_id:1, chars: ''})", 'text(await tools.write_stdin({session_id:1}))']) {
+    assert.equal(worked(call('c', 'exec', { input }), item({ type: 'custom_tool_call_output', call_id: 'c', output: 'still' })), false, input);
+  }
+  // Typing into a command, or doing more than asking, is doing something.
+  for (const input of ['await tools.write_stdin({session_id:1,chars:"y\\n"})', 'await tools.write_stdin({session_id:1,chars:""}); await tools.exec_command({cmd:"ls"})']) {
+    assert.equal(worked(call('d', 'exec', { input })), true, input);
+    assert.equal(watch.polling, false);
+    worked(call('e', 'wait', {}));
+    assert.equal(watch.polling, true);
+  }
+  assert.equal(worked(item({ type: 'message', role: 'user', content: [] })), true, 'a message from outside');
+  assert.equal(watch.polling, false);
+  worked(call('f', 'sleep', {}));
+  assert.equal(watch.polling, true);
+  assert.equal(worked({ type: 'event_msg', payload: { type: 'task_complete' } }), true);
+  assert.equal(watch.polling, false);
+});
+
+test('transcript: every Claude row is work, and the first row with a time says when the transcript began', () => {
+  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'poll-'));
+  const path = join(dir, 'c.jsonl');
+  writeFileSync(path, '');
+  const watch = new TranscriptWatch('claude', path);
+  appendFileSync(path, `${JSON.stringify({ type: 'mode' })}\n${JSON.stringify({ type: 'assistant', timestamp: '2026-11-07T19:57:12.164Z', message: { content: [{ type: 'tool_use', id: 't' }] } })}\n${JSON.stringify({ type: 'user', timestamp: '2026-11-07T19:57:20.000Z', message: { content: [{ type: 'tool_result', tool_use_id: 't' }] } })}\n`);
+  watch.read();
+  assert.equal(watch.work, 3);
+  assert.equal(watch.tools.size, 0);
+  assert.equal(watch.firstRowAt, Date.parse('2026-11-07T19:57:12.164Z'));
+});
+
+test('a Codex lead is the one pane showing the most of its prompt and command, and a tie is no answer', () => {
+  const prompt = '$swarm Tournament: have one Claude and two Codex agents each write a paragraph';
+  const marks = codexLeadMarks(prompt, 'swarm run /work/tournament.js');
+  // A pane wraps long lines and indents them; the command is whole, the prompt only its start.
+  const lead = { address: 't1', text: '> $swarm Tournament: have one Claude and\n  two Codex agents each write a paragraph\n• Running swarm run\n  /work/tournament.js --request x' };
+  const samePrompt = { address: 't2', text: `> ${prompt}` };
+  const stranger = { address: 't3', text: '> something else' };
+  assert.equal(pickCodexLead([lead, samePrompt, stranger], marks), 't1');
+  assert.equal(pickCodexLead([samePrompt, stranger], marks), 't2');
+  assert.equal(pickCodexLead([samePrompt, { ...samePrompt, address: 't4' }], marks), null);
+  assert.equal(pickCodexLead([stranger], marks), null);
+  assert.equal(pickCodexLead([], marks), null);
+  assert.equal(pickCodexLead([stranger], []), null);
+  // Too short to say whose it is.
+  assert.deepEqual(codexLeadMarks('yes', null), []);
+  assert.deepEqual(codexLeadMarks(null, 'swarm run '), []);
 });

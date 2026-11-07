@@ -8,7 +8,7 @@ import Ajv from 'ajv';
 import { PlanError, accountArgv, accountEnv, writerLockClear } from './accounts.mjs';
 import { CONTROL_LIMIT_MS, HcError, hc, hcJson } from './hc.mjs';
 import { agentKey, canonicalOpts } from './keys.mjs';
-import { TranscriptWatch, claudeProjectsDir, codexSqliteHome, codexThreadId, findClaudeTranscript, findCodexRollout } from './progress.mjs';
+import { TranscriptWatch, claudeProjectsDir, codexSqliteHome, codexThreadId, findClaudeTranscript, findCodexRollout, processesUnder, secondsSinceBoot, toolWorked } from './progress.mjs';
 import { DEFAULT_EFFORT, FALLBACK_MODELS } from './lead.mjs';
 import { configHome, readJson } from './state.mjs';
 
@@ -19,6 +19,7 @@ export const MAX_CALLS = 1000;
 export const MAX_INVALID = 5;
 export const MAX_RESTARTS = 5;
 export const DEFAULT_STALL_MS = 600000;
+export const DEFAULT_TOOL_STALL_MS = 1800000;
 const THROTTLED_UNDER_TOKENS = 50;
 // A gap between polls this many times their interval means the engine or the machine was frozen.
 const FROZEN_POLLS = 5;
@@ -81,7 +82,7 @@ const TIERS = { standard: 'default', fast: 'priority', ultrafast: 'ultrafast' };
 const CLAUDE_ALIASES = ['opus', 'sonnet', 'haiku'];
 const SANDBOXES = ['read-only', 'workspace-write', 'danger-full-access'];
 const PERMISSIONS = ['default', 'bypass'];
-const KNOWN_OPTS = ['label', 'phase', 'schema', 'isolation', 'profile', 'runner', 'model', 'effort', 'tier', 'sandbox', 'cwd', 'stallMs', 'permissions', 'readOnly'];
+const KNOWN_OPTS = ['label', 'phase', 'schema', 'isolation', 'profile', 'runner', 'model', 'effort', 'tier', 'sandbox', 'cwd', 'stallMs', 'toolStallMs', 'permissions', 'readOnly'];
 // Accepted so Claude Code workflow scripts run unchanged; they have no effect here.
 const IGNORED_OPTS = ['agentType', 'disallowedTools', 'bashCommandClamp'];
 
@@ -89,7 +90,9 @@ const BUILTIN_CONFIG = {
   concurrency: null,
   accounts: null,
   // How long the recovery paths sit still. Tests shrink these; nothing else should need to.
-  recovery: { throttleSleepMs: 45000, errorGraceMs: 30000, limitMarginMs: 30000, listLimitMs: CONTROL_LIMIT_MS, listMemoMs: 30000 },
+  // helperStartMs: an agent's own helpers have started by this long after its first transcript row, and its first
+  // command has not. Measured: helpers up to 0.04 s after it, the first command from about 1 s (a row at 1.4 s, less the 0.4 s it can trail).
+  recovery: { throttleSleepMs: 45000, errorGraceMs: 30000, limitMarginMs: 30000, listLimitMs: CONTROL_LIMIT_MS, listMemoMs: 30000, helperStartMs: 500 },
   transcripts: {},
   profiles: {
     opus: { runner: 'claude', model: 'claude-opus-5-5', effort: 'medium' },
@@ -311,6 +314,9 @@ function checkOpts(opts) {
   if (opts.stallMs !== undefined && !(Number.isFinite(opts.stallMs) && opts.stallMs >= 0)) {
     throw new TypeError('agent(): stallMs must be a number of milliseconds, 0 to switch the stall timer off');
   }
+  if (opts.toolStallMs !== undefined && !(Number.isFinite(opts.toolStallMs) && opts.toolStallMs >= 0)) {
+    throw new TypeError('agent(): toolStallMs must be a number of milliseconds, 0 to switch the tool timer off');
+  }
   if (opts.sandbox !== undefined && !SANDBOXES.includes(opts.sandbox)) {
     throw new TypeError(`agent(): unknown sandbox "${opts.sandbox}". Allowed: ${SANDBOXES.join(' ')}`);
   }
@@ -334,11 +340,12 @@ const EXIT_PROMPT = 'Your terminal closed before you delivered your result. Cont
 const MOVED_PROMPT = 'Your session moved to another account because of a usage limit. Continue where you left off, and deliver your result with the same command.';
 
 // Why agent() gave up, in the words of the attempts' reasons.
-function abandonedMessage(reasons, stallMs, lastError) {
+function abandonedMessage(reasons, { stallMs, toolStallMs }, lastError) {
   const count = reasons.length;
   const every = (word) => reasons.every((r) => r === word);
   if (every('user-retry')) return `agent abandoned: user requested retry on all ${count} attempts`;
   if (every('stalled')) return `agent stalled on all ${count} attempts (no progress for ${stallMs}ms each)`;
+  if (every('stalled in a tool')) return `agent stalled in a tool on all ${count} attempts (no progress for ${toolStallMs}ms each)`;
   if (every('exited')) return `agent exited without returning on all ${count} attempts`;
   if (every('could not start')) return `agent could not start on all ${count} attempts (last error: ${lastError})`;
   return `agent abandoned after ${count} attempts (${reasons.join(' -> ')})`;
@@ -474,6 +481,7 @@ export class Fleet {
       closing: false, pendingOp: null, holdsSlot: false, watcher: null,
       provider, accountKey,
       stallMs: rawOpts.stallMs ?? this.run.stallMs ?? DEFAULT_STALL_MS,
+      toolStallMs: rawOpts.toolStallMs ?? this.run.toolStallMs ?? DEFAULT_TOOL_STALL_MS,
       restarts: 0, reasons: [], throttled: false, left: new Set(), accountId: null, sessionId: null, conversation: null, refusal: null,
       watch: null, located: false, locating: false, grew: false, resumed: false, lastProgress: 0, lastGrowth: 0, lastPoll: 0, pollEvery: 0, pollTimer: null,
       errorTimer: null, blockedTold: false, wake: null,
@@ -758,12 +766,14 @@ export class Fleet {
   #startPolling(rec) {
     clearInterval(rec.pollTimer);
     const now = performance.now();
-    Object.assign(rec, { lastProgress: now, lastGrowth: now, lastPoll: now, screenHash: null, screenAt: now });
+    Object.assign(rec, { lastProgress: now, lastGrowth: now, lastPoll: now, screenHash: null, screenAt: now, agentPids: null, toolWork: 0 });
+    this.#toolEnded(rec, now);
     if (!rec.provider) {
       this.#logOnce(`runner ${rec.resolved.runner} declares no transcript, so it has no progress signal and its agents have no stall timer`);
       return;
     }
-    rec.pollEvery = rec.stallMs > 0 ? Math.max(20, Math.min(rec.stallMs * 0.1, 1000)) : 1000;
+    const windows = [rec.stallMs, rec.toolStallMs].filter((ms) => ms > 0);
+    rec.pollEvery = windows.length ? Math.max(20, Math.min(Math.min(...windows) * 0.1, 1000)) : 1000;
     rec.pollTimer = setInterval(() => this.#poll(rec), rec.pollEvery);
   }
 
@@ -796,9 +806,60 @@ export class Fleet {
       if (returned) return this.#finishReturned(rec, returned);
     }
     // Off while a tool runs or the agent waits on someone, and it starts afresh when that ends.
-    if (frozen || inTool || rec.row.state === 'blocked' || rec.row.state === 'error') rec.lastProgress = now;
+    const paused = frozen || rec.row.state === 'blocked' || rec.row.state === 'error';
+    if (paused || inTool) rec.lastProgress = now;
     else if (rec.stallMs > 0 && now - rec.lastProgress >= rec.stallMs) this.#stalled(rec);
     else if (rec.stallMs > 0 && now - rec.lastProgress >= rec.stallMs / 4) this.#sampleScreen(rec, now);
+    if (!inTool && !rec.watch.polling) return this.#toolEnded(rec, now);
+    if (paused) Object.assign(rec, { toolProgress: now, toolSample: null });
+    else if (rec.toolStallMs > 0) this.#watchTool(rec, now);
+  }
+
+  #toolEnded(rec, now) {
+    Object.assign(rec, { toolProgress: now, toolSample: null, toolSampleAt: now });
+  }
+
+  // A tool that hangs (stated by Fitz, 2026-11-07). The screen says nothing here: both vendors redraw an
+  // elapsed time on it for as long as a tool runs, hung or not, and neither shows the tool's output.
+  // Codex's rows say nothing either while it only asks about a command (all measured). So what counts is
+  // a row of real work or the work of the processes under the agent, looked at every quarter window and
+  // once more before giving up. When they cannot be seen, it is left alone.
+  #watchTool(rec, now) {
+    if (rec.watch.work !== rec.toolWork) {
+      rec.toolWork = rec.watch.work;
+      rec.toolProgress = now;
+    }
+    const quiet = now - rec.toolProgress;
+    if (quiet < rec.toolStallMs / 4) return;
+    if (quiet < rec.toolStallMs && now - rec.toolSampleAt < rec.toolStallMs / 4) return;
+    if (!rec.agentPids) return this.#findAgentPids(rec);
+    const sample = processesUnder(rec.agentPids.root);
+    if (!sample) {
+      rec.toolProgress = now;
+      return;
+    }
+    // The agent itself draws its screen. A foreground process that came with a tool is that tool.
+    const { foreground } = rec.agentPids;
+    const helpersUntil = secondsSinceBoot() - (Date.now() - rec.watch.firstRowAt - this.config.recovery.helperStartMs) / 1000;
+    if (foreground !== rec.agentPids.root && sample.get(foreground)?.startedAt < helpersUntil) sample.delete(foreground);
+    const before = rec.toolSample;
+    const elapsed = now - rec.toolSampleAt;
+    rec.toolSample = sample;
+    rec.toolSampleAt = now;
+    if (!before) return;
+    if (toolWorked(before, sample, helpersUntil, elapsed)) rec.toolProgress = now;
+    else if (quiet >= rec.toolStallMs) this.#stalled(rec, true);
+  }
+
+  #findAgentPids(rec) {
+    if (rec.findingPids) return;
+    rec.findingPids = true;
+    const { terminal } = rec;
+    hcJson(['get', terminal], { limitMs: CONTROL_LIMIT_MS }).then((record) => {
+      if (record.pid && rec.terminal === terminal) rec.agentPids = { root: record.pid, foreground: record.foreground?.pid ?? record.pid };
+    }).catch(() => {}).finally(() => {
+      rec.findingPids = false;
+    });
   }
 
   // A reply reaches the transcript only when it is finished, and real ones can take longer than the
@@ -872,17 +933,18 @@ export class Fleet {
     }
   }
 
-  #stalled(rec) {
+  #stalled(rec, inTool = false) {
     const returned = this.#readResult(rec);
     if (returned) return this.#finishReturned(rec, returned);
     if (rec.watch.stopSignal) return this.#limitHit(rec, rec.watch.stopSignal);
+    const why = inTool ? `no progress for ${rec.toolStallMs}ms in a tool` : `no progress for ${rec.stallMs}ms`;
     return this.#close(rec, async () => {
       if ((await this.#endForRestart(rec)) || this.stopping) return;
-      if (rec.throttled) return this.#rejectNoReturn(rec, `agent stalled after its throttle retry (no progress for ${rec.stallMs}ms)`);
+      if (rec.throttled) return this.#rejectNoReturn(rec, `agent stalled after its throttle retry (${why})`);
       if (rec.restarts < MAX_RESTARTS) {
-        this.hooks.log(`[stall] agent "${rec.row.label}" stalled (no progress for ${rec.stallMs}ms), retrying (${rec.restarts + 1}/${MAX_RESTARTS})`);
+        this.hooks.log(`[stall] agent "${rec.row.label}" stalled (${why}), retrying (${rec.restarts + 1}/${MAX_RESTARTS})`);
       }
-      await this.#restart(rec, 'stalled');
+      await this.#restart(rec, inTool ? 'stalled in a tool' : 'stalled');
     });
   }
 
@@ -890,7 +952,7 @@ export class Fleet {
   async #restart(rec, why, start = {}) {
     if (this.stopping) return;
     rec.reasons.push(why);
-    if (rec.restarts >= MAX_RESTARTS) return this.#rejectNoReturn(rec, abandonedMessage(rec.reasons, rec.stallMs, rec.spawnError));
+    if (rec.restarts >= MAX_RESTARTS) return this.#rejectNoReturn(rec, abandonedMessage(rec.reasons, rec, rec.spawnError));
     rec.restarts++;
     await this.#startAttempt(rec, start);
   }

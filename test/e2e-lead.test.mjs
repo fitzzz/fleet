@@ -93,6 +93,89 @@ test('a Codex lead whose processes are out of sight (its sandbox) is found by CO
   await hc(['kill', lead]);
 });
 
+// A pane that looks like a Codex lead in mid-turn: it reports working as Codex and shows this text.
+const codexPane = async (p, text) => {
+  const show = `cat "$0"; printf '\\033]7501;state=working:app=codex\\033\\\\'; sleep 300`;
+  const file = p.scratch(`pane-${randomUUID()}`);
+  writeFileSync(file, `${text}\n`);
+  const { address } = await hcJson(['run', '--bg', '--no-notify', '--cwd', p.work, '--', 'sh', '-c', show, file]);
+  await until(async () => (await hcJson(['ls'])).terminals.find((t) => t.address === address)?.status === 'working', 'the pane to report working');
+  return address;
+};
+
+// The rollout of a thread whose latest prompt is `prompt`, in the form Codex 0.166 writes it.
+const codexThread = (p, prompt) => {
+  const thread = randomUUID();
+  const day = join(p.dir, '.codex', 'sessions', '2026', '11', '07');
+  mkdirSync(day, { recursive: true });
+  const row = { type: 'event_msg', payload: { type: 'item_completed', item: { type: 'UserMessage', content: [{ type: 'text', text: prompt }] } } };
+  writeFileSync(join(day, `rollout-2026-11-07T14-33-01-${thread}.jsonl`), `${JSON.stringify(row)}\n`);
+  return thread;
+};
+
+const ONE = `${META()}return await agent(${lit(promptFor(returns('a')))});`;
+const LONG_PROMPT = '$swarm Tournament: have one Claude and two Codex agents each write a one-paragraph description of this project for someone who has never seen it';
+
+test('a lead under the Codex daemon has no HC_TERMINAL_ID of its own, and is found by what its pane shows', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const lead = await codexPane(p, `> ${LONG_PROMPT}`);
+  const other = await codexPane(p, '> $swarm Something else entirely, from another session');
+  const launched = await launch(p, ONE, [], { env: { CODEX_THREAD_ID: codexThread(p, LONG_PROMPT) } });
+  const run = runJson(launched);
+  assert.equal(run.lead, lead);
+  assert.equal(run.notify, true);
+  assert.equal(launched.notify, true);
+  assert.equal((await hcJson(['get', launched.terminal])).parent, lead);
+  await hc(['kill', other]);
+  await hc(['kill', lead]);
+  await finished(launched);
+});
+
+test('the HC_TERMINAL_ID a Codex daemon inherited from the pane that started it is not taken for the lead', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const lead = await codexPane(p, `> ${LONG_PROMPT}`);
+  const starter = await codexPane(p, '> $swarm The pane that happened to start the daemon');
+  const launched = await launch(p, ONE, [], { env: { CODEX_THREAD_ID: codexThread(p, LONG_PROMPT), HC_TERMINAL_ID: starter } });
+  assert.equal(runJson(launched).lead, lead);
+  await hc(['kill', starter]);
+  await hc(['kill', lead]);
+  await finished(launched);
+});
+
+test('two Codex panes showing the same thing are not guessed between: no lead, and the lead is told', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const one = await codexPane(p, `> ${LONG_PROMPT}`);
+  const two = await codexPane(p, `> ${LONG_PROMPT}`);
+  const path = p.script('one.js', ONE);
+  const out = await p.run(['run', path], { env: { CODEX_THREAD_ID: codexThread(p, LONG_PROMPT) } });
+  assert.equal(out.code, 0, out.stderr);
+  const launched = JSON.parse(out.stdout);
+  assert.equal(runJson(launched).lead, null);
+  assert.equal(launched.notify, false);
+  assert.match(out.stderr, /could not tell which terminal this Codex session is in/);
+  await finished(launched);
+  await hc(['kill', one]);
+  await hc(['kill', two]);
+});
+
+test('from another pid namespace (the Codex sandbox) a live engine is not reported as killed', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor([{ status: 'idle' }, { status: 'working' }, { waitLine: true }, { return: 'a' }, { status: 'done' }, { status: 'idle' }]))});`);
+  await until(() => existsSync(join(launched.runDir, 'lock')), 'the engine to hold the lock');
+  const path = join(launched.runDir, 'run.json');
+  writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), pidNamespace: 'pid:[1]' }));
+  // A pid that is gone, as the engine's looks from inside the sandbox.
+  const lock = join(launched.runDir, 'lock');
+  const held = readFileSync(lock, 'utf8');
+  writeFileSync(lock, JSON.stringify({ ...JSON.parse(held), pid: 2 ** 22 + 1 }));
+  const status = JSON.parse((await p.run(['status', launched.runId, '--json'])).stdout);
+  assert.notEqual(status.status, 'killed');
+  assert.equal(status.engineAlive, true);
+  writeFileSync(lock, held);
+  await p.run(['stop', launched.runId]);
+  await finished(launched);
+});
+
 test('with no lead model, an unnamed agent gets Opus and a codex one Sol, at medium, the output says why, and stepDown is configurable', TIMEOUT, async () => {
   // A defaultProfile left in a config.json is ignored: it does not change the no-lead default.
   const p = project({ vendors: true, config: { defaultProfile: 'sol' } });

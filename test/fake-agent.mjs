@@ -245,7 +245,22 @@ async function run(step) {
       say(`beat ${i}`, 1);
       await sleep(step.beat);
     }
-  } else if ('toolOpen' in step) toolOpen(step.toolOpen, step.kind ?? 'custom_tool_call');
+  // A process the tool runs. It goes when the terminal does, as a real tool's does.
+  } else if ('codexPolls' in step) {
+    // Asking about a command that is still running, in the shapes of a real rollout, with what the model says between.
+    const { every, count = Infinity, exec = false } = step.codexPolls;
+    for (let i = 0; i < count; i++) {
+      const id = `call_poll_${i}`;
+      if (exec) codexItem({ type: 'custom_tool_call', status: 'completed', call_id: id, name: 'exec', input: 'const r = await tools.write_stdin({session_id:72325,chars:"",yield_time_ms:60000}); text(JSON.stringify(r));' });
+      else codexItem({ type: 'function_call', name: 'wait', arguments: '{"cell_id":"3","yield_time_ms":30000}', call_id: id });
+      await sleep(every);
+      codexItem({ type: exec ? 'custom_tool_call_output' : 'function_call_output', call_id: id, output: 'Script running with cell ID 3\nWall time 31.0 seconds\nOutput:\n' });
+      codexTokens += 5;
+      codexLimits({});
+      codexItem({ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'The command is still running.' }] });
+    }
+  } else if ('child' in step) spawn('sh', ['-c', step.child], { stdio: 'ignore' });
+  else if ('toolOpen' in step) toolOpen(step.toolOpen, step.kind ?? 'custom_tool_call');
   else if ('toolClose' in step) toolClose(step.toolClose);
   else if ('appliedTier' in step) codexEvent({ type: 'thread_settings_applied', thread_settings: { service_tier: step.appliedTier } });
   // The model this session runs now: a reply from it, or Codex's settings row (a /model switch too).
@@ -284,6 +299,9 @@ if (parsed.hookReview) {
   while (!allInput.includes('\x1b')) await sleep(20);
   process.stdout.write(allInput.includes('t') ? 'hooks trusted\r\n' : 'hooks skipped\r\n');
 }
+
+// What a real agent starts around its first row: an MCP server, say.
+if (parsed.helper) spawn('sh', ['-c', parsed.helper], { stdio: 'ignore' });
 
 if (as) {
   mkdirSync(dirname(vendor.path), { recursive: true });

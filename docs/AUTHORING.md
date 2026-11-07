@@ -57,6 +57,13 @@ treat it as a report and read the result before you summarize it. It holds the f
 of the result and a path to the rest. You also get one if the run is stopped or its engine dies. From a
 plain shell nothing is typed, since a shell would run it: use `swarm status`, `swarm watch` or `--wait`.
 
+**From Codex.** Codex's sandbox blocks the socket to Herdr's core and the run folders, so run `swarm run`, `resume`,
+`summary`, `stop`, `skip` and `retry` each as a command of its own, with `sandbox_permissions: "require_escalated"`
+from the first try. `check`, `status` and `result` work in the sandbox. This overrides any instruction to use
+`codex-job` for long work: `swarm run` returns at once, and with `"notify":true` in its output `<swarm:end>` is typed
+into your terminal and starts your next turn, so start no `codex-job`, `swarm watch`, `sleep` or polling, and end
+your turn. Only with `"notify":false` is nothing typed; then follow it with `codex-job` and `swarm watch <id>`.
+
 **The request and the summary.** Always pass the person's request, in their own words, with
 `--request "<what they asked>"`; swarm keeps it in `run.json`. The `<swarm:end>` message ends with a line
 asking for the panel summary. After you read the result, run
@@ -148,9 +155,12 @@ terminals by their `swarm.*` labels.
 | `setTimeout`, `clearTimeout`, `console` | Provided. `console` goes to `log`. |
 
 `opts` fields: `label`, `phase`, `schema`, `isolation: 'worktree'`, `profile`, `runner`, `model`,
-`effort`, `tier`, `sandbox`, `cwd`, `stallMs`, `permissions`, `readOnly`. `stallMs` is how long an agent may write nothing to its
+`effort`, `tier`, `sandbox`, `cwd`, `stallMs`, `toolStallMs`, `permissions`, `readOnly`. `stallMs` is how long an agent may write nothing to its
 transcript before it is restarted: default 600000, or `SWARM_STALL_MS` when the run was launched, and 0
-switches it off. It is not part of the cache key. `sandbox` is passed to Codex (`read-only`, `workspace-write`,
+switches it off. `toolStallMs` is the same for a tool in flight, where nothing has to be happening at all, in the transcript or in
+the processes under the agent: default 1800000, or `SWARM_TOOL_STALL_MS`, and 0 switches it off. A build that prints or computes keeps it
+open however long it runs, so raise it only for a tool that sits idle on purpose for longer, such as a wait on a remote job. Neither
+is part of the cache key. `sandbox` is passed to Codex (`read-only`, `workspace-write`,
 `danger-full-access`); on any other runner it has no effect and says so in the log. Any other value is
 rejected. It is not how to make an agent read-only: Codex's `read-only` ignores `--add-dir`, so the agent
 could not deliver its result. Use `readOnly: true`. Claude Code's `agentType`, `disallowedTools`
@@ -233,7 +243,7 @@ calls queue in order and an agent holds its slot until it is done.
 | Skipped | `null`, and the journal records it failed |
 | An API error it could not get past (status `error` for 30 s, or an error row at the end of a turn) | `null`, logged `[label] failed: <reason>` |
 | A usage limit, rejected login or refused start with no account left and no known reset under 24 h | `null`, logged `[label] failed: <reason>` |
-| It stalled, exited or could not start on all 6 attempts, or you ran `swarm retry` until the budget ran out | rejects, naming the reason, for example `agent stalled on all 6 attempts`; the journal records it failed |
+| It stalled, got stuck in a tool, exited or could not start on all 6 attempts, or you ran `swarm retry` until the budget ran out | rejects, naming the reason, for example `agent stalled on all 6 attempts`; the journal records it failed |
 | It stalled after its one retry for a throttled turn | rejects |
 | Text agent still gave no return after the one nudge | its captured screen text, flagged in the log and the row |
 | The run was stopped | the promise never settles; the row says `stopped`, and resume runs it again |
@@ -256,6 +266,7 @@ concurrency slot. Each attempt's screen and transcript path are kept in `agents/
 | What happened | What swarm does |
 |---|---|
 | Nothing written to the transcript for `stallMs`, no tool in flight, not blocked | Saves the screen, kills the terminal, starts over with the same prompt and a new conversation |
+| A tool in flight, and for `toolStallMs` no real work in the transcript and none in the processes under the agent, not blocked | The same. A Codex agent that only keeps asking about a hung command counts as this |
 | A valid return was already on disk | Takes it: no restart |
 | The first attempt's turn ended with no return and under 50 output tokens (throttled) | Sleeps 45 s and restarts once. A stall after that gets no restarts |
 | Its terminal ended or was lost with no return | Resumes the same conversation in a new terminal; if that comes to nothing, starts over |
@@ -265,9 +276,10 @@ concurrency slot. Each attempt's screen and transcript path are kept in `agents/
 | Status `blocked` | Timer off, you are told, it waits. Answer with `hc send --force`, since a plain send refuses a blocked terminal |
 | `swarm skip` or `swarm retry` while it is between terminals | Honoured before anything new starts |
 
-Stalls, exits, failed starts and `swarm retry` share a budget of 5 restarts, so 6 attempts. A tool that
-hangs never trips the timer, and the status shows time in the tool. A custom runner has this only if
-its runner definition says `"transcript": "claude"` or `"codex"`; without it the stall timer is off for
+Stalls, stuck tools, exits, failed starts and `swarm retry` share a budget of 5 restarts, so 6 attempts. A tool
+that spins its CPU forever looks like work and is not restarted. An idle wait longer than `toolStallMs` is, so a script that
+knows of one should raise it for that agent. A custom runner has these only if
+its runner definition says `"transcript": "claude"` or `"codex"`; without it both timers are off for
 that runner, which the log says once, because killing a healthy silent program is worse.
 
 `swarm resume` also picks up an agent that returned just as the engine died: its `result.json` becomes

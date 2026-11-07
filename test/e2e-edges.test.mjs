@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
-  FAKE, META, enginePid, fakeAccounts, finished, hc, hcWrapper, launch, project, promptFor, readJournal, readState, returns, rowWhen, sleep, startLead, turn, until,
+  FAKE, META, enginePid, fakeAccounts, finished, hc, hcWrapper, launch, launchClosed, project, promptFor, readJournal, readState, returns, rowWhen, sleep, startLead, turn, typedSoFar, until,
 } from './harness.mjs';
 
 const TIMEOUT = { timeout: 90000 };
@@ -26,6 +26,11 @@ const nullable = (steps, opts = {}) => `${META()}return { v: await agent(${lit(p
 const attemptsOf = (journal) => journal.filter((r) => r.type === 'started').map((r) => r.attempt);
 const logged = (state, pattern) => state.logs.some((l) => pattern.test(l.message));
 const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));
+// A move ends the old terminal and goes straight to waiting for its writer lock.
+const oldTerminalGone = async (launched) => {
+  const { terminal } = readJournal(launched.runDir).find((r) => r.type === 'started');
+  await until(async () => (await hc(['get', '--json', terminal])).code !== 0, 'the old terminal to go');
+};
 const alive = (pid) => {
   try {
     process.kill(pid, 0);
@@ -124,7 +129,7 @@ test('a skip while the writer lock is still held settles at once, with no new te
   const scenario = { byAccount: { [X]: [...start, { holdWriterLock: true, releaseFile: release }, { say: 'x' }, { sleep: 200 }, { limit: 'reached' }], [Y]: returns('on y') } };
   const launched = await launch(p, nullable(scenario, { profile: 'cx', stallMs: 10000 }), ['--accounts', `codex=${X},${Y}`], env);
   await until(() => readState(launched.runDir)?.logs.some((l) => /usage limit on/.test(l.message)), 'the limit');
-  await sleep(800);
+  await oldTerminalGone(launched);
   const asked = Date.now();
   assert.equal((await p.run(['skip', launched.runId, '0'])).code, 0);
   const { result, state } = await finished(launched, QUICK);
@@ -141,7 +146,7 @@ test('a stop while the writer lock is still held starts no new terminal', TIMEOU
   const scenario = { byAccount: { [X]: [...start, { holdWriterLock: true, releaseFile: release }, { say: 'x' }, { sleep: 200 }, { limit: 'reached' }], [Y]: returns('on y') } };
   const launched = await launch(p, one(scenario, { profile: 'cx', stallMs: 10000 }), ['--accounts', `codex=${X},${Y}`], env);
   await until(() => readState(launched.runDir)?.logs.some((l) => /usage limit on/.test(l.message)), 'the limit');
-  await sleep(800);
+  await oldTerminalGone(launched);
   const asked = Date.now();
   const stopped = await p.run(['stop', launched.runId, '--json']);
   writeFileSync(release, 'go');
@@ -156,18 +161,21 @@ test('a move waits until the writer lock is free, however long that takes', TIME
   const { p, fake, env } = setup([{ id: X }, { id: Y }]);
   const release = p.scratch('release');
   const scenario = { byAccount: { [X]: [...start, { holdWriterLock: true, releaseFile: release }, { say: 'remember' }, { sleep: 200 }, { limit: 'reached' }], [Y]: [{ status: 'working' }, { return: 'moved' }, { status: 'done' }] } };
-  const launched = await launch(p, one(scenario, { profile: 'cx', stallMs: 10000 }), ['--accounts', `codex=${X},${Y}`], env);
-  await until(() => readState(launched.runDir)?.logs.some((l) => /usage limit on/.test(l.message)), 'the limit');
-  await sleep(2000);
-  assert.equal(fake.runs().length, 1, 'nothing may start on the next account while the old writer holds the lock');
+  // The same move with no lock held: once it has been made, the held one has had its time.
+  const free = { byAccount: { [X]: [...start, { say: 'remember' }, { sleep: 200 }, { limit: 'reached' }], [Y]: [{ status: 'working' }, { return: 'free' }, { status: 'done' }] } };
+  const launched = await launch(p, `${META()}return await parallel([
+    () => agent(${lit(promptFor(scenario, 'held'))}, { profile: 'cx', stallMs: 10000, label: 'held' }),
+    () => agent(${lit(promptFor(free, 'free'))}, { profile: 'cx', stallMs: 10000, label: 'free' }),
+  ]);`, ['--accounts', `codex=${X},${Y}`], env);
+  await rowWhen(launched, 1, 'done');
+  assert.equal(fake.runs().filter((r) => r.account === Y).length, 1, 'nothing may start on the next account while the old writer holds the lock');
   const released = Date.now();
   writeFileSync(release, 'go');
   const { result, state } = await finished(launched, QUICK);
-  assert.equal(result.value, 'moved');
+  assert.deepEqual(result.value, ['moved', 'free']);
   assert.equal(state.agents[0].attempt, 1);
   assert.equal(state.agents[0].account, Y);
-  const [, second] = fake.runs();
-  assert.ok(second.at > released, 'the resume came after the release');
+  assert.ok(fake.runs().at(-1).at > released, 'the resume came after the release');
 });
 
 // hc kill and hc rm normally return once the program has ended. Here they answer at once and it ends
@@ -421,18 +429,26 @@ test('a freeze of the engine itself is not a stall: the window starts again when
   const p = project({ vendors: true });
   const gate = p.scratch('gate');
   const steps = { attempts: { 1: [...start, { say: 'x' }, { waitFile: gate }, { return: 'same attempt' }, { status: 'done' }], 2: returns('restarted') } };
-  const launched = await launch(p, one(steps, { stallMs: 1500 }));
+  const launched = await launch(p, `${META()}return await parallel([
+    () => agent(${lit(promptFor(steps, 'one'))}, { stallMs: 1500 }),
+    () => agent(${lit(promptFor(turn({ freeze: true }), 'two'))}, { stallMs: 60000, label: 'other' }),
+  ]);`);
   await rowWhen(launched, 0, 'working');
+  await rowWhen(launched, 1, 'working');
   // Past the first poll, so nothing is waiting to be read when it wakes.
   await sleep(500);
   const engine = enginePid(launched);
   process.kill(engine, 'SIGSTOP');
   await sleep(2500);
   process.kill(engine, 'SIGCONT');
-  await sleep(400);
+  // A woken engine runs its overdue timers, this agent's poll among them, before it gets to a control
+  // line that comes after. So once the other agent is skipped, any stall has been called.
+  assert.equal((await p.run(['skip', launched.runId, '1'])).code, 0);
+  await rowWhen(launched, 1, 'skipped');
+  assert.equal(readState(launched.runDir).agents[0].attempt, 1);
   writeFileSync(gate, 'go');
   const { result, state } = await finished(launched, QUICK);
-  assert.equal(result.value, 'same attempt');
+  assert.deepEqual(result.value, ['same attempt', null]);
   assert.equal(state.agents[0].attempt, 1);
 });
 
@@ -475,9 +491,15 @@ test('a null row in one agent\'s transcript does not end the run', TIMEOUT, asyn
 // What the lead is told
 // Past core's wait for a new terminal's output to settle. A send already in that wait when the run
 // ends cannot be called back, and would land once the lead frees up.
+const attentionCount = (launched) => {
+  const path = join(launched.runDir, 'attention.txt');
+  return existsSync(path) ? readFileSync(path, 'utf8').split('<swarm:attention ').length - 1 : 0;
+};
 const blockedLead = async (p, input, gate) => {
   const lead = await startLead(p, [{ logInput: input }, { status: 'blocked', kind: 'permission' }, { waitFile: gate }, { status: 'idle' }]);
-  await sleep(1200);
+  // This returns only once core has finished that wait.
+  await until(async () => /blocked/.test((await hc(['get', '--json', lead])).stdout), 'the lead to report blocked');
+  assert.equal((await hc(['send', '--force', lead, 'settled'])).code, 0);
   return lead;
 };
 
@@ -492,14 +514,15 @@ test('attention messages that no longer hold are dropped: a lead that frees up a
     () => agent(${lit(steps('one'))}, { stallMs: 10000 }),
     () => agent(${lit(steps('two'))}, { stallMs: 10000 }),
   ]);`, [], { env: { HC_TERMINAL_ID: lead } });
-  await until(() => readState(launched.runDir)?.agents.every((a) => a.state === 'blocked'), 'both agents blocked');
-  await sleep(300);
+  await until(() => attentionCount(launched) === 2, 'both attention messages');
   writeFileSync(answered, 'go');
   await until(() => existsSync(join(launched.runDir, 'result.json')), 'the run to end');
   writeFileSync(gate, 'go');
+  const engine = JSON.parse(readFileSync(join(launched.runDir, 'run.json'), 'utf8')).engineTerminal;
   await finished(launched, QUICK);
   await until(() => existsSync(input) && readFileSync(input, 'utf8').includes('swarm:end'), 'the end end message');
-  await sleep(1500);
+  await launchClosed(engine);
+  await typedSoFar(lead, input);
   const typed = readFileSync(input, 'utf8');
   assert.equal(typed.split('<swarm:attention ').length - 1, 0, typed);
   assert.equal(typed.split('<swarm:end ').length - 1, 1, typed);
@@ -518,8 +541,7 @@ test('attention messages that still hold when the lead frees up arrive as one me
     () => agent(${lit(steps('one'))}, { stallMs: 10000 }),
     () => agent(${lit(steps('two'))}, { stallMs: 10000 }),
   ]);`, [], { env: { HC_TERMINAL_ID: lead } });
-  await until(() => readState(launched.runDir)?.agents.every((a) => a.state === 'blocked'), 'both agents blocked');
-  await sleep(300);
+  await until(() => attentionCount(launched) === 2, 'both attention messages');
   writeFileSync(gate, 'go');
   await until(() => existsSync(input) && readFileSync(input, 'utf8').split('<swarm:attention ').length === 3, 'the attention messages');
   assert.match(readFileSync(input, 'utf8'), /<\/swarm:attention>\n<swarm:attention /);

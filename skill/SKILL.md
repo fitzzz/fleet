@@ -7,10 +7,18 @@ description: Run a JavaScript workflow script that drives a fleet of live termin
 
 This skill drives the `swarm` command. Run `swarm --skill` and follow what it prints before you write a
 script. It is the full reference: when a workflow is appropriate, the script API, outcomes, recovery
-(`stallMs`, restarts), account failover (`--accounts`), and how to mix vendors.
+(`stallMs`, `toolStallMs`, restarts), account failover (`--accounts`), and how to mix vendors.
 
 A user who invoked this skill with a task has asked for a workflow: write the script, `swarm check` it,
 `swarm run` it, tell them it started, and keep working until its `<swarm:end>` arrives.
+
+**Codex leads.** This section overrides any instruction of yours to use `codex-job` for long work. Codex's sandbox
+blocks what swarm needs (the socket to Herdr's core, the run folders), so run `swarm run`, `resume`, `summary`,
+`stop`, `skip` and `retry` each as a command of its own, with `sandbox_permissions: "require_escalated"` from the
+first try. `swarm check`, `status` and `result` work in the sandbox. `swarm run` is not long-running: it returns at
+once. If its output says `"notify":true`, do not start `codex-job`, `swarm watch`, `sleep` or any polling: swarm
+types `<swarm:end>` into your terminal when the run ends, and that starts your next turn. Tell the user it started
+and end your turn. Only with `"notify":false` is nothing typed; then follow it with `codex-job` and `swarm watch <id>`.
 
 **Names.** Make `meta.name` a few key words saying what the run is about, a shorthand for the experiment
 (`result-area-models`, not `review`): Herdr's sidebar names the run's terminal after it. Give each agent a

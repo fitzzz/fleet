@@ -1,6 +1,6 @@
 // Reads what a running agent writes about itself: transcript growth, tools in flight, output
 // tokens, and the rows that mean a limit, a rejected login or an API error.
-import { closeSync, existsSync, openSync, readSync, readdirSync, readlinkSync, statSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, readlinkSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -43,6 +43,72 @@ export function findCodexRollout(pid) {
 }
 
 export const codexThreadId = (path) => /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/.exec(path)?.[1] ?? null;
+
+// Linux's USER_HZ, which /proc counts CPU time and start times in.
+const TICKS_PER_SECOND = 100;
+// A helper such as an MCP server counts only above this share of a core. Measured while idle: `rea mcp`
+// used 0.06%, and kept reading and writing, so its input and output say nothing.
+const BUSY_SHARE = 0.01;
+
+export const secondsSinceBoot = () => Number(readFileSync('/proc/uptime', 'utf8').split(' ')[0]);
+
+// Codex's own helper, which starts with its first command and works whenever Codex checks on one.
+const AGENT_HELPERS = ['codex-code-mode'];
+
+function processUsage(pid) {
+  const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+  const name = stat.slice(stat.indexOf('(') + 1, stat.lastIndexOf(')'));
+  const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ').map(Number);
+  // Own CPU and that of children it has waited for, so a make whose compilers come and go still counts.
+  const cpu = fields[11] + fields[12] + fields[13] + fields[14];
+  let io = null;
+  try {
+    const counters = readFileSync(`/proc/${pid}/io`, 'utf8');
+    io = Number(/rchar: (\d+)/.exec(counters)[1]) + Number(/wchar: (\d+)/.exec(counters)[1]);
+  } catch {}
+  return { name, startedAt: fields[19] / TICKS_PER_SECOND, cpu, io };
+}
+
+// Every process under root, not root itself. Null when /proc cannot show root's children at all.
+export function processesUnder(root) {
+  if (!existsSync(`/proc/${root}/task/${root}/children`)) return null;
+  const found = new Map();
+  const childrenOf = (pid) => readdirSync(`/proc/${pid}/task`).flatMap((task) => {
+    try {
+      return readFileSync(`/proc/${pid}/task/${task}/children`, 'utf8').split(' ').filter(Boolean).map(Number);
+    } catch {
+      // A thread that ended after the listing. A real Claude has dozens.
+      return [];
+    }
+  });
+  const walk = (pid) => {
+    for (const child of childrenOf(pid)) {
+      try {
+        const usage = processUsage(child);
+        if (!AGENT_HELPERS.includes(usage.name)) found.set(child, usage);
+        walk(child);
+      } catch {
+        // It ended between the listing and the read.
+      }
+    }
+  };
+  walk(root);
+  return found;
+}
+
+// Whether the processes under an agent did anything between two looks. Those started after its helpers
+// are its tools: any CPU, any input or output, or one coming or going, is work. A real tool's printing
+// shows here, since its output goes to a pipe and not to the agent's screen.
+export function toolWorked(before, after, helpersUntil, elapsedMs) {
+  for (const [pid, now] of after) {
+    const was = before.get(pid);
+    if (now.startedAt < helpersUntil) {
+      if (was && ((now.cpu - was.cpu) * 1000) / TICKS_PER_SECOND >= elapsedMs * BUSY_SHARE) return true;
+    } else if (!was || was.cpu !== now.cpu || was.io !== now.io) return true;
+  }
+  for (const [pid, was] of before) if (!after.has(pid) && was.startedAt >= helpersUntil) return true;
+  return false;
+}
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
@@ -89,6 +155,18 @@ export function parseResetText(text, now = Date.now()) {
 const CLAUDE_SIGNALS = { rate_limit: 'limit', authentication_failed: 'login' };
 const CODEX_CALLS = ['function_call', 'custom_tool_call', 'local_shell_call'];
 
+// A call that only waits, or asks whether a command has finished. A command that hangs gets these for
+// as long as the model keeps asking, so they say nothing about the command. These are the forms in
+// real rollouts: `wait`, `sleep`, and an `exec` whose only tool call is write_stdin with nothing to type.
+function codexOnlyWaits({ name, arguments: args, input }) {
+  if (name === 'wait' || name === 'sleep') return true;
+  const body = args ?? input ?? '';
+  if (name === 'write_stdin') return !/"chars"\s*:\s*"[^"]/.test(body);
+  if (name !== 'exec') return false;
+  const tools = [...body.matchAll(/\btools\.(\w+)/g)].map((m) => m[1]);
+  return tools.length > 0 && tools.every((tool) => tool === 'write_stdin') && !/\bchars\s*:\s*(?!\s|""|'')/.test(body);
+}
+
 const messageText = (message) => {
   const content = message?.content;
   if (typeof content === 'string') return content;
@@ -99,6 +177,13 @@ const messageText = (message) => {
 // so rows of the earlier terminal, an unanswered tool call among them, do not count.
 export class TranscriptWatch {
   tools = new Set();
+  // When this agent's first row was written, which is about when its MCP servers start. No tool can start
+  // until a model has answered. A tool's own row is no use for this: real Claude started one before it (0.4 s).
+  firstRowAt = null;
+  // Codex is waiting on a command, between calls that ask about it.
+  polling = false;
+  // Rows that say the agent did something. Codex asking about a command again is not one.
+  work = 0;
   outputTokens = null;
   apiError = null;
   signal = null;
@@ -108,6 +193,7 @@ export class TranscriptWatch {
   model = null;
   effort = null;
   #messageTokens = new Map();
+  #pollCalls = new Set();
   #seen;
   #parsed;
 
@@ -164,8 +250,14 @@ export class TranscriptWatch {
         continue;
       }
       if (row === null || typeof row !== 'object') continue;
-      if (this.provider === 'claude') this.#claudeRow(row);
-      else this.#codexRow(row);
+      if (this.firstRowAt === null && row.timestamp) this.firstRowAt = Date.parse(row.timestamp) || null;
+      if (this.provider === 'claude') {
+        this.work++;
+        this.#claudeRow(row);
+      } else {
+        if (this.#codexWork(row)) this.work++;
+        this.#codexRow(row);
+      }
     }
     return true;
   }
@@ -173,6 +265,7 @@ export class TranscriptWatch {
   // A turn that ended leaves nothing running, even if a call never got its answer.
   turnEnded() {
     this.tools.clear();
+    this.polling = false;
   }
 
   #claudeRow(row) {
@@ -204,6 +297,20 @@ export class TranscriptWatch {
         for (const block of content) if (block?.type === 'tool_result') this.tools.delete(block.tool_use_id);
       }
     }
+  }
+
+  #codexWork({ type, payload }) {
+    const kind = payload?.type;
+    if (type === 'response_item' && CODEX_CALLS.includes(kind)) {
+      this.polling = codexOnlyWaits(payload);
+      if (this.polling) this.#pollCalls.add(payload.call_id);
+      return !this.polling;
+    }
+    if (type === 'response_item' && kind?.endsWith('_output') && this.#pollCalls.delete(payload.call_id)) return false;
+    const stops = (type === 'response_item' && kind === 'message' && payload.role === 'user')
+      || (type === 'event_msg' && (kind === 'task_complete' || kind === 'turn_aborted'));
+    if (stops) this.polling = false;
+    return !this.polling;
   }
 
   #codexRow({ type, payload }) {

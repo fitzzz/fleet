@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { META, finished, hcJson, launch, project, promptFor, readLines, readState, returns, sleep, turn, until } from './harness.mjs';
+import { META, finished, hcJson, launch, project, promptFor, readLines, readState, returns, turn, until } from './harness.mjs';
 
 const TIMEOUT = { timeout: 180000 };
 const lit = (value) => JSON.stringify(value);
@@ -193,26 +193,32 @@ test('startup idle at turn 0 is never taken as a turn end', TIMEOUT, async () =>
   const p = project();
   const input = p.scratch('input.log');
   const gate = p.scratch('gate');
-  const steps = [{ logInput: input }, { status: 'idle' }, { status: 'done' }, { status: 'idle' }, { waitFile: gate }, { status: 'working' }, { return: 'real' }, { status: 'done' }, { status: 'idle' }];
+  const steps = [{ logInput: input }, { status: 'idle' }, { status: 'done' }, { status: 'idle' }, { status: 'working', msg: 'past the startup' }, { waitFile: gate }, { return: 'real' }, { status: 'done' }, { status: 'idle' }];
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor(steps))});`);
-  await until(() => readState(launched.runDir)?.agents[0]?.terminal, 'terminal');
-  await sleep(1500);
+  // Events are handled in order, so the engine has handled the startup ones. A turn end there would log its nudge at once.
+  await until(() => readState(launched.runDir)?.agents[0]?.statusMsg === 'past the startup', 'the status after the startup');
   const during = readState(launched.runDir);
   assert.equal(during.status, 'running');
-  assert.ok(['starting', 'working'].includes(during.agents[0].state));
-  assert.equal(existsSync(input) && readFileSync(input, 'utf8').includes('ended your turn'), false);
+  assert.equal(during.agents[0].state, 'working');
+  assert.ok(!during.logs.some((l) => /nudged/.test(l.message)));
   writeFileSync(gate, 'go');
   const { result, state } = await finished(launched);
   assert.equal(result.value, 'real');
   assert.ok(!state.logs.some((l) => /nudged/.test(l.message)));
+  assert.equal(existsSync(input) && readFileSync(input, 'utf8').includes('ended your turn'), false);
 });
 
 // Case 7
 test('blocked agent shows blocked with kind, is not killed, continues after working', TIMEOUT, async () => {
-  const p = project();
+  const p = project({ vendors: true });
   const gate = p.scratch('gate');
   const steps = [{ status: 'idle' }, { status: 'working' }, { status: 'blocked', kind: 'permission', msg: 'may I?' }, { waitFile: gate }, { status: 'working' }, { return: 'unblocked' }, { status: 'done' }, { status: 'idle' }];
-  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(steps))}, { label: 'asker' });`);
+  // Frozen with the same window: once this one has been restarted, the window has passed for both.
+  const clock = { attempts: { 1: [{ status: 'idle' }, { status: 'working' }, { say: 'x' }, { freeze: true }], 2: returns('clock') } };
+  const launched = await launch(p, `${META()}return await parallel([
+    () => agent(${lit(promptFor(steps, 'asker'))}, { label: 'asker', stallMs: 400 }),
+    () => agent(${lit(promptFor(clock, 'clock'))}, { label: 'clock', stallMs: 400 }),
+  ]);`);
   const row = await until(() => {
     const a = readState(launched.runDir)?.agents[0];
     return a?.state === 'blocked' && a;
@@ -220,14 +226,15 @@ test('blocked agent shows blocked with kind, is not killed, continues after work
   assert.equal(row.blockedKind, 'permission');
   assert.equal(row.statusMsg, 'may I?');
   assert.equal(readState(launched.runDir).counts.blocked, 1);
-  await sleep(1200);
+  await until(() => readState(launched.runDir)?.agents[1].attempt === 2, 'the other agent to restart');
   const stillThere = await hcJson(['get', row.terminal]);
   assert.equal(stillThere.state, 'live');
   assert.equal(readState(launched.runDir).agents[0].state, 'blocked');
   writeFileSync(gate, 'go');
-  const { result, events } = await finished(launched);
-  assert.equal(result.value, 'unblocked');
-  const words = events.filter((e) => e.type === 'agent').map((e) => e.state);
+  const { result, events, state } = await finished(launched);
+  assert.deepEqual(result.value, ['unblocked', 'clock']);
+  assert.equal(state.agents[0].attempt, 1);
+  const words = events.filter((e) => e.type === 'agent' && e.index === 0).map((e) => e.state);
   assert.ok(words.indexOf('blocked') < words.lastIndexOf('working'));
 });
 

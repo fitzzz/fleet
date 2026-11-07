@@ -1,13 +1,13 @@
 // What happens when something other than the script ends things: signals, a lost engine, lost
 // events, a lead that cannot take text, a core going away.
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
-  META, engineOf, enginePid, eventsChildOf, finished, hc, hcJson, hcWrapper, launch, agentTerminals, endsIn, project, promptFor, readEvents,
+  META, engineOf, enginePid, eventsChildOf, finished, hc, hcJson, hcWrapper, launch, launchClosed, agentTerminals, endsIn, project, promptFor, readEvents,
   readJournal, readState, returns, rowWhen, sleep, startLead, startedSinceResume, statesOf, turn, until,
 } from './harness.mjs';
 
@@ -17,6 +17,16 @@ const forever = turn({ sleep: 600000 });
 const stillLive = async (terminal) => {
   const { code, stdout } = await hc(['get', '--json', terminal]);
   return code === 0 && JSON.parse(stdout).state === 'live';
+};
+// What the engine would see in a snapshot, whatever its event stream is doing.
+const idleInCore = (terminal) => until(async () => (await hcJson(['get', terminal])).status?.state === 'idle', 'the agent to go idle');
+const processExists = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
 };
 const statusOf = async (p, launched) => JSON.parse((await p.run(['status', launched.runId, '--json'])).stdout);
 
@@ -44,11 +54,11 @@ test('a return during a stream gap with the agent idle closes from the restart s
   const p = project();
   const gate = p.scratch('gate');
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor(turn({ waitFile: gate }, { return: 'gap' })))});`);
-  await rowWhen(launched, 0, 'working');
+  const row = await rowWhen(launched, 0, 'working');
   const stream = eventsChildOf(launched);
   process.kill(stream, 'SIGSTOP');
   writeFileSync(gate, 'go');
-  await sleep(800);
+  await idleInCore(row.terminal);
   process.kill(stream, 'SIGKILL');
   assert.equal((await finished(launched, 30000)).result.value, 'gap');
 });
@@ -70,11 +80,11 @@ test('a turn that ends without a return during a stream gap still gets its nudge
   const input = p.scratch('input.log');
   const steps = [{ logInput: input }, ...turn({ waitFile: gate }), { waitLine: true }, { status: 'working' }, { return: 'after' }, { status: 'done' }];
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor(steps))});`);
-  await rowWhen(launched, 0, 'working');
+  const row = await rowWhen(launched, 0, 'working');
   const stream = eventsChildOf(launched);
   process.kill(stream, 'SIGSTOP');
   writeFileSync(gate, 'go');
-  await sleep(500);
+  await idleInCore(row.terminal);
   process.kill(stream, 'SIGKILL');
   assert.equal((await finished(launched, 30000)).result.value, 'after');
   assert.equal(readFileSync(input, 'utf8').split('ended your turn').length - 1, 1);
@@ -94,7 +104,11 @@ test('nothing is typed into a lead that does not report status: agent text canno
   const launched = JSON.parse(out.stdout);
   assert.equal(launched.notify, false);
   await finished(launched);
-  await sleep(1500);
+  await launchClosed(launched.terminal);
+  // A shell runs what is typed in order, so this one running means nothing earlier is left to run.
+  const mark = p.scratch('mark');
+  assert.equal((await hc(['send', lead, `touch ${mark}`])).code, 0);
+  await until(() => existsSync(mark), 'the shell to run a later command');
   assert.equal(existsSync(pwned), false);
   assert.equal((await statusOf(p, launched)).end.state, 'not_requested');
   assert.doesNotMatch((await hc(['read', lead])).stdout, /swarm:end/);
@@ -128,12 +142,13 @@ test('skip under --keep-agents ends the terminal', TIMEOUT, async () => {
   const marker = p.scratch('kept-working');
   const launched = await launch(p, `${META()}const v = await agent(${lit(promptFor(turn({ waitFile: gate }, { writeFile: marker })))}, { label: 'a' }); return { v };`, ['--keep-agents']);
   const row = await rowWhen(launched, 0, 'working');
+  const { pid } = await hcJson(['get', row.terminal]);
   assert.equal((await p.run(['skip', launched.runId, '0'])).code, 0);
   const { result } = await finished(launched);
   assert.deepEqual(result.value, { v: null });
   assert.equal(await stillLive(row.terminal), false);
+  await until(() => !processExists(pid), 'the agent\'s process to end');
   writeFileSync(gate, 'go');
-  await sleep(300);
   assert.equal(existsSync(marker), false);
 });
 
@@ -181,7 +196,8 @@ test('swarm stop after SIGKILL under --keep-agents leaves no worker running', TI
   const gate = p.scratch('gate');
   const marker = p.scratch('m');
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor(turn({ waitFile: gate }, { writeFile: marker })))});`, ['--keep-agents']);
-  await rowWhen(launched, 0, 'working');
+  const row = await rowWhen(launched, 0, 'working');
+  const { pid } = await hcJson(['get', row.terminal]);
   process.kill(enginePid(launched), 'SIGKILL');
   await until(() => {
     try {
@@ -193,8 +209,8 @@ test('swarm stop after SIGKILL under --keep-agents leaves no worker running', TI
   }, 'the engine to die');
   assert.equal((await p.run(['stop', launched.runId])).code, 0);
   assert.deepEqual(await agentTerminals(launched.runId), []);
+  await until(() => !processExists(pid), 'the agent\'s process to end');
   writeFileSync(gate, 'go');
-  await sleep(300);
   assert.equal(existsSync(marker), false);
 });
 
@@ -207,8 +223,10 @@ test('a terminal kept by an earlier launch survives a kill of the resumed engine
   const out = await p.run(['resume', launched.runId, '--script', edited]);
   assert.equal(out.code, 0, out.stderr);
   await rowWhen(launched, 1, 'working');
-  await hc(['kill', engineOf(launched)]);
-  await sleep(2000);
+  const engine = engineOf(launched);
+  await hc(['kill', engine]);
+  // Its watcher has swept what this launch started by then.
+  await launchClosed(engine);
   assert.equal(await stillLive(terminal), true);
   await hc(['kill', terminal]);
 });
@@ -411,11 +429,15 @@ test('hc server stop stays stopped while a run is active', TIMEOUT, async () => 
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor(forever))});`, [], { env });
   await rowWhen(launched, 0, 'working');
   assert.equal(await answers(), true);
+  // The engine's watcher is what is left that could make an hc call, and any such call starts a core
+  // that is down. It looks at the socket first, gives up, and ends. Until then the core must stay down.
+  const watcher = Number(execFileSync('pgrep', ['-f', `notify\\.mjs ${launched.runDir}`], { encoding: 'utf8' }).trim());
   await new Promise((done) => execFile('hc', ['server', 'stop'], { env: { ...process.env, ...p.env, ...env } }, done));
-  for (let i = 0; i < 16; i++) {
-    await sleep(250);
-    assert.equal(await answers(), false, `the core came back after ${(i + 1) * 250} ms`);
-  }
+  await until(async () => {
+    assert.equal(await answers(), false, 'the core came back');
+    return !processExists(watcher);
+  }, 'the watcher to end');
+  assert.equal(await answers(), false, 'the core came back');
 });
 
 // Finished terminals
@@ -445,7 +467,8 @@ test('the promise of a stopped agent never settles', TIMEOUT, async () => {
   const launched = await launch(p, `${META()}const r = await agent(${lit(promptFor(forever))}); log('AFTER-RESOLVE ' + r); return 1;`);
   await rowWhen(launched, 0, 'working');
   await p.run(['stop', launched.runId]);
-  await sleep(300);
+  // The engine is gone, and the script with it, so nothing can settle later.
+  await finished(launched);
   assert.ok(!readEvents(launched.runDir).some((e) => e.type === 'log' && /AFTER-RESOLVE/.test(e.message)));
 });
 

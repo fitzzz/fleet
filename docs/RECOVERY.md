@@ -65,7 +65,7 @@ stream timeouts, which is where Claude Code handles it too.
 | Blocked | Status `blocked` | Timer off. Tell the lead which agent and how to answer | waits |
 
 Options: `agent(prompt, {stallMs})`, `SWARM_STALL_MS`, default 600000, 0 disables. Not part of the key. Each attempt's
-screen and transcript path are kept in `agents/<i>/attempt-<n>/`.
+screen and transcript path are kept in `agents/<i>/attempt-<n>/`. A tool in flight has a window of its own: see "A tool that hangs".
 
 ### Added, because swarm agents are separate processes (inferred)
 
@@ -101,10 +101,52 @@ Claude Code's agents cannot die on their own, so these have no original.
   remains goes as one message, and the sender stops when the run ends. `attention.txt` keeps them all. A send already inside
   core's wait for a pause cannot be called back, so one can still land just after the run.
 
-### Known hole, mirrored on purpose
+### A tool that hangs: the one case that does not mirror Claude Code
 
-A hung tool never trips the timer, in Claude Code or here. Bash appears to bound itself at 10 minutes, and other tools
-may not. The UI shows time in tool. `toolStallMs` would close this if it turns out to bite.
+Stated by Fitz on 2026-11-07: this hole is closed, which overrides "recovery mirrors Claude Code" for this one gap. It used to
+be mirrored on purpose: the stall timer is off in a tool, so a hung tool made an unattended run wait forever. The rest of this
+section is measured or inferred, as marked.
+
+`agent(prompt, {toolStallMs})`, `SWARM_TOOL_STALL_MS`, default 1800000 (30 minutes, inferred, see below), 0 switches it off. Not
+part of the key. If nothing has happened for that long while a tool is in flight, the agent goes the way of a stall: save the
+screen, kill the terminal, new terminal, same prompt, attempt+1, same budget of 5. The log says `[stall] agent "x" stalled (no
+progress for <n>ms in a tool)`, and after 6 attempts `agent()` rejects naming it. A valid return is taken instead. A tool
+waiting on a `blocked` or `error` status has its window start again when that ends, and so does a frozen engine.
+
+What counts as something happening, and why (measured with real Haiku and Terra agents on 2026-11-07, `agent-work/swarm-three-fixes/probe/`):
+
+- **Not the screen.** The check that keeps long replies alive would keep every hung tool alive too. Both vendors redraw an elapsed
+  time over a running tool: every screen sampled over 200 s changed, for a silent `sleep` as much as for a loop that printed. Neither
+  shows the output as it comes: Claude shows a count of lines, Codex nothing.
+- **A row of real work in the transcript.** A real Claude Bash tool writes no row between its call and its result (201 s measured).
+- **Work by the processes under the agent**, from `/proc`, looked at every quarter window and once more before giving up: CPU
+  time, children it has waited for included; bytes read or written; a process appearing or ending. That covers a build that prints, a
+  silent one that computes, and one that keeps starting others. A tool's output goes to a pipe, so printing shows as a write.
+- **An agent's own helpers**, such as MCP servers, count only above 1% of a core between looks. An idle `rea mcp` used 0.06% of a
+  core and read and wrote all the time, and would otherwise keep every hung tool alive. A long MCP call that really computes still
+  counts. A helper is what started by 0.5 s after the agent's first transcript row: in 11 real agents the MCP servers started between 1.4 s
+  before and 0.04 s after that row, and the first tool's row came 1.4 to 3.6 s after it (inferred line, between the two). A tool's own row is
+  no use as the line: a real Claude started a command 0.4 s before the time on that command's row. A helper that starts later counts as
+  a tool, which at worst leaves a hung tool alive. A first command that starts earlier counts as a helper, so only its CPU would show.
+- **The agent itself does not count**, nor does Codex's own `codex-code-mode-host`, which works whenever Codex asks about a command.
+- If `/proc` or the agent's process cannot be read, the agent is left alone. Killing a healthy agent is the worse mistake.
+
+**Codex polls its commands, so it needed more.** Given a command that never ends, a real Terra agent asked about it for the whole 10
+minutes the probe ran, with no sign of stopping: `exec` with `tools.write_stdin` and no characters, then `wait` every 30 to 60 s, then a
+sentence saying it was still running. Each of those is a model call and new rows, so neither window could ever fire, and it would have gone on
+spending. So a call that only waits does not count as a row of real work, and neither does anything Codex writes until its next
+real call: `wait`, `sleep`, `write_stdin` with nothing to type, an `exec` whose only tool is that. Those forms were read from 400 real rollouts,
+and another form counts as real work, which leaves the hole open rather than killing anything. A real call, a message from outside or the end
+of the turn ends the waiting. This reads Codex's internal rollout shape and may need updating with Codex.
+
+**The default.** Since a tool doing anything keeps its window open, the window only ever sees a tool with nothing at all going on under it
+(inferred from the signals above). Gaps during a tool topped out at 603 s in real use (see Measurements), which is Bash's own limit. Thirty
+minutes is three stall windows, and leaves room for a wait on something remote with no local traffic. A tool that really hangs costs
+up to 6 x 30 minutes before `agent()` rejects (inferred trade-off).
+
+**What it does not catch or gets wrong (inferred from how it works).** A tool spinning its CPU forever looks like work. An idle wait longer than the window,
+such as `sleep 3600` or an ssh session to a silent remote build, is restarted: raise `toolStallMs` for that agent. Work in a
+process that has left the agent's tree cannot be seen: the agent then needs a row of real work inside the window.
 
 ## Account failover
 
@@ -210,7 +252,8 @@ flagged the same way. Nothing holds an agent back for it.
 ## Tests required
 
 On an isolated core with the fake agent: stall then success on attempt 2; stall on all 6 attempts; `stallMs: 0`; long
-tool with no restart; blocked with no restart and the lead told; return just before the window; exit without return;
+tool with no restart; a stuck tool restarted, though its screen changes; a tool's printing, CPU or new processes as progress; an older process
+ticking over as no progress; Codex asking about a hung command as no progress; `toolStallMs: 0`; blocked with no restart and the lead told; return just before the window; exit without return;
 lost terminal; throttled turn; status `error`; retry sharing the budget; worktree reused across attempts; engine SIGKILL
 then resume with no repeat of returned agents. Accounts, through a fake `agent-accounts`: limit moves to the fallback with
 the same conversation and no budget used; login rejected moves; two agents on one account, new starts skip it once it is
@@ -235,3 +278,18 @@ Scripts and outputs are in `~/.local/share/agent-work/herdr-dynamic-workflows-re
 | Sol at xhigh and ultrafast on `codex:krisblaku@gmail.com` | `tierApplied: ultrafast` |
 
 Still open with real agents: a real Codex limit, and the Codex hook review prompt.
+
+## Real-agent results, 2026-11-07: a tool that hangs
+
+Haiku and Terra at low effort on an isolated core, `toolStallMs: 60000`, one run of six agents. Scripts and outputs are in
+`~/.local/share/agent-work/swarm-three-fixes/probe/` (`m3.js`, `m6.*`). No hung process was left behind.
+
+| Agent's command, in the foreground | Claude | Codex |
+|---|---|---|
+| Python sleeping for 100000 s | Restarted at 70 s, attempt 2 returned | Restarted at 72 s, attempt 2 returned |
+| One Python process printing a line every 5 s for 160 s | No restart, attempt 1 | No restart, attempt 1 |
+| Python spinning silently for 160 s | No restart, attempt 1 | No restart, attempt 1 |
+
+Two earlier versions of this failed against real agents, which is why the rules above read as they do. With a tool's own row as the line between
+helpers and tools, a real Claude's printing command counted as a helper, since it started before its row, and was restarted. With
+the agent's first row as the line, a `rea mcp` that started 0.04 s after it counted as a tool, and its idle reads held off a restart until 284 s.

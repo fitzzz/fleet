@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { META, engineOf, finished, hc, hcJson, hcWrapper, launch, agentTerminals, endsIn, project, promptFor, readJournal, readState, returns, sleep, startLead, turn, until } from './harness.mjs';
+import { META, engineOf, finished, hc, hcJson, hcWrapper, launch, launchClosed, agentTerminals, endsIn, project, promptFor, readJournal, readState, returns, startLead, turn, typedSoFar, until } from './harness.mjs';
 
 const TIMEOUT = { timeout: 180000 };
 const lit = (value) => JSON.stringify(value);
@@ -49,7 +49,8 @@ test('the end message reaches the lead through hc send, exactly once', TIMEOUT, 
   const { state } = await finished(launched);
   assert.equal(state.lead, lead);
   await until(() => endsIn(input) === 1, 'the end message');
-  await sleep(1500);
+  await launchClosed(engineOf(launched));
+  await typedSoFar(lead, input);
   assert.equal(endsIn(input), 1);
   const typed = readFileSync(input, 'utf8');
   assert.match(typed, /status="completed" name="notify-me"/);
@@ -64,9 +65,13 @@ test('a blocked lead is retried until it can take the text', TIMEOUT, async () =
   const input = p.scratch('lead.log');
   const gate = p.scratch('unblock');
   const lead = await startLead(p, [{ logInput: input }, { status: 'blocked', kind: 'permission' }, { waitFile: gate }, { status: 'idle' }]);
-  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(returns('later')))});`, [], { env: { HC_TERMINAL_ID: lead } });
+  // Each send's answer from core, so the test can see one come back refused.
+  const sends = p.scratch('sends.log');
+  const env = { HC_TERMINAL_ID: lead, SWARM_HC: hcWrapper(p, `if [ "$1" = send ]; then hc "$@"; code=$?; echo $code >> ${JSON.stringify(sends)}; exit $code; fi`) };
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(returns('later')))});`, [], { env });
   await until(() => readState(launched.runDir)?.status === 'completed', 'completed');
-  await sleep(1500);
+  const refused = await until(() => existsSync(sends) && readFileSync(sends, 'utf8').trim().split('\n')[0], 'a send to be answered', 30000);
+  assert.notEqual(refused, '0');
   assert.equal(endsIn(input), 0);
   assert.equal(JSON.parse((await p.run(['status', launched.runId, '--json'])).stdout).end.state, 'undelivered');
   writeFileSync(gate, 'go');
@@ -82,8 +87,10 @@ test('a run outlives its lead; a gone lead leaves the outbox and status says und
   const lead = await startLead(p, [{ status: 'idle' }]);
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor(turn({ waitFile: gate }, { return: 'orphaned' })))});`, [], { env: { HC_TERMINAL_ID: lead } });
   await until(() => readState(launched.runDir)?.agents[0]?.state === 'working', 'agent working');
+  // An ordinary child of the lead: once it is gone, core has dealt with the lead's children.
+  const ordinary = (await hcJson(['run', '--bg', '--no-notify', '--parent', lead, '--', 'sleep', '600'])).address;
   await hc(['kill', lead]);
-  await sleep(500);
+  await until(async () => (await hcJson(['get', ordinary]).catch(() => null))?.state !== 'live', 'the lead\'s ordinary child to end');
   assert.equal((await hcJson(['get', engineOf(launched)])).state, 'live');
   assert.equal((await agentTerminals(launched.runId)).length, 1);
   writeFileSync(gate, 'go');
@@ -102,7 +109,7 @@ test('killing the engine during a burst of starts leaves no agent behind', TIMEO
   await hc(['kill', engineOf(launched)]);
   await until(() => readState(launched.runDir)?.status === 'killed', 'killed');
   await until(async () => (await agentTerminals(launched.runId)).length === 0, 'children to end', 10000);
-  await sleep(1500);
+  await launchClosed(engineOf(launched));
   assert.deepEqual(await agentTerminals(launched.runId), []);
 });
 
@@ -133,7 +140,9 @@ test('a stop while the end message is still on its way types it into the lead on
   assert.equal(out.code, 0);
   assert.match(out.stdout, /killed/);
   await until(() => endsIn(input) >= 1, 'the stop end message', 30000);
-  await sleep(10000);
+  // The watcher decides on a second send before it ends, and its send types first and waits after.
+  await launchClosed(engineOf(launched));
+  await typedSoFar(lead, input);
   assert.equal(endsIn(input), 1);
   await hc(['kill', lead]);
 });
