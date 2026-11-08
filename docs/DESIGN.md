@@ -30,7 +30,7 @@ from it; only behaviour is reproduced.
 | D15 | `sandbox` outside the codex runner is logged as having no effect, so a script can switch profiles. Unknown values reject on every runner. Rejecting it outright on claude is the other reading, for Fitz to choose | inferred |
 | D16 | Intl date formatting with no date throws like the other clock routes. With a date it works | inferred |
 | D17 | Parent calls made while a fork of theirs is still open can change key between launches, and chained `Promise.all` without a fork too. Documented, not solved: fixing it means leaving slot tails out of the chain | inferred |
-| D18 | Nothing is typed into a lead that has never reported OSC 7501: hc presses Enter, so a shell would run agent text. A shell where an agent once ran stays `reported` and is not caught | inferred |
+| D18 | Nothing is typed into a lead that has never reported OSC 7501: hc presses Enter, so a shell would run agent text. A shell where an agent once ran stays `reported`, with its last status and `agent` (measured, hc 0.1.18), so a lead is also refused when its foreground program is a shell (`bash`, `zsh`, `fish`, `sh`, ...) or has exited, since hc notices a new foreground about half a second late (measured). Checked at launch and before each send; a shell or exit in the moment between the check and `hc send` is not caught | inferred |
 | D19 | An `agent()` that names no profile or model gets the lead's model, stepped down by a map in config (built in: `claude-fable-5-1` to `claude-opus-5-5`, `gpt-6-astra` to `gpt-6.1-sol`), at medium effort and no tier. The engine enforces it rather than leaving it to the script. An agent of the other vendor gets its vendor's fallback: `claude-opus-5-5` or `gpt-6.1-sol`, at medium. With no lead model known, one that names no vendor runs `claude-opus-5-5`, and one that names Claude or Codex gets that vendor's fallback, all at medium (Fitz first said high for the unnamed case, then corrected it to medium). Any effort left unset is medium, and the built-in `opus` profile is medium. See "Agent defaults" | stated by Fitz on 2026-11-06 |
 | D20 | The product is named `swarm`: the skill (`/swarm` in Claude Code, `$swarm` in Codex) and the CLI, with no `hflow` alias. The repository folder keeps its name. `SWARM_*` env vars, `~/.local/state/swarm`, the tags typed into the lead (D21), the `swarm`, `swarm-bar` and `swarm-start` mods, the `swarm.runs` key, UI copy and the install links follow it. The config folder (`~/.config/swarm`), the hc labels (`swarm.run`, ...) and the agent terminal names (`sw-<run6>-<i>`) follow it too | stated by Fitz on 2026-11-06; config folder, labels and terminal names inferred |
 | D21 | Two tags are typed into the lead. During a run, `<swarm:attention>...</swarm:attention>` (an agent blocked, no account left). A hook review no longer sends one: see D28. At the end, `<swarm:end>...</swarm:end>`, keeping the inner `<result>`, `<error>`, `<failures>` and `<usage/>`. Their closers are escaped in worker and script text like the others. Code and docs call them attention and end messages: `attention.txt`, `end.txt`, `end.sent`, and `end` in `swarm status --json` and `swarm ls --json` (was `notification`) | stated by Fitz on 2026-11-06, after an interim `<swarm:notice>`/`<swarm:notification>` |
@@ -152,9 +152,10 @@ says on stderr how to follow the run.
 | `agents/<i>/brief.md` | engine | full prompt |
 | `agents/<i>/result.json` | `swarm return` | `{"attempt","kind":"text"|"json","value"}` |
 | `agents/<i>/screen.txt` | engine | final `hc read` capture before the terminal is removed |
-| `result.json` | engine, launcher | final `{status,value,error,failures,usage}`. A launch that could not start writes `failed`, so the run is finished rather than live forever |
+| `result.json` | engine, launcher | final `{status,value,error,failures,usage}`. A launch that could not start writes `failed`, so the run is finished rather than live forever. So does an engine that exits before it records its terminal in `run.json`: the launcher waits for that record, and reports the engine's own output |
 | `end.txt`, `end.sent` | engine, watcher | outbox and delivery claim |
-| `lock` | engine | pid and start time, there from the moment the file exists; a second engine on one run refuses (D37) |
+| `lock` | engine, watcher | pid and start time, there from the moment the file exists; a second engine on one run refuses (D37). The watcher of an engine that died without releasing it (SIGKILL) removes it, under the same claim a takeover needs, so from another pid namespace the run does not look live |
+| `resume.lock` | `swarm resume` | held from its check of `lock` until its engine holds `lock`, so a second resume cannot reset a run the first has just started |
 
 ### state.json
 
@@ -417,7 +418,7 @@ A closer of this frame, its sections or hc's frame, in any case and spacing, is 
 a worker or script wrote. The whole text is at most 100000 bytes, cut on a character, because it travels
 as one argument and Linux allows 128 KiB for one. Delivery: `hc send <lead> <text>`; hc adds its
 `<hc from=...>` tag, which agents treat as a child report and not as user instructions. Only to a lead
-that reports status (D18), checked at launch and again before each send. On `blocked` (exit 9) wait with
+that reports status and is not back at a shell (D18), checked at launch and again before each send. On `blocked` (exit 9) wait with
 `hc wait <lead>` and retry; on `unavailable` or a dropped connection retry up to 60 times. If the lead is
 gone, leave the outbox, and `swarm status` shows it undelivered. `end.sent` is created with O_EXCL after
 the outbox is read, naming the engine terminal, so one end message per launch, and a claim from an

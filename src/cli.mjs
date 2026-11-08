@@ -6,12 +6,12 @@ import { basename, delimiter, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { PROVIDERS, PlanError, checkPlan, defaultPlan, parsePlanFlags, readCatalog } from './accounts.mjs';
 import { ConfigError, SWARM_BIN, MAX_INVALID, PKG_ROOT, compileSchema, configPath, loadConfig, nameWithSuffix, terminalName } from './agents.mjs';
-import { HcError, hc, hcJson, socketForbidden } from './hc.mjs';
+import { CONTROL_LIMIT_MS, HcError, coreAnswers, hc, hcJson, socketForbidden } from './hc.mjs';
 import { ScriptError, checkScript } from './meta.mjs';
-import { ENGINE_LOST, endStatus, sweep } from './notify.mjs';
+import { ENGINE_LOST, endStatus, notTypable, sweep } from './notify.mjs';
 import { BUILTIN_STEP_DOWN, DEFAULT_EFFORT, FALLBACK_MODELS, codexLeadTerminal, detectLead, leadDefault } from './lead.mjs';
 import { listSaved, saveWorkflow } from './registry.mjs';
-import { lockOwner, readJson, runsRoot, writeJsonAtomic } from './state.mjs';
+import { lockOwner, readJson, releaseLock, runsRoot, takeLock, writeJsonAtomic } from './state.mjs';
 
 const VERSION = readJson(join(PKG_ROOT, 'package.json')).version;
 const TERMINAL_STATES = ['done', 'failed', 'skipped', 'stopped', 'cached'];
@@ -173,7 +173,8 @@ async function launchEngine(runDir, run) {
   const base = terminalName(run.name, 'swarm');
   let name = base;
   let suffix = 1;
-  for (let tries = 0; ; tries++) {
+  let address;
+  for (let tries = 0; !address; tries++) {
     const argv = [
       'run', '--bg', '--no-notify', '--outlive-parent',
       '--name', name,
@@ -183,7 +184,7 @@ async function launchEngine(runDir, run) {
       '--', process.execPath, engine, runDir,
     ];
     try {
-      return (await hcJson(argv)).address;
+      address = (await hcJson(argv)).address;
     } catch (e) {
       if (!(e instanceof HcError)) throw e;
       if (e.kind !== 'name_taken' || tries >= 50) giveUp(`cannot start the engine in ${run.cwd}: ${e.message}`);
@@ -193,6 +194,23 @@ async function launchEngine(runDir, run) {
       else await sleep(100);
     }
   }
+  // The engine records its terminal in run.json once it holds the lock, and only from then on is a lost
+  // engine seen (engineLost) and its watcher running. One that exits before that (the lock refused, its
+  // config or a module failing to load, the core stopping) is reported here, or the run looks live for good.
+  for (;;) {
+    const up = await coreAnswers();
+    const record = up ? await hcJson(['get', address]).catch((e) => (e.kind === 'not_found' ? { state: 'gone' } : null)) : { state: 'gone' };
+    if (readJson(join(runDir, 'run.json'))?.engineTerminal === address) return address;
+    if (record && record.state !== 'live') break;
+    await sleep(50);
+  }
+  const printed = (await hc(['read', address], { limitMs: CONTROL_LIMIT_MS }).catch(() => '')).trim().slice(-2000);
+  await hc(['rm', address], { limitMs: CONTROL_LIMIT_MS }).catch(() => {});
+  const why = `the engine exited before it started${printed ? `: ${printed}` : ''}`;
+  const owner = lockOwner(runDir);
+  // Another engine has this run: it is not this launch's to mark as ended.
+  if (owner) fail(`run ${run.id} is held by another engine (pid ${owner.pid}); ${why}`);
+  giveUp(`cannot start the engine in ${run.cwd}: ${why}`);
 }
 
 async function waitAndPrint(runDir, json) {
@@ -213,11 +231,11 @@ async function waitAndPrint(runDir, json) {
 }
 
 // hc types attention and end messages and presses Enter, so into a shell they would run as commands. Only a
-// program that has reported OSC 7501 gets one. A person is told how to follow the run instead.
+// program that has reported OSC 7501 and is not a shell gets one. A person is told how to follow the run instead.
 async function leadWantsNotice(lead, wait) {
   if (!lead || wait) return false;
   const record = await hcJson(['get', lead]).catch(() => null);
-  return !record || record.reported === true;
+  return !record || !notTypable(record);
 }
 
 // The lead's model, from its vendor's own records, and what agents that name no model get (D19).
@@ -244,7 +262,7 @@ const defaultsJson = (run) => ({ leadModel: run.leadModel, agents: run.agentDefa
 function tellEnd(run) {
   const follow = `Follow it with: swarm status ${run.id}, swarm watch ${run.id}, or run with --wait.`;
   if (run.notify) process.stderr.write(`swarm: when the run ends, <swarm:end> is typed into this session's terminal (${run.lead}) and starts a new turn. Do not wait for it: no codex-job, no swarm watch, no polling. Carry on, or end your turn.\n`);
-  else if (run.lead) process.stderr.write(`swarm: this terminal's program does not report status, so nothing will be typed into it when the run ends. ${follow}\n`);
+  else if (run.lead) process.stderr.write(`swarm: this terminal's program does not report status or is a shell, so nothing will be typed into it when the run ends. ${follow}\n`);
   else if (process.env.CODEX_THREAD_ID) process.stderr.write(`swarm: could not tell which terminal this Codex session is in, so nothing will be typed into it when the run ends. ${follow}\n`);
 }
 
@@ -333,6 +351,29 @@ async function cmdResume(argv) {
   await settleLead(`swarm resume ${o._[0]}`);
   await refuseFromWorker();
   const runDir = runDirOf(o._[0]);
+  // Held from the check below until the new engine holds the run lock: a second resume in that time
+  // (the panel's and a lead's, both prompted by the stop message) would reset the files of a live run.
+  try {
+    takeLock(runDir, 'resume.lock');
+  } catch (e) {
+    const other = lockOwner(runDir, 'resume.lock');
+    fail(other ? `run ${o._[0]} is being resumed already, by another swarm resume (pid ${other.pid})` : `cannot resume run ${o._[0]}: ${e.message}`);
+  }
+  let run;
+  let terminal;
+  try {
+    ({ run, terminal } = await relaunch(runDir, o));
+  } finally {
+    releaseLock(runDir, 'resume.lock');
+  }
+  const scriptPath = join(runDir, 'script.js');
+  process.stderr.write(`${run.notice}\n`);
+  if (o.wait) return waitAndPrint(runDir, o.json);
+  tellEnd(run);
+  printJson({ status: 'async_launched', runId: run.id, terminal, scriptPath, runDir, notify: run.notify, notice: run.notice, defaults: defaultsJson(run) });
+}
+
+async function relaunch(runDir, o) {
   const owner = lockOwner(runDir);
   if (owner) fail(`run ${o._[0]} is held by a live engine (pid ${owner.pid}). Stop it first: swarm stop ${o._[0]}`);
   const run = readJson(join(runDir, 'run.json'));
@@ -371,11 +412,7 @@ async function cmdResume(argv) {
   for (const name of ['end.sent', 'end.txt', 'result.json', 'summary.json', 'control.jsonl', 'state.json']) {
     rmSync(join(runDir, name), { force: true });
   }
-  const terminal = await launchEngine(runDir, run);
-  process.stderr.write(`${run.notice}\n`);
-  if (o.wait) return waitAndPrint(runDir, o.json);
-  tellEnd(run);
-  printJson({ status: 'async_launched', runId: run.id, terminal, scriptPath, runDir, notify: run.notify, notice: run.notice, defaults: defaultsJson(run) });
+  return { run, terminal: await launchEngine(runDir, run) };
 }
 
 // What a run looks like now, including a dead engine that never wrote its end.
@@ -521,7 +558,9 @@ async function cmdStop(argv) {
     // The engine ends agents itself. If its loop does not answer (a script spinning) hc kill reaches it
     // with signals, then SIGKILL.
     for (let waited = 0; !ended(); waited += 100) {
-      if (waited === 5000) await hc(['kill', readJson(join(runDir, 'run.json')).engineTerminal]).catch(() => {});
+      const engine = readJson(join(runDir, 'run.json')).engineTerminal;
+      // Null only while a launch is still waiting for its engine, which then reads the stop or is reported.
+      if (waited === 5000 && engine) await hc(['kill', engine]).catch(() => {});
       await sleep(100);
     }
   }

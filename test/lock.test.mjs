@@ -1,7 +1,7 @@
 // The run lock, with real processes as the engines. Each one can be stopped just before any of its file
 // calls, so every gap is tried on purpose and none of this depends on timing.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -202,4 +202,20 @@ test('a clean release lets the next engine in, and leaves nothing of the lock be
   takeLock(dir);
   releaseLock(dir);
   assert.deepEqual(readdirSync(dir), []);
+});
+
+// The watcher of an engine that was SIGKILLed removes its lock, and only that one.
+test('a dead engine\'s lock is released by its watcher, and no other engine\'s lock is', async () => {
+  const { releaseDeadLock, takeLock } = await import('../src/state.mjs');
+  const dead = spawnSync(process.execPath, ['-e', '']).pid;
+  const dir = newRun();
+  writeFileSync(join(dir, 'lock'), JSON.stringify({ pid: dead, start: null, at: Date.now() }));
+  releaseDeadLock(dir, dead + 1);
+  assert.equal(lockOf(dir).pid, dead, 'another engine\'s lock stays');
+  releaseDeadLock(dir, dead);
+  assert.deepEqual(readdirSync(dir), []);
+
+  takeLock(dir);
+  releaseDeadLock(dir, process.pid);
+  assert.equal(lockOf(dir).pid, process.pid, 'a live engine keeps its lock');
 });

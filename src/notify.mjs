@@ -1,9 +1,9 @@
 import { appendFileSync, closeSync, existsSync, fstatSync, ftruncateSync, openSync, readFileSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CONTROL_LIMIT_MS, coreAnswers, hc, hcJson } from './hc.mjs';
 import { readRows } from './journal.mjs';
-import { readJson } from './state.mjs';
+import { readJson, releaseDeadLock } from './state.mjs';
 
 // Any closer of this frame, its sections or hc's frame around it, however spaced or cased.
 const CLOSERS = /<\/(?=\s*(?:swarm:end|swarm:attention|hc|result|failures|error)\b)/gi;
@@ -15,6 +15,7 @@ const MODELS_LIMIT = 1000;
 const TOTAL_BYTES = 100000;
 const MAX_SEND_FAILURES = 60;
 const NOT_AN_AGENT = 'the lead program does not report status, so it may be a shell: nothing was typed into it';
+const SHELLS = new Set(['ash', 'bash', 'csh', 'dash', 'elvish', 'fish', 'ksh', 'mksh', 'nu', 'osh', 'pwsh', 'sh', 'tcsh', 'xonsh', 'ysh', 'zsh']);
 
 const escapeClosers = (text) => text.replace(CLOSERS, '<\\/');
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -133,6 +134,29 @@ export async function deliver(runDir, lead, { engine, takeOver = false } = {}) {
   }
 }
 
+const processExists = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code === 'EPERM';
+  }
+};
+
+// Why nothing may be typed into this terminal, or null when it may. hc presses Enter after the text, so a
+// shell would run each line, and backticks or $(...) in it. A terminal stays `reported`, with its last
+// status, after the agent that reported has exited (D18), so a shell back in the foreground is told by
+// the foreground program itself. hc notices a new foreground about half a second late (measured with hc
+// 0.1.18), so one that has exited counts as gone, where its pids can be seen from here at all.
+export function notTypable(record) {
+  if (!record.reported) return NOT_AN_AGENT;
+  const { name, argv, pid } = record.foreground ?? {};
+  const shell = [name, argv?.[0]].map((word) => word && basename(word).replace(/^-/, '')).find((word) => SHELLS.has(word));
+  if (shell) return `the lead's terminal is back at a shell (${shell}), so nothing was typed into it`;
+  if (pid && record.pid && processExists(record.pid) && !processExists(pid)) return 'the lead program has exited, so its terminal may be back at a shell: nothing was typed into it';
+  return null;
+}
+
 // Null when it stopped being wanted before it could go. The text is asked for at each try.
 async function sendToLead(lead, text, stillWanted, signal) {
   let failures = 0;
@@ -140,7 +164,8 @@ async function sendToLead(lead, text, stillWanted, signal) {
     try {
       if (!(await coreIsUp())) return { state: 'undelivered', reason: 'the core is not running' };
       // Checked every time: what is typed here is submitted, and a shell would run it.
-      if (!(await hcJson(['get', lead], { signal })).reported) return { state: 'undelivered', reason: NOT_AN_AGENT };
+      const refused = notTypable(await hcJson(['get', lead], { signal }));
+      if (refused) return { state: 'undelivered', reason: refused };
       await hc(['send', lead, text()], { signal });
       return { state: 'delivered' };
     } catch (e) {
@@ -264,7 +289,10 @@ async function engineFinished(engine) {
 // The engine's watcher: started detached at launch, reading a pipe only the engine holds, so it
 // wakes however the engine ended. SIGKILL gives the engine no chance to do any of this, and
 // hc kill escalates to SIGKILL within a second, too short for the engine to do it either.
-async function afterEngine(runDir, engine) {
+async function afterEngine(runDir, engine, pid) {
+  // Left by an engine that could not release it. From another pid namespace (a Codex lead's sandbox)
+  // the lock file is all swarm can read, so one left behind would show the run live for good.
+  releaseDeadLock(runDir, pid);
   // A stop of the core ends the engine first; give it a moment to take its socket down too.
   await pause(250);
   const up = (await coreAnswers()) && (await engineFinished(engine));
@@ -279,8 +307,8 @@ async function afterEngine(runDir, engine) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const [runDir, engine] = process.argv.slice(2);
+  const [runDir, engine, pid] = process.argv.slice(2);
   process.stdin.on('error', () => {});
-  process.stdin.on('close', () => afterEngine(runDir, engine).finally(() => process.exit(0)));
+  process.stdin.on('close', () => afterEngine(runDir, engine, Number(pid)).finally(() => process.exit(0)));
   process.stdin.resume();
 }

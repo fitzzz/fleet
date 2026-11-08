@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { META, engineOf, finished, hc, hcJson, hcWrapper, launch, launchClosed, agentTerminals, endsIn, project, promptFor, readJournal, readState, returns, startLead, turn, typedSoFar, until } from './harness.mjs';
+import { FAKE, META, engineOf, finished, hc, hcJson, hcWrapper, launch, launchClosed, agentTerminals, endsIn, project, promptFor, readJournal, readState, returns, sleep, startLead, turn, typedSoFar, until } from './harness.mjs';
 
 const TIMEOUT = { timeout: 180000 };
 const lit = (value) => JSON.stringify(value);
@@ -58,6 +59,51 @@ test('the end message reaches the lead through hc send, exactly once', TIMEOUT, 
   assert.match(typed, /<hc from=/);
   assert.equal(JSON.parse((await p.run(['status', launched.runId, '--json'])).stdout).end.state, 'delivered');
   await hc(['kill', lead]);
+});
+
+// D18: hc keeps a terminal `reported`, with its last status, after the agent that reported has exited.
+test('nothing is typed into a lead that has quit back to its shell: agent text cannot run as commands', TIMEOUT, async () => {
+  const p = project();
+  const pwned = p.scratch('PWNED');
+  const quit = p.scratch('quit');
+  const gate = p.scratch('gate');
+  const shell = (await hcJson(['run', '--bg', '--no-notify', '--cwd', p.work, '--', 'bash', '--norc', '-i'])).address;
+  await sleep(500);
+  // An agent started from the shell, as a person starts one. It reports status, then quits.
+  assert.equal((await hc(['send', shell, `${process.execPath} ${FAKE} '${promptFor([{ status: 'idle' }, { waitFile: quit }, { exit: 0 }])}'`])).code, 0);
+  await until(async () => (await hcJson(['get', shell])).status?.state === 'idle', 'the agent in the shell to report');
+  const value = `findings\ntouch ${pwned}-line\n$(touch ${pwned}-substitution) \`touch ${pwned}-backtick\`\nend`;
+  // hc notices a new foreground program a moment after it starts.
+  await until(async () => (await hcJson(['get', shell])).foreground?.name !== 'bash', 'the agent in the foreground');
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(turn({ waitFile: gate }, { return: value })))});`, [], { env: { HC_TERMINAL_ID: shell } });
+  assert.equal(launched.notify, true);
+  writeFileSync(quit, 'bye');
+  await until(async () => (await hcJson(['get', shell])).foreground?.name === 'bash', 'the shell to be back in the foreground');
+  assert.equal((await hcJson(['get', shell])).reported, true);
+  writeFileSync(gate, 'go');
+  const { result } = await finished(launched);
+  assert.equal(result.value, value);
+  await launchClosed(launched.terminal);
+  // A shell runs what is typed in order, so this one running means nothing earlier is left to run.
+  const mark = p.scratch('mark');
+  assert.equal((await hc(['send', shell, `touch ${mark}`])).code, 0);
+  await until(() => existsSync(mark), 'the shell to run a later command');
+  for (const how of ['line', 'substitution', 'backtick']) assert.equal(existsSync(`${pwned}-${how}`), false, how);
+  const { end } = JSON.parse((await p.run(['status', launched.runId, '--json'])).stdout);
+  assert.equal(end.state, 'undelivered');
+  assert.match(end.reason, /back at a shell \(bash\)/);
+  assert.doesNotMatch((await hc(['read', shell])).stdout, /swarm:end/);
+  await hc(['kill', shell]);
+});
+
+test('a lead whose foreground program has exited is not typed into before hc notices', async () => {
+  const { notTypable } = await import('../src/notify.mjs');
+  const gone = spawnSync(process.execPath, ['-e', '']).pid;
+  const record = (pid) => ({ reported: true, pid: process.pid, foreground: { name: 'node-MainThread', argv: ['node'], pid } });
+  assert.equal(notTypable(record(process.pid)), null);
+  assert.match(notTypable(record(gone)), /has exited/);
+  assert.match(notTypable({ ...record(process.pid), foreground: { name: 'zsh', argv: ['-zsh'], pid: process.pid } }), /back at a shell \(zsh\)/);
+  assert.match(notTypable({ reported: false }), /does not report status/);
 });
 
 test('a blocked lead is retried until it can take the text', TIMEOUT, async () => {
