@@ -56,10 +56,15 @@ const claudeReadOnlySettings = (cwd, agentDir) => JSON.stringify({
 const CODEX_READ_ONLY_PROFILE = 'swarm-read-only';
 const CODEX_READ_ONLY_OFF = ['apps', 'plugins', 'computer_use', 'browser_use', 'hooks'].flatMap((feature) => ['--disable', feature]);
 const serverOff = ({ name, transport }) => `${JSON.stringify(name)}=${transport === 'stdio' ? '{command="true",enabled=false}' : '{url="http://127.0.0.1:9",enabled=false}'}`;
-const codexReadOnlyArgs = (agentDir, mcpServers) => [
+const serverName = (server) => ({ name: server.name, transport: server.transport?.type ?? 'stdio' });
+// What a server runs and how: a folder that redefines one of the person's servers changes this. Codex
+// lists a server's env in a different key order on each call (measured), so keys are sorted.
+const sortedKeys = (value) => (Array.isArray(value) ? value.map(sortedKeys)
+  : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, sortedKeys(value[key])])) : value);
+const serverShape = (server) => JSON.stringify(sortedKeys([server.name, server.transport ?? null]));
+const codexReadOnlyArgs = (agentDir) => [
   '--ask-for-approval', 'never',
   ...CODEX_READ_ONLY_OFF,
-  ...(mcpServers.length ? ['-c', `mcp_servers={${mcpServers.map(serverOff).join(',')}}`] : []),
   '-c', `default_permissions="${CODEX_READ_ONLY_PROFILE}"`,
   '-c', `permissions.${CODEX_READ_ONLY_PROFILE}.filesystem={":root"="read",${JSON.stringify(agentDir)}="write"}`,
 ];
@@ -224,7 +229,9 @@ export function buildRunnerArgv(resolved, opts, config, { swarm = SWARM_BIN, run
       ...(resolved.tier ? ['-c', `service_tier=${TIERS[resolved.tier]}`] : []),
       '-c', `developer_instructions=${JSON.stringify(CODEX_AGENT_INSTRUCTIONS)}`,
       ...codexTrustArgs(cwd),
-      ...(opts.readOnly ? codexReadOnlyArgs(agentDir, mcpServers) : bypass ? ['--dangerously-bypass-approvals-and-sandbox'] : [
+      // readOnly: every server. Otherwise only those the folder brought (see #codexMcpServers).
+      ...(mcpServers.length ? ['-c', `mcp_servers={${mcpServers.map(serverOff).join(',')}}`] : []),
+      ...(opts.readOnly ? codexReadOnlyArgs(agentDir) : bypass ? ['--dangerously-bypass-approvals-and-sandbox'] : [
         '--sandbox', opts.sandbox ?? 'workspace-write',
         '--add-dir', runDir,
       ]),
@@ -1040,7 +1047,7 @@ export class Fleet {
     const cwd = resolve(rec.cwd ?? resolve(this.run.cwd, rec.opts.cwd ?? '.'));
     rec.spawnCwd = cwd;
     const def = this.config.runners[rec.resolved.runner];
-    const mcpServers = rec.opts.readOnly && runnerKind(rec.resolved.runner, def) === 'codex' ? await this.#codexMcpServers(def, account, cwd) : [];
+    const mcpServers = runnerKind(rec.resolved.runner, def) === 'codex' ? await this.#codexMcpServers(def, account, cwd, rec.opts.readOnly) : [];
     const native = buildRunnerArgv(rec.resolved, rec.opts, this.config, {
       runDir: this.runDir, agentDir: dir, cwd, mcpServers, prompt, sessionId: known ? null : rec.sessionId, resumeId: known?.id ?? null,
     });
@@ -1079,29 +1086,40 @@ export class Fleet {
     }
   }
 
-  // What a read-only Codex agent has to switch off, as that account's Codex lists it. A listing that
-  // fails stops the start, which is retried: an agent must not run read-only with these still on.
-  #codexMcpServers(def, account, cwd) {
-    // A trusted folder's own .codex/config.toml can add servers, so the list is per folder and trusts it too.
-    const memo = `${account}\0${cwd}`;
-    const known = this.#mcpLists.get(memo);
-    if (known) return known;
-    const native = [...def.command, ...(def.args ?? []), ...CODEX_READ_ONLY_OFF, ...codexTrustArgs(cwd), 'mcp', 'list', '--json'];
+  // The MCP servers a Codex agent has to switch off, as that account's Codex lists them. A readOnly agent
+  // switches off every one. Any other agent switches off those its working folder brings: a trusted
+  // folder's own .codex/config.toml can add servers, or change one of the person's, and they run outside
+  // Codex's sandbox (stated by Fitz on 2026-11-07). The person's own are the ones Codex lists from /,
+  // where no folder's config applies; a server listed differently in the agent's folder is the folder's.
+  // The folder is listed at every start, since agents can change its files during a run. A listing that
+  // fails stops the start, which is retried: an agent must not start with these still on.
+  async #codexMcpServers(def, account, cwd, readOnly) {
+    if (readOnly) return (await this.#codexMcpList(def, account, cwd, [...CODEX_READ_ONLY_OFF, ...codexTrustArgs(cwd)])).map(serverName);
+    const memo = account ?? '';
+    if (!this.#mcpLists.has(memo)) {
+      const own = this.#codexMcpList(def, account, '/', []);
+      this.#mcpLists.set(memo, own);
+      own.catch(() => this.#mcpLists.delete(memo));
+    }
+    const [folder, own] = await Promise.all([this.#codexMcpList(def, account, cwd, codexTrustArgs(cwd)), this.#mcpLists.get(memo)]);
+    const mine = new Set(own.map(serverShape));
+    return folder.filter((server) => !mine.has(serverShape(server))).map(serverName);
+  }
+
+  #codexMcpList(def, account, cwd, flags) {
+    const native = [...def.command, ...(def.args ?? []), ...flags, 'mcp', 'list', '--json'];
     const [bin, ...args] = account ? accountArgv(this.run.agentAccountsPath, 'codex', account, native) : native;
     const env = { ...process.env, ...Object.fromEntries((account ? accountEnv(account) : []).map((e) => e.split(/=(.*)/s))) };
-    const listing = new Promise((done, fail) => {
+    return new Promise((done, fail) => {
       execFile(bin, args, { cwd, env, maxBuffer: 16 * 1024 * 1024 }, (err, stdout) => {
         if (err) return fail(new Error(`could not list Codex's MCP servers: ${err.message}`));
         try {
-          done(JSON.parse(stdout).filter((server) => server.enabled !== false).map((server) => ({ name: server.name, transport: server.transport?.type ?? 'stdio' })));
+          done(JSON.parse(stdout).filter((server) => server.enabled !== false));
         } catch (e) {
           fail(new Error(`could not read Codex's MCP servers: ${e.message}`));
         }
       });
     });
-    this.#mcpLists.set(memo, listing);
-    listing.catch(() => this.#mcpLists.delete(memo));
-    return listing;
   }
 
   // Git refuses concurrent worktree changes on one repository, so they run one at a time.

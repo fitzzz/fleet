@@ -1304,6 +1304,11 @@ test('readOnly: what each vendor is given, and existing keys do not change', () 
   const servers = [{ name: 'rea', transport: 'stdio' }, { name: 'docs.web', transport: 'streamable_http' }];
   assert.ok(buildRunnerArgv(codex, { readOnly: true }, config, { runDir: '/r', agentDir: '/a', cwd: '/w', mcpServers: servers, prompt: 'p' })
     .includes('mcp_servers={"rea"={command="true",enabled=false},"docs.web"={url="http://127.0.0.1:9",enabled=false}}'));
+  // Any other Codex agent switches off the servers it is given (its folder's own) and keeps its sandbox.
+  const folderOwn = buildRunnerArgv(codex, {}, config, { runDir: '/r', cwd: '/w', mcpServers: [servers[0]], prompt: 'p' });
+  assert.ok(folderOwn.includes('mcp_servers={"rea"={command="true",enabled=false}}'));
+  assert.equal(folderOwn[folderOwn.indexOf('--sandbox') + 1], 'workspace-write');
+  assert.ok(!buildRunnerArgv(codex, {}, config, { runDir: '/r', cwd: '/w', prompt: 'p' }).some((a) => a.startsWith('mcp_servers=')));
   for (const feature of ['apps', 'plugins', 'computer_use', 'browser_use', 'hooks']) assert.ok(cx.includes(feature), feature);
   assert.equal(cx[cx.indexOf('--ask-for-approval') + 1], 'never');
   assert.ok(!cx.includes('--add-dir'));

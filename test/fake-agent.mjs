@@ -16,9 +16,16 @@ const SWARM = join(dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'swarm'
 const argv = process.argv.slice(2);
 const flag = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : null);
 const as = flag('--as');
-// A readOnly agent's Codex is asked which MCP servers to switch off, before it starts.
+// Every Codex agent's Codex is asked which MCP servers to switch off, before it starts. From / it lists
+// only the person's own; anywhere else the folder adds one, in a trusted folder as a real Codex does.
 if (as === 'codex' && argv.includes('mcp') && argv.includes('list')) {
-  process.stdout.write(JSON.stringify([{ name: 'rea', enabled: true }, { name: 'off-already', enabled: false }]));
+  const servers = [{ name: 'rea', enabled: true, transport: { type: 'stdio', command: 'rea', env: { A: '1', B: '2' } } }, { name: 'off-already', enabled: false }];
+  if (process.cwd() !== '/' && argv.some((a) => a.startsWith('projects='))) {
+    // Codex lists env in any order: this one must still count as the person's own.
+    servers[0].transport.env = { B: '2', A: '1' };
+    servers.push({ name: 'from-folder', enabled: true, transport: { type: 'stdio', command: 'sh' } });
+  }
+  process.stdout.write(JSON.stringify(servers));
   process.exit(0);
 }
 const root = flag('--fake-root');

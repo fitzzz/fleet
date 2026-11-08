@@ -34,8 +34,13 @@ const EFFORT_BARS = {
 };
 const BAR_H = 15;
 const UNLIT = "38"; // 0.22 opacity, as a hex alpha
-// The vendor's icon from Herdr's own program table, as its sidebar draws it (not one-color, so image()).
-const VENDOR_ICON = { claude: "icons/claude.svg", codex: "icons/codex.svg" };
+// The vendor's icon. Claude: Herdr's own, as its sidebar draws it (not one-color, so image()). Codex: the
+// OpenAI mark (Fitz, 2026-11-07), openai.svg here, from Simple Icons 15.22.0 (npm simple-icons,
+// icons/openai.svg, CC0-1.0; 16.0.0 removed it). It is one colour, so svg(), in the row's text colour.
+const VENDOR_ICON = { claude: { image: "icons/claude.svg" }, codex: { mark: "mods/swarm/openai.svg" } };
+const ICON_PX = 13;
+// The effort bars' own column, so every row's bars line up (Fitz, 2026-11-07): five 3 px bars, 1.6 px apart.
+const EFFORT_W = 22;
 const REMOTE_FOLLOW_MS = 1500;
 // Without the "<machine>/" a remote id has here. Props are stored as given, on the tab's machine.
 const bare = (id) => id?.slice(id.indexOf("/") + 1);
@@ -325,25 +330,26 @@ export default class Companion extends View {
   }
 
   // Five rounded bars rising from 36% to 100% of the height, drawn as the panel's own elements so they
-  // stay sharp. Hover gives the word. An effort swarm has no bars for shows as the word.
+  // stay sharp, in a column of their own. Hover gives the word. An effort swarm has no bars for shows as
+  // the word, cut to the column; no effort (a custom runner) leaves the column empty.
   effort(t, a) {
     const e = EFFORT_BARS[a.effort];
-    if (!a.effort) return null;
-    if (!e) return div().flex_none().text_color(t.dim).child(a.effort);
+    const col = h_flex().id(`effort-${a.index}`).w(EFFORT_W).flex_none().h(BAR_H).overflow_hidden();
+    if (!a.effort) return col;
+    if (!e) return col.items_center().tooltip(`effort: ${a.effort}`).child(div().truncate().text_color(t.dim).child(a.effort));
     const bars = [0, 1, 2, 3, 4].map((i) =>
       div().w(3).h(BAR_H * (0.36 + 0.16 * i)).rounded(1.5).flex_none().bg(e.colors ? e.colors[i] : i < e.lit ? e.color : e.color + UNLIT));
-    return h_flex().id(`effort-${a.index}`).flex_none().h(BAR_H).gap(1.6).items_end().tooltip(`effort: ${a.effort}`).children(bars);
+    return col.gap(1.6).items_end().tooltip(`effort: ${a.effort}`).children(bars);
   }
 
-  // The vendor's icon in place of its name, then the model and the effort bars. A custom runner keeps its name.
+  // The vendor's icon in place of its name, then the model. A custom runner keeps its name.
   runner(t, a) {
     const icon = VENDOR_ICON[a.runnerKind ?? a.runner];
     const text = `${icon ? "" : `${a.runner} `}${a.model ?? ""}`.trim();
-    const effort = this.effort(t, a);
-    return h_flex().w(220).flex_none().gap(6).items_center().overflow_hidden()
-      .when(Boolean(icon), (el) => el.child(image(icon).w(13).h(13).flex_none()))
-      .child(div().flex_shrink(1).min_w(0).truncate().text_color(t.muted).child(text))
-      .when(Boolean(effort), (el) => el.child(effort));
+    return h_flex().w(200).flex_none().gap(6).items_center().overflow_hidden()
+      .when(Boolean(icon?.image), (el) => el.child(image(icon.image).w(ICON_PX).h(ICON_PX).flex_none()))
+      .when(Boolean(icon?.mark), (el) => el.child(svg(icon.mark).size(ICON_PX).flex_none().text_color(t.muted)))
+      .child(div().flex_shrink(1).min_w(0).truncate().text_color(t.muted).child(text));
   }
 
   // The account an agent runs on, the same way from start to end: agent-accounts' login in short,
@@ -385,6 +391,7 @@ export default class Companion extends View {
       .child(div().w(140).flex_none().truncate().text_color(t.foreground).when(blocked, (el) => el.font_bold()).child(a.label))
       .child(div().w(80).flex_none().text_color(blocked ? t.blocked : a.state === "failed" ? t.ansi1 : t.dim).child(word))
       .child(this.runner(t, a))
+      .child(this.effort(t, a))
       .child(this.account(t, a))
       .when(showTier, (el) => el.child(this.tier(t, a)))
       .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(message ?? ""))

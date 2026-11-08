@@ -57,8 +57,8 @@ The pane lists the phases, each with its agents. Click a phase (its chevron show
 folded) to show or hide its agents. A phase folds by itself to its summary row, such as `✓ Propose 5/5`,
 once every agent in it is done, cached, skipped or stopped. A phase with a failed agent stays open, so the
 error shows, and its row says `· 1 failed`. A phase you opened or closed by hand stays as you left it, for
-that run. One line per agent shows its state, the vendor's icon (Herdr's own Claude and Codex icons) with
-the model and the effort as signal bars (one to five lit, coloured calm to hot: green low, blue medium,
+that run. One line per agent shows its state, the vendor's icon (Herdr's own Claude icon, the OpenAI mark for
+Codex) with the model, the effort as signal bars in a column of their own (one to five lit, coloured calm to hot: green low, blue medium,
 purple high, amber xhigh, red max; ultra lights all five, each in its level's colour; hover for the word), and its account: the agent-accounts login in short (`fitimb` for
 `claude:fitimb@gmail.com`; hover for the full id), `native` for the vendor's own login, `–` before it
 starts. The tier column appears only when a tier was asked for or Codex applied a non-standard one; a

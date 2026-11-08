@@ -24,7 +24,10 @@ case "$1" in
     case "$account" in "$provider":*) ;; *) echo "refused: $account is not a $provider account"; exit 78 ;; esac
     case "$account" in *:main) echo "refused: main is an alias"; exit 78 ;; esac
     if [ -e "$dir/refuse/$account" ]; then echo "refused: $(cat "$dir/refuse/$account")"; exit 78; fi
+    # Codex's MCP listing before each start is not a launch, so it is not recorded.
+    case " $* " in *" mcp list "*) ;; *)
     node -e 'require("fs").appendFileSync(process.argv[1], JSON.stringify({provider:process.argv[2],account:process.argv[3],at:Date.now(),argv:process.argv.slice(4)})+"\n")' "$dir/runs.jsonl" "$provider" "$account" "$@"
+    esac
     unset AGENT_ACCOUNTS_REQUIRED
     [ "$provider" = codex ] && export CODEX_HOME="$dir/homes/$account"
     exec "$(dirname "$(readlink -f "$0")")/fake-agent.mjs" "$@"

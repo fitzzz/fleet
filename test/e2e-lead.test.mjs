@@ -284,6 +284,9 @@ return parallel([
   for (const start of starts) {
     // The folder itself, not its repository's root: naming a worktree's root from below it makes Codex save trust.
     assert.ok(start.argv.includes(`projects={${JSON.stringify(start.cwd)}={trust_level="trusted"}}`), JSON.stringify(start));
+    // Only the server the folder brought is off; the person's own stay on.
+    assert.ok(start.argv.includes('mcp_servers={"from-folder"={command="true",enabled=false}}'), JSON.stringify(start));
+    assert.ok(start.argv.includes('--sandbox'), JSON.stringify(start));
   }
   assert.ok(starts.some((s) => s.cwd === join(repo, 'sub')));
   assert.ok(starts.some((s) => /\/\.herdr\/worktrees\/[^/]+\/sub$/.test(s.cwd)), JSON.stringify(starts.map((s) => s.cwd)));
