@@ -51,6 +51,21 @@ const HEADER_PX = 33;
 const FULL_LINES = 400;
 const SUMMARY_WAIT_MS = 30 * 60000;
 const SUMMARY_AGAIN_MS = 5 * 60000;
+// A finished run is still looked at this often: `swarm resume` from anywhere makes it run again.
+const FINISHED_LOOK_S = 9;
+// readTextFile stops at 1 MiB and result.json has no bound. A bigger one is read on the run's machine by
+// this program, which prints it with its strings and lists cut until it fits in RESULT_FIT bytes.
+const RESULT_FIT = 512 * 1024;
+const SHRINK = `const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+let out = JSON.stringify({ status: r.status, usage: r.usage, error: r.error && String(r.error).slice(0, 2000), report: r.report && String(r.report).slice(0, 2000), value: r.value === null ? null : "The value is too large to show here.", cut: true });
+for (const [chars, items] of [[2000, 400], [500, 100], [300, 20], [100, 5], [40, 2]]) {
+  const cut = (v) => typeof v === "string" ? (v.length > chars ? v.slice(0, chars) + "\u2026" : v)
+    : Array.isArray(v) ? v.slice(0, items).map(cut)
+    : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).slice(0, items).map(([k, x]) => [k, cut(x)])) : v;
+  const fits = JSON.stringify({ ...cut(r), status: r.status, usage: r.usage, cut: true });
+  if (Buffer.byteLength(fits) <= ${RESULT_FIT}) { out = fits; break; }
+}
+process.stdout.write(out);`;
 // As swarm status says it of a run whose engine died without writing an outcome.
 const ENGINE_LOST = "the engine died without writing an outcome";
 
@@ -125,7 +140,11 @@ export default class Companion extends View {
     this.wanted = null;
     // New runs for this tab show within a second; live ones are followed by watch() and re-read every 3 s.
     this.ticks = 0;
-    cx.timer.every(1000, (cx) => this.sync(cx, this.ticks++ % 3 === 0));
+    // Finished runs are looked at every FINISHED_LOOK_S, to see one resumed from somewhere else.
+    cx.timer.every(1000, (cx) => {
+      const tick = this.ticks++;
+      this.sync(cx, tick % 3 === 0, tick % FINISHED_LOOK_S === 0);
+    });
     this.sync(cx, true);
     cx.spawn(async (cx) => {
       for (;;) {
@@ -152,9 +171,9 @@ export default class Companion extends View {
     return machine ? `${machine}/${terminal}` : terminal;
   }
 
-  sync(cx, all) {
+  sync(cx, all, finished) {
     for (const id of this.ids()) {
-      if (!this.runs[id] || (all && (!FINAL.has(this.runs[id].status) || this.awaiting(id)))) this.fetch(id, cx);
+      if (!this.runs[id] || (all && (!FINAL.has(this.runs[id].status) || finished || this.awaiting(id)))) this.fetch(id, cx);
     }
   }
 
@@ -173,13 +192,28 @@ export default class Companion extends View {
       const r = await exec("swarm", ["status", bare(id), "--json"], { on: this.machine(id) }).catch(() => null);
       if (r?.code !== 0) return;
       const s = JSON.parse(r.stdout);
+      // A resume, from this pane or from anywhere else, is a new launch with its own startedAt: the last
+      // launch's result is not this one's.
+      if (!FINAL.has(s.status) || s.startedAt !== this.runs[id]?.startedAt) delete this.results[id];
       this.runs[id] = s;
       if (FINAL.has(s.status) && !this.results[id]) {
-        const text = await readTextFile(`${s.runDir}/result.json`, { on: this.machine(id) }).catch(() => null);
-        let parsed = null;
+        const on = this.machine(id);
+        const path = `${s.runDir}/result.json`;
+        // undefined: there is a file, but readTextFile could not give all of it.
+        let parsed;
         try {
-          parsed = text ? JSON.parse(text) : null;
+          const text = await readTextFile(path, { on });
+          parsed = text === null ? null : JSON.parse(text);
         } catch {}
+        // Too big for readTextFile (it fails, or stops partway): read a shortened copy on its machine.
+        if (parsed === undefined) {
+          const small = await exec("node", ["-e", SHRINK, path], { on }).catch(() => null);
+          try {
+            parsed = small?.code === 0 ? JSON.parse(small.stdout) : null;
+          } catch {
+            parsed = null;
+          }
+        }
         // An unreadable result is read again on the next look, never kept as null.
         this.results[id] = parsed;
       }
@@ -225,7 +259,6 @@ export default class Companion extends View {
         delete this.busy[id];
         notify({ title: `swarm ${args[0]} failed`, body: (r.stderr || r.stdout).trim().split("\n")[0], level: "error" });
       }
-      if (args[0] === "resume") delete this.results[id];
       this.fetch(id, cx);
     });
   }
@@ -520,7 +553,8 @@ export default class Companion extends View {
     const shown = all.slice(0, FULL_LINES);
     return card.child(v_flex().mt(2).pt(6).border_t(1).border_color(t.border)
       .children(shown.map((l) => div().text_color(t.muted).child(l || " ")))
-      .when(all.length > shown.length, (el) => el.child(div().text_color(t.dim).child(`… ${all.length - shown.length} more lines: swarm result ${bare(id)}`))));
+      .when(all.length > shown.length, (el) => el.child(div().text_color(t.dim).child(`… ${all.length - shown.length} more lines: swarm result ${bare(id)}`)))
+      .when(Boolean(r.cut), (el) => el.child(div().text_color(t.dim).child(`Shortened to fit here; swarm result ${bare(id)} has all of it.`))));
   }
 
   // "Done in 39s · 3 agents", "Done in 1m 12s · 5 agents · 1 failed". Only problems that happened are
