@@ -237,7 +237,7 @@ calls queue in order and an agent holds its slot until it is done.
 
 | What happened | You get |
 |---|---|
-| It delivered with `swarm return` | the string, or the validated object |
+| It delivered with `swarm return` | the string, or the validated object (checked in the dialect the schema's `$schema` names: 2020-12, 2019-09, otherwise draft-07) |
 | The same call has a result in the journal (resume) | the stored value, row state `cached` |
 | It stalled or exited and a restart then returned, or it moved account or waited out a usage limit | the value; you only see it in the log and the row |
 | Skipped | `null`, and the journal records it failed |
@@ -282,8 +282,8 @@ knows of one should raise it for that agent. A custom runner has these only if
 its runner definition says `"transcript": "claude"` or `"codex"`; without it both timers are off for
 that runner, which the log says once, because killing a healthy silent program is worse.
 
-`swarm resume` also picks up an agent that returned just as the engine died: its `result.json` becomes
-its result, and it is not paid for again. Attempt numbers go on from the earlier launch, so its
+`swarm resume` also picks up an agent that returned just as the engine died, even before its terminal
+was recorded: its `result.json` becomes its result, and it is not paid for again. Attempt numbers go on from the earlier launch, so its
 `attempt-<n>/` folders stay as they were.
 
 While you are busy, attention messages wait. When you free up you get the ones that still hold, in one message,
@@ -326,7 +326,8 @@ agent's `account` and `moves`. The lead is never moved.
 
 `swarm resume <id>` re-runs the script from line 1 with the same run id. Each `agent()` call has a key
 made from its place in the script, its raw prompt, and its schema, isolation, sandbox, cwd and resolved
-runner, model, effort and tier. `label` and `phase` are not part of it. A call whose key has a result
+runner, model, effort and tier, plus `permissions: 'bypass'` and `readOnly: true` when set. `label`,
+`phase`, `stallMs` and `toolStallMs` are not part of it. A call whose key has a result
 gets that result without starting a terminal.
 
 Edit the script and pass `--script` to change course. A changed call misses, and so does everything
@@ -502,7 +503,10 @@ script. `budget` is inert. `Math.random()` throws, because it would break resume
 
 **Work that changes files in parallel** needs `isolation: 'worktree'`, otherwise agents overwrite each
 other. A worktree goes in `.herdr/worktrees/` in the repository. If the agent left it clean with no
-commits, it and its branch are removed; otherwise it is kept and `agentDetail` tells you where:
+commits, it and its branch are removed; otherwise it is kept and `agentDetail` tells you where. Clean
+means no change, no new file (ignored ones included, whatever your git config hides from `git status`),
+and no commit on HEAD or on its branch. If you remove a kept worktree's folder and keep its branch, an
+agent that runs again gets a new worktree and branch (`-2`), and yours is left alone:
 
 ```js
 const { result, worktree, branch } = await agentDetail('Fix the login bug and commit', { isolation: 'worktree' });

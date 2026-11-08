@@ -113,7 +113,7 @@ const fleet = new Fleet({
   config,
   journal,
   folded: fold(priorRows),
-  priorAttempts: new Map(priorRows.filter((r) => r.type === 'started').map((r) => [r.index, r.attempt])),
+  priorAttempts: new Map(priorRows.filter((r) => r.type === 'started' || r.type === 'starting').map((r) => [r.index, r.attempt])),
   kept: new Set(priorRows.filter((r) => r.type === 'result').map((r) => r.terminal)),
   lanes,
   concurrency: run.concurrency,
