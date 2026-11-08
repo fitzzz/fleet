@@ -113,7 +113,7 @@ const fleet = new Fleet({
   config,
   journal,
   folded: fold(priorRows),
-  priorAttempts: new Map(priorRows.filter((r) => r.type === 'started').map((r) => [r.index, r.attempt])),
+  priorAttempts: new Map(priorRows.filter((r) => r.type === 'started' || r.type === 'starting').map((r) => [r.index, r.attempt])),
   kept: new Set(priorRows.filter((r) => r.type === 'result').map((r) => r.terminal)),
   lanes,
   concurrency: run.concurrency,
@@ -233,7 +233,7 @@ writeJsonAtomic(file('run.json'), run);
 {
   const notifier = join(dirname(fileURLToPath(import.meta.url)), 'notify.mjs');
   const { HC_SCOPE, ...env } = process.env;
-  spawn(process.execPath, [notifier, runDir, engineTerminal], { detached: true, stdio: ['pipe', 'ignore', 'ignore'], env }).unref();
+  spawn(process.execPath, [notifier, runDir, engineTerminal, String(process.pid)], { detached: true, stdio: ['pipe', 'ignore', 'ignore'], env }).unref();
 }
 
 process.on('unhandledRejection', (reason) => log(`unhandled rejection in the script: ${reason?.message ?? reason}`));

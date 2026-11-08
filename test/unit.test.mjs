@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import * as accounts from '../src/accounts.mjs';
 import { AccountPool, PlanError, accountArgv, accountEnv, checkPlan, defaultPlan, parsePlanFlags, readCatalog, writerLockHeld } from '../src/accounts.mjs';
-import { CODEX_AGENT_INSTRUCTIONS, buildHcRunArgv, buildRunnerArgv, framePrompt, harvestResults, loadConfig, nameWithSuffix, resolveProfile, runnerProvider, terminalName } from '../src/agents.mjs';
+import { CODEX_AGENT_INSTRUCTIONS, buildHcRunArgv, buildRunnerArgv, compileSchema, framePrompt, harvestResults, loadConfig, nameWithSuffix, resolveProfile, runnerProvider, terminalName } from '../src/agents.mjs';
 import { hc, followEvents } from '../src/hc.mjs';
 import { Journal, fold, readRows } from '../src/journal.mjs';
 import { codexLeadMarks, leadDefault, pickCodexLead } from '../src/lead.mjs';
@@ -37,14 +37,14 @@ test('claude argv is exact and has -- before the prompt', () => {
   ]);
 });
 
-test('codex argv is exact and has --add-dir for the run dir', () => {
+test('codex argv is exact and has --add-dir for its own agent folder, not the run folder', () => {
   const resolved = resolveProfile({ profile: 'sol' }, config);
-  assert.deepEqual(buildRunnerArgv(resolved, {}, config, { swarm: '/x/swarm', runDir: '/r', prompt: 'do it' }), [
+  assert.deepEqual(buildRunnerArgv(resolved, {}, config, { swarm: '/x/swarm', runDir: '/r', agentDir: '/r/agents/3', prompt: 'do it' }), [
     'codex', '--no-daemon', '-m', 'gpt-6.1-sol',
     '-c', 'model_reasoning_effort=xhigh', '-c', 'service_tier=ultrafast',
     '-c', `developer_instructions=${JSON.stringify(CODEX_AGENT_INSTRUCTIONS)}`,
     '--sandbox', 'workspace-write',
-    '--add-dir', '/r', 'do it',
+    '--add-dir', '/r/agents/3', 'do it',
   ]);
 });
 
@@ -752,6 +752,38 @@ test('harvest leaves alone: an older attempt, a journaled agent, a failed one, a
   assert.equal(harvestCase([started], { attempt: 2, kind: 'json', value: { b: 1 } }, { type: 'object', required: ['b'] }).added.length, 1);
 });
 
+test('harvest: a result delivered before hc run answered is found by its starting row, worktree and all', () => {
+  const starting = { type: 'starting', key: 'k', index: 0, attempt: 1, worktree: '/w', branch: 'b', baseCommit: 'c' };
+  const { added } = harvestCase([starting], { attempt: 1, kind: 'text', value: 'paid for' });
+  assert.equal(added.length, 1);
+  assert.deepEqual([added[0].type, added[0].value, added[0].terminal, added[0].worktree, added[0].branch], ['result', 'paid for', null, '/w', 'b']);
+  // The later started row of the same attempt changes nothing.
+  assert.equal(harvestCase([starting, { ...starting, type: 'started', terminal: 't1' }], { attempt: 1, kind: 'text', value: 'v' }).added[0].terminal, 't1');
+  assert.deepEqual(harvestCase([starting, { type: 'failed', key: 'k', index: 0, attempt: 1 }], { attempt: 1, kind: 'text', value: 'v' }).added, []);
+});
+
+test('fold: a starting row with no started row is a cut-off start that keeps its worktree', () => {
+  const entry = fold([{ type: 'starting', key: 'k', index: 0, attempt: 1, worktree: '/w', branch: 'b', baseCommit: 'c' }]).get('k');
+  assert.deepEqual([entry.started, entry.hasResult, entry.failed, entry.worktree, entry.branch, entry.baseCommit], [true, false, false, '/w', 'b', 'c']);
+  const demoted = fold([{ type: 'result', key: 'k', index: 0, attempt: 1, value: 'v' }, { type: 'starting', key: 'k', index: 0, attempt: 2 }]).get('k');
+  assert.deepEqual([demoted.hasResult, demoted.demoted], [false, true]);
+});
+
+test('a schema is checked in the dialect it names', () => {
+  const props = { type: 'object', properties: { name: { type: 'string' } }, unevaluatedProperties: false };
+  for (const $schema of ['https://json-schema.org/draft/2020-12/schema', 'https://json-schema.org/draft/2019-09/schema#']) {
+    const validate = compileSchema({ $schema, ...props });
+    assert.equal(validate({ name: 'ok', unexpected: true }), false, $schema);
+    assert.equal(validate({ name: 'ok' }), true, $schema);
+  }
+  // 2020-12 tuples, and draft-07 ones for a schema that names no dialect.
+  const pair = compileSchema({ $schema: 'https://json-schema.org/draft/2020-12/schema', type: 'array', prefixItems: [{ type: 'string' }], items: false });
+  assert.deepEqual([pair(['a']), pair(['a', 1]), pair([1])], [true, false, false]);
+  const tuple = compileSchema({ type: 'array', items: [{ type: 'string' }], additionalItems: false });
+  assert.deepEqual([tuple(['a']), tuple(['a', 1])], [true, false]);
+  assert.equal(compileSchema({ $schema: 'http://json-schema.org/draft-07/schema#', type: 'object', required: ['a'] })({}), false);
+});
+
 test('stallMs is not in the key', () => {
   const resolved = { runner: 'r' };
   assert.equal(canonicalOpts({ stallMs: 5 }, resolved), canonicalOpts({ stallMs: 9 }, resolved));
@@ -767,12 +799,12 @@ test('claude argv: a new session id, or every same flag with --resume in its pla
 
 test('codex argv: resume goes first, the flags stay, the thread comes before the prompt', () => {
   const resolved = resolveProfile({ profile: 'sol' }, config);
-  assert.deepEqual(buildRunnerArgv(resolved, {}, config, { swarm: '/x', runDir: '/r', prompt: 'go on', resumeId: 'th-1' }), [
+  assert.deepEqual(buildRunnerArgv(resolved, {}, config, { swarm: '/x', runDir: '/r', agentDir: '/r/agents/0', prompt: 'go on', resumeId: 'th-1' }), [
     'codex', 'resume', '--no-daemon', '-m', 'gpt-6.1-sol',
     '-c', 'model_reasoning_effort=xhigh', '-c', 'service_tier=ultrafast',
     '-c', `developer_instructions=${JSON.stringify(CODEX_AGENT_INSTRUCTIONS)}`,
     '--sandbox', 'workspace-write',
-    '--add-dir', '/r', 'th-1', 'go on',
+    '--add-dir', '/r/agents/0', 'th-1', 'go on',
   ]);
 });
 

@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, test as nodeTest } from 'node:test';
-import { Fleet } from '../src/agents.mjs';
+import { Fleet, harvestResults } from '../src/agents.mjs';
 import { Journal, readRows } from '../src/journal.mjs';
 import { Lanes } from '../src/keys.mjs';
 
@@ -220,6 +220,23 @@ test('a snapshot and events taken while hc run was pending apply when the reply 
   fleet.onSnapshot([snapshotRow({ turn: 1, status: { state: 'done' } })]);
   writeFileSync(gate, 'go');
   assert.equal(await value, 'during the gap');
+});
+
+test('the attempt is journaled before hc run, so a result delivered before it answers can be harvested', async () => {
+  const gate = join(mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'gate-')), 'go');
+  const { dir, fleet, calls, returned, write } = harness();
+  write({ ...BASE, run: [{ out: { address: 't1' }, waitFile: gate }] });
+  const value = fleet.call('p', {}, false);
+  await until(() => calls('run').length === 1, 'hc run');
+  returned('before hc run answered');
+  // The engine dies here: a resume reads this journal and that result file.
+  const rows = readRows(join(dir, 'journal.jsonl'));
+  writeFileSync(gate, 'go');
+  fleet.onSnapshot([snapshotRow({ turn: 1, status: { state: 'done' } })]);
+  assert.equal(await value, 'before hc run answered');
+  assert.deepEqual(rows.map((r) => [r.type, r.index, r.attempt]), [['starting', 0, 1]]);
+  harvestResults(dir, rows, new Journal(join(dir, 'resumed.jsonl')));
+  assert.deepEqual(rows.filter((r) => r.type === 'result').map((r) => [r.attempt, r.value]), [[1, 'before hc run answered']]);
 });
 
 test('events of a terminal nobody is starting are not held', async () => {

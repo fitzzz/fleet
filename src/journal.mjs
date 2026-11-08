@@ -28,7 +28,8 @@ export class Journal {
 }
 
 // result stores, and is marked replaced if it follows a result, a demotion or a failure; started
-// after a result demotes it; failed removes it. resultAt orders results across keys.
+// (or starting, written just before hc run) after a result demotes it; failed removes it. resultAt
+// orders results across keys.
 export function fold(rows) {
   const keys = new Map();
   const entry = (key) => {
@@ -42,7 +43,7 @@ export function fold(rows) {
       e.hasResult = true;
       e.result = row;
       e.resultAt = at;
-    } else if (row.type === 'started') {
+    } else if (row.type === 'started' || row.type === 'starting') {
       const e = entry(row.key);
       e.started = true;
       e.worktree = row.worktree ?? e.worktree;

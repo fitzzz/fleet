@@ -6,7 +6,9 @@
 # --key also binds ctrl-shift-s (start a workflow) in the global section of keys.json, which makes
 # that file yours for good (the app stops adding new default keys to an edited keys.json).
 # It switches to the swarm layout only when the window is showing the base layout, so nothing is lost.
-# Run again to update. --uninstall removes what this made. Notes: README.md in this folder.
+# Run again to update. --uninstall removes what this made. It keeps a record of the files it wrote
+# (.swarm-companion.sha256), and replaces or removes only those: a folder or layout of the same name with
+# any other file, or with one of its files changed since, is left alone. Notes: README.md in this folder.
 set -euo pipefail
 SRC=$(cd "$(dirname "$0")" && pwd)
 BASE=main KEY=0 UNINSTALL=0 DRY=0 H=
@@ -24,11 +26,12 @@ H=${H:-${HERDR_APP_HOME:-$HOME/.config/herdr-app}}
 BAHAMUT=$(realpath -m "${BAHAMUT:-$HOME/Bahamut}")
 MODS=(swarm swarm-bar swarm-start)
 TARGETS=("${MODS[@]/#/$H/mods/}" "$H/layouts/swarm.json")
+RECORD=$H/.swarm-companion.sha256
 
 [ -f "$H/layouts/main.json" ] || { echo "no $H/layouts/main.json: start Herdr once with this home first" >&2; exit 1; }
 # Never write into a file or folder that is a link, or that lives in Bahamut: those belong to someone else.
 # keys.json is checked only when it would be written.
-CHECK=("$H" "$H/mods" "$H/layouts" "${TARGETS[@]}")
+CHECK=("$H" "$H/mods" "$H/layouts" "${TARGETS[@]}" "$RECORD")
 if [ $KEY = 1 ] || { [ $UNINSTALL = 1 ] && grep -qs '"mod.open:swarm-start"' "$H/keys.json"; }; then CHECK+=("$H/keys.json"); fi
 for t in "${CHECK[@]}"; do
   [ -L "$t" ] && { echo "refusing: $t is a link ($(readlink "$t")), not this app's own file" >&2; exit 1; }
@@ -37,13 +40,74 @@ done
 [ -f "$H/layouts/$BASE.json" ] || { echo "no layout $BASE in $H/layouts" >&2; exit 1; }
 [ "$BASE" != swarm ] || { echo "the base layout cannot be swarm itself" >&2; exit 1; }
 
+# The swarm layout: the base layout with its tab bar made a row of the tabs and the swarm slot, which
+# sizes itself to what it shows. A base layout that already names the bar needs none, and keeps its look.
+HAS_SLOT=0; grep -q '"swarm-bar"' "$H/layouts/$BASE.json" && HAS_SLOT=1
+NEW_LAYOUT=$(mktemp)
+trap 'rm -f "$NEW_LAYOUT"' EXIT
+LAYOUT_OK=1
+if [ $HAS_SLOT = 0 ] && ! node - "$H/layouts/$BASE.json" "$BASE" > "$NEW_LAYOUT" <<'JS'
+const fs = require('fs');
+const [file, base] = process.argv.slice(2);
+let found = false;
+const wrap = (node) => {
+  if (node.id === 'tabs') {
+    found = true;
+    return { id: 'tabs-row', type: 'row', size: node.size, resizable: false, children: [
+      { ...node, size: { weight: 1 } },
+      { id: 'swarm-bar', type: 'block', size: { px: 120 }, window_drag: true, content: { mod: 'swarm-bar' } },
+    ] };
+  }
+  return node.children ? { ...node, children: node.children.map(wrap) } : node;
+};
+const out = wrap(JSON.parse(fs.readFileSync(file, 'utf8')));
+if (!found) { console.error(`layout ${base} has no node with id "tabs" to put the swarm slot beside`); process.exit(1); }
+delete out.cloned_from;
+process.stdout.write(JSON.stringify(out, null, 2) + '\n');
+JS
+then
+  # Only an install needs it; an uninstall goes on without.
+  [ $UNINSTALL = 1 ] || exit 1
+  LAYOUT_OK=0
+fi
+
+# A file this installer wrote: in its record with the same checksum. Before there was a record (an install
+# by an earlier version), a mod file this repository has had in any commit, or the swarm layout it would
+# write now.
+REPO=$(git -C "$SRC" rev-parse --show-toplevel 2>/dev/null || true)
+wrote() {
+  local rel=${1#"$H"/}
+  if [ -f "$RECORD" ]; then grep -qxF -- "$(cd "$H" && sha256sum -- "$rel")" "$RECORD"; return; fi
+  case $rel in
+    layouts/swarm.json) [ $HAS_SLOT = 0 ] && [ $LAYOUT_OK = 1 ] && cmp -s "$1" "$NEW_LAYOUT" ;;
+    mods/*) cmp -s "$1" "$SRC/$rel" || { [ -n "$REPO" ] && git -C "$REPO" cat-file -e "$(git hash-object -- "$1")" 2>/dev/null; } ;;
+    *) return 1 ;;
+  esac
+}
+# The Herdr app writes these into every mod folder it loads; they are neither ours nor the person's.
+APP_FILES=(! -name gpui-kit.d.ts ! -name herdr.d.ts ! -name jsconfig.json)
+# A target is this installer's when it holds only plain files it wrote (an empty folder loses nothing).
+ours() {
+  local f
+  [ -z "$(find "$1" ! -type d ! -type f -print -quit)" ] || return 1
+  while IFS= read -r -d '' f; do wrote "$f" || return 1; done < <(find "$1" -type f "${APP_FILES[@]}" -print0)
+}
+OWN=()
+for t in "${TARGETS[@]}"; do
+  if [ ! -e "$t" ] || ours "$t"; then OWN+=("$t"); continue; fi
+  if [ $UNINSTALL = 1 ]; then echo "leaving $t: it has files this installer did not write, or changed since"
+  elif [ "$t" = "$H/layouts/swarm.json" ] && [ $HAS_SLOT = 1 ]; then : # this install does not write it
+  else echo "refusing: $t has files this installer did not write, or changed since; move it away to install" >&2; exit 1; fi
+done
+
 app() { HERDR_APP_HOME="$H" herdr-app "$@"; }
 shown() { app status 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{process.stdout.write(JSON.parse(s).layout??"")}catch{}})'; }
 say() { if [ $DRY = 1 ]; then echo "would $*"; else echo "$*"; fi; }
 
 if [ $UNINSTALL = 1 ]; then
   if [ "$(shown)" = swarm ]; then say "switch the window to $BASE"; [ $DRY = 1 ] || app do layout.switch "{\"name\":\"$BASE\"}" >/dev/null; fi
-  for t in "${TARGETS[@]}"; do [ -e "$t" ] && { say "remove $t"; [ $DRY = 1 ] || rm -rf "$t"; }; done
+  for t in "${OWN[@]}"; do [ -e "$t" ] && { say "remove $t"; [ $DRY = 1 ] || rm -rf "$t"; }; done
+  [ -e "$RECORD" ] && { say "remove $RECORD"; [ $DRY = 1 ] || rm -f "$RECORD"; }
   if [ -f "$H/keys.json" ] && grep -q '"mod.open:swarm-start"' "$H/keys.json"; then
     say "remove the swarm-start key from $H/keys.json"
     [ $DRY = 1 ] || node - "$H/keys.json" <<'JS'
@@ -59,50 +123,34 @@ JS
 fi
 
 for m in "${MODS[@]}"; do say "copy mods/$m to $H/mods/$m"; done
-# A base layout that already names the bar is ready as it is: no copy, and no change of layout.
-HAS_SLOT=0; grep -q '"swarm-bar"' "$H/layouts/$BASE.json" && HAS_SLOT=1
 if [ $HAS_SLOT = 1 ]; then echo "layouts/$BASE.json already has the swarm-bar slot, so it needs no swarm layout"
 else say "write $H/layouts/swarm.json from layouts/$BASE.json"; fi
 [ $KEY = 1 ] && say "bind ctrl-shift-s to mod.open:swarm-start under global in $H/keys.json"
 [ $DRY = 1 ] && exit 0
 
 mkdir -p "$H/mods"
+# Every target was checked above: what is there now is this installer's own.
 for m in "${MODS[@]}"; do rm -rf "$H/mods/$m"; cp -r "$SRC/mods/$m" "$H/mods/$m"; done
-node - "$H" "$BASE" "$KEY" "$HAS_SLOT" <<'JS'
-const fs = require('fs'), path = require('path');
-const [home, base, key, hasSlot] = process.argv.slice(2);
-if (hasSlot === '0') {
-const layout = JSON.parse(fs.readFileSync(path.join(home, 'layouts', `${base}.json`), 'utf8'));
-// The tab bar becomes a row: the tabs, then the swarm slot, which sizes itself to what it shows.
-let found = false;
-const wrap = (node) => {
-  if (node.id === 'tabs') {
-    found = true;
-    return { id: 'tabs-row', type: 'row', size: node.size, resizable: false, children: [
-      { ...node, size: { weight: 1 } },
-      { id: 'swarm-bar', type: 'block', size: { px: 120 }, window_drag: true, content: { mod: 'swarm-bar' } },
-    ] };
-  }
-  return node.children ? { ...node, children: node.children.map(wrap) } : node;
-};
-const out = wrap(layout);
-if (!found) { console.error(`layout ${base} has no node with id "tabs" to put the swarm slot beside`); process.exit(1); }
-delete out.cloned_from;
-fs.writeFileSync(path.join(home, 'layouts/swarm.json'), JSON.stringify(out, null, 2) + '\n');
-}
-if (key === '1') {
-  const keysPath = path.join(home, 'keys.json');
-  const keys = fs.existsSync(keysPath) ? JSON.parse(fs.readFileSync(keysPath, 'utf8')) : {};
-  keys.global ??= {};
-  const taken = keys.global['ctrl-shift-s'];
-  // A key the person bound to something else stays theirs.
-  if (taken && taken !== 'mod.open:swarm-start') console.log(`ctrl-shift-s is already bound to ${taken}: left as it is. "Workflows" in the tab bar and mod.open:swarm-start still start a workflow`);
-  else {
-    keys.global['ctrl-shift-s'] = 'mod.open:swarm-start';
-    fs.writeFileSync(keysPath, JSON.stringify(keys, null, 2) + '\n');
-  }
+[ $HAS_SLOT = 1 ] || cat "$NEW_LAYOUT" > "$H/layouts/swarm.json"
+(
+  cd "$H"
+  for t in "${OWN[@]}"; do if [ -e "$t" ]; then find "${t#"$H"/}" -type f "${APP_FILES[@]}" -print0; fi; done | sort -z | xargs -0 -r sha256sum --
+) > "$RECORD.new"
+mv "$RECORD.new" "$RECORD"
+if [ $KEY = 1 ]; then node - "$H/keys.json" <<'JS'
+const fs = require('fs');
+const keysPath = process.argv[2];
+const keys = fs.existsSync(keysPath) ? JSON.parse(fs.readFileSync(keysPath, 'utf8')) : {};
+keys.global ??= {};
+const taken = keys.global['ctrl-shift-s'];
+// A key the person bound to something else stays theirs.
+if (taken && taken !== 'mod.open:swarm-start') console.log(`ctrl-shift-s is already bound to ${taken}: left as it is. "Workflows" in the tab bar and mod.open:swarm-start still start a workflow`);
+else {
+  keys.global['ctrl-shift-s'] = 'mod.open:swarm-start';
+  fs.writeFileSync(keysPath, JSON.stringify(keys, null, 2) + '\n');
 }
 JS
+fi
 for m in "${MODS[@]}"; do app check "$H/mods/$m"; done
 if [ $HAS_SLOT = 1 ]; then
   echo "installed: $BASE shows the swarm bar"

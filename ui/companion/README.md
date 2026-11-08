@@ -28,8 +28,15 @@ default because any edit makes `keys.json` the person's for good: the app stops 
 an edited file. Without it, "▶ Workflows" in the tab bar does the same.
 
 It refuses to write through a link or into `~/Bahamut` (`$BAHAMUT`), and checks each mod with
-`herdr-app check`. `--uninstall` switches a window showing `swarm` back to the base layout, removes the
-three mod folders and `layouts/swarm.json`, and removes its own key if `keys.json` has it. It leaves the
+`herdr-app check`. It keeps a record of the files it wrote, with their checksums, in
+`.swarm-companion.sha256`, and replaces or removes only those: if `mods/swarm`, `mods/swarm-bar`,
+`mods/swarm-start` or `layouts/swarm.json` has any other file, or one of its files has changed since (a
+hand-edited `swarm.json`), it refuses before writing anything, and says which. The files the app writes into
+every mod folder it loads (`gpui-kit.d.ts`, `herdr.d.ts`, `jsconfig.json`) do not count. A copy from before
+the record existed counts as its own when each mod file is one this repository has had in a commit, and
+`swarm.json` is what it would write now. `--uninstall` switches a window showing `swarm` back to the base
+layout, removes those of the three mod folders and `layouts/swarm.json` that are its own (it names any it
+leaves), its record, and its own key if `keys.json` has it. It leaves the
 layout's clicks in `layouts/.state/` and the `swarm.runs` entry in `shared.json`; both are the app's own
 bookkeeping and harmless.
 
@@ -82,14 +89,18 @@ in red. Clicking the pill takes you to the run's tab.
 answer it there, or use "↗ keep" to give it a pane.
 
 **Stopping:** click **■ Stop** in the pane header (its text in royal red, `#E23D57`). One click, with no confirmation. A stopped run can
-be resumed, so nothing is lost. The pane says what stopping did, and offers **▶ Resume**.
+be resumed, so nothing is lost. The pane says what stopping did, and offers **▶ Resume**. A finished run is
+looked at again every 9 s, so one resumed from a terminal (`swarm resume`) shows as running again, and its
+card then shows that launch's outcome, never the one before.
 
 **When it ends:** a card under the header: one dim status line (`Done in 39s · 3 agents`, naming failed,
 skipped or stopped agents only when there are any), then plain prose answering what was asked: the
 lead's `swarm summary` once it writes one, else the script's `report()`, else one or two short excerpts of
 the returned value (never raw JSON); a stopped or failed run says so in swarm's words, with each failure
 once. **View result ▸** opens the full value
-under the card. The agents fold away; "Agents ▸" brings them back directly under the header, above the
+under the card. A `result.json` over 1 MiB, more than the app reads at once, is read on its machine by a
+small `node` program that shortens its strings and lists until it fits; the card then reads as usual, and
+the full value says "Shortened to fit here; swarm result <id> has all of it." The agents fold away; "Agents ▸" brings them back directly under the header, above the
 card. The top run's header stays in place while the pane scrolls. The tab-bar pill stays until you have seen the run in its tab. "Dismiss" removes
 the run from the pane. The pane closes when its last run is dismissed. If you close the pane while
 a run is live, it stays closed, and the pill brings it back.
@@ -100,6 +111,8 @@ A window can show spaces on other machines (`hc machine ls`). The bar watches th
 machine that has a space in the window. A run on another machine shows its pill, its pane opens under that
 machine's lead, and Stop, Resume, Skip, Retry, Dismiss and peeking at an agent all act on that machine. Its
 list is read every 5 s and its progress every 2 s, because another machine's folder cannot be watched. A
+run that starts and ends between two reads still gets its pane, its pill and a notification ("Workflow
+finished: ..."): every run that was not in the bar's first list of that machine is new to it. A
 machine without swarm is asked again every 30 s and shows nothing: no toast, no error. The start popup lists
 saved workflows from the focused pane's machine and starts the run there; "Report back" passes that
 machine's own terminal id.
