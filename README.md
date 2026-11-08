@@ -42,10 +42,13 @@ This is swarm's own setup. It creates three links and installs the Companion UI:
 | `~/.codex/skills/swarm` | link to `skill/`, so Codex has `$swarm` (`$CODEX_HOME` moves it) |
 | `~/.config/herdr-app/mods/swarm`, `swarm-bar`, `swarm-start` | the Companion mods, copied |
 | `~/.config/herdr-app/layouts/swarm.json` | the base layout (`--base`, default `main`) plus the tab-bar slot |
+| `~/.config/herdr-app/.swarm-companion.sha256` | its record of the Companion files it wrote, so it replaces and removes only those |
 | `~/.config/herdr-app/keys.json` | only with `--key`: ctrl-shift-s under `global`, so it works in any layout |
 
-`$HERDR_APP_HOME` moves the last three. It checks every path before writing anything, refuses a path
-that exists and is not its own, and never writes inside `~/Bahamut`. Codex 0.166 reads user skills from
+`$HERDR_APP_HOME` moves the last four. It checks every path before writing anything, refuses a path
+that exists and is not its own, and never writes inside `~/Bahamut`. A Companion folder or layout is its own
+only when every file in it is one it wrote and has not changed since (a hand-edited `swarm.json`, or a
+same-named mod someone else made, is refused on install and left on `--uninstall`). Codex 0.166 reads user skills from
 `$CODEX_HOME/skills` and `~/.agents/skills`, and project skills from `.codex/skills` and `.agents/skills`
 between the working folder and the repository root (checked with its app server's `skills/list`).
 Claude Code reads `~/.claude/skills` and a project's `.claude/skills`. The Companion's own notes are in

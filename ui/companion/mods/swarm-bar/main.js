@@ -100,7 +100,8 @@ export default class SwarmBar extends View {
   }
 
   source(machine) {
-    if (!this.sources.has(machine)) this.sources.set(machine, { machine, root: null, list: [], states: {}, retryAt: 0, busy: false });
+    // before: the runs its first list had. Any other run is new, even one that ended before it was seen.
+    if (!this.sources.has(machine)) this.sources.set(machine, { machine, root: null, list: [], before: null, states: {}, retryAt: 0, busy: false });
     return this.sources.get(machine);
   }
 
@@ -127,6 +128,7 @@ export default class SwarmBar extends View {
       const list = await swarmJson(src.machine, ["ls", "--all", "--json"]);
       if (!list) return;
       src.list = list;
+      src.before ??= new Set(list.map((r) => r.runId));
       await this.readStates(src, cx);
       this.reconcile();
     } finally {
@@ -156,7 +158,8 @@ export default class SwarmBar extends View {
       let e = old[r.key] ? { ...old[r.key] } : null;
       if (!e) {
         const st = r.src.states[r.runId];
-        if (r.status !== "running" || !st) continue; // history, or not started yet
+        // History, or not started yet. A new run that ended between two looks is shown all the same.
+        if (FINAL.has(r.status) ? r.src.before.has(r.runId) : r.status !== "running" || !st) continue;
         const home = homePane(qualified(r.src.machine, st?.lead));
         e = { machine: r.src.machine, tab: home?.tab ?? null, pane: home?.pane ?? null, name: r.name, startedAt: r.startedAt, by: st?.lead ? "lead" : "unknown" };
         this.announce(r, e, st, f);
@@ -202,9 +205,10 @@ export default class SwarmBar extends View {
     if (e.tab && f?.tab === e.tab) return; // the pane appears right there, notice and all
     const space = spaces().find((s) => s.tabs.some((x) => x.id === e.tab));
     const where = space ? `${space.name} › ${space.tabs.find((x) => x.id === e.tab).name}` : "no tab here";
+    const ended = { completed: "finished", failed: "failed", killed: "stopped" }[r.status];
     notify({
-      title: `Workflow started: ${r.name}`,
-      body: `${st?.lead ? `${qualified(r.src.machine, st.lead)} started it` : "Started outside Herdr"} in ${where}. Click to see it and stop it.`,
+      title: `Workflow ${ended ?? "started"}: ${r.name}`,
+      body: `${st?.lead ? `${qualified(r.src.machine, st.lead)} started it` : "Started outside Herdr"} in ${where}. Click to see ${ended ? "its result" : "it and stop it"}.`,
       level: "info",
       timeout: 15000,
       action: e.tab ? { name: "tab.select", args: { id: e.tab } } : { name: "swarm-bar.open", args: {} },
