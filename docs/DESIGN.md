@@ -147,7 +147,7 @@ says on stderr how to follow the run.
 |---|---|---|
 | `run.json` | launcher, engine | id, name, description, phases, cwd, lead terminal, engine terminal, script sha256, swarm version, args |
 | `script.js` | launcher | exact script run, mode 0600 |
-| `journal.jsonl` | engine | `launched`, `started`, `result`, `failed`, `resumed` |
+| `journal.jsonl` | engine | `launched`, `starting` (just before `hc run`), `started`, `result`, `failed`, `resumed` |
 | `events.jsonl` | engine | append-only progress: `phase`, `log`, `agent` |
 | `state.json` | engine | compact snapshot for UIs, atomic rename, batched at most every 150 ms, always under 1 MiB (mods' `readTextFile` limit) |
 | `control.jsonl` | CLI, mods | `{"op":"skip"|"retry"|"stop","index":n}` |
@@ -243,7 +243,8 @@ slot held for the whole agent. 1000 `agent()` calls per run, cached included. 40
 Resolution: `opts.profile`, else the agent default below. `opts.model`, `effort`, `tier` override.
 Claude Code aliases `opus`, `sonnet`, `haiku` as `opts.model` work for the claude runner and select
 that runner when `opts.runner` is absent. Unknown effort or tier rejects:
-claude `low medium high xhigh max`, codex `minimal low medium high xhigh`, tier `standard ultrafast`.
+claude `low medium high xhigh max`, codex `minimal low medium high xhigh max ultra`, tier `standard fast ultrafast`
+(Codex's `default`, `priority`, `ultrafast`).
 A `runners.<name>` with `"kind":"custom"` is used as given (tests' fake agent).
 
 ### Agent defaults (D19)
@@ -284,10 +285,20 @@ hc run --bg --no-notify --json --name sw-<run6>-<i> --parent <engine terminal>
   --label swarm.run=<id> --label swarm.call=<i> --label swarm.engine=<engine terminal> --cwd <cwd>
   -- env SWARM_RUN_DIR=<dir> SWARM_CALL=<i> SWARM_ATTEMPT=<n> <runner argv> <prompt>
 
-claude: --model M --effort E --allowedTools "Bash(<abs swarm> return:*)" --disallowedTools Agent Workflow -- <prompt>
-codex:  -m M -c model_reasoning_effort=E -c service_tier=T --sandbox workspace-write
-        --ask-for-approval never --add-dir <runDir> <prompt>
+claude: --model M --effort E --session-id <uuid> --allowedTools "Bash(<abs swarm> return:*)"
+        --disallowedTools Agent Workflow AskUserQuestion -- <prompt>
+codex:  -m M -c model_reasoning_effort=E -c service_tier=T -c developer_instructions=<swarm's>
+        -c 'projects={"<cwd>"={trust_level="trusted"}}' --sandbox workspace-write --add-dir <runDir>/agents/<i> <prompt>
 ```
+
+A continued conversation has `--resume <id>` in place of `--session-id` for Claude, and for Codex starts
+`codex resume` with the thread before the prompt. `permissions: 'bypass'` adds `--permission-mode bypassPermissions` for Claude and replaces
+`--sandbox` and `--add-dir` with `--dangerously-bypass-approvals-and-sandbox` for Codex. `readOnly` adds, for
+Claude, `--settings <sandbox> --setting-sources user --strict-mcp-config --tools Bash,Read,WebFetch,WebSearch`, and
+replaces, for Codex, `--sandbox` and `--add-dir` with approval `never`, a permissions profile writable only in
+`<runDir>/agents/<i>`, and apps, plugins, hooks and its MCP servers off (see D23). A Codex agent's approval policy
+stays as its config sets it (see Agent permissions). Only its own agent folder is writable beyond its working
+folder: the rest of the run folder holds its siblings' results, the journal and `control.jsonl`.
 
 Prompt over 100 KB: put it in `brief.md` and pass "Read and follow <path>". If the name is held by a
 terminal an earlier `--keep-agents` launch kept (a journaled result names it), this one takes
@@ -319,7 +330,7 @@ Agent state machine, driven by core events, the result file and the agent's tran
 their reasons are in `docs/RECOVERY.md`:
 
 ```
-queued -> starting (hc run ok; journal started, with its account) -> working
+queued -> starting (journal starting; hc run ok; journal started, with its account) -> working
           hc run failed -> restart, fresh or as it was going
           no account left -> limit -> reset under 24 h passes -> starting; no such reset -> failed -> null
 working -> blocked (status blocked; no timer; the lead is told once per spell; a person or the lead answers)
@@ -360,7 +371,8 @@ turn end already handled from one the stream missed. A new terminal's events and
 held only while an `hc run` is in flight; events of any other terminal under the label are dropped.
 
 Startup idle at turn 0 is never a turn end. `swarm return` validates against the schema in
-`agents/<i>/schema.json` with ajv, prints errors and exits 1 on mismatch, up to 5 failures
+`agents/<i>/schema.json` with ajv in the dialect its `$schema` names (2020-12, 2019-09, else draft-07),
+prints errors and exits 1 on mismatch, up to 5 failures
 (recorded in `agents/<i>/invalid`). A later valid return overwrites an earlier one until the turn ends.
 
 Script end: `value` JSON-checked; status completed, or failed on a throw. Un-awaited agents are
@@ -383,16 +395,21 @@ because any such call would start a core that was stopped on purpose.
 ### Keys and resume
 
 `key = "h1:" + sha256(prevInLane \0 prompt \0 canonical(opts))`. Canonical opts, sorted: `schema,
-isolation, sandbox, cwd`, and the resolved `runner, model, effort, tier`. Not `label` or `phase`.
+isolation, sandbox, cwd`, the resolved `runner, model, effort, tier`, `permissions` only when it is
+`bypass`, and `readOnly` only when it is `true`, so keys made before those options existed stay the same.
+An option that is absent or undefined is left out. Not `label`, `phase`, `stallMs` or `toolStallMs`.
 Prompt is the raw script string before framing.
 
 `parallel` and `pipeline` fork lanes through `AsyncLocalStorage`: parent advances
 `sha256(prev, kind, "fork")`, slot `i` starts at `sha256(prev, kind, "slot:i")`, and join hashes all
 slot tails in slot order. So keys do not depend on completion order.
 
-Journal fold: `result` stores; `started` after a result demotes it; `failed` removes it.
+Journal fold: `result` stores; `started` or `starting` after a result demotes it; `failed` removes it.
+`starting` is written just before `hc run`, with the attempt and its worktree, because an agent can return
+before `hc run` answers: a resume harvests a valid `result.json` of the last `starting` or `started`
+attempt of a call with nothing after it, and reuses the worktree it was given.
 Lookup: hit if this lane is not diverged and the key has a result. A miss marks the lane diverged
-(and its descendants, and the parent at join), unless the key has a `started` row and is neither
+(and its descendants, and the parent at join), unless the key has a `started` or `starting` row and is neither
 `failed` nor demoted, which is an agent cut off in flight (it re-runs without diverging).
 
 `swarm resume <id>`: same run id, script re-run from line 1, `agent()` memoized. Refused while the

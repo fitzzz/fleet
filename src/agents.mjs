@@ -5,6 +5,8 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Ajv from 'ajv';
+import Ajv2019 from 'ajv/dist/2019.js';
+import Ajv2020 from 'ajv/dist/2020.js';
 import { PlanError, accountArgv, accountEnv, writerLockClear } from './accounts.mjs';
 import { CONTROL_LIMIT_MS, HcError, hc, hcJson } from './hc.mjs';
 import { agentKey, canonicalOpts } from './keys.mjs';
@@ -233,7 +235,8 @@ export function buildRunnerArgv(resolved, opts, config, { swarm = SWARM_BIN, run
       ...(mcpServers.length ? ['-c', `mcp_servers={${mcpServers.map(serverOff).join(',')}}`] : []),
       ...(opts.readOnly ? codexReadOnlyArgs(agentDir) : bypass ? ['--dangerously-bypass-approvals-and-sandbox'] : [
         '--sandbox', opts.sandbox ?? 'workspace-write',
-        '--add-dir', runDir,
+        // Its own folder only: the rest of the run folder holds its siblings' results, the journal and the controls.
+        '--add-dir', agentDir,
       ]),
       ...codexThread,
       prompt,
@@ -302,9 +305,13 @@ export function framePrompt(prompt, { schema, swarm = SWARM_BIN, readOnly = fals
   ].join('\n');
 }
 
+// The dialect the schema names, so a 2020-12 keyword such as unevaluatedProperties is checked and not
+// passed over. Anything else, or none, is draft-07, Ajv's default.
+const DIALECTS = [[/^https?:\/\/json-schema\.org\/draft\/2020-12\/schema#?$/, Ajv2020], [/^https?:\/\/json-schema\.org\/draft\/2019-09\/schema#?$/, Ajv2019]];
 export function compileSchema(schema) {
   const { $schema, ...rest } = schema;
-  return new Ajv({ allErrors: true, strict: false }).compile(rest);
+  const Dialect = DIALECTS.find(([id]) => id.test($schema ?? ''))?.[1] ?? Ajv;
+  return new Dialect({ allErrors: true, strict: false }).compile(rest);
 }
 
 function checkOpts(opts) {
@@ -358,22 +365,23 @@ function abandonedMessage(reasons, { stallMs, toolStallMs }, lastError) {
   return `agent abandoned after ${count} attempts (${reasons.join(' -> ')})`;
 }
 
-// A valid result.json for an attempt that has a started row and nothing after it: the agent
-// returned and the engine died before journaling. It becomes the result row that was missed.
+// A valid result.json for an attempt that has a starting or started row and nothing after it: the
+// agent returned and the engine died before journaling, perhaps before hc run had even answered. It
+// becomes the result row that was missed.
 export function harvestResults(runDir, rows, journal) {
   const last = new Map();
   for (const row of rows) {
-    if (row.type === 'started' || row.type === 'result' || row.type === 'failed') last.set(row.index, row);
+    if (['starting', 'started', 'result', 'failed'].includes(row.type)) last.set(row.index, row);
   }
   for (const [index, row] of last) {
-    if (row.type !== 'started') continue;
+    if (row.type !== 'starting' && row.type !== 'started') continue;
     const dir = join(runDir, 'agents', String(index));
     const returned = readJson(join(dir, 'result.json'));
     if (returned?.attempt !== row.attempt) continue;
     const schema = readJson(join(dir, 'schema.json'));
     if (schema && !compileSchema(schema)(returned.value)) continue;
     const harvested = {
-      type: 'result', key: row.key, index, attempt: row.attempt, value: returned.value, terminal: row.terminal,
+      type: 'result', key: row.key, index, attempt: row.attempt, value: returned.value, terminal: row.terminal ?? null,
       worktree: row.worktree, branch: row.branch, harvested: true,
     };
     journal.append(harvested);
@@ -424,6 +432,7 @@ const git = (cwd, ...args) =>
   new Promise((done, fail) => {
     execFile('git', ['-C', cwd, ...args], (err, stdout, stderr) => (err ? fail(new Error(stderr.trim() || err.message)) : done(stdout.trim())));
   });
+const gitOk = (cwd, ...args) => git(cwd, ...args).then(() => true, () => false);
 
 // The fleet of one run: the slot queue and the per-agent state machine, driven only by
 // core events and each agent's result file.
@@ -650,6 +659,12 @@ export class Fleet {
     const offset = known && existsSync(known.path) ? statSync(known.path).size : 0;
     rec.watch = rec.provider ? new TranscriptWatch(rec.provider, known?.path ?? null, offset) : null;
     this.#update(rec, { state: 'starting', startedAt: Date.now(), terminal: null, statusMsg: '', blockedKind: null, error: null, account: planned ? account : null });
+    // Before hc run, since the agent can return before hc run answers: a resume then still finds the
+    // attempt its result belongs to, and the worktree it was given.
+    this.journal.append({
+      type: 'starting', key: rec.key, index: rec.index, attempt: rec.attempt, label: rec.row.label,
+      worktree: rec.row.worktree, branch: rec.row.branch, baseCommit: rec.baseCommit,
+    });
     // Events for this terminal are held from here until it is claimed below.
     this.#spawning++;
 
@@ -1139,13 +1154,16 @@ export class Fleet {
         rec.baseCommit = known.baseCommit;
       } else {
         // A resume can hand this index to a different call, with a kept worktree under its old name.
+        // A person may also have removed a kept worktree's folder and kept its branch.
+        const taken = async (name) => existsSync(join(top, '.herdr', 'worktrees', name)) || (await gitOk(top, 'show-ref', '--verify', '--quiet', `refs/heads/swarm/${name}`));
         let name = `${this.run.id}-${rec.index}`;
-        for (let n = 2; existsSync(join(top, '.herdr', 'worktrees', name)); n++) name = `${this.run.id}-${rec.index}-${n}`;
+        for (let n = 2; await taken(name); n++) name = `${this.run.id}-${rec.index}-${n}`;
         path = join(top, '.herdr', 'worktrees', name);
         branch = `swarm/${name}`;
         rec.baseCommit = await git(top, 'rev-parse', 'HEAD');
         await git(top, 'worktree', 'add', '-q', '-b', branch, path, rec.baseCommit);
-        const exclude = join(top, await git(top, 'rev-parse', '--git-common-dir'), 'info', 'exclude');
+        // Relative from a main checkout, absolute from a linked worktree.
+        const exclude = resolve(top, await git(top, 'rev-parse', '--git-common-dir'), 'info', 'exclude');
         const lines = existsSync(exclude) ? readFileSync(exclude, 'utf8') : '';
         if (!lines.split('\n').includes('.herdr/worktrees/')) {
           mkdirSync(dirname(exclude), { recursive: true });
@@ -1161,7 +1179,9 @@ export class Fleet {
     return done;
   }
 
-  // Removed if clean with no commits. Otherwise kept, and the row keeps naming it.
+  // Removed if clean with no commits. Otherwise kept, and the row keeps naming it. Clean counts new
+  // ignored files and every untracked file, whatever the person's git config hides from git status,
+  // and no commits holds for its branch as well as for HEAD.
   async #cleanWorktree(rec) {
     const { worktree, branch } = rec.row;
     if (!worktree || this.keepAgents) return;
@@ -1171,8 +1191,9 @@ export class Fleet {
     const job = async () => {
       if (!existsSync(worktree)) return clean();
       try {
-        const dirty = await git(worktree, 'status', '--porcelain');
-        const commits = await git(worktree, 'rev-list', `${rec.baseCommit}..HEAD`);
+        const dirty = await git(worktree, 'status', '--porcelain', '--untracked-files=all', '--ignored');
+        const tips = ['HEAD', ...((await gitOk(worktree, 'show-ref', '--verify', '--quiet', `refs/heads/${branch}`)) ? [`refs/heads/${branch}`] : [])];
+        const commits = await git(worktree, 'rev-list', ...tips, '--not', rec.baseCommit);
         if (dirty || commits) return this.hooks.log(`${rec.row.label}: worktree kept at ${worktree} on branch ${branch}`);
         const top = rec.top ?? (await git(worktree, 'rev-parse', '--show-toplevel'));
         await git(top, 'worktree', 'remove', '--force', worktree);

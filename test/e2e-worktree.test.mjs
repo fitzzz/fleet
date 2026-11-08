@@ -122,3 +122,64 @@ test('a skip removes a clean worktree and its branch', TIMEOUT, async () => {
   assert.equal(existsSync(row.worktree), false);
   assert.equal(git(p.work, 'branch', '--list', 'swarm/*'), '');
 });
+
+test('new ignored files, and new files the git config hides from status, keep the worktree', TIMEOUT, async () => {
+  const p = repo(project());
+  writeFileSync(join(p.work, '.gitignore'), 'out/\n');
+  git(p.work, 'add', '.gitignore');
+  git(p.work, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'ignore');
+  git(p.work, 'config', 'status.showUntrackedFiles', 'no');
+  const launched = await launch(p, `${META()}
+const [ignored, hidden] = await parallel([
+  () => agentDetail(${lit(promptFor(returns('i', { writeFile: 'out/build.txt' }), 'ignored'))}, { label: 'ignored', isolation: 'worktree' }),
+  () => agentDetail(${lit(promptFor(returns('h', { writeFile: 'new.txt' }), 'hidden'))}, { label: 'hidden', isolation: 'worktree' }),
+]);
+return { ignored, hidden };`);
+  const { result } = await finished(launched);
+  assert.equal(result.status, 'completed', result.error);
+  const { ignored, hidden } = result.value;
+  assert.ok(ignored.worktree && existsSync(join(ignored.worktree, 'out', 'build.txt')));
+  assert.ok(hidden.worktree && existsSync(join(hidden.worktree, 'new.txt')));
+  assert.match(git(p.work, 'branch', '--list', 'swarm/*'), new RegExp(`${ignored.branch}[\\s\\S]*${hidden.branch}|${hidden.branch}[\\s\\S]*${ignored.branch}`));
+});
+
+test('commits on the branch are kept when the worktree HEAD has gone back to the base', TIMEOUT, async () => {
+  const p = repo(project());
+  const back = p.scratch('back');
+  const steps = returns('b', { writeFile: 'work.txt' }, { commit: 'work' }, { child: `git checkout -q --detach HEAD~1 && touch ${JSON.stringify(back)}` }, { waitFile: back });
+  const launched = await launch(p, `${META()}return await agentDetail(${lit(promptFor(steps))}, { isolation: 'worktree' });`);
+  const { result } = await finished(launched);
+  assert.equal(result.status, 'completed', result.error);
+  assert.ok(result.value.worktree, 'the worktree is kept');
+  assert.equal(git(p.work, 'log', '-1', '--format=%s', result.value.branch), 'work');
+});
+
+test('isolation from a linked worktree writes the shared exclude file and leaves the checkout clean', TIMEOUT, async () => {
+  const p = project();
+  const main = p.scratch('main');
+  mkdirSync(main);
+  repo({ work: main });
+  git(main, 'worktree', 'add', '-q', p.work);
+  const launched = await launch(p, `${META()}return await agentDetail(${lit(promptFor(returns('l', { writeFile: 'linked.txt' })))}, { isolation: 'worktree' });`);
+  const { result } = await finished(launched);
+  assert.equal(result.status, 'completed', result.error);
+  assert.ok(result.value.worktree.startsWith(join(p.work, '.herdr', 'worktrees')));
+  assert.ok(readFileSync(join(main, '.git', 'info', 'exclude'), 'utf8').split('\n').includes('.herdr/worktrees/'));
+  assert.equal(git(p.work, 'status', '--porcelain', '--untracked-files=all'), '', 'the linked checkout stays clean');
+});
+
+test('a resume re-runs an agent whose worktree folder was removed and whose branch was kept', TIMEOUT, async () => {
+  const p = repo(project());
+  const gate = p.scratch('gate');
+  const launched = await launch(p, `${META()}return await agentDetail(${lit(promptFor(turn({ writeFile: 'partial.txt' }, { waitFile: gate }, { return: 'again' })))}, { isolation: 'worktree' });`);
+  const row = await rowWhen(launched, 0, 'working');
+  await until(() => existsSync(join(row.worktree, 'partial.txt')), 'the partial work');
+  await hc(['kill', engineOf(launched)]);
+  await until(() => readState(launched.runDir)?.status === 'killed', 'killed');
+  git(p.work, 'worktree', 'remove', '--force', row.worktree);
+  writeFileSync(gate, 'go');
+  const { result, state } = await finished(JSON.parse((await p.run(['resume', launched.runId])).stdout));
+  assert.equal(result.value.result, 'again', String(state.agents[0].error));
+  assert.notEqual(result.value.worktree, row.worktree);
+  assert.equal(git(p.work, 'branch', '--list', row.branch).replace(/^[+*]?\s*/, ''), row.branch, 'the kept branch is left alone');
+});
