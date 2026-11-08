@@ -45,7 +45,8 @@ const liveOwner = (path) => {
   return lock && pidAlive(lock.pid, lock.start) ? lock : null;
 };
 
-export const lockOwner = (runDir) => liveOwner(join(runDir, 'lock'));
+// `lock` is held by the run's engine; `resume.lock` by a swarm resume from its check to its engine's start.
+export const lockOwner = (runDir, name = 'lock') => liveOwner(join(runDir, name));
 
 // This one lock file, not whatever is at the path now.
 const fileId = (path) => {
@@ -95,12 +96,31 @@ function takeLockFile(path) {
   throw new Error('could not take the run lock');
 }
 
-export const takeLock = (runDir) => takeLockFile(join(runDir, 'lock'));
+export const takeLock = (runDir, name = 'lock') => takeLockFile(join(runDir, name));
 
-export function releaseLock(runDir) {
+export function releaseLock(runDir, name = 'lock') {
   try {
-    unlinkSync(join(runDir, 'lock'));
+    unlinkSync(join(runDir, name));
   } catch {}
+}
+
+// The lock of an engine that died without releasing it (SIGKILL), removed by its watcher. Only while
+// holding the same claim a takeover needs, so an engine replacing that lock meanwhile keeps its own.
+export function releaseDeadLock(runDir, pid) {
+  const path = join(runDir, 'lock');
+  const seen = fileId(path);
+  if (!seen || readJson(path)?.pid !== pid || liveOwner(path)) return;
+  const claim = `${path}.${seen}`;
+  try {
+    takeLockFile(claim);
+  } catch {
+    return;
+  }
+  try {
+    if (fileId(path) === seen && !liveOwner(path)) unlinkSync(path);
+  } finally {
+    rmSync(claim, { force: true });
+  }
 }
 
 const BATCH_MS = 150;

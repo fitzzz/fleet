@@ -233,7 +233,7 @@ writeJsonAtomic(file('run.json'), run);
 {
   const notifier = join(dirname(fileURLToPath(import.meta.url)), 'notify.mjs');
   const { HC_SCOPE, ...env } = process.env;
-  spawn(process.execPath, [notifier, runDir, engineTerminal], { detached: true, stdio: ['pipe', 'ignore', 'ignore'], env }).unref();
+  spawn(process.execPath, [notifier, runDir, engineTerminal, String(process.pid)], { detached: true, stdio: ['pipe', 'ignore', 'ignore'], env }).unref();
 }
 
 process.on('unhandledRejection', (reason) => log(`unhandled rejection in the script: ${reason?.message ?? reason}`));

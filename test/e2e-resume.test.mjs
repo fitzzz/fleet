@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { META, agentTerminals as agentTerminalsOf, engineOf, finished, hc, launch, project, promptFor, readJournal, readState, returns, rowWhen, startedSinceResume, statesOf, turn, until } from './harness.mjs';
+import { META, agentTerminals as agentTerminalsOf, engineOf, finished, hc, hcWrapper, launch, project, promptFor, readJournal, readState, returns, rowWhen, startedSinceResume, statesOf, turn, until } from './harness.mjs';
 
 const TIMEOUT = { timeout: 180000 };
 const lit = (value) => JSON.stringify(value);
@@ -104,6 +105,30 @@ test('resume is refused while a live engine holds the run', TIMEOUT, async () =>
   assert.equal(refused.code, 1);
   assert.match(refused.stderr, /held by a live engine/);
   assert.equal((await p.run(['stop', launched.runId])).code, 0);
+});
+
+// The panel's Resume and a lead's swarm resume, both prompted by the same stop message.
+test('two resumes at once: one starts the run, the other is refused and leaves the live run alone', TIMEOUT, async () => {
+  const p = project();
+  const gate = p.scratch('gate');
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(turn({ waitFile: gate }, { return: 'once' })))});`);
+  await rowWhen(launched, 0, 'working');
+  assert.equal((await p.run(['stop', launched.runId])).code, 0);
+  // A slow engine start, so both resumes are inside the moment before the first engine holds the lock.
+  const env = { SWARM_HC: hcWrapper(p, 'if [ "$1" = run ]; then sleep 1; fi') };
+  const outs = await Promise.all([p.run(['resume', launched.runId], { env }), p.run(['resume', launched.runId], { env })]);
+  assert.deepEqual(outs.map((o) => o.code).sort(), [0, 1], outs.map((o) => o.stderr).join('\n'));
+  assert.match(outs.find((o) => o.code === 1).stderr, /being resumed already|held by a live engine/);
+  await rowWhen(launched, 0, 'working');
+  assert.equal(existsSync(join(launched.runDir, 'result.json')), false);
+  const status = JSON.parse((await p.run(['status', launched.runId, '--json'])).stdout);
+  assert.equal(status.status, 'running');
+  assert.equal(status.engineAlive, true);
+  writeFileSync(gate, 'go');
+  const { result } = await finished(launched);
+  assert.equal(result.status, 'completed');
+  assert.equal(result.value, 'once');
+  assert.equal(existsSync(join(launched.runDir, 'resume.lock')), false);
 });
 
 test('a failed agent re-runs on resume and diverges its lane', TIMEOUT, async () => {

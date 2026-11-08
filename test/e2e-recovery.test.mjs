@@ -404,6 +404,46 @@ test('a resume that cannot start names the directory and the run stays resumable
   assert.equal(again.result.value, 'value');
 });
 
+// The engine records its terminal only once it holds the lock, so until then only the launch knows it.
+test('an engine that exits before it records its terminal leaves a failed run: stop and --wait return', TIMEOUT, async () => {
+  const p = project();
+  // A lock path the engine can neither link into nor replace, so its takeLock throws and it exits.
+  const wrapper = hcWrapper(p, 'if [ "$1" = run ]; then for last; do :; done; case "$last" in */runs/wf_*) mkdir -p "$last/lock/x";; esac; fi');
+  const path = p.script('x.js', `${META()}return 1;`);
+  for (const flags of [[], ['--wait']]) {
+    const out = await p.run(['run', path, ...flags], { env: { SWARM_HC: wrapper } });
+    assert.equal(out.code, 1, flags.join(' '));
+    assert.match(out.stderr, /the engine exited before it started/);
+    assert.match(out.stderr, /EISDIR|ENOTEMPTY|ENOTDIR|lock/);
+  }
+  const rows = JSON.parse((await p.run(['ls', '--all', '--json'])).stdout);
+  assert.equal(rows.length, 2);
+  for (const row of rows) {
+    assert.equal(row.status, 'failed');
+    assert.equal(row.engineAlive, false);
+    assert.equal((await p.run(['stop', row.runId])).code, 0);
+    assert.equal((await p.run(['watch', row.runId])).code, 0);
+    assert.match((await p.run(['result', row.runId])).stderr, /exited before it started/);
+    assert.deepEqual((await hcJson(['ls', '--all', '--label', `swarm.run=${row.runId}`])).terminals, [], 'the engine record is removed');
+  }
+});
+
+// From another pid namespace (a Codex lead's sandbox) the lock file is all swarm can read.
+test('a SIGKILLed engine leaves no lock behind, so from another pid namespace the run shows killed', TIMEOUT, async () => {
+  const p = project();
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(forever))});`);
+  await rowWhen(launched, 0, 'working');
+  process.kill(enginePid(launched), 'SIGKILL');
+  await launchClosed(engineOf(launched));
+  assert.equal(existsSync(join(launched.runDir, 'lock')), false);
+  const path = join(launched.runDir, 'run.json');
+  writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), pidNamespace: 'pid:[1]' }));
+  const status = await statusOf(p, launched);
+  assert.equal(status.status, 'killed');
+  assert.equal(status.engineAlive, false);
+  assert.equal((await p.run(['watch', launched.runId])).code, 0);
+});
+
 // Hangs in hc
 test('a hung hc read does not hold the slot forever', { timeout: 240000 }, async () => {
   const p = project();
