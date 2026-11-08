@@ -45,6 +45,12 @@ const REMOTE_FOLLOW_MS = 1500;
 // Without the "<machine>/" a remote id has here. Props are stored as given, on the tab's machine.
 const bare = (id) => id?.slice(id.indexOf("/") + 1);
 const MAX_PX = 460;
+// Fewest pane resizes (Fitz, 2026-11-07): one terminal shown in two windows of different widths takes the
+// size of whichever window last laid out, so every resize can flip it and scramble its text. The pane
+// grows only when the content needs more room, never shrinks while a run it shows is live, shrinks at
+// most once after they have all ended, and resizes at most once per RESIZE_MS, to the latest height.
+const RESIZE_MS = 1500;
+const MIN_STEP = 4;
 // The fixed header's height, 32 px and its 1 px rule, which fit() adds to the scrolling content's.
 const HEADER_PX = 33;
 // The full result shows this many lines in the pane; swarm result has the rest.
@@ -122,7 +128,15 @@ export default class Companion extends View {
     this.phaseOpen = {};
     // Runs whose full result is open under the card.
     this.viewing = {};
+    // The height last asked of the layout, the one waiting to be asked, and when the last ask went out.
     this.wanted = null;
+    this.pending = null;
+    this.resizedAt = 0;
+    this.resizeTimer = false;
+    // Set once the pane has shrunk after its runs ended; a run that goes live again clears it.
+    this.shrunk = false;
+    // The pane's own height as laid out, in fit()'s terms, until this copy has asked for one.
+    this.paneHeight = null;
     // New runs for this tab show within a second; live ones are followed by watch() and re-read every 3 s.
     this.ticks = 0;
     cx.timer.every(1000, (cx) => this.sync(cx, this.ticks++ % 3 === 0));
@@ -274,14 +288,51 @@ export default class Companion extends View {
     return Boolean(this.noticeOpen[id]);
   }
 
-  // The pane grows to fit what it shows, up to MAX_PX, so a small run costs few lines.
-  fit(height) {
+  // The pane grows to fit what it shows, up to MAX_PX, so a small run costs few lines. See RESIZE_MS.
+  fit(height, cx) {
+    this.contentHeight = height;
     if (this.closing) return;
     const px = Math.min(MAX_PX, Math.ceil(height / (settings().zoom ?? 1)) + 34);
-    if (this.wanted !== null && Math.abs(px - this.wanted) < 4) return;
-    this.wanted = px;
+    const live = this.ids().some((id) => !FINAL.has(this.runs[id]?.status));
+    if (live) this.shrunk = false;
+    let grow;
+    let shrink;
+    if (this.wanted === null) {
+      // This copy's first ask sets the pane's opening size, either way: a new split starts at half the tab
+      // (measured; swarm-bar's OPEN_PX resize finds no pane yet), a reloaded copy at what it had. It waits
+      // for the pane's own height (the content can report first; the pane's report calls this again) and
+      // for every run to be read, so it is not sized to "Reading the run…".
+      if (this.paneHeight === null || !this.ids().every((id) => this.runs[id])) return;
+      grow = px >= this.paneHeight + MIN_STEP;
+      shrink = px <= this.paneHeight - MIN_STEP;
+    } else {
+      grow = px >= this.wanted + MIN_STEP;
+      shrink = px <= this.wanted - MIN_STEP && !live && !this.shrunk;
+    }
+    // The latest height wins; content back within what the pane has cancels an ask still waiting.
+    this.pending = grow || shrink ? px : null;
+    if (this.pending === null) return;
+    // The one shrink after the end waits for the content to settle (the result card arrives just after).
+    const wait = shrink && this.wanted !== null ? RESIZE_MS : this.resizedAt + RESIZE_MS - Date.now();
+    if (wait <= 0) this.resize();
+    else if (!this.resizeTimer) {
+      this.resizeTimer = true;
+      cx.timer.after(wait, () => {
+        this.resizeTimer = false;
+        this.resize();
+      });
+    }
+  }
+
+  resize() {
     const pane = this.myPane();
-    if (pane) run("layout.resize", { id: pane, px });
+    if (this.closing || this.pending === null || !pane) return;
+    const px = this.pending;
+    if (this.wanted !== null && px < this.wanted) this.shrunk = true;
+    this.wanted = px;
+    this.pending = null;
+    this.resizedAt = Date.now();
+    run("layout.resize", { id: pane, px });
   }
 
   button(t, id, label, color, onClick) {
@@ -599,6 +650,11 @@ export default class Companion extends View {
     return v_flex()
       .id("swarm-root")
       .size_full()
+      .on_size_change((size, cx) => {
+        const first = this.paneHeight === null;
+        this.paneHeight = Math.ceil(size.height / (settings().zoom ?? 1)) + 34;
+        if (first && this.contentHeight !== undefined) this.fit(this.contentHeight, cx);
+      })
       .bg(t.background)
       .font_family(settings().font_family ?? "JetBrains Mono")
       .text_size(12)
@@ -614,7 +670,7 @@ export default class Companion extends View {
             v_flex()
               .id("swarm-content")
               .flex_none()
-              .on_size_change((size) => this.fit(size.height + (top ? HEADER_PX : 0)))
+              .on_size_change((size, cx) => this.fit(size.height + (top ? HEADER_PX : 0), cx))
               .when(ids.length === 0, (el) => el.child(div().p(12).text_color(t.dim).child(this.ids().length ? "Reading the run…" : "No workflow runs belong to this tab any more.")))
               .when(Boolean(top), (el) => el.child(v_flex().border_b(1).border_color(t.border).child(this.body(t, top, this.runs[top], true))))
               .children(rest.map((id) => v_flex().border_b(1).border_color(t.border)

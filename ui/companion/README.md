@@ -72,8 +72,9 @@ appear only when something needs explaining:
   "Retry" to start it again now. A failed agent has no Retry: it has already given the script `null`;
 - an agent that **needs you**. Its line is red and has "Answer in t7 ▸" and "Skip".
 
-The header counts the agents that need you. The pane grows to fit, up to 460 px, and gives the room back
-as phases fold. In every other tab,
+The header counts the agents that need you. The pane grows to fit, up to 460 px, and keeps its height while a
+run is live; once every run in it has ended it shrinks to fit, once. It resizes at most once every 1.5 s,
+because a resize can change the size of a terminal shown in another window (DESIGN.md D41). In every other tab,
 the run's pill in the tab bar shows its current phase, how many agents are done, and "1 needs you"
 in red. Clicking the pill takes you to the run's tab.
 

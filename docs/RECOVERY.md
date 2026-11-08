@@ -107,7 +107,7 @@ Stated by Fitz on 2026-11-07: this hole is closed, which overrides "recovery mir
 be mirrored on purpose: the stall timer is off in a tool, so a hung tool made an unattended run wait forever. The rest of this
 section is measured or inferred, as marked.
 
-`agent(prompt, {toolStallMs})`, `SWARM_TOOL_STALL_MS`, default 1800000 (30 minutes, inferred, see below), 0 switches it off. Not
+`agent(prompt, {toolStallMs})`, `SWARM_TOOL_STALL_MS`, default 1800000 (30 minutes, stated by Fitz on 2026-11-07; the reasoning below is inferred), 0 switches it off. Not
 part of the key. If nothing has happened for that long while a tool is in flight, the agent goes the way of a stall: save the
 screen, kill the terminal, new terminal, same prompt, attempt+1, same budget of 5. The log says `[stall] agent "x" stalled (no
 progress for <n>ms in a tool)`, and after 6 attempts `agent()` rejects naming it. A valid return is taken instead. A tool
