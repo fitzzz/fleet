@@ -1,4 +1,4 @@
-import { appendFileSync, closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, watch, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, watch, writeFileSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
@@ -97,16 +97,25 @@ const codexTrustArgs = (cwd) => (cwd ? ['-c', `projects={${JSON.stringify(cwd)}=
 // .mcp.json from the working folder and every folder above it (measured one above a repository's root),
 // asks about each new one in a dialog nobody answers, and starts without asking any the folder's own
 // .claude/settings.json enables. Read at every start, since agents can change these files. A file that
-// is not JSON is skipped: Claude Code ignores it too (measured).
+// is not JSON is skipped: Claude Code ignores it too (measured). A folder reached through a symlink is
+// walked up both its paths, the one as given and the physical one, since which of them Claude Code walks
+// is not measured.
 export function claudeFolderServers(cwd) {
   const names = new Set();
-  for (let dir = resolve(cwd); ; dir = dirname(dir)) {
-    try {
-      const servers = JSON.parse(readFileSync(join(dir, '.mcp.json'), 'utf8'))?.mcpServers;
-      if (servers && typeof servers === 'object') for (const name of Object.keys(servers)) names.add(name);
-    } catch {}
-    if (dirname(dir) === dir) return [...names].sort().map((name) => ({ name }));
+  const starts = [resolve(cwd)];
+  try {
+    starts.push(realpathSync(cwd));
+  } catch {}
+  for (const start of new Set(starts)) {
+    for (let dir = start; ; dir = dirname(dir)) {
+      try {
+        const servers = JSON.parse(readFileSync(join(dir, '.mcp.json'), 'utf8'))?.mcpServers;
+        if (servers && typeof servers === 'object') for (const name of Object.keys(servers)) names.add(name);
+      } catch {}
+      if (dirname(dir) === dir) break;
+    }
   }
+  return [...names].sort().map((name) => ({ name }));
 }
 
 export const CODEX_AGENT_INSTRUCTIONS = 'You are an agent in a workflow, and nobody is watching this session. Run long commands in the foreground and wait for them. If one may outlast your tool\'s time limit, background it and check on it within this same turn. Do not use a job runner that reports back later, such as codex-job, and do not end your turn to wait for a notification: ending your turn ends your work.';
