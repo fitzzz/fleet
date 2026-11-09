@@ -477,3 +477,145 @@ test('companion: the lead shows as its space, and its tab when the space has mor
   terminal = 't99';
   assert.match(shown(), /started by t17/, 'a lead no pane shows keeps its terminal id');
 });
+
+// Review round 3, item M: watch() stores what it sees through the same guards as fetch().
+// A stop seen by fetch() (its result read), then a resume that ends before watch()'s next look.
+test('companion: a resumed launch that the watcher sees end does not keep the last launch\'s result', async () => {
+  let status = runStatus({ status: 'running', endedAt: null });
+  let result = null;
+  let changed;
+  const { cx, settle, shown } = companionFor({
+    exec: statusExec(() => status),
+    readTextFile: async () => JSON.stringify(result),
+    watchFolder: () => new Promise((done) => { changed = done; }),
+  });
+  cx.sleep = async () => {};
+  await settle();
+  assert.ok(changed, 'the live run is watched');
+  status = runStatus({ status: 'killed' });
+  result = { status: 'killed', value: null, report: null, failures: [{ label: 'old-agent', reason: 'first launch' }], usage: { agents: 1 } };
+  cx.tick(1);
+  await settle();
+  assert.match(shown(), /old-agent failed: first launch\./);
+  status = runStatus({ startedAt: 300, endedAt: 400 });
+  result = { status: 'completed', value: 'two', report: 'Second launch report.', failures: [], usage: { agents: 1 } };
+  changed([]);
+  await settle();
+  for (let i = 0; i < 12; i++) {
+    cx.tick(1);
+    await settle();
+  }
+  assert.match(shown(), /Second launch report\./);
+  assert.doesNotMatch(shown(), /first launch/);
+});
+
+test('companion: a slow watcher look at an older launch does not replace a newer one', async () => {
+  let status = runStatus({ status: 'running', endedAt: null });
+  let changed;
+  let release;
+  const { pane, cx, settle } = companionFor({
+    exec: async (cmd, args) => {
+      if (cmd !== 'swarm' || args[0] !== 'status') return { code: 1, stdout: '', stderr: '' };
+      // The watcher's look (after a folder change) hangs, then answers with the first launch.
+      if (changed === null && !release) return new Promise((done) => { release = () => done({ code: 0, stdout: JSON.stringify(runStatus({ status: 'running', endedAt: null })) }); });
+      return { code: 0, stdout: JSON.stringify(status) };
+    },
+    watchFolder: () => new Promise((done) => { changed = done; }),
+  });
+  cx.sleep = async () => {};
+  await settle();
+  const fire = changed;
+  changed = null;
+  fire([]);
+  await pause();
+  assert.ok(release, 'the watcher\'s look is hanging');
+  status = runStatus({ status: 'running', startedAt: 300, endedAt: null });
+  cx.tick(1);
+  await pause();
+  assert.equal(pane.runs.r1.startedAt, 300);
+  release();
+  await pause();
+  assert.equal(pane.runs.r1.startedAt, 300, 'the older launch stays dropped');
+});
+
+// Item O: two Re-run clicks before swarm rerun returns run it once; the button comes back when it returns.
+test('companion: Re-run runs swarm rerun once until it returns, and shows it is re-running', async () => {
+  const reruns = [];
+  const { pane, cx, settle, shown } = twoRuns({ new: built('new', { startedAt: 300, request: 'fix the bug', lead: 't17' }) });
+  const exec = globalThis.herdrStub.exec;
+  globalThis.herdrStub.exec = async (cmd, args, opts) => {
+    if (args[0] === 'rerun') return new Promise((done) => reruns.push(() => done({ code: 0, stdout: 'new: sent to t17 (Claude Code)\n', stderr: '' })));
+    return exec(cmd, args, opts);
+  };
+  await settle();
+  const root = pane.render();
+  click(root, 'rerun-new', cx);
+  click(root, 'rerun-new', cx);
+  await pause();
+  assert.equal(reruns.length, 1, 'a second click while it runs does nothing');
+  assert.equal(byId(pane.render(), 'rerun-new'), null, 'the button is gone while it runs');
+  assert.match(shown(), /re-running…/);
+  pane.command('rerun', cx);
+  await pause();
+  assert.equal(reruns.length, 1, 'the key command waits too');
+  reruns[0]();
+  await settle();
+  assert.ok(byId(pane.render(), 'rerun-new'), 'back once swarm rerun returned');
+  assert.doesNotMatch(shown(), /re-running…/);
+  click(pane.render(), 'rerun-new', cx);
+  await pause();
+  assert.equal(reruns.length, 2);
+});
+
+// Item A: a resume keeps the run's id, the registry's key. A run dismissed (or seen) before is a new launch:
+// shown, mounted and announced again.
+test('swarm bar: a dismissed or seen run that is resumed gets its pill, its pane and a notice again', async () => {
+  let registry = {};
+  let list = [];
+  const notices = [];
+  const splits = [];
+  const row = (runId, status, startedAt) => ({ runId, name: runId, status, startedAt, agents: 1 });
+  stubHerdr({
+    shared: () => registry,
+    setShared: (_key, value) => { registry = value; },
+    spaces: () => [{ machine: null, name: 'proj', tabs: [{ id: 'tab1', name: 'fix bugs' }, { id: 'tab0', name: 'other' }] }],
+    panes: () => [{ pane: 'p1', tab: 'tab1', terminal: 't3' }],
+    focused: () => ({ tab: 'tab0', pane: 'p0' }),
+    notify: (n) => notices.push(n),
+    run: (name, args) => { if (name === 'pane.split') splits.push(args.pane); },
+    exec: async (_cmd, args) => {
+      if (args[0] === 'paths') return { code: 0, stdout: JSON.stringify({ runs: '/runs' }) };
+      if (args[0] === 'ls') return { code: 0, stdout: JSON.stringify(list) };
+      return { code: 1, stdout: '', stderr: '' };
+    },
+    readTextFile: async (path) => JSON.stringify({ status: list.find((r) => path.includes(`/${r.runId}/`)).status, lead: 't3', counts: { done: 1 }, agents: [{}], phases: [] }),
+  });
+  const bar = Object.create(SwarmBar.prototype);
+  bar.sources = new Map();
+  const cx = { notify() {} };
+  const local = bar.source(null);
+  await bar.refresh(local, cx);
+  list = [row('r1', 'running', 100), row('r2', 'running', 110), row('r3', 'running', 990)];
+  // r3 was started from the start popup, which writes its own entry, with its own clock's startedAt.
+  registry = { r3: { machine: null, tab: 'tab1', pane: 'p1', name: 'r3', startedAt: 999, by: 'you' } };
+  await bar.refresh(local, cx);
+  assert.deepEqual(notices.map((n) => n.title), ['Workflow started: r1', 'Workflow started: r2'], 'swarm-start\'s own entry takes its launch in silence');
+  assert.equal(registry.r3.launch, 990);
+  // r1 ends and is dismissed; r2 ends and is seen in its tab.
+  list = [row('r1', 'completed', 100), row('r2', 'completed', 110), row('r3', 'running', 990)];
+  await bar.refresh(local, cx);
+  registry = { ...registry, r1: { ...registry.r1, dismissed: true, closed: true, mounted: false }, r2: { ...registry.r2, seen: true } };
+  assert.deepEqual(bar.shownRuns().map((r) => r.key), ['r3']);
+  const before = { notices: notices.length, splits: splits.length };
+  // Both resumed from a terminal (`swarm resume`): new engines, new startedAt. r2 ends before the next look.
+  list = [row('r1', 'running', 500), row('r2', 'completed', 510), row('r3', 'running', 990)];
+  await bar.refresh(local, cx);
+  assert.deepEqual(notices.slice(before.notices).map((n) => n.title), ['Workflow started: r1', 'Workflow finished: r2']);
+  assert.equal(splits.length - before.splits, 2, 'each gets its pane again');
+  assert.equal(registry.r1.dismissed, false);
+  assert.equal(registry.r1.startedAt, 500);
+  assert.deepEqual(bar.shownRuns().map((r) => r.key).sort(), ['r1', 'r2', 'r3']);
+  // The next look at the same launch announces nothing again.
+  await bar.refresh(local, cx);
+  assert.equal(notices.length, before.notices + 2);
+});

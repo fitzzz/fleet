@@ -4,7 +4,7 @@
 // terminal that ran `swarm run`, in that terminal's tab, gives the keyboard back to wherever it
 // was, and, when the person is looking at another tab, posts a notification that goes there.
 // Here it shows each live run as a pill (click: go to its tab) and "Workflows" to start one.
-// Keeps shared "swarm.runs": { key: { machine, tab, pane, name, startedAt, by, mounted, mountedAt, closed, seen } }.
+// Keeps shared "swarm.runs": { key: { machine, tab, pane, name, startedAt, launch, by, mounted, mountedAt, closed, seen, dismissed } }.
 // A key is the run's id here, and <machine>/<id> for another machine's run, so two machines cannot collide.
 
 import { View, div, svg } from "gpui-kit";
@@ -156,13 +156,25 @@ export default class SwarmBar extends View {
     for (const [key, e] of Object.entries(old)) if (e.machine && !here.has(e.machine)) reg[key] = e;
     for (const r of this.runs()) {
       let e = old[r.key] ? { ...old[r.key] } : null;
+      const st = r.src.states[r.runId];
       if (!e) {
-        const st = r.src.states[r.runId];
         // History, or not started yet. A new run that ended between two looks is shown all the same.
         if (FINAL.has(r.status) ? r.src.before.has(r.runId) : r.status !== "running" || !st) continue;
         const home = homePane(qualified(r.src.machine, st?.lead));
-        e = { machine: r.src.machine, tab: home?.tab ?? null, pane: home?.pane ?? null, name: r.name, startedAt: r.startedAt, by: st?.lead ? "lead" : "unknown" };
+        e = { machine: r.src.machine, tab: home?.tab ?? null, pane: home?.pane ?? null, name: r.name, startedAt: r.startedAt, launch: r.startedAt, by: st?.lead ? "lead" : "unknown" };
         this.announce(r, e, st, f);
+        changed = true;
+      } else if (r.startedAt != null && e.launch !== r.startedAt) {
+        // launch: the engine's startedAt this entry was made for. A resume keeps the run's id, so it is the
+        // same key with a later launch: shown, mounted and announced again, even when it was dismissed, closed
+        // or seen. An entry with no launch yet (made by swarm-start, or before this field) takes the first one.
+        if (e.launch != null) {
+          const home = (!e.tab || !tabs.has(e.tab)) && homePane(qualified(r.src.machine, st?.lead));
+          if (home) Object.assign(e, { tab: home.tab, pane: home.pane });
+          Object.assign(e, { startedAt: r.startedAt, dismissed: false, closed: false, seen: false, mounted: false });
+          this.announce(r, e, st, f);
+        }
+        e.launch = r.startedAt;
         changed = true;
       }
       if (e.tab && !tabs.has(e.tab)) Object.assign(e, { tab: null, pane: null, mounted: false });

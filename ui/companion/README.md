@@ -117,10 +117,13 @@ and submits it, `/swarm <request>` to Claude Code or `$swarm <request>` to Codex
 a fresh workflow and follows it up as it did the first time; the old script is not run again. Click it as
 often as you like, as a bug-fixing loop. It runs `swarm rerun <id>` on the run's machine, which types nothing
 into a lead whose terminal is back at a shell, or runs something other than Claude Code or Codex; its reason
-then shows as an error notification, as Stop's and Resume's do.
+then shows as an error notification, as Stop's and Resume's do. While `swarm rerun` types, the header reads
+"re-running…" and a second Re-run (a click or the `rerun` key) does nothing, so two requests cannot interleave.
 
 "Dismiss" removes
-the run from the pane. The pane closes when its last run is dismissed. If you close the pane while
+the run from the pane. The pane closes when its last run is dismissed. A dismissed or already seen run that is
+resumed (`swarm resume`, which keeps its id) comes back as a new run does: its pill, its pane and, when you are
+looking elsewhere, a notification. If you close the pane while
 a run is live, it stays closed, and the pill brings it back.
 
 ## Several machines

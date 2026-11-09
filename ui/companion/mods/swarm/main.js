@@ -241,13 +241,7 @@ export default class Companion extends View {
       const r = await exec("swarm", ["status", bare(id), "--json"], { on: this.machine(id) }).catch(() => null);
       if (r?.code !== 0) return;
       const s = JSON.parse(r.stdout);
-      // Looks overlap. One that saw an earlier launch than a newer look already stored is dropped, so the old
-      // launch does not come back.
-      if (s.startedAt != null && s.startedAt < (this.runs[id]?.startedAt ?? -Infinity)) return;
-      // A resume, from this pane or from anywhere else, is a new launch with its own startedAt: the last
-      // launch's result is not this one's.
-      if (!FINAL.has(s.status) || s.startedAt !== this.runs[id]?.startedAt) delete this.results[id];
-      this.runs[id] = s;
+      if (!this.store(id, s)) return;
       if (FINAL.has(s.status) && !this.results[id]) {
         const on = this.machine(id);
         const path = `${s.runDir}/result.json`;
@@ -279,6 +273,16 @@ export default class Companion extends View {
     });
   }
 
+  // A look at a run, from fetch() or watch(). Looks overlap: one that saw an earlier launch than a newer look
+  // already stored is dropped (false), so the old launch does not come back. A resume, from this pane or from
+  // anywhere else, is a new launch with its own startedAt: the last launch's result is not this one's.
+  store(id, s) {
+    if (s.startedAt != null && s.startedAt < (this.runs[id]?.startedAt ?? -Infinity)) return false;
+    if (!FINAL.has(s.status) || s.startedAt !== this.runs[id]?.startedAt) delete this.results[id];
+    this.runs[id] = s;
+    return true;
+  }
+
   // state.json is replaced at most every 150 ms while agents move; this follows it
   // closely without running swarm more than about twice a second.
   watch(id, dir, cx) {
@@ -298,7 +302,7 @@ export default class Companion extends View {
           await cx.sleep(400);
         }
         const r = await exec("swarm", ["status", bare(id), "--json"], { on }).catch(() => null);
-        if (r?.code === 0) this.runs[id] = JSON.parse(r.stdout);
+        if (r?.code === 0) this.store(id, JSON.parse(r.stdout));
         cx.notify();
       }
       this.watching.delete(id);
@@ -306,10 +310,19 @@ export default class Companion extends View {
     });
   }
 
+  // A command with a word (stopping, resuming, re-running) shows it in place of the status and its buttons,
+  // and a second one for the run, a double click or a key, does nothing until it is over: stopping and
+  // resuming until the run's status moves, re-running, which leaves the run as it is, until swarm returns.
+  // Two `swarm rerun`s at once would interleave their keys in the lead's input box.
   swarm(id, args, word, cx) {
-    if (word) this.busy[id] = { word, from: this.runs[id]?.status };
+    if (word) {
+      if (this.busy[id]) return;
+      this.busy[id] = { word, from: this.runs[id]?.status };
+      cx.notify();
+    }
     cx.spawn(async (cx) => {
       const r = await exec("swarm", args, { on: this.machine(id) }).catch((e) => ({ code: 1, stderr: String(e) }));
+      if (args[0] === "rerun") delete this.busy[id];
       if (r.code !== 0) {
         delete this.busy[id];
         notify({ title: `swarm ${args[0]} failed`, body: (r.stderr || r.stdout).trim().split("\n")[0], level: "error" });
@@ -347,7 +360,7 @@ export default class Companion extends View {
     const row = s.agents.find((a) => a.label === label);
     if (verb === "stop") this.swarm(id, ["stop", bare(id)], "stopping", cx);
     else if (verb === "resume") this.swarm(id, ["resume", bare(id)], "resuming", cx);
-    else if (verb === "rerun") this.swarm(id, ["rerun", bare(id)], null, cx);
+    else if (verb === "rerun") this.swarm(id, ["rerun", bare(id)], "re-running", cx);
     else if (verb === "close") this.closePane();
     else if (verb === "dismiss") this.dismiss(id);
     else if (verb === "agents") this.toggleAgents(id);
@@ -669,7 +682,7 @@ export default class Companion extends View {
       .when(final, (el) => el.child(this.button(t, `agents-${id}`, agentsShown ? "Agents ▾" : "Agents ▸", null, (cx) => { this.toggleAgents(id); cx.notify(); })))
       // The person's request typed into the lead again, /swarm or $swarm as the lead's CLI takes it, for the lead
       // to write and run a fresh workflow (Fitz, 2026-11-09). `swarm rerun` refuses a lead back at a shell.
-      .when(final && !busy && Boolean(s.request) && Boolean(s.lead), (el) => el.child(this.button(t, `rerun-${id}`, "Re-run", null, (cx) => this.swarm(id, ["rerun", bare(id)], null, cx))))
+      .when(final && !busy && Boolean(s.request) && Boolean(s.lead), (el) => el.child(this.button(t, `rerun-${id}`, "Re-run", null, (cx) => this.swarm(id, ["rerun", bare(id)], "re-running", cx))))
       .when(final, (el) => el.child(this.button(t, `dismiss-${id}`, "Dismiss", null, () => this.dismiss(id))));
   }
 
