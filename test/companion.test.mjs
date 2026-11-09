@@ -407,7 +407,8 @@ test('companion: text is the terminals\' size, settings().font_size, with smalle
     walk(root);
     return [...out].sort((a, b) => a - b);
   };
-  for (const [setting, expected] of [[15, [15 * 11.5 / 12, 15]], [undefined, [11.5, 12]]]) {
+  // The one larger size is the ✓, a tad bigger than the text to match the spinner (Fitz, 2026-11-09), in proportion too.
+  for (const [setting, expected] of [[15, [15 * 11.5 / 12, 15, 15 * 14 / 12]], [undefined, [11.5, 12, 14]]]) {
     const { pane, settle } = twoRuns();
     globalThis.herdrStub.settings = () => (setting ? { font_size: setting, zoom: 1.25 } : {});
     await settle();
