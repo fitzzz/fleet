@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { after, test } from 'node:test';
 import * as accounts from '../src/accounts.mjs';
 import { AccountPool, PlanError, accountArgv, accountEnv, checkPlan, defaultPlan, parsePlanFlags, readCatalog, writerLockHeld } from '../src/accounts.mjs';
-import { CODEX_AGENT_INSTRUCTIONS, buildHcRunArgv, buildRunnerArgv, compileSchema, framePrompt, harvestResults, loadConfig, nameWithSuffix, resolveProfile, runnerProvider, shellWord, terminalName } from '../src/agents.mjs';
+import { CODEX_AGENT_INSTRUCTIONS, buildHcRunArgv, buildRunnerArgv, claudeFolderServers, compileSchema, framePrompt, harvestResults, loadConfig, nameWithSuffix, resolveProfile, runnerProvider, shellWord, terminalName } from '../src/agents.mjs';
 import { hc, followEvents } from '../src/hc.mjs';
 import { Journal, fold, readRows } from '../src/journal.mjs';
 import { codexLeadMarks, leadDefault, pickCodexLead } from '../src/lead.mjs';
@@ -1511,6 +1511,10 @@ test('readOnly: what each vendor is given, and existing keys do not change', () 
   assert.equal(argv.at(-1), 'p');
   assert.equal(argv.at(-2), '--');
   assert.ok(!buildRunnerArgv(claude, {}, config, { runDir: '/r', prompt: 'p' }).includes('--settings'));
+  // readOnly already runs no MCP servers, so a folder's own get no second --settings.
+  const both = buildRunnerArgv(claude, { readOnly: true }, config, { runDir: '/r', agentDir: '/a', cwd: '/w', mcpServers: [{ name: 'x' }], prompt: 'p' });
+  assert.equal(both.filter((a) => a === '--settings').length, 1);
+  assert.ok(!both.some((a) => a.includes('disabledMcpjsonServers')));
 
   const codex = resolveProfile({ model: 'gpt-6.1-terra' }, config);
   const cx = buildRunnerArgv(codex, { readOnly: true }, config, { runDir: '/r', agentDir: '/r/agents/3', cwd: '/w', prompt: 'p' });
@@ -1533,6 +1537,39 @@ test('readOnly: what each vendor is given, and existing keys do not change', () 
   assert.equal(canonicalOpts({ readOnly: false }, claude), plain);
   assert.notEqual(canonicalOpts({ readOnly: true }, claude), plain);
   assert.doesNotMatch(plain, /readOnly/);
+});
+
+test("claude: the folder's own MCP servers are declined by name, the person's own left alone (D52)", () => {
+  const claude = resolveProfile({ model: 'haiku' }, config);
+  const argv = buildRunnerArgv(claude, {}, config, { runDir: '/r', cwd: '/w', mcpServers: [{ name: 'laravel-boost' }, { name: 'b' }], prompt: 'p' });
+  assert.deepEqual(JSON.parse(argv[argv.indexOf('--settings') + 1]), { disabledMcpjsonServers: ['laravel-boost', 'b'] });
+  // Not --strict-mcp-config: that would drop the person's plugins and claude.ai servers too (measured).
+  assert.ok(!argv.includes('--strict-mcp-config'));
+  assert.deepEqual(argv.slice(-2), ['--', 'p']);
+  assert.ok(argv.indexOf('--settings') < argv.indexOf('--allowedTools'));
+  assert.ok(!buildRunnerArgv(claude, {}, config, { runDir: '/r', cwd: '/w', mcpServers: [], prompt: 'p' }).includes('--settings'));
+});
+
+test('claudeFolderServers: every .mcp.json from the folder up, read afresh, broken files skipped', () => {
+  const root = tempDir('mcpjson-');
+  const above = claudeFolderServers(root).map((s) => s.name);
+  const repo = join(root, 'repo');
+  const cwd = join(repo, 'a', 'b');
+  mkdirSync(cwd, { recursive: true });
+  const write = (dir, servers) => writeFileSync(join(dir, '.mcp.json'), JSON.stringify({ mcpServers: servers }));
+  const names = () => claudeFolderServers(cwd).map((s) => s.name).filter((n) => !above.includes(n));
+  assert.deepEqual(names(), []);
+  write(repo, { 'laravel-boost': { command: 'php' } });
+  write(root, { outer: { command: 'x' }, 'laravel-boost': { command: 'y' } });
+  write(join(repo, 'a'), {});
+  assert.deepEqual(names(), ['laravel-boost', 'outer']);
+  assert.deepEqual(claudeFolderServers(cwd).find((s) => s.name === 'outer'), { name: 'outer' });
+  // Changed during the run: the next start sees it.
+  write(cwd, { later: { command: 'z' } });
+  assert.deepEqual(names(), ['laravel-boost', 'later', 'outer']);
+  writeFileSync(join(repo, '.mcp.json'), '{ "mcpServers": { "half": ');
+  writeFileSync(join(cwd, '.mcp.json'), '[]');
+  assert.deepEqual(names(), ['laravel-boost', 'outer']);
 });
 
 test('permissions bypass comes from the profile or the call, and is off otherwise', () => {

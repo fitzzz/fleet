@@ -80,6 +80,22 @@ const codexReadOnlyArgs = (agentDir) => [
 // trusted in the person's config.toml (measured).
 const codexTrustArgs = (cwd) => (cwd ? ['-c', `projects={${JSON.stringify(cwd)}={trust_level="trusted"}}`] : []);
 
+// The MCP servers a Claude agent's working folder brings, to switch off (D52): Claude Code takes a
+// .mcp.json from the working folder and every folder above it (measured one above a repository's root),
+// asks about each new one in a dialog nobody answers, and starts without asking any the folder's own
+// .claude/settings.json enables. Read at every start, since agents can change these files. A file that
+// is not JSON is skipped: Claude Code ignores it too (measured).
+export function claudeFolderServers(cwd) {
+  const names = new Set();
+  for (let dir = resolve(cwd); ; dir = dirname(dir)) {
+    try {
+      const servers = JSON.parse(readFileSync(join(dir, '.mcp.json'), 'utf8'))?.mcpServers;
+      if (servers && typeof servers === 'object') for (const name of Object.keys(servers)) names.add(name);
+    } catch {}
+    if (dirname(dir) === dir) return [...names].sort().map((name) => ({ name }));
+  }
+}
+
 export const CODEX_AGENT_INSTRUCTIONS = 'You are an agent in a workflow, and nobody is watching this session. Run long commands in the foreground and wait for them. If one may outlast your tool\'s time limit, background it and check on it within this same turn. Do not use a job runner that reports back later, such as codex-job, and do not end your turn to wait for a notification: ending your turn ends your work.';
 
 const EFFORTS = {
@@ -219,6 +235,9 @@ export function buildRunnerArgv(resolved, opts, config, { swarm = SWARM_BIN, run
       ...(bypass ? ['--permission-mode', 'bypassPermissions'] : []),
       // The folder's own .claude settings could add hooks, which run outside the sandbox: user settings only.
       ...(opts.readOnly ? ['--settings', claudeReadOnlySettings(cwd, agentDir), '--setting-sources', 'user', '--strict-mcp-config', '--tools', CLAUDE_READ_ONLY_TOOLS] : []),
+      // The folder's own MCP servers (see claudeFolderServers): listed here, they neither ask nor start,
+      // whatever the folder's settings say, and the person's own servers and plugins stay on (measured).
+      ...(mcpServers.length && !opts.readOnly ? ['--settings', JSON.stringify({ disabledMcpjsonServers: mcpServers.map((server) => server.name) })] : []),
       // The command as the prompt spells it, and the path as it is, should Claude match the words.
       '--allowedTools', ...new Set([`Bash(${shellWord(swarm)} return:*)`, `Bash(${swarm} return:*)`]),
       // AskUserQuestion: nobody is watching this agent. Claude Code denies it to its subagents too.
@@ -1173,7 +1192,10 @@ export class Fleet {
     const cwd = resolve(rec.cwd ?? resolve(this.run.cwd, rec.opts.cwd ?? '.'));
     rec.spawnCwd = cwd;
     const def = this.config.runners[rec.resolved.runner];
-    const mcpServers = runnerKind(rec.resolved.runner, def) === 'codex' ? await this.#codexMcpServers(rec, def, account, cwd) : [];
+    const kind = runnerKind(rec.resolved.runner, def);
+    // readOnly Claude agents run no MCP servers at all (--strict-mcp-config).
+    const mcpServers = kind === 'codex' ? await this.#codexMcpServers(rec, def, account, cwd)
+      : kind === 'claude' && !rec.opts.readOnly ? claudeFolderServers(cwd) : [];
     const native = buildRunnerArgv(rec.resolved, rec.opts, this.config, {
       runDir: this.runDir, agentDir: dir, cwd, mcpServers, prompt, sessionId: known ? null : rec.sessionId, resumeId: known?.id ?? null,
     });
