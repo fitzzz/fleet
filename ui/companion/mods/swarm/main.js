@@ -574,7 +574,17 @@ export default class Companion extends View {
     const trunk = last ? "   " : "│  ";
     // The agent's trunk in the same glyphs as "├─", so the column is as wide.
     const outer = () => h_flex().flex_none().child(div().text_color(under ? CLEAR : t.border).child("│")).child(div().text_color(CLEAR).child("─"));
-    const shown = Boolean(this.helpersOpen[id]?.[a.index]);
+    // Helpers fold until clicked, but one that needs a person (blocked, in error, failed) opens them without a
+    // click, unless someone folded them by hand: its asker's row reads as working while it waits.
+    const waiting = [
+      { n: helpers.filter((h) => h.state === "blocked").length, word: "needs you", color: t.blocked },
+      { n: helpers.filter((h) => h.state === "error").length, word: "error", color: t.working },
+      { n: helpers.filter((h) => h.state === "failed").length, word: "failed", color: t.ansi1 },
+    ].filter((w) => w.n > 0);
+    const hand = this.helpersOpen[id]?.[a.index];
+    const shown = hand ?? waiting.length > 0;
+    // The run's clock stops with the run: a row the engine never ended (it died) takes the run's end, not now.
+    const until = a.endedAt ?? (FINAL.has(s.status) ? s.endedAt : null) ?? Date.now();
     const line = h_flex()
       .id(`row-${id}-${a.index}`)
       .h(21 * this.k)
@@ -600,15 +610,20 @@ export default class Companion extends View {
       .when(showTier, (el) => el.child(this.tier(t, a)))
       // Its own tokens and time, a helper's not included, in columns of their own (D51). Blank until known.
       .child(div().w(44).flex_none().truncate().text_color(t.dim).child(tokenText(a.tokens)))
-      .child(div().w(60).flex_none().truncate().text_color(t.dim).child(a.startedAt ? ago((a.endedAt ?? Date.now()) - (a.firstStartedAt ?? a.startedAt)) : ""))
-      // Its helpers fold behind a count with the phases' chevron, closed until clicked.
+      .child(div().w(60).flex_none().truncate().text_color(t.dim).child(a.startedAt ? ago(until - (a.firstStartedAt ?? a.startedAt)) : ""))
+      // Its helpers fold behind a count with the phases' chevron. Folded, the count says what waits on a person.
       .when(helpers.length > 0, (el) => el.child(h_flex().id(`helpers-${id}-${a.index}`).flex_none().gap(4).items_center().cursor_pointer()
         .on_click((_e, cx) => {
           cx.stop_propagation();
-          this.helpersOpen[id] = { ...this.helpersOpen[id], [a.index]: !shown };
+          // A click back to what they would show by themselves leaves them to do so again.
+          const open = { ...this.helpersOpen[id] };
+          if (!shown === waiting.length > 0) delete open[a.index];
+          else open[a.index] = !shown;
+          this.helpersOpen[id] = open;
           cx.notify();
         })
         .child(div().flex_none().text_color(t.dim).child(`+${helpers.length} helper${helpers.length === 1 ? "" : "s"}`))
+        .children(shown ? [] : waiting.flatMap((w) => [div().flex_none().text_color(t.dim).child("·"), div().flex_none().text_color(w.color).child(`${w.n} ${w.word}`)]))
         .child(svg(`mods/workspace-chrome/chevron-${shown ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.muted))))
       .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(message ?? ""))
       .when(Boolean(live), (el) => el.child(div().flex_none().text_size(11 * this.k).text_color(blocked ? t.blocked : t.dim).child(`${a.terminal} ▸`)));

@@ -2,7 +2,7 @@
 // events, a lead that cannot take text, a core going away.
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -319,7 +319,10 @@ test('SIGKILL of the engine: the lead still hears, with the resume command', TIM
   assert.match(typed, /engine died/);
   assert.match(typed, new RegExp(`swarm resume ${launched.runId}`));
   await until(async () => (await statusOf(p, launched)).end.state === 'delivered', 'delivered state');
-  assert.equal((await statusOf(p, launched)).status, 'killed');
+  const status = await statusOf(p, launched);
+  assert.equal(status.status, 'killed');
+  // Its end is state.json's last write, so its time in the panel stops there.
+  assert.equal(status.endedAt, Math.floor(statSync(join(launched.runDir, 'state.json')).mtimeMs));
   await hc(['kill', lead]);
 });
 

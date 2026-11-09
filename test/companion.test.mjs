@@ -680,3 +680,59 @@ test('companion: the header shows the run\'s tokens beside its time; each row it
   assert.ok(cells(1).includes('8.4k') && cells(1).includes('45s'), cells(1).join('|'));
   assert.ok(!cells(2).some((c) => /\d+[kM]$|\d+s$/.test(c)), cells(2).join('|'));
 });
+
+// A helper that needs a person (blocked, in error, failed) shows under its agent without a click, and the
+// count says so; once someone folds it by hand it stays folded, the count still saying what waits.
+test('companion: a blocked or failed helper shows under its working agent without a click, with its Answer button or its error', async () => {
+  const row = (over) => ({ phase: 'Build', state: 'working', runner: 'claude', runnerKind: 'claude', model: 'claude-opus-5-5', effort: 'medium', depth: 1, terminal: 't9', ...over });
+  const status = runStatus({
+    status: 'running', endedAt: null, counts: { running: 3, blocked: 1, failed: 1 }, phases: [{ title: 'Build', state: 'running' }],
+    agents: [
+      row({ index: 0, label: 'builder' }),
+      row({ index: 1, label: 'checker', terminal: 't10' }),
+      row({ index: 2, label: 'builder/helper-1', parent: 0, depth: 2, model: 'claude-sonnet-5-5', state: 'blocked', blockedKind: 'permission', statusMsg: 'Allow Bash?', terminal: 't11' }),
+      row({ index: 3, label: 'builder/helper-2', parent: 0, depth: 2, model: 'claude-sonnet-5-5', state: 'done', terminal: null }),
+      row({ index: 4, label: 'checker/helper-1', parent: 1, depth: 2, model: 'claude-sonnet-5-5', state: 'failed', error: 'helper exited: boom', terminal: null }),
+    ],
+  });
+  const { pane, cx, settle, shown } = companionFor({ exec: statusExec(() => status) });
+  await settle();
+  const walk = (node) => [...(/^row-r1-\d+$/.test(node?.elementId ?? '') ? [Number(node.elementId.slice(7))] : []), ...(node?.kids ?? []).flatMap(walk)];
+  assert.deepEqual(walk(pane.render()), [0, 2, 3, 1, 4], 'helpers that need someone open their agent\'s helpers');
+  assert.ok(byId(pane.render(), 'answer-r1-2'), 'the blocked helper\'s Answer button shows');
+  assert.ok(byId(pane.render(), 'skip-r1-2'));
+  assert.match(shown(), /Allow Bash\?/);
+  assert.match(shown(), /helper exited: boom/);
+  // Folded by hand: it stays folded, and the count carries what is waiting.
+  click(pane.render(), 'helpers-r1-0', cx);
+  click(pane.render(), 'helpers-r1-1', cx);
+  assert.deepEqual(walk(pane.render()), [0, 1]);
+  assert.equal(byId(pane.render(), 'answer-r1-2'), null);
+  assert.match(texts(byId(pane.render(), 'helpers-r1-0')).join(' '), /\+2 helpers.*1 needs you/);
+  assert.match(texts(byId(pane.render(), 'helpers-r1-1')).join(' '), /\+1 helper.*1 failed/);
+  click(pane.render(), 'helpers-r1-0', cx);
+  assert.deepEqual(walk(pane.render()), [0, 2, 3, 1]);
+});
+
+// A run whose engine died: its rows never get an endedAt, and their time must not keep counting.
+test('companion: a killed run\'s rows and header keep the same time as the clock moves', async () => {
+  const status = runStatus({
+    status: 'killed', error: 'the engine died without writing an outcome', startedAt: 1000, endedAt: 61000, counts: { running: 1 }, phases: [{ title: 'Build', state: 'running' }],
+    agents: [{ index: 0, label: 'lost', phase: 'Build', state: 'working', runner: 'claude', runnerKind: 'claude', model: 'claude-opus-5-5', effort: 'medium', depth: 1, terminal: 't9', startedAt: 1000, endedAt: null }],
+  });
+  const { pane, cx, settle } = companionFor({ exec: statusExec(() => status) });
+  await settle();
+  click(pane.render(), 'head-r1', cx);
+  click(pane.render(), 'head-r1', cx);
+  const realNow = Date.now;
+  try {
+    const look = () => [texts(byId(pane.render(), 'row-r1-0')), texts(byId(pane.render(), 'head-r1')).join(' ')];
+    Date.now = () => 100000;
+    const [row, head] = look();
+    assert.ok(row.includes('1m 00s'), row.join('|'));
+    Date.now = () => 9000000;
+    assert.deepEqual(look(), [row, head]);
+  } finally {
+    Date.now = realNow;
+  }
+});
