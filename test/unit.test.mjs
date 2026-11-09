@@ -1020,6 +1020,26 @@ test('transcript: claude output tokens count each message once', () => {
   assert.equal(watch.outputTokens, 30);
 });
 
+// D51: tokens as Claude Code counts an agent's, the latest response's whole input, cache included, plus its output.
+test('transcript: tokens are the latest response\'s input, cache included, plus its output, from either vendor', () => {
+  const claude = transcriptFile();
+  const watch = new TranscriptWatch('claude', claude.path);
+  assert.equal(watch.contextTokens, null);
+  const reply = (id, usage) => ({ type: 'assistant', message: { id, role: 'assistant', model: 'claude-opus-5-5', usage, content: [{ type: 'text', text: 'x' }] } });
+  claude.add(reply('m1', { input_tokens: 3, cache_creation_input_tokens: 1000, cache_read_input_tokens: 20000, output_tokens: 50 }));
+  watch.read();
+  assert.equal(watch.contextTokens, 21053);
+  claude.add(reply('m2', { input_tokens: 5, cache_read_input_tokens: 21000, output_tokens: 10 }), reply('m2', { input_tokens: 5, cache_read_input_tokens: 21000, output_tokens: 10 }));
+  watch.read();
+  assert.equal(watch.contextTokens, 21015, 'the latest response, not a sum');
+  const codex = transcriptFile();
+  const cx = new TranscriptWatch('codex', codex.path);
+  const count = (last) => ({ type: 'event_msg', payload: { type: 'token_count', info: { total_token_usage: { input_tokens: 99999, output_tokens: 999, total_tokens: 100998 }, last_token_usage: last }, rate_limits: null } });
+  codex.add(count({ input_tokens: 56965, cached_input_tokens: 47104, output_tokens: 538, total_tokens: 57503 }), { type: 'event_msg', payload: { type: 'token_count', info: null, rate_limits: null } });
+  cx.read();
+  assert.equal(cx.contextTokens, 57503);
+});
+
 test('transcript: every claude limit and login row is a signal; other API errors are not, and a good row clears them', () => {
   for (const [error, status, text, kind, limitName = null] of [
     ['rate_limit', 429, "You've hit your session limit · resets 3:40pm (America/New_York)", 'limit', 'session'],

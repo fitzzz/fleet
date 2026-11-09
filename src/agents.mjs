@@ -683,11 +683,14 @@ export class Fleet {
       errorTimer: null, blockedTold: false, wake: null, listing: null,
       // What it asked of helpers, by request id; how many it has asked for, how many run now, and the one in its slot.
       asked: new Map(), helperCount: 0, helpersRunning: 0, lentTo: null, lender: null,
+      // Tokens: the earlier conversations' last counts added up, and this conversation's (see TranscriptWatch.contextTokens).
+      priorTokens: 0, convTokens: null,
       row: {
         index, label, phase, state: 'queued', terminal: null, runner: resolved.runner, runnerKind: runnerKind(resolved.runner, this.config.runners[resolved.runner]),
         model: resolved.model ?? null, effort: resolved.effort ?? null, tier: resolved.tier ?? null, tierApplied: null, permissions: resolved.permissions ?? 'default',
         ranModel: null, ranEffort: null, readOnly: opts.readOnly === true, depth, ...(parent ? { parent: parent.index } : {}),
-        attempt: 0, queuedAt: now, startedAt: null, endedAt: null, lastChangeAt: now, statusMsg: '',
+        // startedAt is this attempt's; firstStartedAt this launch's first, which its time counts from. tokens is null until known.
+        attempt: 0, queuedAt: now, startedAt: null, firstStartedAt: null, endedAt: null, lastChangeAt: now, statusMsg: '', tokens: null,
         blockedKind: null, worktree: null, branch: null, error: null, account: null, moves: [],
         promptPreview: preview(prompt), resultPreview: null, resultKind: null,
       },
@@ -705,7 +708,7 @@ export class Fleet {
       state: 'cached', attempt: rec.attempt, endedAt: Date.now(), ...resultFields(stored.value),
       // The row was journaled before cleanup, so a clean worktree still appears in it.
       worktree: kept ? stored.worktree : null, branch: kept ? stored.branch : null, error: stored.flagged ?? null,
-      ranModel: stored.ranModel ?? null, ranEffort: stored.ranEffort ?? null,
+      ranModel: stored.ranModel ?? null, ranEffort: stored.ranEffort ?? null, tokens: stored.tokens ?? null,
     });
     if (stored.flagged) {
       this.failures.push({ label: rec.row.label, reason: stored.flagged, ...(rec.parent ? { helper: true } : {}) });
@@ -852,11 +855,15 @@ export class Fleet {
     if (!start.resumePrompt) {
       rec.conversation = null;
       rec.sessionId = rec.provider === 'claude' ? randomUUID() : null;
+      // A new conversation: the last one's tokens are kept, as Claude Code adds up an agent's attempts.
+      rec.priorTokens += rec.convTokens ?? 0;
+      rec.convTokens = null;
     }
     rec.closing = false;
     if (this.stopping) return;
     const dir = this.#dir(rec);
-    this.#update(rec, { state: 'starting', attempt: rec.attempt, startedAt: Date.now(), terminal: null, statusMsg: '', blockedKind: null, error: null });
+    const now = Date.now();
+    this.#update(rec, { state: 'starting', attempt: rec.attempt, startedAt: now, firstStartedAt: rec.row.firstStartedAt ?? now, terminal: null, statusMsg: '', blockedKind: null, error: null });
     try {
       mkdirSync(dir, { recursive: true, mode: 0o700 });
       // Not deleted: whatever is here was harvested or passed over, and is kept with its attempt.
@@ -1185,6 +1192,10 @@ export class Fleet {
       this.#noteTier(rec);
       rec.row.ranModel = rec.watch.model ?? rec.row.ranModel;
       rec.row.ranEffort = rec.watch.effort ?? rec.row.ranEffort;
+      if (rec.watch.contextTokens !== null && rec.watch.contextTokens !== rec.convTokens) {
+        rec.convTokens = rec.watch.contextTokens;
+        this.#update(rec, { tokens: rec.priorTokens + rec.convTokens });
+      }
     }
   }
 
@@ -1661,7 +1672,7 @@ export class Fleet {
     this.#readTranscript(rec);
     this.journal.append({
       type: 'result', key: rec.key, index: rec.index, attempt: rec.attempt, value: returned.value, terminal: rec.terminal ?? rec.lastTerminal,
-      worktree: rec.row.worktree, branch: rec.row.branch, ranModel: rec.row.ranModel, ranEffort: rec.row.ranEffort,
+      worktree: rec.row.worktree, branch: rec.row.branch, ranModel: rec.row.ranModel, ranEffort: rec.row.ranEffort, tokens: rec.row.tokens,
     });
     this.#update(rec, { state: 'returned', ...resultFields(returned.value) });
     await this.#teardown(rec);
@@ -1718,7 +1729,7 @@ export class Fleet {
       this.hooks.log(`${rec.row.label}: ${flagged}`);
       this.journal.append({
         type: 'result', key: rec.key, index: rec.index, attempt: rec.attempt, value: screen, flagged, terminal: rec.terminal,
-        worktree: rec.row.worktree, branch: rec.row.branch, ranModel: rec.row.ranModel, ranEffort: rec.row.ranEffort,
+        worktree: rec.row.worktree, branch: rec.row.branch, ranModel: rec.row.ranModel, ranEffort: rec.row.ranEffort, tokens: rec.row.tokens,
       });
       await this.#cleanWorktree(rec);
       this.#settle(rec, 'done', { error: flagged, resultPreview: preview(screen), resultKind: 'text' }, screen);
@@ -1923,7 +1934,7 @@ Look at it: hc read ${terminal}. Answer it: hc send --force ${terminal} "<answer
       if (returned) {
         this.journal.append({
           type: 'result', key: rec.key, index: rec.index, attempt: rec.attempt, value: returned.value, terminal: rec.terminal,
-          worktree: rec.row.worktree, branch: rec.row.branch, ranModel: rec.row.ranModel, ranEffort: rec.row.ranEffort,
+          worktree: rec.row.worktree, branch: rec.row.branch, ranModel: rec.row.ranModel, ranEffort: rec.row.ranEffort, tokens: rec.row.tokens,
         });
         this.#update(rec, { state: 'done', endedAt: Date.now(), blockedKind: null, ...resultFields(returned.value) });
       } else {

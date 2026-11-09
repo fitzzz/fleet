@@ -658,3 +658,25 @@ test('companion: an agent\'s helpers are folded under its row until its count is
   click(pane.render(), 'helpers-r1-0', cx);
   assert.deepEqual(ids(), [0, 1]);
 });
+
+// Tokens and time (D51), in the panel's own short forms: the header has the run's total, each row its own.
+test('companion: the header shows the run\'s tokens beside its time; each row its own tokens and time, blank when unknown', async () => {
+  const row = (over) => ({ phase: 'Build', state: 'done', runner: 'claude', runnerKind: 'claude', model: 'claude-opus-5-5', effort: 'medium', depth: 1, ...over });
+  const status = runStatus({
+    tokens: 1234567, startedAt: 0, endedAt: 754000, counts: { done: 3 }, phases: [{ title: 'Build', state: 'done' }],
+    agents: [
+      row({ index: 0, label: 'big', tokens: 154341, firstStartedAt: 1000, startedAt: 5000, endedAt: 754387 }),
+      row({ index: 1, label: 'small', tokens: 8421, startedAt: 2000, endedAt: 47000 }),
+      row({ index: 2, label: 'cached', state: 'cached', tokens: null, startedAt: null, endedAt: 3000 }),
+    ],
+  });
+  const { pane, cx, settle } = companionFor({ exec: statusExec(() => status) });
+  await settle();
+  click(pane.render(), 'head-r1', cx);
+  click(pane.render(), 'head-r1', cx);
+  assert.match(texts(byId(pane.render(), 'head-r1')).join(' '), /12m 34s · 1\.2M · /);
+  const cells = (i) => texts(byId(pane.render(), `row-r1-${i}`));
+  assert.ok(cells(0).includes('154k') && cells(0).includes('12m 33s'), cells(0).join('|'));
+  assert.ok(cells(1).includes('8.4k') && cells(1).includes('45s'), cells(1).join('|'));
+  assert.ok(!cells(2).some((c) => /\d+[kM]$|\d+s$/.test(c)), cells(2).join('|'));
+});

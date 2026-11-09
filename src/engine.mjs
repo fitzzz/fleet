@@ -108,6 +108,9 @@ const countRows = () => {
   return counts;
 };
 
+// Every agent's tokens added up, helpers included, as Claude Code's totalTokens is; null while none is known.
+const totalTokens = () => fleet.recs.reduce((sum, { row }) => (row.tokens === null ? sum : (sum ?? 0) + row.tokens), null);
+
 const state = new StateWriter(file('state.json'), () => ({
   v: 1,
   runId: run.id,
@@ -123,6 +126,7 @@ const state = new StateWriter(file('state.json'), () => ({
   error: scriptError,
   resultPreview,
   counts: countRows(),
+  tokens: totalTokens(),
   phases: phases.map((p) => ({ ...p })),
   agents: fleet.recs.map(({ row }) => ({ ...row })),
   logs: [...logs],
@@ -189,6 +193,7 @@ function writeOutcome(finalStatus, value, error) {
     skipped: counts.skipped,
     stopped: counts.stopped,
     cached: counts.cached,
+    tokens: totalTokens(),
     duration_ms: endedAt - startedAt,
   };
   // failures has a parallel()/pipeline() slot's echo of an agent's failure; distinctFailures lists each once.

@@ -128,7 +128,7 @@ const codexEvent = (payload) => write({ type: 'event_msg', payload });
 const codexItem = (payload) => write({ type: 'response_item', payload });
 const codexLimits = (limits) => codexEvent({
   type: 'token_count',
-  info: { total_token_usage: { input_tokens: 9, output_tokens: codexTokens, total_tokens: 9 + codexTokens }, model_context_window: 486400 },
+  info: { total_token_usage: { input_tokens: 9, output_tokens: codexTokens, total_tokens: 9 + codexTokens }, last_token_usage: { input_tokens: 9, cached_input_tokens: 0, output_tokens: codexTokens, total_tokens: 9 + codexTokens }, model_context_window: 486400 },
   rate_limits: { limit_id: 'codex', limit_name: null, primary: null, secondary: null, credits: { has_credits: false, unlimited: false, balance: '0' }, plan_type: 'pro', rate_limit_reached_type: null, ...limits },
 });
 

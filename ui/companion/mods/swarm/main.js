@@ -109,6 +109,10 @@ const ago = (ms) => {
   if (s < 3600) return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`;
   return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
 };
+// Tokens in short (D51): 940, 8.4k, 154k, 1.2M. Claude Code's count: each agent's latest context plus its output.
+const short = (n, unit, size) => `${(n / size).toFixed(n < 10 * size ? 1 : 0).replace(/\.0$/, "")}${unit}`;
+const tokenText = (n) => (n === null || n === undefined ? "" : n < 1000 ? String(n) : n < 999500 ? short(n, "k", 1000) : short(n, "M", 1e6));
+
 // For a run with neither a lead's summary nor a report(): at most two short plain excerpts of the
 // value, from summary, answer or fix fields at the shallowest depth that has any, each led by where it
 // sits ("Claude · ..."). Values as returned: no verdict is guessed.
@@ -594,6 +598,9 @@ export default class Companion extends View {
       .child(h_flex().flex_none().gap(5).items_center().child(this.effort(t, a)).child(this.effortWord(t, a)))
       .child(this.account(t, a))
       .when(showTier, (el) => el.child(this.tier(t, a)))
+      // Its own tokens and time, a helper's not included, in columns of their own (D51). Blank until known.
+      .child(div().w(44).flex_none().truncate().text_color(t.dim).child(tokenText(a.tokens)))
+      .child(div().w(60).flex_none().truncate().text_color(t.dim).child(a.startedAt ? ago((a.endedAt ?? Date.now()) - (a.firstStartedAt ?? a.startedAt)) : ""))
       // Its helpers fold behind a count with the phases' chevron, closed until clicked.
       .when(helpers.length > 0, (el) => el.child(h_flex().id(`helpers-${id}-${a.index}`).flex_none().gap(4).items_center().cursor_pointer()
         .on_click((_e, cx) => {
@@ -699,6 +706,8 @@ export default class Companion extends View {
       div().flex_none().text_color(AUTO_MODE_YELLOW).child(s.name),
       div().flex_none().text_color(color).child(busy ? `${busy}…` : word),
       div().flex_none().text_color(t.dim).child(elapsed),
+      // Every agent's tokens, helpers included (D51).
+      s.tokens ? div().flex_none().text_color(t.dim).child(tokenText(s.tokens)) : null,
       div().flex_none().text_color(t.dim).child(who),
       ...tally,
     ];
