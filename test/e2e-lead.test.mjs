@@ -6,18 +6,10 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
-import { FAKE, META, finished, hc, hcJson, launch, project, promptFor, returns, turn, until } from './harness.mjs';
+import { META, finished, hc, hcJson, launch, project, promptFor, returns, startVendorLead, turn, until } from './harness.mjs';
 
 const TIMEOUT = { timeout: 180000 };
 const lit = (value) => JSON.stringify(value);
-
-// A lead that looks like Claude Code or Codex to swarm: their records, under the project's fake root.
-async function startVendorLead(p, as, steps) {
-  const vendorArgs = as === 'claude' ? ['--session-id', randomUUID()] : [];
-  const argv = ['env', `XDG_CONFIG_HOME=${p.env.XDG_CONFIG_HOME}`, `XDG_STATE_HOME=${p.env.XDG_STATE_HOME}`,
-    process.execPath, FAKE, '--as', as, '--fake-root', p.dir, ...vendorArgs, promptFor(steps)];
-  return (await hcJson(['run', '--bg', '--no-notify', '--cwd', p.work, '--', ...argv])).address;
-}
 
 const runJson = (launched) => JSON.parse(readFileSync(join(launched.runDir, 'run.json'), 'utf8'));
 const rowsOf = (state) => state.agents.map(({ runner, model, effort, tier }) => ({ runner, model, effort, tier }));

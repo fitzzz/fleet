@@ -1,5 +1,6 @@
 // Shared by the end-to-end tests. Refuses to run outside the isolated core made by test/run.mjs.
 import { execFile, execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -214,6 +215,14 @@ export const eventsChildOf = (launched) => {
   const kids = execFileSync('pgrep', ['-P', String(enginePid(launched)), '-a'], { encoding: 'utf8' }).trim().split('\n');
   return Number(kids.find((k) => k.includes(' events ')).split(' ')[0]);
 };
+
+// A lead that looks like Claude Code or Codex to swarm: their records, under the project's fake root.
+export async function startVendorLead(p, as, steps) {
+  const vendorArgs = as === 'claude' ? ['--session-id', randomUUID()] : [];
+  const argv = ['env', `XDG_CONFIG_HOME=${p.env.XDG_CONFIG_HOME}`, `XDG_STATE_HOME=${p.env.XDG_STATE_HOME}`,
+    process.execPath, FAKE, '--as', as, '--fake-root', p.dir, ...vendorArgs, promptFor(steps)];
+  return (await hcJson(['run', '--bg', '--no-notify', '--cwd', p.work, '--', ...argv])).address;
+}
 
 export const startLead = async (p, steps, name = `lead-${process.pid}-${serial++}`) => {
   const out = await hcJson(['run', '--bg', '--no-notify', '--name', name, '--cwd', p.work, '--', process.execPath, FAKE, promptFor(steps)]);

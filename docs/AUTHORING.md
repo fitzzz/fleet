@@ -100,6 +100,7 @@ swarm stop <id>               # ends all agents, status killed, resumable
 swarm skip <id> <index>       # that agent() returns null
 swarm retry <id> <index>      # restart that agent with the same key
 swarm resume <id> [--script path]
+swarm rerun <id>              # the panel's Re-run: types /swarm or $swarm <request> into the lead again
 swarm check <path>            # meta and determinism scan, runs nothing
 swarm save <id> [--name N] [--user|--project]
 swarm saved                   # what can be run by name

@@ -107,7 +107,7 @@ test('companion: a run seen running again drops the old result and reads the new
 
 // Item F: readTextFile stops at 1 MiB; result.json has no bound.
 for (const how of ['rejects', 'stops partway']) {
-  test(`companion: a result.json over 1 MiB still shows its report and View result (readTextFile ${how})`, async () => {
+  test(`companion: a result.json over 1 MiB still shows its report and JSON (readTextFile ${how})`, async () => {
     const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'big'));
     try {
       const items = Array.from({ length: 4000 }, (_, i) => ({ summary: `Item ${i} is fine. ${'x'.repeat(400)}`, detail: 'y'.repeat(300) }));
@@ -132,7 +132,7 @@ for (const how of ['rejects', 'stops partway']) {
       assert.doesNotMatch(shown(), /not available yet/);
       assert.ok(calls.some((c) => c.cmd === 'node' && c.on === null), 'read on the run\'s own machine');
       const view = byId(pane.render(), 'view-r1');
-      assert.ok(view, 'View result is offered');
+      assert.ok(view, 'JSON is offered');
       view.onClick(null, cx);
       const full = shown();
       assert.match(full, /Shortened to fit here; swarm result r1 has all of it\./);
@@ -168,10 +168,10 @@ test('companion: a click on the newest run\'s header row hides its outcome, and 
   const { pane, cx, settle, shown } = twoRuns();
   await settle();
   assert.match(shown(), /new report\./);
-  assert.match(shown(), /View result/);
+  assert.equal(texts(byId(pane.render(), 'view-new')).join(''), 'JSON ▸');
   click(pane.render(), 'head-new', cx);
   assert.doesNotMatch(shown(), /new report\./);
-  assert.equal(byId(pane.render(), 'view-new'), null, 'View result goes with it');
+  assert.equal(byId(pane.render(), 'view-new'), null, 'JSON goes with it');
   assert.match(shown(), /\bnew\b/, 'the header row stays');
   click(pane.render(), 'head-new', cx);
   assert.match(shown(), /new report\./);
@@ -208,7 +208,8 @@ test('companion: header buttons do their own job without folding the row', async
   assert.match(shown(), /new report\./);
   click(pane.render(), 'view-new', cx);
   assert.match(shown(), /"ok": true/);
-  assert.match(shown(), /new report\./, 'still open after View result');
+  assert.equal(texts(byId(pane.render(), 'view-new')).join(''), 'JSON ▾');
+  assert.match(shown(), /new report\./, 'still open after JSON');
   // Agents ▸ on a folded older run opens it with its agents.
   click(pane.render(), 'agents-old', cx);
   assert.ok(byId(pane.render(), 'phase-old-Build'));
@@ -264,6 +265,50 @@ test('companion: Resume and Stop act without folding the row', async () => {
   assert.ok(calls.includes('resume new') && calls.includes('stop old'));
   assert.match(shown(), /This run was stopped\./, 'the stopped run stays open');
   assert.ok(byId(pane.render(), 'phase-old-Build'), 'the live run stays open');
+});
+
+// Re-run (Fitz, 2026-11-09): the run's request sent to its lead again, by `swarm rerun` on the run's machine.
+test('companion: Re-run sits just before Dismiss on a finished run with a request and a lead, and acts without folding the row', async () => {
+  const calls = [];
+  const notices = [];
+  const asked = built('new', { startedAt: 300, request: 'fix the bug', lead: 't17' });
+  const { pane, cx, settle, shown } = twoRuns({ new: asked });
+  const exec = globalThis.herdrStub.exec;
+  globalThis.herdrStub.exec = async (cmd, args, opts) => {
+    calls.push({ args: args.join(' '), on: opts?.on ?? null });
+    if (args[0] === 'rerun') return { code: 1, stdout: '', stderr: "swarm: cannot re-run new: the lead's terminal is back at a shell (bash), so nothing was typed into it\n" };
+    return exec(cmd, args, opts);
+  };
+  globalThis.herdrStub.notify = (n) => notices.push(n);
+  await settle();
+  const head = byId(pane.render(), 'head-new');
+  const buttons = head.kids.map((k) => k.elementId).filter(Boolean);
+  assert.deepEqual(buttons.slice(-3), ['agents-new', 'rerun-new', 'dismiss-new']);
+  assert.equal(texts(byId(pane.render(), 'rerun-new')).join(''), 'Re-run');
+  assert.equal(byId(pane.render(), 'rerun-old'), null, 'a run with no request has no Re-run');
+  click(pane.render(), 'rerun-new', cx);
+  await settle();
+  assert.deepEqual(calls.filter((c) => c.args.startsWith('rerun')), [{ args: 'rerun new', on: null }]);
+  assert.deepEqual(notices.map((n) => [n.title, n.body, n.level]), [['swarm rerun failed', "swarm: cannot re-run new: the lead's terminal is back at a shell (bash), so nothing was typed into it", 'error']]);
+  assert.match(shown(), /new report\./, 'the row stays open');
+});
+
+test('companion: Re-run is not offered while a run is live, or without a lead', async () => {
+  const live = built('new', { startedAt: 300, status: 'running', endedAt: null, request: 'fix the bug', lead: 't17' });
+  const leadless = built('old', { startedAt: 100, request: 'fix the bug', lead: null });
+  const { pane, settle } = twoRuns({ new: live, old: leadless });
+  await settle();
+  assert.equal(byId(pane.render(), 'rerun-new'), null);
+  assert.equal(byId(pane.render(), 'rerun-old'), null);
+});
+
+test('companion: a run\'s name is drawn in Claude Code\'s auto-mode yellow; its status keeps its own colour', async () => {
+  const { pane, settle } = twoRuns();
+  await settle();
+  const head = byId(pane.render(), 'head-new');
+  const find = (node, text) => (node?.kids?.length === 1 && node.kids[0] === text ? node : (node?.kids ?? []).reduce((f, k) => f ?? find(k, text), null));
+  assert.equal(find(head, 'new').textColor, '#FFC107');
+  assert.equal(find(head, 'completed').textColor, '#000000');
 });
 
 test('companion: text is the terminals\' size, settings().font_size, with smaller text in proportion', async () => {

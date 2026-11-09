@@ -1,7 +1,7 @@
 // Stands in for the Herdr app's "herdr", "gpui-kit" and "gpui-base" modules when a Companion mod is
 // loaded under node (test/companion-hooks.mjs maps them here). Every herdr call goes to
 // globalThis.herdrStub, which a test fills in. An element records its children, id and click handler,
-// so a test can read the text a mod would draw and press its buttons.
+// so a test can read the text a mod would draw and press its buttons, and its text size and colour.
 
 const h = (name) => (...args) => {
   const fn = globalThis.herdrStub?.[name];
@@ -30,7 +30,7 @@ export const closeOverlay = h('closeOverlay');
 export class View {}
 
 function element(tag) {
-  const node = { tag, kids: [], elementId: null, onClick: null, textSize: null };
+  const node = { tag, kids: [], elementId: null, onClick: null, textSize: null, textColor: null };
   const proxy = new Proxy(node, {
     get(target, key) {
       if (key in target) return target[key];
@@ -41,6 +41,7 @@ function element(tag) {
       if (key === 'id') return (id) => { target.elementId = id; return proxy; };
       if (key === 'on_click') return (f) => { target.onClick = f; return proxy; };
       if (key === 'text_size') return (px) => { target.textSize = px; return proxy; };
+      if (key === 'text_color') return (color) => { target.textColor = color; return proxy; };
       return () => proxy;
     },
   });

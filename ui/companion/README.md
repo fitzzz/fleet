@@ -61,9 +61,9 @@ bugs". Clicking it takes you there. There is no dialog.
 
 **While it runs:** the header reads `name · running · 3m 12s · started by t1 · 4 working · 1 done`.
 Click anywhere on a run's header row to hide what is under it, and again to show it; the row's buttons
-(Diagnostics, Agents, Stop, Resume, Dismiss) do only their own job. The pane's text is the size of your
-terminals' text (Herdr's `font_size`, which zoom scales for both), the run name in bold and the buttons'
-labels a little smaller, in proportion. The pane lists the phases, each with its agents. Click a phase (its chevron shows which way it is
+(Diagnostics, Agents, Stop, Resume, Re-run, Dismiss) do only their own job. The pane's text is the size of your
+terminals' text (Herdr's `font_size`, which zoom scales for both), the run name in bold, in the yellow of
+Claude Code's "auto mode on" (`#FFC107`), and the buttons' labels a little smaller, in proportion. The pane lists the phases, each with its agents. Click a phase (its chevron shows which way it is
 folded) to show or hide its agents. A phase folds by itself to its summary row, such as `✓ Propose 5/5`,
 once every agent in it is done, cached, skipped or stopped. A phase with a failed agent stays open, so the
 error shows, and its row says `· 1 failed`. A phase you opened or closed by hand stays as you left it, for
@@ -100,15 +100,25 @@ card then shows that launch's outcome, never the one before.
 skipped or stopped agents only when there are any), then plain prose answering what was asked: the
 lead's `swarm summary` once it writes one, else the script's `report()`, else one or two short excerpts of
 the returned value (never raw JSON); a stopped or failed run says so in swarm's words, with each failure
-once. **View result ▸** opens the full value
-under the card. A `result.json` over 1 MiB, more than the app reads at once, is read on its machine by a
+once. **JSON ▸** opens the full value
+under the card, and **JSON ▾** closes it. A `result.json` over 1 MiB, more than the app reads at once, is read on its machine by a
 small `node` program that shortens its strings and lists until it fits; the card then reads as usual, and
 the full value says "Shortened to fit here; swarm result <id> has all of it." The agents fold away; "Agents ▸" brings them back directly under the header, above the
 card. An older finished run folds to its header row; click the row to open it where it left off (its
 phases and agents, then its card) and again to fold it. A finished run opened by its row shows everything:
 its agents and every phase expanded, even phases that had folded themselves; a click on a phase row still
 folds that phase. "Agents ▸" on a folded run opens it with its agents.
-The top run's header stays in place while the pane scrolls. The tab-bar pill stays until you have seen the run in its tab. "Dismiss" removes
+The top run's header stays in place while the pane scrolls. The tab-bar pill stays until you have seen the run in its tab.
+
+**Running it again:** a finished, failed or stopped run that has the person's request (`swarm run --request`)
+and a lead terminal has **Re-run** just before Dismiss. It types the original invocation into the lead again
+and submits it, `/swarm <request>` to Claude Code or `$swarm <request>` to Codex, so the lead writes and runs
+a fresh workflow and follows it up as it did the first time; the old script is not run again. Click it as
+often as you like, as a bug-fixing loop. It runs `swarm rerun <id>` on the run's machine, which types nothing
+into a lead whose terminal is back at a shell, or runs something other than Claude Code or Codex; its reason
+then shows as an error notification, as Stop's and Resume's do.
+
+"Dismiss" removes
 the run from the pane. The pane closes when its last run is dismissed. If you close the pane while
 a run is live, it stays closed, and the pill brings it back.
 
@@ -116,7 +126,7 @@ a run is live, it stays closed, and the pill brings it back.
 
 A window can show spaces on other machines (`hc machine ls`). The bar watches this computer and every
 machine that has a space in the window. A run on another machine shows its pill, its pane opens under that
-machine's lead, and Stop, Resume, Skip, Retry, Dismiss and peeking at an agent all act on that machine. Its
+machine's lead, and Stop, Resume, Re-run, Skip, Retry, Dismiss and peeking at an agent all act on that machine. Its
 list is read every 5 s and its progress every 2 s, because another machine's folder cannot be watched. A
 run that starts and ends between two reads still gets its pane, its pill and a notification ("Workflow
 finished: ..."): every run that was not in the bar's first list of that machine is new to it. A
@@ -133,13 +143,13 @@ agents.
 ## Programs it runs
 
 `swarm paths --json` (where the runs are), `swarm ls --all --json`, `swarm status <id> --json`,
-`swarm saved --json`, `env [HC_TERMINAL_ID=<t>] swarm run <name>`, `swarm stop|resume <id>` and
+`swarm saved --json`, `env [HC_TERMINAL_ID=<t>] swarm run <name>`, `swarm stop|resume|rerun <id>` and
 `swarm skip|retry <id> <index>`, each on the run's own machine. It reads `state.json` and `result.json` in
 each run's folder. Nothing goes to the network beyond Herdr's own connection to its machines.
 
 ## Commands
 
-`herdr-app do swarm.<command>` reaches the pane in the shown tab: `stop`, `resume`, `close`, `notice`,
+`herdr-app do swarm.<command>` reaches the pane in the shown tab: `stop`, `resume`, `rerun`, `close`, `notice`,
 `agents` (fold or unfold a finished run's agents), `view` (open or close the full result), `dismiss`, and `peek:<label>`, `skip:<label>`, `retry:<label>` (a label may contain colons). The bar takes
 `swarm-bar.start`, `swarm-bar.open` and `swarm-bar.refresh`; the popup `swarm-start.pick:<name>`,
 `swarm-start.report` and `swarm-start.start`.

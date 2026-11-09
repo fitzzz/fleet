@@ -84,6 +84,7 @@ swarm status <runId>
 swarm watch <runId>
 swarm stop <runId>
 swarm resume <runId> --script hello.js
+swarm rerun <runId>              # types the run's request into its lead again: /swarm or $swarm <request>
 ```
 
 The `<swarm:end>` message is typed into the terminal that ran `swarm run` and submitted, so it goes only to a

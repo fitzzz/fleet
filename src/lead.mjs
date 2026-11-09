@@ -1,7 +1,7 @@
 // Which model the lead runs, read from the vendor's own records, never from what the lead says, and
 // so which model a workflow's agents get when a call names none. Rules: docs/DESIGN.md, D19.
 import { existsSync, readFileSync, readdirSync, readlinkSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { hc, hcJson } from './hc.mjs';
 import { claudeProjectsDir, codexSqliteHome, codexThreadId, findClaudeTranscript, findCodexRollout } from './progress.mjs';
 
@@ -45,6 +45,11 @@ const childrenOf = (pid) => {
 export function candidatePids(selfPid, terminalPids) {
   const out = [];
   for (let pid = parentOf(selfPid); pid > 1 && out.length < 64; pid = parentOf(pid)) out.push(pid);
+  return terminalTree(terminalPids, out);
+}
+
+// A terminal's processes, breadth first from the ones given, added to `out`.
+function terminalTree(terminalPids, out = []) {
   const queue = terminalPids.filter(Boolean);
   for (let seen = 0; queue.length && seen < 256; seen++) {
     const pid = queue.shift();
@@ -217,6 +222,34 @@ export async function codexLeadTerminal({ command, config = {}, env = process.en
   const busy = terminals.filter((t) => t.agent === 'codex' && ['working', 'blocked'].includes(t.status));
   const panes = await Promise.all(busy.map(async ({ address }) => ({ address, text: await hc(['read', address, '--lines', '2000']).catch(() => '') })));
   return pickCodexLead(panes, marks);
+}
+
+const VENDOR_PROGRAMS = new Set(['claude', 'codex']);
+
+// The name a process runs under, as the kernel has it, or its argv[0]: `claude` or `codex` for the real CLIs.
+function vendorProgram(pid) {
+  try {
+    const comm = readFileSync(`/proc/${pid}/comm`, 'utf8').trim();
+    const argv0 = readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0')[0];
+    return [comm, argv0 && basename(argv0)].find((name) => VENDOR_PROGRAMS.has(name)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+// Which CLI runs in a terminal now, 'claude' or 'codex', or null: what `swarm rerun` types depends on it.
+// Only the foreground program and its children count: what is typed goes to it, and swarm's own ancestors
+// may be another agent. Per process: the vendor's own record of it, as detectLead reads them, then its name,
+// which is all there is for a Claude Code whose home is not the one configured.
+export function terminalVendor(record, config = {}) {
+  const claudeHome = dirname(claudeProjectsDir(config));
+  for (const pid of terminalTree([record?.foreground?.pid ?? record?.pid])) {
+    if (claudeModel(pid, claudeHome)) return 'claude';
+    if (findCodexRollout(pid)) return 'codex';
+    const name = vendorProgram(pid);
+    if (name) return name;
+  }
+  return null;
 }
 
 // What an agent() with no profile, runner or model gets: the lead's model, stepped down when the map

@@ -6,8 +6,8 @@
 // folder changes, plus result.json once a run ends.
 // A run's key in the registry is its id here, <machine>/<id> for another machine's run.
 // Key commands (keys.json "swarm.<command>", or `herdr-app do swarm.<command>`):
-// stop, resume, close, notice, agents (fold or unfold a finished run's agents), view (the full result), peek:<label>,
-// skip:<label>, retry:<label>, dismiss.
+// stop, resume, rerun (send the run's request to its lead again), close, notice, agents (fold or unfold a finished
+// run's agents), view (the full result), peek:<label>, skip:<label>, retry:<label>, dismiss.
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -21,6 +21,9 @@ const ENDED_ROW = new Set(["returned", "done", "cached"]);
 const SETTLED_ROW = new Set([...ENDED_ROW, "skipped", "failed", "stopped"]);
 // Stop's text and icon: a royal red that reads on dark and light themes alike (about 4:1 on both).
 const ROYAL_RED = "#E23D57";
+// A run's name in its header row (Fitz, 2026-11-09): the yellow of Claude Code's "auto mode on", its dark
+// theme's `warning` colour, rgb(255,193,7), read from the Claude Code 2.1.318 binary.
+const AUTO_MODE_YELLOW = "#FFC107";
 // Effort as rising signal bars, "Cost heat" (Fitz, 2026-11-06): bars lit and one colour per level, calm
 // to hot. Unlit bars are the same colour, faint. Ultra, "Spectrum": all five lit, each in its level's
 // colour. Geometry from his preview.
@@ -130,7 +133,7 @@ function excerpts(value) {
     }
     level = next;
   }
-  if (!found.length) return ["The workflow gave no overview; View result shows everything it returned."];
+  if (!found.length) return ["The workflow gave no overview; JSON shows everything it returned."];
   return found.slice(0, 2).map((f) => (f.path.length ? `${pathLabel(f.path)} · ${clip(f.text)}` : clip(f.text)));
 }
 
@@ -326,6 +329,7 @@ export default class Companion extends View {
     const row = s.agents.find((a) => a.label === label);
     if (verb === "stop") this.swarm(id, ["stop", bare(id)], "stopping", cx);
     else if (verb === "resume") this.swarm(id, ["resume", bare(id)], "resuming", cx);
+    else if (verb === "rerun") this.swarm(id, ["rerun", bare(id)], null, cx);
     else if (verb === "close") this.closePane();
     else if (verb === "dismiss") this.dismiss(id);
     else if (verb === "agents") this.toggleAgents(id);
@@ -611,7 +615,7 @@ export default class Companion extends View {
       c.queued ? `${c.queued} queued` : null,
     ].filter(Boolean).map((text) => div().flex_none().text_color(t.dim).child(text));
     const parts = [
-      div().flex_none().font_bold().text_color(t.foreground).child(s.name),
+      div().flex_none().font_bold().text_color(AUTO_MODE_YELLOW).child(s.name),
       div().flex_none().text_color(color).child(busy ? `${busy}…` : word),
       div().flex_none().text_color(t.dim).child(elapsed),
       div().flex_none().text_color(t.dim).child(who),
@@ -642,12 +646,16 @@ export default class Companion extends View {
       .when(Boolean(s.notice), (el) => el.child(this.button(t, `notice-${id}`, this.noticeShown(id) ? "Hide Diagnostics" : "Diagnostics", null, (cx) => { this.noticeOpen[id] = !this.noticeShown(id); cx.notify(); })))
       .when(!final && !busy, (el) => el.child(this.button(t, `stop-${id}`, "■ Stop", ROYAL_RED, (cx) => this.swarm(id, ["stop", bare(id)], "stopping", cx))))
       .when(s.status === "killed" && !busy, (el) => el.child(this.button(t, `resume-${id}`, "▶ Resume", t.foreground, (cx) => this.swarm(id, ["resume", bare(id)], "resuming", cx))))
-      .when(final, (el) => el.child(this.button(t, `agents-${id}`, agentsShown ? "Agents ▾" : "Agents ▸", null, (cx) => { this.toggleAgents(id); cx.notify(); }))
-        .child(this.button(t, `dismiss-${id}`, "Dismiss", null, () => this.dismiss(id))));
+      .when(final, (el) => el.child(this.button(t, `agents-${id}`, agentsShown ? "Agents ▾" : "Agents ▸", null, (cx) => { this.toggleAgents(id); cx.notify(); })))
+      // The person's request typed into the lead again, /swarm or $swarm as the lead's CLI takes it, for the lead
+      // to write and run a fresh workflow (Fitz, 2026-11-09). `swarm rerun` refuses a lead back at a shell.
+      .when(final && !busy && Boolean(s.request) && Boolean(s.lead), (el) => el.child(this.button(t, `rerun-${id}`, "Re-run", null, (cx) => this.swarm(id, ["rerun", bare(id)], null, cx))))
+      .when(final, (el) => el.child(this.button(t, `dismiss-${id}`, "Dismiss", null, () => this.dismiss(id))));
   }
 
   // The run's outcome for a person (the card Fitz picked, 2026-11-06): one dim status line swarm builds,
-  // with View result ▸ at its right end to save a line (Fitz, 2026-11-09), then plain prose (the lead's
+  // with JSON ▸ (the full result) at its right end to save a line (Fitz, 2026-11-09; the same day he renamed
+  // it from View result), then plain prose (the lead's
   // summary, else the script's report(), else swarm's own sentences). No heading, no labels, no accent
   // rail: a soft surface and spacing.
   result(t, id, s) {
@@ -663,7 +671,7 @@ export default class Companion extends View {
       .bg(t.surface)
       .child(h_flex().items_center().gap(8)
         .child(div().flex_1().min_w(0).text_color(t.dim).child(this.statusLine(s, r)))
-        .when(r?.value !== null && r?.value !== undefined, (el) => el.child(this.button(t, `view-${id}`, open ? "Hide result ▾" : "View result ▸", null, (cx) => { this.viewing[id] = !open; cx.notify(); }))))
+        .when(r?.value !== null && r?.value !== undefined, (el) => el.child(this.button(t, `view-${id}`, open ? "JSON ▾" : "JSON ▸", null, (cx) => { this.viewing[id] = !open; cx.notify(); }))))
       .children(this.prose(id, s, r).map((text) => div().text_color(t.foreground).child(text)));
     if (!open || r?.value === null || r?.value === undefined) return card;
     const full = (typeof r.value === "string" ? r.value : JSON.stringify(r.value, null, 2)) ?? "null";

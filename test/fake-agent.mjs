@@ -216,6 +216,8 @@ async function run(step) {
     }
   }
   else if ('logInput' in step) inputLog = step.logInput;
+  // As Claude Code and Codex do: a paste then arrives between ESC[200~ and ESC[201~, its newlines not submitting.
+  else if ('bracketedPaste' in step) process.stdout.write('\x1b[?2004h');
   else if ('waitFile' in step) while (!existsSync(step.waitFile)) await sleep(20);
   else if ('writeFile' in step) {
     mkdirSync(dirname(step.writeFile), { recursive: true });

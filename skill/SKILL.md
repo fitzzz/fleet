@@ -14,7 +14,7 @@ A user who invoked this skill with a task has asked for a workflow: write the sc
 
 **Codex leads.** This section overrides any instruction of yours to use `codex-job` for long work. Codex's sandbox
 blocks what swarm needs (the socket to Herdr's core, the run folders), so run `swarm run`, `resume`, `summary`,
-`stop`, `skip` and `retry` each as a command of its own, with `sandbox_permissions: "require_escalated"` from the
+`stop`, `skip`, `retry` and `rerun` each as a command of its own, with `sandbox_permissions: "require_escalated"` from the
 first try. `swarm check`, `status` and `result` work in the sandbox. `swarm run` is not long-running: it returns at
 once. If its output says `"notify":true`, do not start `codex-job`, `swarm watch`, `sleep` or any polling: swarm
 types `<swarm:end>` into your terminal when the run ends, and that starts your next turn. Tell the user it started
@@ -33,6 +33,10 @@ labelled items, and do not report problems that did not happen ("nothing failed"
 have it reviewed": "Fixed: total.js skipped the first item in the cart. Both reviewers say the fix is
 right, but neither re-ran the tests." `swarm --skill` has more examples. A script can call `report(text)`
 for runs with no lead.
+
+**Re-run.** The panel's Re-run button (`swarm rerun <id>`) types the same `/swarm <request>` or `$swarm <request>`
+into your terminal again. Treat it as the request arriving afresh: look at where things stand now, write and run a
+new workflow with `--request`, and follow it up as before. Do not `swarm resume` the old run for it.
 
 **Accounts.** Agents run on agent-accounts by default: its default account per provider, then its other
 enabled ones, so a usage limit moves an agent on by itself. `--accounts` overrides that per provider.

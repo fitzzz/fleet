@@ -9,7 +9,7 @@ import { ConfigError, SWARM_BIN, MAX_INVALID, PKG_ROOT, compileSchema, configPat
 import { CONTROL_LIMIT_MS, HcError, coreAnswers, hc, hcJson, socketForbidden } from './hc.mjs';
 import { ScriptError, checkScript } from './meta.mjs';
 import { ENGINE_LOST, endStatus, notTypable, sweep } from './notify.mjs';
-import { BUILTIN_STEP_DOWN, DEFAULT_EFFORT, FALLBACK_MODELS, codexLeadTerminal, detectLead, leadDefault } from './lead.mjs';
+import { BUILTIN_STEP_DOWN, DEFAULT_EFFORT, FALLBACK_MODELS, codexLeadTerminal, detectLead, leadDefault, terminalVendor } from './lead.mjs';
 import { listSaved, saveWorkflow } from './registry.mjs';
 import { lockOwner, readJson, releaseLock, runsRoot, takeLock, writeJsonAtomic } from './state.mjs';
 
@@ -569,6 +569,46 @@ async function cmdStop(argv) {
   else process.stdout.write(`${o._[0]} ${status}\n`);
 }
 
+// The person's request sent again, as the lead first got it: `/swarm <request>` to a Claude Code lead,
+// `$swarm <request>` to a Codex one, submitted. The lead writes and runs a fresh workflow; the old script
+// is not run again. Nothing is typed into a terminal that may be a shell (notTypable).
+async function cmdRerun(argv) {
+  const o = args(argv, { json: { type: 'boolean' } }, 1);
+  const id = o._[0];
+  const run = readJson(join(runDirOf(id), 'run.json'));
+  const refuse = (why) => fail(`cannot re-run ${id}: ${why}`);
+  if (!run.request) refuse('it has no recorded request (it was started without --request)');
+  if (!run.lead) refuse('it has no lead terminal to type into');
+  const record = await hcJson(['get', run.lead]).catch((e) => {
+    if (e.kind === 'not_found') refuse(`its lead terminal ${run.lead} is gone`);
+    throw e;
+  });
+  if (record.state !== 'live') refuse(`its lead terminal ${run.lead} has finished`);
+  const why = notTypable(record);
+  if (why) refuse(why);
+  const vendor = terminalVendor(record, loadConfig(run.configPath));
+  if (!vendor) refuse(`the lead terminal ${run.lead} runs ${record.foreground?.name ?? 'a program'}, not Claude Code or Codex, so nothing was typed into it`);
+  const waiting = () => refuse(`its lead ${run.lead} is waiting for an answer. Answer it, then re-run`);
+  // hc send refuses a blocked program, but hc keys does not, and a key could answer its dialog.
+  if (record.status?.state === 'blocked') waiting();
+  const prefix = vendor === 'codex' ? '$swarm ' : '/swarm ';
+  // Sent as from no terminal: run from another agent's terminal (one that reports status), hc wraps a send
+  // in its <hc from=...> tag (measured, hc 0.1.19), and the lead would no longer see /swarm or $swarm first.
+  delete process.env.HC_TERMINAL_ID;
+  // Claude Code folds a long paste (10 lines, 1,566 characters) into "[Pasted text]" and submits it as plain
+  // text, so /swarm at its start is not a command and the skill does not load (measured, 2.1.318). Typed as
+  // keys, the command stays a command and the pasted request becomes its arguments, whole.
+  if (vendor === 'claude') await hc(['keys', run.lead, ...'/swarm'.split(''), 'space']);
+  // hc pastes the text in one bracketed paste and then presses Enter once, so a request of several lines is one message.
+  await hc(['send', run.lead, vendor === 'claude' ? run.request : `${prefix}${run.request}`]).catch((e) => {
+    if (e.kind === 'blocked') waiting();
+    throw e;
+  });
+  const text = `${prefix}${run.request}`;
+  if (o.json) printJson({ runId: id, lead: run.lead, vendor, text });
+  else process.stdout.write(`${id}: sent to ${run.lead} (${vendor === 'codex' ? 'Codex' : 'Claude Code'})\n`);
+}
+
 function cmdAgentOp(op, argv) {
   const o = args(argv, {}, 2);
   const runDir = runDirOf(o._[0]);
@@ -691,6 +731,7 @@ const USAGE = `swarm ${VERSION}: dynamic workflows for herdr-core, any agent
   swarm result <runId>
   swarm summary <runId> <text>        the lead's plain answer to the request, shown in the panel
   swarm stop <runId>
+  swarm rerun <runId> [--json]        send the run's request to its lead again (/swarm or $swarm)
   swarm skip <runId> <index>
   swarm retry <runId> <index>
   swarm return [--json]               only from a workflow agent; payload on stdin
@@ -728,6 +769,7 @@ const COMMANDS = {
   result: cmdResult,
   summary: outsideSandbox('summary', cmdSummary),
   stop: outsideSandbox('stop', cmdStop),
+  rerun: outsideSandbox('rerun', cmdRerun),
   skip: outsideSandbox('skip', (argv) => cmdAgentOp('skip', argv)),
   retry: outsideSandbox('retry', (argv) => cmdAgentOp('retry', argv)),
   return: cmdReturn,
