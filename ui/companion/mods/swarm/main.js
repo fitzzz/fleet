@@ -463,7 +463,7 @@ export default class Companion extends View {
   }
 
   tick() {
-    return div().flex_none().text_size(TICK_PX * this.k).line_height(TICK_PX * this.k).child("✓");
+    return div().flex_none().text_size(TICK_PX * this.k).line_height(1).child("✓");
   }
 
   glyph(t, state) {
