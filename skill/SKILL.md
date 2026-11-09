@@ -50,6 +50,11 @@ lead gets its own model, all at `medium` effort. An agent of the other vendor ge
 with `model`, `effort`, `runner` or `profile`. The map is `stepDown` in `~/.config/swarm/config.json`;
 `swarm profiles` prints it, and `swarm run` reports what it detected and applied.
 
+**Browser work at `medium` or lower.** Any agent that drives a browser (agent-browser, Playwright, end-to-end or
+manual checks) runs at `effort: 'medium'` or lower, on every model. A `high`/`xhigh`/`max` step that needs browser
+evidence is split: a medium-or-lower agent drives the browser and reports, the higher one judges the report and
+never opens the browser. Tell each prompt which it is. Details in `swarm --skill`.
+
 **Read-only agents.** `agent(prompt, { readOnly: true })` works on Claude and Codex runners; do not count on a
 prompt or `sandbox` for this. Measured with real agents: edit tools, shell redirects, scripts, `curl` and MCP
 tools cannot write, and `swarm return` still delivers. Not covered: a Claude agent can write in its own temp
