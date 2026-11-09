@@ -1,6 +1,6 @@
 // The per-agent state machine, fed exact event sequences through a stub hc.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -280,6 +280,47 @@ test('a retry before the terminal is known waits for it', async () => {
   await until(() => fleet.recs[0].terminal === 't2', 'the second attempt');
   assert.equal(fleet.recs[0].attempt, 2);
   assert.equal(calls('kill').length, 1);
+});
+
+test('links an agent plants in its folder are replaced, never written through', async () => {
+  const { dir, fleet, write, calls } = harness();
+  write({ ...BASE, run: [{ out: { address: 't1' } }, { out: { address: 't2' } }] });
+  const outside = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'outside-'));
+  const victim = (name) => {
+    writeFileSync(join(outside, name), 'keep');
+    return join(outside, name);
+  };
+  const agentDir = join(dir, 'agents', '0');
+  fleet.call('p', {}, false);
+  await until(() => fleet.recs[0]?.terminal === 't1', 'the first terminal');
+  linkSync(victim('screen'), join(agentDir, 'screen.txt'));
+  rmSync(join(agentDir, 'brief.md'));
+  symlinkSync(victim('brief'), join(agentDir, 'brief.md'));
+  symlinkSync(outside, join(agentDir, 'attempt-1'));
+  // A result.json that names a folder outside its own as its attempt.
+  writeFileSync(join(agentDir, 'result.json'), JSON.stringify({ attempt: '../../../../outside', kind: 'text', value: 'x' }));
+  fleet.control({ op: 'retry', index: 0 });
+  await until(() => fleet.recs[0].terminal === 't2', 'the second attempt');
+  assert.equal(calls('kill').length, 1);
+  for (const name of ['screen', 'brief']) assert.equal(readFileSync(join(outside, name), 'utf8'), 'keep', name);
+  assert.deepEqual(readdirSync(outside).sort(), ['brief', 'screen']);
+  assert.ok(lstatSync(join(agentDir, 'attempt-1')).isDirectory());
+  assert.equal(readFileSync(join(agentDir, 'attempt-1', 'screen.txt'), 'utf8'), 'screen');
+  assert.ok(lstatSync(join(agentDir, 'brief.md')).isFile());
+  assert.match(readFileSync(join(agentDir, 'brief.md'), 'utf8'), /<task>/);
+  assert.ok(existsSync(join(agentDir, 'attempt-1', 'result.json')), 'the stale result is kept with the attempt before');
+});
+
+test('five invalid returns that land before the watcher starts still fail the agent', async () => {
+  const gate = join(mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'gate-')), 'go');
+  const { dir, fleet, write, calls } = harness();
+  write({ ...BASE, run: [{ out: { address: 't1' }, waitFile: gate }] });
+  const value = fleet.call('p', { schema: { type: 'object' } }, false);
+  await until(() => calls('run').length === 1, 'hc run');
+  writeFileSync(join(dir, 'agents', '0', 'invalid'), 'nope\n'.repeat(5));
+  writeFileSync(gate, 'go');
+  await assert.rejects(value, /no valid return after 5 invalid returns/);
+  assert.equal(fleet.recs[0].row.state, 'failed');
 });
 
 test('stop journals a valid return that had not yet closed, and rows say stopped', async () => {

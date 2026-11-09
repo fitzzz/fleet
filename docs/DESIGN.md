@@ -32,7 +32,7 @@ from it; only behaviour is reproduced.
 | D17 | Parent calls made while a fork of theirs is still open can change key between launches, and chained `Promise.all` without a fork too. Documented, not solved: fixing it means leaving slot tails out of the chain | inferred |
 | D18 | Nothing is typed into a lead that has never reported OSC 7501: hc presses Enter, so a shell would run agent text. A shell where an agent once ran stays `reported`, with its last status and `agent` (measured, hc 0.1.18), so a lead is also refused when its foreground program is a shell (`bash`, `zsh`, `fish`, `sh`, ...) or has exited, since hc notices a new foreground about half a second late (measured). Checked at launch and before each send; a shell or exit in the moment between the check and `hc send` is not caught | inferred |
 | D19 | An `agent()` that names no profile or model gets the lead's model, stepped down by a map in config (built in: `claude-fable-5-1` to `claude-opus-5-5`, `gpt-6-astra` to `gpt-6.1-sol`), at medium effort and no tier. The engine enforces it rather than leaving it to the script. An agent of the other vendor gets its vendor's fallback: `claude-opus-5-5` or `gpt-6.1-sol`, at medium. With no lead model known, one that names no vendor runs `claude-opus-5-5`, and one that names Claude or Codex gets that vendor's fallback, all at medium (Fitz first said high for the unnamed case, then corrected it to medium). Any effort left unset is medium, and the built-in `opus` profile is medium. See "Agent defaults" | stated by Fitz on 2026-11-06 |
-| D20 | The product is named `swarm`: the skill (`/swarm` in Claude Code, `$swarm` in Codex) and the CLI, with no `hflow` alias. The repository folder keeps its name. `SWARM_*` env vars, `~/.local/state/swarm`, the tags typed into the lead (D21), the `swarm`, `swarm-bar` and `swarm-start` mods, the `swarm.runs` key, UI copy and the install links follow it. The config folder (`~/.config/swarm`), the hc labels (`swarm.run`, ...) and the agent terminal names (`sw-<run6>-<i>`) follow it too | stated by Fitz on 2026-11-06; config folder, labels and terminal names inferred |
+| D20 | The product is named `swarm`: the skill (`/swarm` in Claude Code, `$swarm` in Codex) and the CLI, with no `hflow` alias. The repository folder keeps its name. `SWARM_*` env vars, `~/.local/state/swarm`, the tags typed into the lead (D21), the `swarm`, `swarm-bar` and `swarm-start` mods, the `swarm.runs` key, UI copy and the install links follow it. The config folder (`~/.config/swarm`), the hc labels (`swarm.run`, ...) and the agent terminal names (`sw-<run6>-<i>` then; terminals are now named for people, see D29) follow it too | stated by Fitz on 2026-11-06; config folder, labels and terminal names inferred |
 | D21 | Two tags are typed into the lead. During a run, `<swarm:attention>...</swarm:attention>` (an agent blocked, no account left). A hook review no longer sends one: see D28. At the end, `<swarm:end>...</swarm:end>`, keeping the inner `<result>`, `<error>`, `<failures>` and `<usage/>`. Their closers are escaped in worker and script text like the others. Code and docs call them attention and end messages: `attention.txt`, `end.txt`, `end.sent`, and `end` in `swarm status --json` and `swarm ls --json` (was `notification`) | stated by Fitz on 2026-11-06, after an interim `<swarm:notice>`/`<swarm:notification>` |
 | D22 | One `Models:` line inside `<swarm:end>`, grouped by what really ran (the vendor's records, else what was asked for), for each agent that started. Fix stated by Fitz on 2026-11-06; the shape is inferred, proposed by the coordinator | stated, shape inferred |
 | D23 | `agent(prompt, { readOnly: true })` on both vendors, in the cache key only when set, an error with `permissions: 'bypass'`. Fix stated by Fitz on 2026-11-06; the shape is inferred. The proposal was `--sandbox read-only` for Codex. Measured: that mode ignores `--add-dir`, so `swarm return` is refused, and it leaves MCP tools on, which run outside it. So Codex gets a permissions profile with only the agent's folder writable, approval off, and its MCP servers, plugins and apps off. `codex_worktrees`, built into its terminal UI, has no switch and stays, untested (documented in SKILL.md and AUTHORING.md; the per-run `flagged:` lines for these fixed limits were removed on 2026-11-06 because Fitz found them noise): testing it needs a trusted git repository, and it would make a worktree in a real one. Claude gets a tool allow list, Claude Code's sandbox with no way out, and no MCP servers. An error for a Claude `cwd` that holds the run folder is inferred: in that sandbox a deny beats an allow, so the agent could not deliver | stated, shape inferred |
@@ -177,9 +177,9 @@ says on stderr how to follow the run.
 {"v":1,"runId":"wf_x","name":"n","description":"d","status":"running|completed|failed|killed",
  "startedAt":0,"endedAt":null,"cwd":"/p","lead":"t17","engineTerminal":"t30","scriptPath":"/..",
  "error":null,"resultPreview":null,
- "counts":{"queued":0,"running":0,"blocked":0,"done":0,"failed":0,"skipped":0,"stopped":0,"cached":0},
+ "counts":{"queued":0,"running":0,"blocked":0,"limit":0,"done":0,"failed":0,"skipped":0,"stopped":0,"cached":0},
  "phases":[{"index":0,"title":"Scan","detail":"..","state":"pending|running|done"}],
- "agents":[{"index":0,"label":"l","phase":"Scan","state":"queued|starting|working|blocked|error|returned|done|failed|skipped|stopped|cached",
+ "agents":[{"index":0,"label":"l","phase":"Scan","state":"queued|starting|working|blocked|error|limit|returned|done|failed|skipped|stopped|cached",
             "terminal":"t31","runner":"codex","model":"gpt-6.1-sol","effort":"xhigh","tier":"ultrafast","attempt":1,
             "queuedAt":0,"startedAt":0,"endedAt":null,"lastChangeAt":0,"statusMsg":"","blockedKind":null,
             "worktree":null,"branch":null,"error":null,"promptPreview":"..","resultPreview":".."}],
@@ -189,7 +189,9 @@ says on stderr how to follow the run.
 Previews are cut at 200 characters, `logs` keeps the last 200. Text a script controls (`name`,
 `description`, `error`, phase and row text) is cut at 2000; `result.json` keeps the full error. If it
 is still too big it shrinks in steps, and as a last resort drops rows and sets `agentsTrimmed` to how
-many. `stopped` means the run ended first: never journaled, re-run on resume. Token counts are absent,
+many. `stopped` means the run ended first: never journaled, re-run on resume. `limit` is an agent with no
+account left, waiting for a usage limit to reset (docs/RECOVERY.md). In `counts`, `running` holds every live
+state without a count of its own: `starting`, `working`, `error` and `returned`. Token counts are absent,
 never a false zero.
 
 ## Script API
@@ -297,12 +299,12 @@ not trust a script left to choose not to burn tokens, so the engine sets the def
 Argv built:
 
 ```
-hc run --bg --no-notify --json --name sw-<run6>-<i> --parent <engine terminal>
-  --label swarm.run=<id> --label swarm.call=<i> --label swarm.engine=<engine terminal> --cwd <cwd>
+hc run --bg --no-notify --json --name <label, else agent-<i>, as a terminal name> --parent <engine terminal>
+  [--outlive-parent] --label swarm.run=<id> --label swarm.call=<i> --label swarm.engine=<engine terminal> --cwd <cwd>
   -- env SWARM_RUN_DIR=<dir> SWARM_CALL=<i> SWARM_ATTEMPT=<n> <runner argv> <prompt>
 
 claude: --model M --effort E --session-id <uuid> --allowedTools "Bash(<abs swarm> return:*)"
-        --disallowedTools Agent Workflow AskUserQuestion -- <prompt>
+        [the same with the path quoted, when it needs quoting] --disallowedTools Agent Workflow AskUserQuestion -- <prompt>
 codex:  -m M -c model_reasoning_effort=E -c service_tier=T -c developer_instructions=<swarm's>
         -c 'projects={"<cwd>"={trust_level="trusted"}}' --sandbox workspace-write --add-dir <runDir>/agents/<i> <prompt>
 ```
@@ -316,13 +318,16 @@ replaces, for Codex, `--sandbox` and `--add-dir` with approval `never`, a permis
 stays as its config sets it (see Agent permissions). Only its own agent folder is writable beyond its working
 folder: the rest of the run folder holds its siblings' results, the journal and `control.jsonl`.
 
-Prompt over 100 KB: put it in `brief.md` and pass "Read and follow <path>". If the name is held by a
-terminal an earlier `--keep-agents` launch kept (a journaled result names it), this one takes
-`sw-<run6>-<i>-<n>` instead. Otherwise the holder is a child of the old engine on its way out, and is killed.
+Prompt over 100 KB: put it in `brief.md` and pass "Read and follow <path>". The name is the label made a
+terminal name (D29). If a live terminal holds it, only this same agent's terminal from an earlier engine of this
+run (same `swarm.run` and `swarm.call` labels, and not one an earlier `--keep-agents` launch kept) is killed for
+it, as a child of the old engine on its way out. Any other holder, such as another run's agent, another agent
+with the same label or a kept terminal, keeps it, and this one takes `<name>-2`, `<name>-3` instead.
 
 Prompt framing: the task text is marked as computed by a workflow, carrying no user authority beyond
 what it asks; then the contract: do the task, do not start other agents or workflows, and when
-finished deliver the result with `<abs swarm> return` (text on stdin, or `--json` with the object on
+finished deliver the result with `<abs swarm> return`, the path in single quotes when it has a space or any other
+character a shell would split or expand (text on stdin, or `--json` with the object on
 stdin matching the given JSON Schema); a nonzero exit prints why, fix and call again; then stop.
 
 ## Engine
@@ -330,12 +335,14 @@ stdin matching the given JSON Schema); a nonzero exit prints why, fix and call a
 `swarm run` starts the engine as:
 
 ```
-hc run --bg --no-notify --outlive-parent --json --name swarm-<run6> --label swarm.run=<id>
-  --label swarm.role=engine --cwd <cwd> -- <node> src/engine.mjs <runDir>
+hc run --bg --no-notify --outlive-parent --json --name <meta.name, else swarm, as a terminal name>
+  --label swarm.run=<id> --label swarm.role=engine --cwd <cwd> -- <node> src/engine.mjs <runDir>
 ```
 
 Its parent is the lead, so it shows under the lead's tab. It outlives the lead. Agents are its
-children and die with it, which makes `hc kill <engine>` stop the whole fleet.
+children and die with it, which makes `hc kill <engine>` stop the whole fleet. Nothing is killed for the
+engine's name: one another run's engine holds gets `-2`, `-3`, and this run's old engine, still finishing
+after a stop or a resume, is waited for (up to 50 tries 100 ms apart) before this one takes the next name.
 
 The engine: takes the lock; subscribes with `hc events --label swarm.run=<id> --json` (restart on end
 or after 45 s with no line, heartbeat included; apply `missed` snapshots); starts its watcher; runs the

@@ -254,6 +254,20 @@ test('no known reset: declined, logged, null', TIMEOUT, async () => {
   assert.equal(journal.filter((r) => r.type === 'failed').length, 1);
 });
 
+test('a limit that is one model\'s leaves the account to agents on other models', TIMEOUT, async () => {
+  const { p, fake, env } = setup([{ id: A }]);
+  const accountOf = p.scratch('opus-account');
+  const launched = await launch(p, `${META()}
+const fable = await agent(${lit(promptFor([...start, { limit: 'model' }], 'fable'))}, { label: 'fable', model: 'claude-fable-5-1', stallMs: 10000 });
+const opus = await agent(${lit(promptFor(returns('opus ran', { account: accountOf }), 'opus'))}, { label: 'opus', model: 'claude-opus-5-5', stallMs: 10000 });
+return { fable, opus };`, ['--accounts', `claude=${A}`], env);
+  const { result, state } = await finished(launched);
+  assert.deepEqual(result.value, { fable: null, opus: 'opus ran' }, JSON.stringify(state.logs));
+  assert.ok(logged(state, /\[fable\] failed: usage limit: no account left and no known reset/));
+  assert.equal(readFileSync(accountOf, 'utf8').trim(), A);
+  assert.deepEqual(fake.runs().map((r) => r.account), [A, A]);
+});
+
 test('a reset over 24 h away is declined the same way', TIMEOUT, async () => {
   const { p, env } = setup([{ id: A, windows: [limitWindow(soon(30 * 3600000))] }]);
   const launched = await launch(p, `${META()}return { v: await agent(${lit(promptFor([...start, { limit: 'model' }]))}, { label: 'x', stallMs: 10000 }) };`, ['--accounts', `claude=${A}`], env);

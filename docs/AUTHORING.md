@@ -242,7 +242,7 @@ calls queue in order and an agent holds its slot until it is done.
 
 | What happened | You get |
 |---|---|
-| It delivered with `swarm return` | the string, or the validated object (checked in the dialect the schema's `$schema` names: 2020-12, 2019-09, otherwise draft-07) |
+| It delivered with `swarm return` | the string, or the validated object (checked in the dialect the schema's `$schema` names: 2020-12, 2019-09, otherwise draft-07; `format` is not checked, see below) |
 | The same call has a result in the journal (resume) | the stored value, row state `cached` |
 | It stalled or exited and a restart then returned, or it moved account or waited out a usage limit | the value; you only see it in the log and the row |
 | Skipped | `null`, and the journal records it failed |
@@ -258,6 +258,11 @@ calls queue in order and an agent holds its slot until it is done.
 So always handle `null`: `results.filter(Boolean)` after a fan-out. A bare `await agent()` that rejects
 stops the script unless you catch it; `parallel` and `pipeline` turn rejections into `null` for their
 slot.
+
+**`format` is not checked.** A schema's `format` (`email`, `date-time`, `uri`, `uuid` and the rest) is passed over
+with a warning, so a value such as `"yesterday"` for a `date-time` is accepted and the agent is told its return was
+recorded. Only the other keywords are enforced. To have a shape checked, say it with `pattern`, `enum`, `minLength`
+and the like, or check the value in the script.
 
 Agents deliver results with a command that swarm names in their prompt. The final message of an agent
 is not read. An agent that ends a turn without delivering gets one nudge, then the outcome above.

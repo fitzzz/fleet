@@ -202,7 +202,15 @@ empty turn. The real test has to cover that.
   Log `[label] moved from <a> to <b>: <reason>`. An agent never returns to an account it has left in this attempt.
 - **Marks on an account:** a later row never shortens a known reset, and a row with no reset replaces nothing that still
   stands, since agents can hit different limits on one account. A known reset replaces not knowing. A rejected login stays
-  marked for the run (inferred).
+  marked for the run (inferred). A limit that is one model's marks the account for that model only, and agents on other
+  models still start there: Claude names it in the row ("You've reached your Fable limit", seen in 22 real rows) and it
+  is that model's when the name is part of the model's id; a row that names no limit is the model's when every window
+  in the list that holds the account at its limit for that model has `models` or a `model_label`. Its reset is then
+  read from those windows only. A model's row with no reset, like any row with none, leaves a mark on the whole account
+  that still stands as the one to wait for. Agents of one model wait for that model's earliest reset (inferred).
+- **Codex reset:** the latest reset of a window at 100% in the row. With none at 100%, as in every real
+  `workspace_owner_credits_depleted` row (no windows at all), the row gives no reset: a window that did not stop the
+  agent says nothing about when it can go on. The list's reset is used if it has one (inferred).
 - **A start that ends with a nonzero exit before the agent reports `working` or writes a row:** treated as refused by
   agent-accounts. The account is left for this attempt only, and the start moves on through the plan with none of the
   budget. If nothing is left and it was a resume, a fresh start gets its turn, sharing the budget, since the resume may be what
@@ -221,8 +229,10 @@ empty turn. The real test has to cover that.
   in `run.json`, and during a run a failed read keeps the last list and logs it. A stop kills a read in progress, and a
   skip, retry or stop does not wait for one (inferred).
 - **Writer lock:** free means 10 clean reads of `/proc/locks` in a row, about 1 s, because one read can miss a held lock.
-  Only the inode is compared: on btrfs `/proc/locks` shows the filesystem's device (seen here: `00:1d`) and `stat` a
-  subvolume's (`0:37`). An unreadable `/proc/locks` is flagged and the move goes on (inferred). A lock still held after
+  A line counts when its inode is the file's and its device, printed in hex, is the file's own or that of the mount
+  that holds it (from `/proc/self/mountinfo`): on btrfs `/proc/locks` shows the filesystem's device (measured here:
+  `00:1d`, the mount's `0:29`) and `stat` a subvolume's (`0:52`). The same inode on another filesystem does not
+  count. With the mounts unreadable the inode alone decides, which errs toward held. An unreadable `/proc/locks` is flagged and the move goes on (inferred). A lock still held after
   30 s, or an old terminal still alive after its exit deadline, is flagged too, and the move resumes the same
   conversation anyway (stated by Fitz, 2026-11-09). Starting a fresh conversation instead would avoid two writers but lose
   the agent's context, and a clash needs Codex to hang for 30 s during a failover.

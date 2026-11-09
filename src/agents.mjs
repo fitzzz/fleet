@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, watch, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, watch, writeFileSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
@@ -16,6 +16,8 @@ import { configHome, readJson } from './state.mjs';
 
 export const PKG_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const SWARM_BIN = join(PKG_ROOT, 'bin', 'swarm');
+// A path as an agent types it into a shell: as it is when nothing in it needs quoting, else in single quotes.
+export const shellWord = (text) => (/^[\w/.,:@%+=-]+$/.test(text) ? text : `'${text.replace(/'/g, "'\\''")}'`);
 
 export const MAX_CALLS = 1000;
 export const MAX_INVALID = 5;
@@ -216,7 +218,8 @@ export function buildRunnerArgv(resolved, opts, config, { swarm = SWARM_BIN, run
       ...(bypass ? ['--permission-mode', 'bypassPermissions'] : []),
       // The folder's own .claude settings could add hooks, which run outside the sandbox: user settings only.
       ...(opts.readOnly ? ['--settings', claudeReadOnlySettings(cwd, agentDir), '--setting-sources', 'user', '--strict-mcp-config', '--tools', CLAUDE_READ_ONLY_TOOLS] : []),
-      '--allowedTools', `Bash(${swarm} return:*)`,
+      // The command as the prompt spells it, and the path as it is, should Claude match the words.
+      '--allowedTools', ...new Set([`Bash(${shellWord(swarm)} return:*)`, `Bash(${swarm} return:*)`]),
       // AskUserQuestion: nobody is watching this agent. Claude Code denies it to its subagents too.
       '--disallowedTools', 'Agent', 'Workflow', 'AskUserQuestion',
       // Both flags above are variadic: without -- they swallow the prompt and Claude sits at turn 0.
@@ -272,7 +275,8 @@ export function terminalName(text, fallback) {
 }
 export const nameWithSuffix = (base, n) => (n < 2 ? base : `${base.slice(0, 32 - String(n).length - 1).replace(/[-_]+$/, '')}-${n}`);
 
-export function framePrompt(prompt, { schema, swarm = SWARM_BIN, readOnly = false }) {
+export function framePrompt(prompt, { schema, swarm: path = SWARM_BIN, readOnly = false }) {
+  const swarm = shellWord(path);
   const deliver = schema
     ? [
         `- When finished, deliver the result as a JSON object on stdin:`,
@@ -432,6 +436,49 @@ function onlyHerdrHooks(pid) {
   }
 }
 
+// An agent can write to its own folder, a readOnly one too, so whatever the engine keeps there is never
+// written through a link the agent may have planted. A folder of the engine's own in it (attempt-N) that
+// is not a real folder is replaced, then opened without following a link, and every path under it goes
+// through that open folder, so swapping it for a link later changes nothing. A file is written new and
+// renamed into place: that replaces a link or a hard link where opening it would write through it.
+function ownDir(path) {
+  try {
+    if (!lstatSync(path).isDirectory()) rmSync(path, { force: true });
+  } catch {}
+  mkdirSync(path, { recursive: true, mode: 0o700 });
+  return path;
+}
+function inOwnDir(dir, use) {
+  const fd = openSync(dir, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+  try {
+    return use(`/proc/self/fd/${fd}`);
+  } finally {
+    closeSync(fd);
+  }
+}
+function writeOwn(dir, name, data, { append = false } = {}) {
+  inOwnDir(dir, (at) => {
+    let before = '';
+    if (append) {
+      try {
+        const fd = openSync(join(at, name), constants.O_RDONLY | constants.O_NOFOLLOW);
+        try {
+          before = readFileSync(fd, 'utf8');
+        } finally {
+          closeSync(fd);
+        }
+      } catch {}
+    }
+    const tmp = join(at, `.${name}.${randomUUID()}.tmp`);
+    try {
+      writeFileSync(tmp, before + data, { flag: 'wx', mode: 0o600 });
+      renameSync(tmp, join(at, name));
+    } finally {
+      rmSync(tmp, { force: true });
+    }
+  });
+}
+
 const git = (cwd, ...args) =>
   new Promise((done, fail) => {
     execFile('git', ['-C', cwd, ...args], (err, stdout, stderr) => (err ? fail(new Error(stderr.trim() || err.message)) : done(stdout.trim())));
@@ -441,7 +488,8 @@ const gitOk = (cwd, ...args) => git(cwd, ...args).then(() => true, () => false);
 // Whether a checkout, or any submodule checked out in it, holds a change, a new file or a new ignored
 // file, whatever the config hides from git status: a submodule's ignore setting, or files marked
 // assume-unchanged or skip-worktree, which status does not look at. A marked file counts when it
-// differs from the index; a skip-worktree file that is not there is a sparse checkout's, not a change.
+// differs from the index, in content or in mode (git hash-object reads content only, so a chmod
+// would pass); a skip-worktree file that is not there is a sparse checkout's, not a change.
 async function hasChanges(top) {
   const checkouts = [top, ...(await git(top, 'submodule', 'foreach', '--recursive', '--quiet', 'pwd')).split('\n').filter(Boolean)];
   for (const dir of checkouts) {
@@ -450,9 +498,19 @@ async function hasChanges(top) {
     const marked = (await git(dir, 'ls-files', '-v', '-s', '-z')).split('\0')
       .map((line) => /^(\S) (\d+) (\S+) \d+\t(.*)$/s.exec(line))
       .filter((m) => m && m[2] !== '160000' && (m[1] === 'S' || m[1] !== m[1].toUpperCase()))
-      .map(([, tag, , object, path]) => ({ object, path, sparse: tag.toUpperCase() === 'S', there: existsSync(join(dir, path)) }));
+      .map(([, tag, mode, object, path]) => ({ mode, object, path, sparse: tag.toUpperCase() === 'S', there: existsSync(join(dir, path)) }));
     if (marked.some((f) => !f.there && !f.sparse)) return true;
     const present = marked.filter((f) => f.there);
+    // The mode git would record, as it works it out: with core.fileMode off it keeps the index's bit.
+    const fileMode = present.length > 0 && (await git(dir, 'config', '--type=bool', '--default=true', 'core.fileMode')) === 'true';
+    const modeNow = (f) => {
+      const st = lstatSync(join(dir, f.path));
+      if (st.isSymbolicLink()) return '120000';
+      if (!st.isFile()) return 'other';
+      if (!fileMode) return f.mode === '100755' ? '100755' : '100644';
+      return st.mode & 0o100 ? '100755' : '100644';
+    };
+    if (present.some((f) => modeNow(f) !== f.mode)) return true;
     for (let at = 0; at < present.length; at += 500) {
       const chunk = present.slice(at, at + 500);
       const now = (await git(dir, 'hash-object', '--', ...chunk.map((f) => f.path))).split('\n');
@@ -633,13 +691,14 @@ export class Fleet {
     try {
       mkdirSync(dir, { recursive: true, mode: 0o700 });
       // Not deleted: whatever is here was harvested or passed over, and is kept with its attempt.
+      // The agent writes result.json, so the attempt it names is only used when it is one.
       const stale = readJson(join(dir, 'result.json'));
       if (stale) {
-        mkdirSync(join(dir, `attempt-${stale.attempt}`), { recursive: true });
-        renameSync(join(dir, 'result.json'), join(dir, `attempt-${stale.attempt}`, 'result.json'));
+        const kept = ownDir(join(dir, `attempt-${Number.isInteger(stale.attempt) && stale.attempt > 0 ? stale.attempt : rec.attempt - 1}`));
+        inOwnDir(kept, (at) => renameSync(join(dir, 'result.json'), join(at, 'result.json')));
       }
       for (const name of ['result.json', 'invalid', 'schema.json', 'screen.txt']) rmSync(join(dir, name), { force: true });
-      if (rec.opts.schema) writeFileSync(join(dir, 'schema.json'), JSON.stringify(rec.opts.schema));
+      if (rec.opts.schema) writeOwn(dir, 'schema.json', JSON.stringify(rec.opts.schema));
       if (rec.opts.isolation === 'worktree' && !rec.row.worktree) await this.#createWorktree(rec);
     } catch (e) {
       this.hooks.log(`${rec.row.label}: could not start: ${e.message}`);
@@ -747,7 +806,7 @@ export class Fleet {
 
   // Claude Code's rule, once the plan has run out: wait for the earliest reset under 24 h, else decline.
   async #waitForAccount(rec, start) {
-    const wait = this.pool.waitFor(rec.accountKey);
+    const wait = this.pool.waitFor(rec.accountKey, rec.resolved.model);
     if (wait.declined) return this.#close(rec, () => this.#endFailed(rec, `${rec.refusal ?? 'usage limit'}: ${wait.declined}`));
     const at = new Date(wait.until).toISOString();
     this.#update(rec, { state: 'limit', statusMsg: `no ${rec.accountKey} account left; waiting until ${at}`, terminal: null, blockedKind: null });
@@ -1050,7 +1109,8 @@ export class Fleet {
     return this.#close(rec, async () => {
       const from = rec.accountId;
       const login = signal.kind === 'login';
-      this.pool.exhaust(from, login ? null : signal.resetAt ?? await this.pool.knownReset(from, rec.resolved.model), login);
+      const model = login ? null : await this.pool.limitScope(from, rec.resolved.model, signal.limitName);
+      this.pool.exhaust(from, login ? null : signal.resetAt ?? await this.pool.knownReset(from, rec.resolved.model, Boolean(model)), login, model);
       rec.left.add(from);
       rec.refusal = null;
       this.hooks.log(`[${rec.row.label}] ${login ? 'login rejected' : 'usage limit'} on ${from}: ${signal.reason}`);
@@ -1094,7 +1154,7 @@ export class Fleet {
     let prompt = start.resumePrompt;
     if (!known) {
       const framed = framePrompt(rec.prompt, { schema: rec.opts.schema, readOnly: rec.opts.readOnly });
-      writeFileSync(join(dir, 'brief.md'), framed);
+      writeOwn(dir, 'brief.md', framed);
       prompt = Buffer.byteLength(framed) > MAX_ARGV_PROMPT ? `Read and follow ${join(dir, 'brief.md')}` : framed;
     }
     const cwd = resolve(rec.cwd ?? resolve(this.run.cwd, rec.opts.cwd ?? '.'));
@@ -1269,8 +1329,9 @@ export class Fleet {
       }
     });
     rec.watcher.on('error', () => {});
-    // A return can land between hc run answering and the watcher starting.
+    // A return, or the last invalid one, can land between hc run answering and the watcher starting.
     if (this.#readResult(rec)) this.#track(this.#closeIfDone(rec));
+    else this.#checkInvalidLimit(rec);
   }
 
   // With no timers, a valid result on disk may be the last thing this agent ever does: a program
@@ -1368,12 +1429,12 @@ export class Fleet {
     if (capture) {
       try {
         // Known whether or not the terminal can still be read.
-        mkdirSync(attemptDir, { recursive: true });
-        if (rec.watch?.path) appendFileSync(join(attemptDir, 'transcript-path.txt'), `${rec.watch.path}\n`);
+        ownDir(attemptDir);
+        if (rec.watch?.path) writeOwn(attemptDir, 'transcript-path.txt', `${rec.watch.path}\n`, { append: true });
         const screen = await hc(['read', '--lines', SCREEN_LINES, rec.terminal], { limitMs: CONTROL_LIMIT_MS });
         const moves = rec.row.moves.length;
-        writeFileSync(join(dir, 'screen.txt'), screen);
-        writeFileSync(join(attemptDir, moves ? `screen-${moves}.txt` : 'screen.txt'), screen);
+        writeOwn(dir, 'screen.txt', screen);
+        writeOwn(ownDir(attemptDir), moves ? `screen-${moves}.txt` : 'screen.txt', screen);
       } catch (e) {
         if (e.kind === 'timeout') this.hooks.log(`${rec.row.label}: ${e.message}`);
       }
@@ -1472,7 +1533,7 @@ export class Fleet {
   }
 
   async #sendNudge(rec) {
-    const command = `${SWARM_BIN} return${rec.validate ? ' --json' : ''}`;
+    const command = `${shellWord(SWARM_BIN)} return${rec.validate ? ' --json' : ''}`;
     const what = rec.validate ? `the JSON object matching the schema in ${join(this.#dir(rec), 'schema.json')}` : 'your result as text';
     const text = `You ended your turn without delivering a result. Run this command now with ${what} on stdin: ${command}`;
     const attempt = rec.attempt;
