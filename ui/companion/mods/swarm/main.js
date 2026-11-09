@@ -553,8 +553,8 @@ export default class Companion extends View {
         .child(div().w(140).flex_none().truncate().text_color(t.foreground).when(blocked, (el) => el.font_bold()).child(a.label)))
       .child(div().w(80).flex_none().text_color(blocked ? t.blocked : a.state === "failed" ? t.ansi1 : t.dim).child(word))
       .child(this.runner(t, a))
-      .child(this.effort(t, a))
-      .child(this.effortWord(t, a))
+      // The word sits closer to its bars than the row's 10 px gap (Fitz, 2026-11-09).
+      .child(h_flex().flex_none().gap(5).items_center().child(this.effort(t, a)).child(this.effortWord(t, a)))
       .child(this.account(t, a))
       .when(showTier, (el) => el.child(this.tier(t, a)))
       .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(message ?? ""))
