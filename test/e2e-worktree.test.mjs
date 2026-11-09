@@ -143,6 +143,39 @@ return { ignored, hidden };`);
   assert.match(git(p.work, 'branch', '--list', 'swarm/*'), new RegExp(`${ignored.branch}[\\s\\S]*${hidden.branch}|${hidden.branch}[\\s\\S]*${ignored.branch}`));
 });
 
+test('edits git status hides, in a submodule set to ignore them or in files marked unchanged, keep the worktree', TIMEOUT, async () => {
+  const p = repo(project());
+  const sub = p.scratch('subsrc');
+  mkdirSync(sub);
+  repo({ work: sub });
+  git(p.work, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', sub, 'sub');
+  git(p.work, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'sub');
+  // Shared by every worktree of the repository.
+  git(p.work, 'config', 'submodule.sub.ignore', 'all');
+  const shell = (label, command) => {
+    const done = p.scratch(`${label}-done`);
+    return lit(promptFor(returns(label, { child: `${command} && touch ${JSON.stringify(done)}` }, { waitFile: done }), label));
+  };
+  const launched = await launch(p, `${META()}
+return await parallel([
+  ['submodule', ${shell('submodule', 'git -c protocol.file.allow=always submodule update -q --init && echo changed > sub/file.txt')}],
+  ['assumed', ${shell('assumed', 'echo changed > file.txt && git update-index --assume-unchanged file.txt')}],
+  ['skipped', ${shell('skipped', 'echo changed > file.txt && git update-index --skip-worktree file.txt')}],
+  ['marked', ${shell('marked', 'git update-index --assume-unchanged file.txt')}],
+].map(([label, prompt]) => () => agentDetail(prompt, { label, isolation: 'worktree' })));`);
+  const { result } = await finished(launched);
+  assert.equal(result.status, 'completed', result.error);
+  const [submodule, assumed, skipped, marked] = result.value;
+  assert.equal(git(submodule.worktree, 'status', '--porcelain'), '', 'git status shows nothing here');
+  assert.equal(readFileSync(join(submodule.worktree, 'sub', 'file.txt'), 'utf8'), 'changed\n');
+  for (const kept of [assumed, skipped]) {
+    assert.equal(git(kept.worktree, 'status', '--porcelain'), '');
+    assert.equal(readFileSync(join(kept.worktree, 'file.txt'), 'utf8'), 'changed\n');
+  }
+  // A mark alone, with the file as committed, is no change.
+  assert.equal(marked.worktree, null);
+});
+
 test('commits on the branch are kept when the worktree HEAD has gone back to the base', TIMEOUT, async () => {
   const p = repo(project());
   const back = p.scratch('back');

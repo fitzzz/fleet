@@ -367,18 +367,22 @@ function abandonedMessage(reasons, { stallMs, toolStallMs }, lastError) {
 
 // A valid result.json for an attempt that has a starting or started row and nothing after it: the
 // agent returned and the engine died before journaling, perhaps before hc run had even answered. It
-// becomes the result row that was missed.
+// becomes the result row that was missed. Valid means against the script's schema as the starting row
+// recorded it, never agents/<i>/schema.json, which the agent can write. A journal from before rows
+// carried it is checked when the script asks for the value (see call).
 export function harvestResults(runDir, rows, journal) {
   const last = new Map();
+  const starts = new Map();
   for (const row of rows) {
     if (['starting', 'started', 'result', 'failed'].includes(row.type)) last.set(row.index, row);
+    if (row.type === 'starting') starts.set(`${row.index}:${row.attempt}`, row);
   }
   for (const [index, row] of last) {
     if (row.type !== 'starting' && row.type !== 'started') continue;
     const dir = join(runDir, 'agents', String(index));
     const returned = readJson(join(dir, 'result.json'));
     if (returned?.attempt !== row.attempt) continue;
-    const schema = readJson(join(dir, 'schema.json'));
+    const schema = starts.get(`${index}:${row.attempt}`)?.schema;
     if (schema && !compileSchema(schema)(returned.value)) continue;
     const harvested = {
       type: 'result', key: row.key, index, attempt: row.attempt, value: returned.value, terminal: row.terminal ?? null,
@@ -434,6 +438,30 @@ const git = (cwd, ...args) =>
   });
 const gitOk = (cwd, ...args) => git(cwd, ...args).then(() => true, () => false);
 
+// Whether a checkout, or any submodule checked out in it, holds a change, a new file or a new ignored
+// file, whatever the config hides from git status: a submodule's ignore setting, or files marked
+// assume-unchanged or skip-worktree, which status does not look at. A marked file counts when it
+// differs from the index; a skip-worktree file that is not there is a sparse checkout's, not a change.
+async function hasChanges(top) {
+  const checkouts = [top, ...(await git(top, 'submodule', 'foreach', '--recursive', '--quiet', 'pwd')).split('\n').filter(Boolean)];
+  for (const dir of checkouts) {
+    if (await git(dir, 'status', '--porcelain', '--untracked-files=all', '--ignored', '--ignore-submodules=none')) return true;
+    // "<tag> <mode> <object> <stage>\t<path>": a lowercase tag is assume-unchanged, S skip-worktree.
+    const marked = (await git(dir, 'ls-files', '-v', '-s', '-z')).split('\0')
+      .map((line) => /^(\S) (\d+) (\S+) \d+\t(.*)$/s.exec(line))
+      .filter((m) => m && m[2] !== '160000' && (m[1] === 'S' || m[1] !== m[1].toUpperCase()))
+      .map(([, tag, , object, path]) => ({ object, path, sparse: tag.toUpperCase() === 'S', there: existsSync(join(dir, path)) }));
+    if (marked.some((f) => !f.there && !f.sparse)) return true;
+    const present = marked.filter((f) => f.there);
+    for (let at = 0; at < present.length; at += 500) {
+      const chunk = present.slice(at, at + 500);
+      const now = (await git(dir, 'hash-object', '--', ...chunk.map((f) => f.path))).split('\n');
+      if (chunk.some((f, i) => now[i] !== f.object)) return true;
+    }
+  }
+  return false;
+}
+
 // The fleet of one run: the slot queue and the per-agent state machine, driven only by
 // core events and each agent's result file.
 export class Fleet {
@@ -449,6 +477,7 @@ export class Fleet {
   #spawning = 0;
   #loggedOnce = new Set();
   #mcpLists = new Map();
+  #stopper = new AbortController();
   stopping = false;
 
   constructor({ run, runDir, config, journal, folded, priorAttempts = new Map(), kept, lanes, concurrency, keepAgents, engineTerminal, pool, hooks }) {
@@ -500,7 +529,7 @@ export class Fleet {
       toolStallMs: rawOpts.toolStallMs ?? this.run.toolStallMs ?? DEFAULT_TOOL_STALL_MS,
       restarts: 0, reasons: [], throttled: false, left: new Set(), accountId: null, sessionId: null, conversation: null, refusal: null,
       watch: null, located: false, locating: false, grew: false, resumed: false, lastProgress: 0, lastGrowth: 0, lastPoll: 0, pollEvery: 0, pollTimer: null,
-      errorTimer: null, blockedTold: false, wake: null,
+      errorTimer: null, blockedTold: false, wake: null, listing: null,
       row: {
         index, label, phase, state: 'queued', terminal: null, runner: resolved.runner, runnerKind: runnerKind(resolved.runner, runner),
         model: resolved.model ?? null, effort: resolved.effort ?? null, tier: resolved.tier ?? null, tierApplied: null, permissions: resolved.permissions ?? 'default',
@@ -521,7 +550,10 @@ export class Fleet {
       );
       rec.reject = reject;
     });
-    if (known?.hasResult && !this.lanes.isDiverged(lane) && known.resultAt > this.lanes.perturbedAt(lane)) {
+    // A stored value is held to the script's own schema, as a live return is.
+    const fits = !known?.hasResult || !validate || validate(known.result.value);
+    if (!fits) this.hooks.log(`${label}: its stored result does not match its schema, so it runs again`);
+    if (known?.hasResult && fits && !this.lanes.isDiverged(lane) && known.resultAt > this.lanes.perturbedAt(lane)) {
       const stored = known.result;
       // Calls further down this lane that ran before this result was replaced are stale.
       if (known.replaced) lane.perturbedAt = Math.max(lane.perturbedAt, known.resultAt);
@@ -663,7 +695,7 @@ export class Fleet {
     // attempt its result belongs to, and the worktree it was given.
     this.journal.append({
       type: 'starting', key: rec.key, index: rec.index, attempt: rec.attempt, label: rec.row.label,
-      worktree: rec.row.worktree, branch: rec.row.branch, baseCommit: rec.baseCommit,
+      worktree: rec.row.worktree, branch: rec.row.branch, baseCommit: rec.baseCommit, schema: rec.opts.schema ?? null,
     });
     // Events for this terminal are held from here until it is claimed below.
     this.#spawning++;
@@ -673,6 +705,9 @@ export class Fleet {
       address = await this.#spawn(rec, dir, { account: planned ? account : null, known, start });
     } catch (e) {
       this.#doneSpawning();
+      if (this.stopping) return;
+      // A skip or a retry asked for while it started, which may have cut the start short: none of the budget.
+      if (rec.pendingOp) return this.#openTerminal(rec, start);
       this.hooks.log(`${rec.row.label}: could not start: ${e.message}`);
       rec.spawnError = e.message;
       await sleep(SPAWN_RETRY_MS);
@@ -720,13 +755,16 @@ export class Fleet {
     if (wait.first) {
       this.hooks.tellLead(`<swarm:attention run="${this.run.id}" state="limit" provider="${rec.accountKey}">\nNo ${rec.accountKey} account is left in this run, so its agents wait until ${at} and then carry on. Agent "${escapeNotice(rec.row.label)}" was the first. To drop one: swarm skip ${this.run.id} <index>.\n</swarm:attention>`, () => this.recs.some((r) => r.row.state === 'limit'));
     }
-    if (await this.#pause(rec, wait.until - Date.now())) {
-      rec.left.clear();
-      await this.#openTerminal(rec, start);
-    }
+    const woke = await this.#pause(rec, wait.until - Date.now());
+    if (!woke) return;
+    rec.left.clear();
+    // A retry starts over, as it does anywhere else. A start that is already fresh has nothing left to change.
+    if (woke.op === 'retry' && start.resumePrompt && rec.conversation) return this.#restart(rec, 'user-retry');
+    await this.#openTerminal(rec, start);
   }
 
-  // Time between terminals, which a skip or a retry cuts short. False when the agent is done with.
+  // Time between terminals, which a skip or a retry cuts short. Null when the agent is done with,
+  // else what cut it short.
   async #pause(rec, ms) {
     await new Promise((done) => {
       // A retry that came during the teardown has already asked for this wait to end.
@@ -739,10 +777,10 @@ export class Fleet {
     rec.wake = null;
     const op = rec.pendingOp;
     rec.pendingOp = null;
-    if (this.stopping) return false;
-    if (op !== 'skip') return true;
+    if (this.stopping) return null;
+    if (op !== 'skip') return { op };
     await this.#endSkipped(rec);
-    return false;
+    return null;
   }
 
   async #endSkipped(rec) {
@@ -1062,7 +1100,7 @@ export class Fleet {
     const cwd = resolve(rec.cwd ?? resolve(this.run.cwd, rec.opts.cwd ?? '.'));
     rec.spawnCwd = cwd;
     const def = this.config.runners[rec.resolved.runner];
-    const mcpServers = runnerKind(rec.resolved.runner, def) === 'codex' ? await this.#codexMcpServers(def, account, cwd, rec.opts.readOnly) : [];
+    const mcpServers = runnerKind(rec.resolved.runner, def) === 'codex' ? await this.#codexMcpServers(rec, def, account, cwd) : [];
     const native = buildRunnerArgv(rec.resolved, rec.opts, this.config, {
       runDir: this.runDir, agentDir: dir, cwd, mcpServers, prompt, sessionId: known ? null : rec.sessionId, resumeId: known?.id ?? null,
     });
@@ -1107,26 +1145,37 @@ export class Fleet {
   // Codex's sandbox (stated by Fitz on 2026-11-07). The person's own are the ones Codex lists from /,
   // where no folder's config applies; a server listed differently in the agent's folder is the folder's.
   // The folder is listed at every start, since agents can change its files during a run. A listing that
-  // fails stops the start, which is retried: an agent must not start with these still on.
-  async #codexMcpServers(def, account, cwd, readOnly) {
-    if (readOnly) return (await this.#codexMcpList(def, account, cwd, [...CODEX_READ_ONLY_OFF, ...codexTrustArgs(cwd)])).map(serverName);
-    const memo = account ?? '';
-    if (!this.#mcpLists.has(memo)) {
-      const own = this.#codexMcpList(def, account, '/', []);
-      this.#mcpLists.set(memo, own);
-      own.catch(() => this.#mcpLists.delete(memo));
+  // fails stops the start, which is retried: an agent must not start with these still on. A listing has
+  // the limit of any list swarm reads, and a skip, retry or stop ends the agent's own one at once. The
+  // person's, shared by agents, ends only for a stop.
+  async #codexMcpServers(rec, def, account, cwd) {
+    rec.listing = new AbortController();
+    try {
+      const { signal } = rec.listing;
+      if (rec.opts.readOnly) return (await this.#codexMcpList(def, account, cwd, [...CODEX_READ_ONLY_OFF, ...codexTrustArgs(cwd)], signal)).map(serverName);
+      const memo = account ?? '';
+      if (!this.#mcpLists.has(memo)) {
+        const own = this.#codexMcpList(def, account, '/', [], this.#stopper.signal);
+        this.#mcpLists.set(memo, own);
+        own.catch(() => this.#mcpLists.delete(memo));
+      }
+      const [folder, own] = await Promise.all([this.#codexMcpList(def, account, cwd, codexTrustArgs(cwd), signal), this.#mcpLists.get(memo)]);
+      const mine = new Set(own.map(serverShape));
+      return folder.filter((server) => !mine.has(serverShape(server))).map(serverName);
+    } finally {
+      rec.listing = null;
     }
-    const [folder, own] = await Promise.all([this.#codexMcpList(def, account, cwd, codexTrustArgs(cwd)), this.#mcpLists.get(memo)]);
-    const mine = new Set(own.map(serverShape));
-    return folder.filter((server) => !mine.has(serverShape(server))).map(serverName);
   }
 
-  #codexMcpList(def, account, cwd, flags) {
+  #codexMcpList(def, account, cwd, flags, signal) {
     const native = [...def.command, ...(def.args ?? []), ...flags, 'mcp', 'list', '--json'];
     const [bin, ...args] = account ? accountArgv(this.run.agentAccountsPath, 'codex', account, native) : native;
     const env = { ...process.env, ...Object.fromEntries((account ? accountEnv(account) : []).map((e) => e.split(/=(.*)/s))) };
+    const limitMs = this.config.recovery.listLimitMs;
     return new Promise((done, fail) => {
-      execFile(bin, args, { cwd, env, maxBuffer: 16 * 1024 * 1024 }, (err, stdout) => {
+      execFile(bin, args, { cwd, env, maxBuffer: 16 * 1024 * 1024, timeout: limitMs, killSignal: 'SIGKILL', signal }, (err, stdout) => {
+        if (signal.aborted) return fail(new Error('listing Codex\'s MCP servers was cut short'));
+        if (err?.killed) return fail(new Error(`could not list Codex's MCP servers: no answer within ${limitMs} ms`));
         if (err) return fail(new Error(`could not list Codex's MCP servers: ${err.message}`));
         try {
           done(JSON.parse(stdout).filter((server) => server.enabled !== false));
@@ -1179,9 +1228,8 @@ export class Fleet {
     return done;
   }
 
-  // Removed if clean with no commits. Otherwise kept, and the row keeps naming it. Clean counts new
-  // ignored files and every untracked file, whatever the person's git config hides from git status,
-  // and no commits holds for its branch as well as for HEAD.
+  // Removed if clean with no commits. Otherwise kept, and the row keeps naming it. Clean is as
+  // hasChanges says, and no commits holds for its branch as well as for HEAD.
   async #cleanWorktree(rec) {
     const { worktree, branch } = rec.row;
     if (!worktree || this.keepAgents) return;
@@ -1191,7 +1239,7 @@ export class Fleet {
     const job = async () => {
       if (!existsSync(worktree)) return clean();
       try {
-        const dirty = await git(worktree, 'status', '--porcelain', '--untracked-files=all', '--ignored');
+        const dirty = await hasChanges(worktree);
         const tips = ['HEAD', ...((await gitOk(worktree, 'show-ref', '--verify', '--quiet', `refs/heads/${branch}`)) ? [`refs/heads/${branch}`] : [])];
         const commits = await git(worktree, 'rev-list', ...tips, '--not', rec.baseCommit);
         if (dirty || commits) return this.hooks.log(`${rec.row.label}: worktree kept at ${worktree} on branch ${branch}`);
@@ -1592,6 +1640,7 @@ Look at it: hc read ${terminal}. Answer it: hc send --force ${terminal} "<answer
     // Between terminals, or tearing one down: it is honoured before anything new starts.
     if (rec.closing || !rec.terminal) {
       rec.pendingOp = op;
+      rec.listing?.abort();
       return;
     }
     if (op === 'skip') {
@@ -1609,10 +1658,12 @@ Look at it: hc read ${terminal}. Answer it: hc send --force ${terminal} "<answer
   markStopped(reason) {
     this.stopping = true;
     this.pool?.stop();
+    this.#stopper.abort();
     const open = this.recs.filter((r) => r.row.state === 'queued' || LIVE_STATES.includes(r.row.state));
     for (const rec of open) {
       this.#stopPolling(rec);
       rec.wake?.();
+      rec.listing?.abort();
       rec.watcher?.close();
       const returned = !rec.closing && rec.terminal ? this.#readResult(rec) : null;
       if (returned) {

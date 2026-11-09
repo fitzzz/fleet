@@ -1,12 +1,14 @@
 // The per-agent state machine, fed exact event sequences through a stub hc.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, test as nodeTest } from 'node:test';
-import { Fleet, harvestResults } from '../src/agents.mjs';
-import { Journal, readRows } from '../src/journal.mjs';
-import { Lanes } from '../src/keys.mjs';
+import { Fleet, harvestResults, resolveProfile } from '../src/agents.mjs';
+import { Journal, fold, readRows } from '../src/journal.mjs';
+import { Lanes, agentKey, canonicalOpts } from '../src/keys.mjs';
+import { processesUnder } from '../src/progress.mjs';
 
 const test = (name, body) => nodeTest(name, { timeout: 60000 }, body);
 process.env.SWARM_HC = join(import.meta.dirname, 'stub-hc.mjs');
@@ -402,4 +404,119 @@ test('a throw in a closing path settles the agent as failed', async () => {
   await assert.rejects(value, /boom on the restart/);
   assert.equal(fleet.recs[0].row.state, 'failed');
   assert.equal(readRows(join(dir, 'journal.jsonl')).filter((r) => r.type === 'failed').length, 1);
+});
+
+// A Codex start lists the MCP servers it has to switch off. A listing that never answers must not hold the agent.
+function hungCodex() {
+  const bin = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'codex-'));
+  const codex = join(bin, 'codex');
+  writeFileSync(codex, `#!/bin/sh\necho $$ >> ${JSON.stringify(join(bin, 'listings'))}\nexec sleep 600\n`, { mode: 0o755 });
+  const listings = () => (existsSync(join(bin, 'listings')) ? readFileSync(join(bin, 'listings'), 'utf8').split('\n').filter(Boolean).map(Number) : []);
+  const alive = (pid) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const pool = { planned: () => [], pick: async () => 'codex:native', stop() {} };
+  return { listings, alive, pool, config: (listLimitMs) => ({ runners: { codex: { kind: 'codex', command: [codex] } }, recovery: { errorGraceMs: 30000, listLimitMs } }) };
+}
+
+test('a skip ends a Codex start whose MCP listing hangs, and the listing with it', async () => {
+  const codex = hungCodex();
+  const { fleet, calls } = harness({}, { pool: codex.pool, config: codex.config(600000) });
+  const value = fleet.call('p', { runner: 'codex' }, false);
+  await until(() => codex.listings().length === 2, 'the two listings');
+  fleet.control({ op: 'skip', index: 0 });
+  assert.equal(await value, null);
+  assert.equal(fleet.recs[0].row.state, 'skipped');
+  assert.equal(calls('run').length, 0);
+  // The agent's own listing ends; the person's, shared by every agent on that login, is left for a stop.
+  await until(() => !codex.alive(codex.listings()[0]) || !codex.alive(codex.listings()[1]), 'the agent\'s listing to end');
+});
+
+test('a retry during a hung MCP listing starts it again, with none of the budget', async () => {
+  const codex = hungCodex();
+  const { fleet } = harness({}, { pool: codex.pool, config: codex.config(600000) });
+  fleet.call('p', { runner: 'codex' }, false);
+  await until(() => codex.listings().length === 2, 'the two listings');
+  fleet.control({ op: 'retry', index: 0 });
+  await until(() => codex.listings().length === 3, 'the listing of the next start');
+  assert.equal(fleet.recs[0].restarts, 0);
+  assert.equal(fleet.recs[0].row.state, 'starting');
+});
+
+test('a stop does not wait for a hung MCP listing', async () => {
+  const codex = hungCodex();
+  const { fleet } = harness({}, { pool: codex.pool, config: codex.config(600000) });
+  fleet.call('p', { runner: 'codex' }, false);
+  await until(() => codex.listings().length === 2, 'the two listings');
+  const asked = Date.now();
+  await fleet.stopRemaining('stopped');
+  assert.ok(Date.now() - asked < 5000, `the stop took ${Date.now() - asked} ms`);
+  await until(() => codex.listings().every((pid) => !codex.alive(pid)), 'both listings to end');
+});
+
+test('an MCP listing that never answers fails the start after its limit, and the start is retried', async () => {
+  const codex = hungCodex();
+  const { fleet, logs } = harness({}, { pool: codex.pool, config: codex.config(300) });
+  fleet.call('p', { runner: 'codex' }, false);
+  await until(() => logs.some((m) => /could not start: could not list Codex's MCP servers: no answer within 300 ms/.test(m)), 'the failed start');
+  await until(() => fleet.recs[0].attempt === 2, 'the second attempt');
+});
+
+// The agent's folder is the one folder every agent may write, so what it holds is never the schema.
+test('a harvested result is checked against the schema the journal recorded, not the agent\'s schema.json', () => {
+  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'harvest-'));
+  const schema = { type: 'object', required: ['answer'] };
+  const cases = [
+    // A weakened schema.json does not let a value through that the script's schema refuses.
+    { file: {}, value: { other: 1 }, harvested: false },
+    // A schema.json that is not a schema at all neither crashes the resume nor stops a valid value.
+    { file: { type: 12 }, value: { answer: 1 }, harvested: true },
+  ];
+  const rows = cases.map((c, index) => {
+    mkdirSync(join(dir, 'agents', String(index)), { recursive: true });
+    writeFileSync(join(dir, 'agents', String(index), 'schema.json'), JSON.stringify(c.file));
+    writeFileSync(join(dir, 'agents', String(index), 'result.json'), JSON.stringify({ attempt: 1, kind: 'json', value: c.value }));
+    return { type: 'starting', key: `k${index}`, index, attempt: 1, schema };
+  });
+  harvestResults(dir, rows, new Journal(join(dir, 'journal.jsonl')));
+  assert.deepEqual(rows.filter((r) => r.type === 'result').map((r) => r.index), cases.flatMap((c, i) => (c.harvested ? [i] : [])));
+});
+
+test('a stored result that does not match the call\'s schema is not used: the call runs again', async () => {
+  const { fleet, logs, started } = harness();
+  const schema = { type: 'object', required: ['answer'] };
+  const keyOf = (prompt) => agentKey('', prompt, canonicalOpts({ schema }, resolveProfile({ schema }, fleet.config)));
+  fleet.folded = fold([
+    { type: 'starting', key: keyOf('p'), index: 0, attempt: 1 },
+    { type: 'result', key: keyOf('p'), index: 0, attempt: 1, value: { other: 1 }, harvested: true },
+  ]);
+  fleet.call('p', { schema, label: 'checked' }, false);
+  await started();
+  assert.equal(fleet.recs[0].row.state, 'starting');
+  assert.ok(logs.some((m) => /checked: its stored result does not match its schema, so it runs again/.test(m)), logs.join('\n'));
+});
+
+test('a stored result that matches the call\'s schema is used', async () => {
+  const { fleet } = harness();
+  const schema = { type: 'object', required: ['answer'] };
+  const key = agentKey('', 'p', canonicalOpts({ schema }, resolveProfile({ schema }, fleet.config)));
+  fleet.folded = fold([{ type: 'starting', key, index: 0, attempt: 1 }, { type: 'result', key, index: 0, attempt: 1, value: { answer: 1 } }]);
+  assert.deepEqual(await fleet.call('p', { schema }, false), { answer: 1 });
+  assert.equal(fleet.recs[0].row.state, 'cached');
+});
+
+// An agent's process can end between the look at its children and the listing of its threads.
+test('looking for work under a process that is ending never throws', async () => {
+  for (let n = 0; n < 60; n++) {
+    // Its parent is a shell, which reaps it while this loop runs, as Herdr reaps an agent.
+    const outer = spawn('sh', ['-c', 'sleep 0.02 & echo $!; wait'], { stdio: ['ignore', 'pipe', 'ignore'] });
+    const pid = Number(await new Promise((done) => outer.stdout.once('data', done)));
+    while (processesUnder(pid) !== null);
+    await new Promise((done) => outer.on('exit', done));
+  }
 });
