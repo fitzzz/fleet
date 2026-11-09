@@ -241,6 +241,9 @@ export default class Companion extends View {
       const r = await exec("swarm", ["status", bare(id), "--json"], { on: this.machine(id) }).catch(() => null);
       if (r?.code !== 0) return;
       const s = JSON.parse(r.stdout);
+      // Looks overlap. One that saw an earlier launch than a newer look already stored is dropped, so the old
+      // launch does not come back.
+      if (s.startedAt != null && s.startedAt < (this.runs[id]?.startedAt ?? -Infinity)) return;
       // A resume, from this pane or from anywhere else, is a new launch with its own startedAt: the last
       // launch's result is not this one's.
       if (!FINAL.has(s.status) || s.startedAt !== this.runs[id]?.startedAt) delete this.results[id];
@@ -263,6 +266,9 @@ export default class Companion extends View {
             parsed = null;
           }
         }
+        // A resume reuses the run folder: a read that took long enough for a newer look to store the next
+        // launch read the last one's file, and is dropped.
+        if (this.runs[id]?.startedAt !== s.startedAt) return;
         // An unreadable result is read again on the next look, never kept as null.
         this.results[id] = parsed;
       }
@@ -658,7 +664,8 @@ export default class Companion extends View {
       .when(c.blocked > 0, (el) => el.child(div().flex_none().px(8).h(20 * this.k).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(11.5 * this.k).font_semibold().text_color(t.blocked).child(`${c.blocked} needs you`)))
       .when(Boolean(s.notice), (el) => el.child(this.button(t, `notice-${id}`, this.noticeShown(id) ? "Hide Diagnostics" : "Diagnostics", null, (cx) => { this.noticeOpen[id] = !this.noticeShown(id); cx.notify(); })))
       .when(!final && !busy, (el) => el.child(this.button(t, `stop-${id}`, "■ Stop", ROYAL_RED, (cx) => this.swarm(id, ["stop", bare(id)], "stopping", cx))))
-      .when(s.status === "killed" && !busy, (el) => el.child(this.button(t, `resume-${id}`, "▶ Resume", t.foreground, (cx) => this.swarm(id, ["resume", bare(id)], "resuming", cx))))
+      // A failed run resumes as a stopped one does: from its cached agents, with the failed ones run again.
+      .when((s.status === "killed" || s.status === "failed") && !busy, (el) => el.child(this.button(t, `resume-${id}`, "▶ Resume", t.foreground, (cx) => this.swarm(id, ["resume", bare(id)], "resuming", cx))))
       .when(final, (el) => el.child(this.button(t, `agents-${id}`, agentsShown ? "Agents ▾" : "Agents ▸", null, (cx) => { this.toggleAgents(id); cx.notify(); })))
       // The person's request typed into the lead again, /swarm or $swarm as the lead's CLI takes it, for the lead
       // to write and run a fresh workflow (Fitz, 2026-11-09). `swarm rerun` refuses a lead back at a shell.
@@ -725,7 +732,7 @@ export default class Companion extends View {
     }
     // The error's first line, without a stack or the "Error:" a thrown error starts with.
     const why = (r.error ?? s.error ?? "no reason was recorded").split("\n")[0].replace(/^\w*Error: /, "").replace(/[.\s]+$/, "");
-    if (s.status === "failed") return [[`The run failed: ${why}.`, ...failures].join(" ")];
+    if (s.status === "failed") return [[`The run failed: ${why}.`, ...failures, `Resume runs it again from here: finished agents are kept and failed ones start again (swarm resume ${bare(id)}).`].join(" ")];
     if (r.report) return [[r.report, ...failures].join(" ")];
     const parts = excerpts(r.value);
     return failures.length ? [...parts, failures.join(" ")] : parts;
