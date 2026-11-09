@@ -27,6 +27,12 @@ with or without the slot. A key already bound to something else stays as it is, 
 default because any edit makes `keys.json` the person's for good: the app stops adding new default keys to
 an edited file. Without it, "▶ Workflows" in the tab bar does the same.
 
+It also adds a `swarm` entry to `programs.json` (`{"name": "swarm", "icon": "mods/swarm/icon.svg"}`), so
+the engine terminal, which reports itself as `app=swarm`, shows the panel's icon in agent lists instead of the
+generic agent one. A `swarm` entry of the person's own is left as it is, a `programs.json` that is a link or
+lives in `~/Bahamut` is left alone with a note, and `--uninstall` removes the entry only while it is the one
+written here.
+
 It refuses to write through a link or into `~/Bahamut` (`$BAHAMUT`), and checks each mod with
 `herdr-app check`. It keeps a record of the files it wrote, with their checksums, in
 `.swarm-companion.sha256`, and replaces or removes only those: if `mods/swarm`, `mods/swarm-bar`,

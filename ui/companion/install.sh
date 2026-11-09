@@ -104,7 +104,39 @@ app() { HERDR_APP_HOME="$H" herdr-app "$@"; }
 shown() { app status 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{process.stdout.write(JSON.parse(s).layout??"")}catch{}})'; }
 say() { if [ $DRY = 1 ]; then echo "would $*"; else echo "$*"; fi; }
 
+# The engine terminal reports itself as app=swarm (OSC 7501), so programs.json's "swarm" entry gives it the
+# panel's icon in agent lists instead of the generic agent one. Only that entry is touched, and only while it is
+# the one this installer writes: a "swarm" entry of the person's own stays theirs. A programs.json that is a link,
+# or lives in Bahamut, is left alone with a note rather than refusing the install.
+PROGRAMS=$H/programs.json
+programs() {
+  if [ -L "$PROGRAMS" ]; then echo "leaving $PROGRAMS: it is a link; add \"swarm\": {\"icon\": \"mods/swarm/icon.svg\"} there for the engine's icon"; return; fi
+  case $(realpath -m "$PROGRAMS") in "$BAHAMUT"/*) echo "leaving $PROGRAMS: it is inside $BAHAMUT"; return ;; esac
+  node - "$PROGRAMS" "$UNINSTALL" <<'JS'
+const fs = require('fs');
+const [path, uninstall] = process.argv.slice(2);
+const ours = { name: 'swarm', icon: 'mods/swarm/icon.svg', tint: false };
+const doc = fs.existsSync(path) ? JSON.parse(fs.readFileSync(path, 'utf8')) : {};
+const now = doc.programs?.swarm;
+const isOurs = now && JSON.stringify(now) === JSON.stringify(ours);
+if (uninstall === '1') {
+  if (!isOurs) process.exit(0);
+  delete doc.programs.swarm;
+  if (!Object.keys(doc.programs).length) delete doc.programs;
+  if (!Object.keys(doc).length) fs.rmSync(path); else fs.writeFileSync(path, JSON.stringify(doc, null, 2) + '\n');
+  console.log(`removed the swarm entry from ${path}`);
+} else if (now && !isOurs) {
+  console.log(`${path} already has a "swarm" entry of its own: left as it is`);
+} else if (!isOurs) {
+  doc.programs = { ...doc.programs, swarm: ours };
+  fs.writeFileSync(path, JSON.stringify(doc, null, 2) + '\n');
+  console.log(`added the swarm engine's icon to ${path}`);
+}
+JS
+}
+
 if [ $UNINSTALL = 1 ]; then
+  [ $DRY = 1 ] || programs
   if [ "$(shown)" = swarm ]; then say "switch the window to $BASE"; [ $DRY = 1 ] || app do layout.switch "{\"name\":\"$BASE\"}" >/dev/null; fi
   for t in "${OWN[@]}"; do [ -e "$t" ] && { say "remove $t"; [ $DRY = 1 ] || rm -rf "$t"; }; done
   [ -e "$RECORD" ] && { say "remove $RECORD"; [ $DRY = 1 ] || rm -f "$RECORD"; }
@@ -151,6 +183,7 @@ else {
 }
 JS
 fi
+programs
 for m in "${MODS[@]}"; do app check "$H/mods/$m"; done
 if [ $HAS_SLOT = 1 ]; then
   echo "installed: $BASE shows the swarm bar"
