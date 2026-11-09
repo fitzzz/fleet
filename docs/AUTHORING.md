@@ -392,7 +392,9 @@ command cut off by a shell's time limit loses nothing: run it again.
 - **What it is.** A swarm agent like any other, in its own terminal: `readOnly`, in the asker's working
   folder (its worktree too), on the run's Claude accounts, with the same recovery. It knows only the question.
   Neither vendor's own subagents are used: Claude agents have no `Agent` tool, and Codex agents run with
-  its `multi_agent` features off.
+  its `multi_agent` features off. One route is left open: a Claude skill with `context: fork` may still start
+  an in-process subagent, since the `Skill` tool stays allowed. It would run outside swarm's rows, caps and
+  token counts. This is read in Claude Code's code and has not been exercised (D51).
 - **Depth.** Two levels: the script's agents, then their helpers. A helper cannot ask for one; the request is
   refused at once, judged by which agent's folder it came from.
 - **Slots.** Helpers count toward the run's concurrency and its 1000 agents, and go ahead of the script's
