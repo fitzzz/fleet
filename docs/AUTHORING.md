@@ -68,7 +68,8 @@ your turn. Only with `"notify":false` is nothing typed; then follow it with `cod
 **The request and the summary.** Always pass the person's request, in their own words, with
 `--request "<what they asked>"`; swarm keeps it in `run.json`. The `<swarm:end>` message ends with a line
 asking for the panel summary. After you read the result, run
-`swarm summary <id> "<plain answer to the request>"`, then reply to the person as usual. Until a summary
+`swarm summary <id> --launch <terminal> "<plain answer to the request>"` as that line gives it (`--launch` names the
+launch it answers, so after a resume an answer to the earlier one is refused), then reply to the person as usual. Until a summary
 arrives, or for a run with no lead, the panel shows the script's `report()` text (same rules), else one
 or two short excerpts of the returned value; a stopped or failed run gets swarm's own sentences. Above
 the text, swarm puts one status line such as `Done in 39s · 3 agents · 1 failed`.
@@ -342,8 +343,8 @@ Calls that gave `null` or failed re-run, and so does what follows them in the la
 before those are done, the next resume still re-runs whatever is older than the new answer. To keep this
 working, make prompts a pure function of `args` and earlier results.
 
-A resume whose engine cannot start (its folder is gone, say) leaves the run as it was: its outcome,
-summary and script. A run whose end message is still waiting for you (at a dialog) can be resumed: the
+A resume whose engine cannot start (its folder is gone, say), or that is killed before it starts, leaves
+the run as it was: its outcome, summary and script. A run whose end message is still waiting for you (at a dialog) can be resumed: the
 new launch takes over and sends its own.
 
 A key must not depend on timing, so run concurrent work through `parallel` and `pipeline`. These two

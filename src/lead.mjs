@@ -1,6 +1,6 @@
 // Which model the lead runs, read from the vendor's own records, never from what the lead says, and
 // so which model a workflow's agents get when a call names none. Rules: docs/DESIGN.md, D19.
-import { existsSync, readFileSync, readdirSync, readlinkSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, readdirSync, readlinkSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { hc, hcJson } from './hc.mjs';
 import { claudeProjectsDir, codexSqliteHome, codexThreadId, findClaudeTranscript, findCodexRollout } from './progress.mjs';
@@ -59,24 +59,63 @@ function terminalTree(terminalPids, out = []) {
   return out;
 }
 
-// The last line of `text` holding `marker` that `pick` accepts, read from the end.
-function lastMatch(text, marker, pick) {
-  for (let at = text.lastIndexOf(marker); at >= 0; at = text.lastIndexOf(marker, at - 1)) {
-    const start = text.lastIndexOf('\n', at) + 1;
-    const end = text.indexOf('\n', at);
-    try {
-      const found = pick(JSON.parse(text.slice(start, end < 0 ? undefined : end)));
-      if (found) return found;
-    } catch {}
-    if (start === 0) break;
-    at = start;
+// Read from the end in chunks: a long-lived lead's transcript or rollout can be gigabytes, more than one
+// string can hold (over 512 MiB, measured on this machine up to 1.6 GB). None of the rows read here comes
+// near ROW_LIMIT, so a longer one is skipped rather than held.
+const CHUNK = 1 << 20;
+const ROW_LIMIT = 64 << 20;
+
+// The last line of the file holding one of `markers` that `pick` accepts, or null.
+function lastMatch(path, markers, pick) {
+  let fd;
+  try {
+    fd = openSync(path, 'r');
+  } catch {
+    return null;
   }
-  return null;
+  const accept = (line) => {
+    if (!markers.some((marker) => line.includes(marker))) return null;
+    try {
+      return pick(JSON.parse(line.toString())) || null;
+    } catch {
+      return null;
+    }
+  };
+  try {
+    // `tail` is the part of a line already read whose start is in an earlier chunk.
+    let tail = Buffer.alloc(0);
+    let skipping = false;
+    for (let end = fstatSync(fd).size; end > 0;) {
+      const chunk = Buffer.alloc(Math.min(CHUNK, end));
+      end -= chunk.length;
+      for (let got = 0; got < chunk.length;) {
+        const n = readSync(fd, chunk, got, chunk.length - got, end + got);
+        if (n === 0) return null;
+        got += n;
+      }
+      let stop = chunk.length;
+      for (let nl = chunk.lastIndexOf(10, stop - 1); stop > 0 && nl >= 0; nl = stop > 0 ? chunk.lastIndexOf(10, stop - 1) : -1) {
+        const found = !skipping && accept(Buffer.concat([chunk.subarray(nl + 1, stop), tail]));
+        if (found) return found;
+        skipping = false;
+        tail = Buffer.alloc(0);
+        stop = nl;
+      }
+      if (!skipping) tail = Buffer.concat([chunk.subarray(0, stop), tail]);
+      if (tail.length > ROW_LIMIT) {
+        skipping = true;
+        tail = Buffer.alloc(0);
+      }
+    }
+    return skipping ? null : accept(tail);
+  } finally {
+    closeSync(fd);
+  }
 }
 
-// Claude Code keeps <home>/sessions/<pid>.json for each running process; its transcript's latest
-// assistant row names the model now in use, a /model switch included. "<synthetic>" rows are its own.
-export function claudeModel(pid, claudeHome) {
+// Claude Code keeps <home>/sessions/<pid>.json for each running process. A file left by an earlier
+// process with this pid is not this one's.
+function claudeSession(pid, claudeHome) {
   const path = join(claudeHome, 'sessions', `${pid}.json`);
   if (!existsSync(path)) return null;
   let session;
@@ -85,14 +124,21 @@ export function claudeModel(pid, claudeHome) {
   } catch {
     return null;
   }
-  // A file left by an earlier process with this pid is not this one's.
   if (session.procStart && String(session.procStart) !== startTime(pid)) return null;
+  return { ...session, path };
+}
+
+// The latest assistant row of a Claude Code process's transcript names the model now in use, a /model
+// switch included. "<synthetic>" rows are its own.
+export function claudeModel(pid, claudeHome) {
+  const session = claudeSession(pid, claudeHome);
+  if (!session) return null;
   const transcript = findClaudeTranscript(join(claudeHome, 'projects'), session.sessionId);
-  const model = transcript && lastMatch(readFileSync(transcript, 'utf8'), '"type":"assistant"', (row) => {
+  const model = transcript && lastMatch(transcript, ['"type":"assistant"'], (row) => {
     const m = row.type === 'assistant' ? row.message?.model : null;
     return m && !m.startsWith('<') ? m : null;
   });
-  return { vendor: 'claude', pid, model: model ?? null, source: transcript ?? path };
+  return { vendor: 'claude', pid, model: model ?? null, source: transcript ?? session.path };
 }
 
 // Codex holds its rollout open, and its latest settings or turn context names the model. A lead
@@ -117,13 +163,9 @@ export function codexModel(pid, threadId) {
 
 // The model in a Codex rollout: the later of the last settings row and the last turn context.
 function rolloutModel(rollout) {
-  const text = readFileSync(rollout, 'utf8');
   const fromSettings = (row) => (row.payload?.type === 'thread_settings_applied' ? row.payload.thread_settings?.model : null);
   const fromTurn = (row) => (row.type === 'turn_context' ? row.payload?.model : null);
-  const a = text.lastIndexOf('"thread_settings_applied"');
-  const b = text.lastIndexOf('"turn_context"');
-  return (a > b ? lastMatch(text, '"thread_settings_applied"', fromSettings) ?? lastMatch(text, '"turn_context"', fromTurn)
-    : lastMatch(text, '"turn_context"', fromTurn) ?? lastMatch(text, '"thread_settings_applied"', fromSettings)) ?? null;
+  return lastMatch(rollout, ['"thread_settings_applied"', '"turn_context"'], (row) => fromSettings(row) ?? fromTurn(row));
 }
 
 // Codex runs a lead's shell commands in a sandbox with its own pid namespace, so `swarm run` from a Codex
@@ -216,7 +258,7 @@ export async function codexLeadTerminal({ command, config = {}, env = process.en
     if (record && [record.pid, record.foreground?.pid].some((pid) => ours.includes(pid))) return claimed;
   }
   const rollout = codexRolloutById(thread, codexSqliteHome(config)) ?? (env.CODEX_HOME ? codexRolloutById(thread, env.CODEX_HOME) : null);
-  const prompt = rollout && lastMatch(readFileSync(rollout, 'utf8'), '"UserMessage"', (row) => (row.payload?.item?.type === 'UserMessage' ? row.payload.item.content?.find((part) => part.text)?.text : null));
+  const prompt = rollout && lastMatch(rollout, ['"UserMessage"'], (row) => (row.payload?.item?.type === 'UserMessage' ? row.payload.item.content?.find((part) => part.text)?.text : null));
   const marks = codexLeadMarks(prompt, command);
   const { terminals } = await hcJson(['ls']).catch(() => ({ terminals: [] }));
   const busy = terminals.filter((t) => t.agent === 'codex' && ['working', 'blocked'].includes(t.status));
@@ -244,7 +286,7 @@ function vendorProgram(pid) {
 export function terminalVendor(record, config = {}) {
   const claudeHome = dirname(claudeProjectsDir(config));
   for (const pid of terminalTree([record?.foreground?.pid ?? record?.pid])) {
-    if (claudeModel(pid, claudeHome)) return 'claude';
+    if (claudeSession(pid, claudeHome)) return 'claude';
     if (findCodexRollout(pid)) return 'codex';
     const name = vendorProgram(pid);
     if (name) return name;

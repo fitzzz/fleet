@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { appendFileSync, chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { spawn } from 'node:child_process';
+import { after, test } from 'node:test';
 import * as accounts from '../src/accounts.mjs';
 import { AccountPool, PlanError, accountArgv, accountEnv, checkPlan, defaultPlan, parsePlanFlags, readCatalog, writerLockHeld } from '../src/accounts.mjs';
 import { CODEX_AGENT_INSTRUCTIONS, buildHcRunArgv, buildRunnerArgv, compileSchema, framePrompt, harvestResults, loadConfig, nameWithSuffix, resolveProfile, runnerProvider, terminalName } from '../src/agents.mjs';
@@ -11,7 +12,7 @@ import { Journal, fold, readRows } from '../src/journal.mjs';
 import { codexLeadMarks, leadDefault, pickCodexLead } from '../src/lead.mjs';
 import { Lanes, agentKey, canonicalJson, canonicalOpts } from '../src/keys.mjs';
 import { ScriptError, checkScript, parseScript, renameMeta, scanDeterminism } from '../src/meta.mjs';
-import { buildEnd, deliver, endStatus, modelsLine } from '../src/notify.mjs';
+import { attentionSender, buildEnd, deliver, endStatus, modelsLine } from '../src/notify.mjs';
 import { TranscriptWatch, codexThreadId, findClaudeTranscript, findCodexRollout, parseResetText, processesUnder, toolWorked } from '../src/progress.mjs';
 import { runInSandbox } from '../src/sandbox.mjs';
 import { serializeState } from '../src/state.mjs';
@@ -563,7 +564,19 @@ function deliverCase(rules) {
   const claim = () => JSON.parse(readFileSync(join(dir, 'end.sent'), 'utf8'));
   return { dir, sends, status, claim };
 }
-const LEAD = { get: [{ out: { reported: true } }] };
+// What is typed into a lead must reach Claude Code or Codex (D18): one known by its program name stands in.
+const claudeStandIn = spawn('bash', ['-c', 'exec -a claude sleep 600'], { stdio: 'ignore' });
+after(() => claudeStandIn.kill());
+// Waited for here and not with a top-level await, which would let the tests above run, and this hook, before the rest are known.
+for (let waited = 0; !readFileSync(`/proc/${claudeStandIn.pid}/cmdline`, 'utf8').startsWith('claude\0'); waited += 10) {
+  if (waited > 10000) throw new Error('the Claude Code stand-in did not start');
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+}
+const LEAD_RECORD = { reported: true, pid: process.pid, foreground: { name: 'sleep', argv: ['claude'], pid: claudeStandIn.pid } };
+// Neither: a program with no children, as node, python or psql would be.
+const otherProgram = spawn('sleep', ['600'], { stdio: 'ignore' });
+after(() => otherProgram.kill());
+const LEAD = { get: [{ out: LEAD_RECORD }] };
 
 test('deliver claims once per launch', async () => {
   const { dir, sends, status } = deliverCase(LEAD);
@@ -592,6 +605,60 @@ test('deliver never types into a program that does not report status', async () 
   assert.equal(sends(), 0);
   assert.equal(status().state, 'undelivered');
   assert.match(status().reason, /does not report/);
+});
+
+test('deliver never types into a program that is not Claude Code or Codex, such as a REPL left in the lead terminal', async () => {
+  const { dir, sends, status } = deliverCase({ get: [{ out: { ...LEAD_RECORD, foreground: { name: 'node', argv: ['node'], pid: otherProgram.pid } } }] });
+  await deliver(dir, 't1', { engine: 't9' });
+  assert.equal(sends(), 0);
+  assert.equal(status().state, 'undelivered');
+  assert.match(status().reason, /runs node, not Claude Code or Codex/);
+});
+
+// An agent label has no length limit, and a message over one send never fit a batch: the sender sent
+// nothing, again and again, and no later message went.
+test('an attention message over one send goes cut, once, and the next one follows', async () => {
+  const { dir } = deliverCase(LEAD);
+  const sent = () => (existsSync(join(dir, 'calls.log')) ? readFileSync(join(dir, 'calls.log'), 'utf8') : '').split('\n').filter((l) => l.startsWith('send ')).map((l) => JSON.parse(l.slice(5))[1]);
+  const sender = attentionSender(dir, 't1');
+  const huge = `<swarm:attention agent="${'x'.repeat(150000)}">\nAgent is blocked.\n</swarm:attention>`;
+  sender.tell(huge);
+  for (let waited = 0; sent().length < 1; waited += 20) {
+    assert.ok(waited < 15000, 'nothing was sent');
+    await new Promise((done) => setTimeout(done, 20));
+  }
+  sender.tell('<swarm:attention>the next one</swarm:attention>');
+  for (let waited = 0; sent().length < 2; waited += 20) {
+    assert.ok(waited < 15000, 'the next message was not sent');
+    await new Promise((done) => setTimeout(done, 20));
+  }
+  await new Promise((done) => setTimeout(done, 300));
+  sender.stop();
+  const [first, second, ...more] = sent();
+  assert.deepEqual(more, []);
+  assert.ok(Buffer.byteLength(first) < 100000, String(Buffer.byteLength(first)));
+  assert.ok(first.startsWith('<swarm:attention agent="xxx'));
+  assert.ok(first.endsWith(`... cut: the whole message is in ${join(dir, 'attention.txt')}\n</swarm:attention>`));
+  assert.equal(second, '<swarm:attention>the next one</swarm:attention>');
+  assert.ok(readFileSync(join(dir, 'attention.txt'), 'utf8').includes(huge));
+});
+
+test('an attention message of one line over one send goes cut too', async () => {
+  const { dir } = deliverCase(LEAD);
+  const sent = () => (existsSync(join(dir, 'calls.log')) ? readFileSync(join(dir, 'calls.log'), 'utf8') : '').split('\n').filter((l) => l.startsWith('send ')).map((l) => JSON.parse(l.slice(5))[1]);
+  const sender = attentionSender(dir, 't1');
+  sender.tell('y'.repeat(150000));
+  for (let waited = 0; sent().length < 1; waited += 20) {
+    assert.ok(waited < 15000, 'nothing was sent');
+    await new Promise((done) => setTimeout(done, 20));
+  }
+  await new Promise((done) => setTimeout(done, 300));
+  sender.stop();
+  const [only, ...more] = sent();
+  assert.deepEqual(more, []);
+  assert.ok(Buffer.byteLength(only) < 100000, String(Buffer.byteLength(only)));
+  assert.ok(only.startsWith('yyy'));
+  assert.ok(only.endsWith(`yyy\n... cut: the whole message is in ${join(dir, 'attention.txt')}`));
 });
 
 test('deliver leaves the claim alone when the outbox is gone', async () => {

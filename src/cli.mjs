@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { accessSync, appendFileSync, constants, existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
+import { accessSync, appendFileSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { basename, delimiter, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -245,10 +245,10 @@ async function waitAndPrint(runDir, json) {
 
 // hc types attention and end messages and presses Enter, so into a shell they would run as commands. Only a
 // program that has reported OSC 7501 and is not a shell gets one. A person is told how to follow the run instead.
-async function leadWantsNotice(lead, wait) {
+async function leadWantsNotice(lead, wait, config) {
   if (!lead || wait) return false;
   const record = await hcJson(['get', lead]).catch(() => null);
-  return !record || !notTypable(record);
+  return !record || !notTypable(record, config);
 }
 
 // The lead's model, from its vendor's own records, and what agents that name no model get (D19).
@@ -320,6 +320,11 @@ async function cmdRun(argv) {
     }
   }
 
+  // Read before the run folder is made, so a lead that cannot be read leaves no half-made run behind.
+  const lead = process.env.HC_TERMINAL_ID ?? null;
+  const notify = await leadWantsNotice(lead, o.wait, config);
+  const defaults = await leadDefaults(lead, config);
+
   const id = `wf_${randomBytes(6).toString('hex')}`;
   const runDir = join(runsRoot(), id);
   mkdirSync(join(runDir, 'agents'), { recursive: true, mode: 0o700 });
@@ -331,10 +336,10 @@ async function cmdRun(argv) {
     description: meta.description,
     phases: meta.phases ?? [],
     cwd,
-    lead: process.env.HC_TERMINAL_ID ?? null,
+    lead,
     // The person's own words, as the lead passed them, for the summary the lead writes at the end.
     request: o.request?.trim() || null,
-    notify: await leadWantsNotice(process.env.HC_TERMINAL_ID, o.wait),
+    notify,
     engineTerminal: null,
     pidNamespace: pidNamespace(),
     scriptSha256: createHash('sha256').update(source).digest('hex'),
@@ -347,7 +352,7 @@ async function cmdRun(argv) {
     ...checked,
     stallMs,
     toolStallMs,
-    ...(await leadDefaults(process.env.HC_TERMINAL_ID, config)),
+    ...defaults,
   };
   run.agentDefaults = describeDefaults(run);
   run.notice = launchNotice(run);
@@ -389,10 +394,68 @@ async function cmdResume(argv) {
 
 // What a resume replaces or removes: one end message per launch, and stale control lines must not replay.
 const RESET_ON_RESUME = ['end.sent', 'end.txt', 'result.json', 'summary.json', 'control.jsonl', 'state.json'];
+// The files a resume changes, as they were before it, kept on disk until its engine holds the run: a resume
+// killed in between (SIGKILL, a crash) cannot put the run back itself, and whoever finds it then can.
+// run.json comes last: a resume rewrites it first, naming no engine, and it is put back last, so while it
+// names no engine a put-back is still due.
+const RESUME_UNDO = 'resume.undo';
+const RESUME_KEPT = ['script.js', ...RESET_ON_RESUME, 'run.json'];
+
+function keepForUndo(runDir) {
+  const tmp = join(runDir, `${RESUME_UNDO}.tmp`);
+  rmSync(tmp, { recursive: true, force: true });
+  mkdirSync(tmp, { mode: 0o700 });
+  for (const name of RESUME_KEPT) if (existsSync(join(runDir, name))) copyFileSync(join(runDir, name), join(tmp, name));
+  rmSync(join(runDir, RESUME_UNDO), { recursive: true, force: true });
+  renameSync(tmp, join(runDir, RESUME_UNDO));
+}
+
+function putBack(runDir) {
+  const kept = join(runDir, RESUME_UNDO);
+  for (const name of RESUME_KEPT) {
+    const path = join(runDir, name);
+    if (!existsSync(join(kept, name))) {
+      rmSync(path, { force: true });
+      continue;
+    }
+    copyFileSync(join(kept, name), `${path}.undo.tmp`);
+    renameSync(`${path}.undo.tmp`, path);
+  }
+  rmSync(kept, { recursive: true, force: true });
+}
+
+// Only under the resume lock. An engine that has recorded itself, or holds the run, did start: then the
+// copy is no longer needed. Otherwise the resume died before its engine started, and the run goes back.
+function settleUndo(runDir) {
+  if (readJson(join(runDir, 'run.json'))?.engineTerminal || lockOwner(runDir)) rmSync(join(runDir, RESUME_UNDO), { recursive: true, force: true });
+  else putBack(runDir);
+}
+
+// Left alone while a resume is still going (it holds the resume lock), and from another pid namespace (a
+// Codex lead's sandbox), which cannot tell a live resume from a dead one and cannot write here anyway.
+function undoLostResume(runDir) {
+  if (!existsSync(join(runDir, RESUME_UNDO))) return;
+  const launchedIn = readJson(join(runDir, 'run.json'))?.pidNamespace;
+  if (launchedIn && launchedIn !== pidNamespace()) return;
+  try {
+    takeLock(runDir, 'resume.lock');
+  } catch {
+    return;
+  }
+  try {
+    settleUndo(runDir);
+  } catch {
+    // Done again by the next reader.
+  } finally {
+    releaseLock(runDir, 'resume.lock');
+  }
+}
 
 async function relaunch(runDir, o) {
   const owner = lockOwner(runDir);
   if (owner) fail(`run ${o._[0]} is held by a live engine (pid ${owner.pid}). Stop it first: swarm stop ${o._[0]}`);
+  // An earlier resume that died before its engine started: this one starts from the run as it was before it.
+  if (existsSync(join(runDir, RESUME_UNDO))) settleUndo(runDir);
   const run = readJson(join(runDir, 'run.json'));
   const scriptPath = join(runDir, 'script.js');
   // Every check comes before anything in the run folder changes, so a refused resume changes nothing.
@@ -414,7 +477,7 @@ async function relaunch(runDir, o) {
   run.stallMs = stallOption() ?? run.stallMs;
   run.toolStallMs = toolStallOption() ?? run.toolStallMs;
   run.lead = process.env.HC_TERMINAL_ID ?? run.lead;
-  run.notify = await leadWantsNotice(run.lead, o.wait);
+  run.notify = await leadWantsNotice(run.lead, o.wait, config);
   // The launch's default stays whatever the lead runs now: it is in the key of every agent that names no
   // model, so a new one would run and pay for the whole fleet again (D19).
   const now = await leadDefaults(run.lead, config);
@@ -427,23 +490,20 @@ async function relaunch(runDir, o) {
   run.notice = launchNotice(run, 'resumed');
   // Kept until the new engine holds the run: one that does not start leaves the run as it was, its outcome,
   // summary and script included, not a completed run turned failed.
-  const names = ['run.json', 'script.js', ...RESET_ON_RESUME];
-  const earlier = new Map(names.map((name) => [name, existsSync(join(runDir, name)) ? readFileSync(join(runDir, name)) : null]));
-  const undo = () => {
-    for (const [name, content] of earlier) {
-      if (content === null) rmSync(join(runDir, name), { force: true });
-      else writeFileSync(join(runDir, name), content, { mode: 0o600 });
-    }
-  };
-  if (source !== null) writeFileSync(scriptPath, source, { mode: 0o600 });
+  keepForUndo(runDir);
   writeJsonAtomic(join(runDir, 'run.json'), run);
+  if (source !== null) writeFileSync(scriptPath, source, { mode: 0o600 });
   for (const name of RESET_ON_RESUME) rmSync(join(runDir, name), { force: true });
-  return { run, terminal: await launchEngine(runDir, run, undo) };
+  const terminal = await launchEngine(runDir, run, () => putBack(runDir));
+  rmSync(join(runDir, RESUME_UNDO), { recursive: true, force: true });
+  return { run, terminal };
 }
 
 // What a run looks like now, including a dead engine that never wrote its end.
 function describe(runDir) {
+  undoLostResume(runDir);
   const run = readJson(join(runDir, 'run.json'));
+  const summary = readJson(join(runDir, 'summary.json'));
   const outcome = readJson(join(runDir, 'result.json'));
   const state = readJson(join(runDir, 'state.json')) ?? {
     v: 1, runId: run.id, name: run.name, description: run.description, status: outcome?.status ?? 'running', startedAt: null, endedAt: null,
@@ -458,7 +518,8 @@ function describe(runDir) {
     ...(lost ? { status: 'killed', error: ENGINE_LOST } : {}),
     notice: run.notice ?? null,
     request: run.request ?? null,
-    summary: readJson(join(runDir, 'summary.json'))?.text ?? null,
+    // One written for an earlier launch is not this launch's answer. One from before summaries named their launch has no launch field.
+    summary: summary && (!('launch' in summary) || summary.launch === run.engineTerminal) ? summary.text : null,
     engineAlive: engineHeld(runDir),
     runDir,
     end: endStatus(runDir, run),
@@ -493,12 +554,16 @@ function renderRun(view) {
 const SUMMARY_SOFT = 400;
 
 // The lead's plain answer to the person's request, which the panel shows as the run's result.
+// The end message names its launch (--launch, its engine's terminal): a lead still answering the end of
+// an earlier launch after a resume would otherwise put that launch's answer on the resumed run.
 function cmdSummary(argv) {
-  const o = args(argv, { json: { type: 'boolean' } }, 2);
+  const o = args(argv, { json: { type: 'boolean' }, launch: { type: 'string' } }, 2);
   const runDir = runDirOf(o._[0]);
   const text = o._[1].trim();
   if (!text) fail('swarm summary: the summary is empty');
-  writeJsonAtomic(join(runDir, 'summary.json'), { text, at: Date.now(), by: process.env.HC_TERMINAL_ID ?? null });
+  const launch = readJson(join(runDir, 'run.json')).engineTerminal ?? null;
+  if (o.launch !== undefined && o.launch !== launch) fail(`swarm summary: run ${o._[0]} was resumed after the launch this summary answers (${o.launch}), so it was not kept. Write one when the resumed run's <swarm:end> arrives.`);
+  writeJsonAtomic(join(runDir, 'summary.json'), { text, at: Date.now(), by: process.env.HC_TERMINAL_ID ?? null, launch });
   const sentences = text.split(/[.!?](\s|$)/).filter((s) => s.trim()).length;
   const long = text.length > SUMMARY_SOFT || sentences > 4;
   if (long) process.stderr.write(`swarm summary: kept, but it is ${text.length} characters and ${sentences} sentences. The panel summary should be a few short sentences: the answer to the request and the details that matter.\n`);
@@ -559,6 +624,7 @@ async function cmdWatch(argv) {
 function cmdResult(argv) {
   const o = args(argv, {}, 1);
   const runDir = runDirOf(o._[0]);
+  undoLostResume(runDir);
   const result = readJson(join(runDir, 'result.json'));
   if (!result) fail(`run ${o._[0]} has no result yet. See: swarm status ${o._[0]}`);
   if (result.value !== null) process.stdout.write(`${typeof result.value === 'string' ? result.value : JSON.stringify(result.value, null, 2)}\n`);
@@ -575,18 +641,22 @@ async function cmdStop(argv) {
   const runDir = runDirOf(o._[0]);
   // Once the outcome is written there is nothing left to stop: the engine is only telling the lead, and
   // killing it then can make the watcher type the same end message again.
-  const ended = () => engineLost(runDir) || existsSync(join(runDir, 'result.json'));
+  // A resume that died before its engine started is put back first: its run.json names no engine to wait for.
+  const ended = () => {
+    undoLostResume(runDir);
+    return engineLost(runDir) || existsSync(join(runDir, 'result.json'));
+  };
   // The watcher normally has this done already. With --keep-agents nothing else ends these.
   if (engineLost(runDir)) await sweep(runDir, readJson(join(runDir, 'run.json')).engineTerminal);
   if (!ended()) {
     // Also covers a stop right after launch: the engine reads this file before it runs the script.
     appendControl(runDir, { op: 'stop' });
     // The engine ends agents itself. If its loop does not answer (a script spinning) hc kill reaches it
-    // with signals, then SIGKILL.
+    // with signals, then SIGKILL, every 5 s of waiting, since a wedged hc is given up on after a while.
     for (let waited = 0; !ended(); waited += 100) {
       const engine = readJson(join(runDir, 'run.json')).engineTerminal;
       // Null only while a launch is still waiting for its engine, which then reads the stop or is reported.
-      if (waited === 5000 && engine) await hc(['kill', engine]).catch(() => {});
+      if (waited > 0 && waited % 5000 === 0 && engine) await hc(['kill', engine], { limitMs: CONTROL_LIMIT_MS }).catch(() => {});
       await sleep(100);
     }
   }
@@ -610,9 +680,10 @@ async function cmdRerun(argv) {
     throw e;
   });
   if (record.state !== 'live') refuse(`its lead terminal ${run.lead} has finished`);
-  const why = notTypable(record);
+  const config = loadConfig(run.configPath);
+  const why = notTypable(record, config);
   if (why) refuse(why);
-  const vendor = terminalVendor(record, loadConfig(run.configPath));
+  const vendor = terminalVendor(record, config);
   if (!vendor) refuse(`the lead terminal ${run.lead} runs ${record.foreground?.name ?? 'a program'}, not Claude Code or Codex, so nothing was typed into it`);
   const waiting = () => refuse(`its lead ${run.lead} is waiting for an answer. Answer it, then re-run`);
   // hc send refuses a blocked program, but hc keys does not, and a key could answer its dialog.
@@ -629,7 +700,7 @@ async function cmdRerun(argv) {
     // From here `/swarm ` sits in the input box, where it would start the skill with the person's next
     // message. So its request goes after it whatever happens meanwhile: a lead that has turned blocked is
     // waited out, as for the end message, and only a lead that can take no text at all ends it.
-    const outcome = await sendToLead(run.lead, () => run.request, () => true);
+    const outcome = await sendToLead(run.lead, () => run.request, () => true, { config });
     if (outcome.state !== 'delivered') fail(`cannot re-run ${id}: the request was not sent (${outcome.reason}), but "/swarm " was typed into ${run.lead} and is still in its input box: clear it before typing there`);
   } else {
     // hc pastes the text in one bracketed paste and then presses Enter once, so a request of several lines is one message.
@@ -763,7 +834,7 @@ const USAGE = `swarm ${VERSION}: dynamic workflows for herdr-core, any agent
   swarm status <runId> [--json]
   swarm watch <runId>
   swarm result <runId>
-  swarm summary <runId> <text>        the lead's plain answer to the request, shown in the panel
+  swarm summary <runId> [--launch T] <text>   the lead's plain answer to the request, shown in the panel
   swarm stop <runId>
   swarm rerun <runId> [--json]        send the run's request to its lead again (/swarm or $swarm)
   swarm skip <runId> <index>

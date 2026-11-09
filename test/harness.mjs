@@ -1,7 +1,7 @@
 // Shared by the end-to-end tests. Refuses to run outside the isolated core made by test/run.mjs.
 import { execFile, execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -224,8 +224,17 @@ export async function startVendorLead(p, as, steps) {
   return (await hcJson(['run', '--bg', '--no-notify', '--cwd', p.work, '--', ...argv])).address;
 }
 
-export const startLead = async (p, steps, name = `lead-${process.pid}-${serial++}`) => {
-  const out = await hcJson(['run', '--bg', '--no-notify', '--name', name, '--cwd', p.work, '--', process.execPath, FAKE, promptFor(steps)]);
+// A lead swarm types into: node run as `claude`, known by its program name as a Claude Code with no record
+// here is (terminalVendor). Through a link, not a shell's `exec -a`: hc notices a new foreground a moment
+// late, and until then it would read as that shell. `plain` is the fake agent as itself, a program that
+// reports status but is neither CLI (D18).
+export const startLead = async (p, steps, { name = `lead-${process.pid}-${serial++}`, plain = false } = {}) => {
+  const claude = join(p.dir, 'bin', 'claude');
+  if (!plain && !existsSync(claude)) {
+    mkdirSync(dirname(claude), { recursive: true });
+    symlinkSync(process.execPath, claude);
+  }
+  const out = await hcJson(['run', '--bg', '--no-notify', '--name', name, '--cwd', p.work, '--', plain ? process.execPath : claude, FAKE, promptFor(steps)]);
   return out.address;
 };
 // The last thing a launch does, after every agent of it has been ended and every send to the lead has

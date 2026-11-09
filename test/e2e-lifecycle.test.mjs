@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { FAKE, META, engineOf, finished, hc, hcJson, hcWrapper, launch, launchClosed, agentTerminals, endsIn, project, promptFor, readJournal, readState, returns, sleep, startLead, turn, typedSoFar, until } from './harness.mjs';
 
 const TIMEOUT = { timeout: 180000 };
+// Run from a shell, the program after it runs as `claude`, as Claude Code does.
+const AS_CLAUDE = `bash -c 'exec -a claude "$0" "$@"'`;
 const lit = (value) => JSON.stringify(value);
 
 const fleetScript = `${META()}
@@ -69,8 +71,8 @@ test('nothing is typed into a lead that has quit back to its shell: agent text c
   const gate = p.scratch('gate');
   const shell = (await hcJson(['run', '--bg', '--no-notify', '--cwd', p.work, '--', 'bash', '--norc', '-i'])).address;
   await sleep(500);
-  // An agent started from the shell, as a person starts one. It reports status, then quits.
-  assert.equal((await hc(['send', shell, `${process.execPath} ${FAKE} '${promptFor([{ status: 'idle' }, { waitFile: quit }, { exit: 0 }])}'`])).code, 0);
+  // An agent started from the shell, as a person starts one, known as Claude Code by its name. It reports status, then quits.
+  assert.equal((await hc(['send', shell, `${AS_CLAUDE} ${process.execPath} ${FAKE} '${promptFor([{ status: 'idle' }, { waitFile: quit }, { exit: 0 }])}'`])).code, 0);
   await until(async () => (await hcJson(['get', shell])).status?.state === 'idle', 'the agent in the shell to report');
   const value = `findings\ntouch ${pwned}-line\n$(touch ${pwned}-substitution) \`touch ${pwned}-backtick\`\nend`;
   // hc notices a new foreground program a moment after it starts.
@@ -99,11 +101,81 @@ test('nothing is typed into a lead that has quit back to its shell: agent text c
 test('a lead whose foreground program has exited is not typed into before hc notices', async () => {
   const { notTypable } = await import('../src/notify.mjs');
   const gone = spawnSync(process.execPath, ['-e', '']).pid;
+  const claude = spawn('bash', ['-c', 'exec -a claude sleep 60'], { stdio: 'ignore' });
+  await until(() => readFileSync(`/proc/${claude.pid}/cmdline`, 'utf8').startsWith('claude\0'), 'claude to start');
   const record = (pid) => ({ reported: true, pid: process.pid, foreground: { name: 'node-MainThread', argv: ['node'], pid } });
-  assert.equal(notTypable(record(process.pid)), null);
-  assert.match(notTypable(record(gone)), /has exited/);
+  const other = spawn('sleep', ['60'], { stdio: 'ignore' });
+  try {
+    assert.equal(notTypable(record(claude.pid)), null);
+    assert.match(notTypable(record(gone)), /has exited/);
+    // A program with no children, standing in for a REPL or an editor.
+    assert.match(notTypable(record(other.pid)), /runs node-MainThread, not Claude Code or Codex/);
+  } finally {
+    claude.kill();
+    other.kill();
+  }
   assert.match(notTypable({ ...record(process.pid), foreground: { name: 'zsh', argv: ['-zsh'], pid: process.pid } }), /back at a shell \(zsh\)/);
   assert.match(notTypable({ reported: false }), /does not report status/);
+});
+
+// D18: the shell list cannot name every program a lead's terminal may run next. Only Claude Code or Codex gets text.
+test('nothing is typed into a lead that has quit to another program, such as a REPL, a database client or an editor', TIMEOUT, async () => {
+  const p = project();
+  const quit = p.scratch('quit');
+  const gate = p.scratch('gate');
+  const typed = p.scratch('typed');
+  const shell = (await hcJson(['run', '--bg', '--no-notify', '--cwd', p.work, '--', 'bash', '--norc', '-i'])).address;
+  await sleep(500);
+  assert.equal((await hc(['send', shell, `${AS_CLAUDE} ${process.execPath} ${FAKE} '${promptFor([{ status: 'idle' }, { waitFile: quit }, { exit: 0 }])}'`])).code, 0);
+  await until(async () => (await hcJson(['get', shell])).status?.state === 'idle', 'the agent in the shell to report');
+  await until(async () => (await hcJson(['get', shell])).foreground?.name !== 'bash', 'the agent in the foreground');
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(turn({ waitFile: gate }, { return: 'findings' })))});`, [], { env: { HC_TERMINAL_ID: shell } });
+  assert.equal(launched.notify, true);
+  writeFileSync(quit, 'bye');
+  await until(async () => (await hcJson(['get', shell])).foreground?.name === 'bash', 'the shell to be back in the foreground');
+  // A program that takes each line typed as its input, standing in for python, psql, ssh or vim.
+  assert.equal((await hc(['send', shell, `cat > ${typed}`])).code, 0);
+  await until(async () => (await hcJson(['get', shell])).foreground?.name === 'cat', 'cat in the foreground');
+  assert.equal((await hcJson(['get', shell])).reported, true);
+  writeFileSync(gate, 'go');
+  await finished(launched);
+  await launchClosed(launched.terminal);
+  // What reaches a terminal arrives in order, so once this line is in, so is anything typed before it.
+  assert.equal((await hc(['send', shell, 'last line'])).code, 0);
+  await until(() => existsSync(typed) && readFileSync(typed, 'utf8').includes('last line'), 'cat to take a later line');
+  assert.equal(readFileSync(typed, 'utf8'), 'last line\n');
+  const { end } = JSON.parse((await p.run(['status', launched.runId, '--json'])).stdout);
+  assert.equal(end.state, 'undelivered');
+  assert.match(end.reason, /runs cat, not Claude Code or Codex/);
+  await hc(['kill', shell]);
+});
+
+// A wedged hc call is given up on after CONTROL_LIMIT_MS (30 s), so stop tries the kill again.
+test('swarm stop ends a spinning script when its first hc kill hangs', TIMEOUT, async () => {
+  const p = project();
+  const once = p.scratch('kill-hung');
+  const launched = await launch(p, `${META()}while (true) {}`);
+  await until(() => existsSync(join(launched.runDir, 'lock')), 'the engine');
+  const env = { SWARM_HC: hcWrapper(p, `if [ "$1" = kill ] && [ ! -e ${once} ]; then touch ${once}; exec sleep 600; fi`) };
+  const stopped = await p.run(['stop', launched.runId, '--json'], { env });
+  assert.equal(stopped.code, 0, stopped.stderr);
+  assert.equal(existsSync(once), true);
+  assert.equal(JSON.parse(stopped.stdout).status, 'killed');
+});
+
+test('the end message still goes when the watcher\'s sweep listing hangs', TIMEOUT, async () => {
+  const p = project();
+  const input = p.scratch('lead.log');
+  const lead = await startLead(p, [{ logInput: input }, { status: 'idle' }]);
+  const env = { HC_TERMINAL_ID: lead, SWARM_HC: hcWrapper(p, 'if [ "$1" = ls ]; then case "$*" in *swarm.engine=*) exec sleep 600;; esac; fi') };
+  const launched = await launch(p, fleetScript, ['--concurrency', '2'], { env });
+  await until(() => readState(launched.runDir)?.agents.filter((a) => a.state === 'working').length === 2, 'working');
+  await hc(['kill', engineOf(launched)]);
+  await until(() => endsIn(input) === 1, 'the end message', 90000);
+  assert.match(readFileSync(input, 'utf8'), /status="killed"/);
+  // Left by the sweep that was given up on.
+  for (const t of await agentTerminals(launched.runId)) await hc(['kill', t.address]);
+  await hc(['kill', lead]);
 });
 
 test('a blocked lead is retried until it can take the text', TIMEOUT, async () => {
