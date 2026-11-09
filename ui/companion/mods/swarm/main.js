@@ -45,6 +45,8 @@ const UNLIT = "38"; // 0.22 opacity, as a hex alpha
 // theme's foreground: white on dark, as OpenAI draws it (Fitz, 2026-11-09), not the model's grey.
 const VENDOR_ICON = { claude: { image: "icons/claude.svg" }, codex: { mark: "mods/swarm/openai.svg" } };
 const ICON_PX = 13;
+// A glyph drawn only to take up its width, so a helper's row lines up with its agent's.
+const CLEAR = "#00000000";
 // Beside the vendor's icon the vendor's name says nothing (Fitz, 2026-11-09), so the model shows as its
 // name and version: claude-opus-5-5 -> "opus 5.5", gpt-6.1-sol -> "sol 6.1". Anything else stays as given.
 const shortModel = (model) => {
@@ -107,6 +109,10 @@ const ago = (ms) => {
   if (s < 3600) return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`;
   return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
 };
+// Tokens in short (D51): 940, 8.4k, 154k, 1.2M. Claude Code's count: each agent's latest context plus its output.
+const short = (n, unit, size) => `${(n / size).toFixed(n < 10 * size ? 1 : 0).replace(/\.0$/, "")}${unit}`;
+const tokenText = (n) => (n === null || n === undefined ? "" : n < 1000 ? String(n) : n < 999500 ? short(n, "k", 1000) : short(n, "M", 1e6));
+
 // For a run with neither a lead's summary nor a report(): at most two short plain excerpts of the
 // value, from summary, answer or fix fields at the shallowest depth that has any, each led by where it
 // sits ("Claude · ..."). Values as returned: no verdict is guessed.
@@ -171,6 +177,8 @@ export default class Companion extends View {
     this.k = 1;
     // Phases opened or closed by hand, per run: { [id]: { [title]: open } }. The rest follow their agents.
     this.phaseOpen = {};
+    // Agents whose helpers are shown, per run: { [id]: { [index]: true } }. Folded until clicked (D51).
+    this.helpersOpen = {};
     // Runs whose full result is open under the card.
     this.viewing = {};
     // The height last asked of the layout, the one waiting to be asked, and when the last ask went out.
@@ -545,7 +553,10 @@ export default class Companion extends View {
       .child(text);
   }
 
-  agentRow(t, id, s, a, last, showTier) {
+  // A helper's row (D51) sits under its agent's: `under` is whether that agent is the last in its phase, so its
+  // trunk shows or not. Its own branch and mark share the label's column, which keeps every other column in line.
+  agentRow(t, id, s, a, last, showTier, { helpers = [], under = null } = {}) {
+    const nested = under !== null;
     const live = LIVE_ROW.has(a.state) && a.terminal && !FINAL.has(s.status);
     const blocked = a.state === "blocked";
     const flag = s.logs.filter((l) => l.message.startsWith(`${a.label}: flagged:`)).at(-1);
@@ -561,6 +572,9 @@ export default class Companion extends View {
     const message = blocked ? "" : ENDED_ROW.has(a.state) ? (a.resultKind === "text" ? (a.resultPreview ?? "").split("\n")[0] : "") : a.state === "failed" ? "" : a.statusMsg;
     const word = blocked ? "needs you" : a.state === "returned" || a.state === "cached" ? "done" : a.state;
     const trunk = last ? "   " : "│  ";
+    // The agent's trunk in the same glyphs as "├─", so the column is as wide.
+    const outer = () => h_flex().flex_none().child(div().text_color(under ? CLEAR : t.border).child("│")).child(div().text_color(CLEAR).child("─"));
+    const shown = Boolean(this.helpersOpen[id]?.[a.index]);
     const line = h_flex()
       .id(`row-${id}-${a.index}`)
       .h(21 * this.k)
@@ -569,16 +583,33 @@ export default class Companion extends View {
       .items_center()
       .when(blocked, (el) => el.bg(t.blocked + "1f"))
       .when(Boolean(live), (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)).on_click(() => run("terminal.peek", { terminal: this.address(id, a.terminal) })))
-      .child(div().flex_none().text_color(t.border).child(last ? "└─" : "├─"))
-      .child(h_flex().flex_none().gap(MARK_GAP).items_center()
-        .child(this.glyph(t, a.state))
-        .child(div().w(140).flex_none().truncate().text_color(t.foreground).when(blocked, (el) => el.font_bold()).child(a.label)))
+      .child(nested ? outer() : div().flex_none().text_color(t.border).child(last ? "└─" : "├─"))
+      .child(nested
+        ? h_flex().id(`name-${id}-${a.index}`).w(MARK_W + MARK_GAP + 140).flex_none().gap(MARK_GAP).items_center().tooltip(a.label)
+          .child(div().flex_none().text_color(t.border).child(last ? "└─" : "├─"))
+          .child(this.glyph(t, a.state))
+          .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).when(blocked, (el) => el.font_bold()).child(a.label.slice(a.label.lastIndexOf("/") + 1)))
+        : h_flex().flex_none().gap(MARK_GAP).items_center()
+          .child(this.glyph(t, a.state))
+          .child(div().w(140).flex_none().truncate().text_color(t.foreground).when(blocked, (el) => el.font_bold()).child(a.label)))
       .child(div().w(80).flex_none().text_color(blocked ? t.blocked : a.state === "failed" ? t.ansi1 : t.dim).child(word))
       .child(this.runner(t, a))
       // The word sits closer to its bars than the row's 10 px gap (Fitz, 2026-11-09).
       .child(h_flex().flex_none().gap(5).items_center().child(this.effort(t, a)).child(this.effortWord(t, a)))
       .child(this.account(t, a))
       .when(showTier, (el) => el.child(this.tier(t, a)))
+      // Its own tokens and time, a helper's not included, in columns of their own (D51). Blank until known.
+      .child(div().w(44).flex_none().truncate().text_color(t.dim).child(tokenText(a.tokens)))
+      .child(div().w(60).flex_none().truncate().text_color(t.dim).child(a.startedAt ? ago((a.endedAt ?? Date.now()) - (a.firstStartedAt ?? a.startedAt)) : ""))
+      // Its helpers fold behind a count with the phases' chevron, closed until clicked.
+      .when(helpers.length > 0, (el) => el.child(h_flex().id(`helpers-${id}-${a.index}`).flex_none().gap(4).items_center().cursor_pointer()
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          this.helpersOpen[id] = { ...this.helpersOpen[id], [a.index]: !shown };
+          cx.notify();
+        })
+        .child(div().flex_none().text_color(t.dim).child(`+${helpers.length} helper${helpers.length === 1 ? "" : "s"}`))
+        .child(svg(`mods/workspace-chrome/chevron-${shown ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.muted))))
       .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(message ?? ""))
       .when(Boolean(live), (el) => el.child(div().flex_none().text_size(11 * this.k).text_color(blocked ? t.blocked : t.dim).child(`${a.terminal} ▸`)));
     const extra = why.map((w, i) =>
@@ -588,8 +619,9 @@ export default class Companion extends View {
         .gap(10)
         .items_center()
         .when(blocked, (el) => el.bg(t.blocked + "1f"))
-        .child(div().flex_none().text_color(t.border).child(trunk))
+        .child(nested ? outer() : div().flex_none().text_color(t.border).child(trunk))
         .child(h_flex().flex_1().min_w(0).gap(MARK_GAP).items_center()
+          .when(nested, (el) => el.child(div().flex_none().text_color(t.border).child(trunk)))
           .child(div().w(MARK_W).flex_none())
           .child(div().flex_1().min_w(0).truncate().text_color(w.color).child(w.text)))
         .when(i === 0 && blocked, (el) =>
@@ -598,7 +630,8 @@ export default class Companion extends View {
         .when(i === why.length - 1 && a.state === "error" && !FINAL.has(s.status), (el) =>
           el.child(this.button(t, `retry-${id}-${a.index}`, "Retry", null, (cx) => this.swarm(id, ["retry", bare(id), String(a.index)], null, cx)))),
     );
-    return [line, ...extra];
+    const below = shown ? helpers.flatMap((h, i) => this.agentRow(t, id, s, h, i === helpers.length - 1, showTier, { under: last })) : [];
+    return [line, ...extra, ...below];
   }
 
   // A phase is open while any of its agents can still move, and folds to its summary row once all have
@@ -613,10 +646,13 @@ export default class Companion extends View {
   tree(t, id, s) {
     const groups = phaseTitles(s);
     const showTier = s.agents.some((a) => this.tierShown(a));
+    // Helpers go under the agent that asked for them, not in their phase's list. One whose agent's row was trimmed stands alone.
+    const shown = new Set(s.agents.map((a) => a.index));
+    const helpersOf = (a) => s.agents.filter((h) => h.parent === a.index);
     const out = [];
     for (const title of groups) {
       const phase = s.phases.find((p) => p.title === title);
-      const rows = s.agents.filter((a) => (a.phase ?? "") === title);
+      const rows = s.agents.filter((a) => (a.phase ?? "") === title && !shown.has(a.parent));
       const done = rows.filter((a) => ENDED_ROW.has(a.state)).length;
       const failed = rows.filter((a) => a.state === "failed").length;
       // A stopped or failed run leaves phases the engine calls done with agents that never finished.
@@ -643,7 +679,7 @@ export default class Companion extends View {
           .when(failed > 0, (el) => el.child(div().flex_none().text_color(t.dim).child("·")).child(div().flex_none().text_color(t.ansi1).child(`${failed} failed`)))
           .when(rows.length > 0, (el) => el.child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.muted))),
       );
-      if (open) rows.forEach((a, i) => out.push(...this.agentRow(t, id, s, a, i === rows.length - 1, showTier)));
+      if (open) rows.forEach((a, i) => out.push(...this.agentRow(t, id, s, a, i === rows.length - 1, showTier, { helpers: helpersOf(a) })));
     }
     return out;
   }
@@ -670,6 +706,8 @@ export default class Companion extends View {
       div().flex_none().text_color(AUTO_MODE_YELLOW).child(s.name),
       div().flex_none().text_color(color).child(busy ? `${busy}…` : word),
       div().flex_none().text_color(t.dim).child(elapsed),
+      // Every agent's tokens, helpers included (D51).
+      s.tokens ? div().flex_none().text_color(t.dim).child(tokenText(s.tokens)) : null,
       div().flex_none().text_color(t.dim).child(who),
       ...tally,
     ];

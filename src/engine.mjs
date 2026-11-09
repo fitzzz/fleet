@@ -108,6 +108,9 @@ const countRows = () => {
   return counts;
 };
 
+// Every agent's tokens added up, helpers included, as Claude Code's totalTokens is; null while none is known.
+const totalTokens = () => fleet.recs.reduce((sum, { row }) => (row.tokens === null ? sum : (sum ?? 0) + row.tokens), null);
+
 const state = new StateWriter(file('state.json'), () => ({
   v: 1,
   runId: run.id,
@@ -123,6 +126,7 @@ const state = new StateWriter(file('state.json'), () => ({
   error: scriptError,
   resultPreview,
   counts: countRows(),
+  tokens: totalTokens(),
   phases: phases.map((p) => ({ ...p })),
   agents: fleet.recs.map(({ row }) => ({ ...row })),
   logs: [...logs],
@@ -189,6 +193,7 @@ function writeOutcome(finalStatus, value, error) {
     skipped: counts.skipped,
     stopped: counts.stopped,
     cached: counts.cached,
+    tokens: totalTokens(),
     duration_ms: endedAt - startedAt,
   };
   // failures has a parallel()/pipeline() slot's echo of an agent's failure; distinctFailures lists each once.
@@ -296,10 +301,11 @@ watch(runDir, (_, name) => {
 readControl();
 
 // A failed agent inside parallel() or pipeline() has two rows in the end message, its own and the
-// slot's. failures() gives the script one, in an order that does not depend on who finished first.
+// slot's. failures() gives the script one, in an order that does not depend on who finished first. A
+// helper's failure went to the agent that asked for it, not to the script, so it is left out (D51).
 const echoes = new WeakSet();
 const scriptFailures = () => fleet.failures
-  .filter((f) => !echoes.has(f))
+  .filter((f) => !echoes.has(f) && !f.helper)
   .map(({ label, reason }) => ({ label, reason }))
   .sort((a, b) => a.label.localeCompare(b.label, 'en', { numeric: true }) || (a.reason < b.reason ? -1 : a.reason > b.reason ? 1 : 0));
 

@@ -195,6 +195,9 @@ export class TranscriptWatch {
   // Rows that say the agent did something. Codex asking about a command again is not one.
   work = 0;
   outputTokens = null;
+  // The tokens of this conversation's latest response, as Claude Code counts an agent's: all of its input, cache
+  // included, plus its output. So about the conversation's size, not what it has spent. Null until a response.
+  contextTokens = null;
   apiError = null;
   signal = null;
   fullWindow = null;
@@ -296,6 +299,8 @@ export class TranscriptWatch {
       if (message?.id && typeof tokens === 'number') {
         this.#messageTokens.set(message.id, tokens);
         this.outputTokens = [...this.#messageTokens.values()].reduce((sum, n) => sum + n, 0);
+        const { input_tokens: input = 0, cache_creation_input_tokens: written = 0, cache_read_input_tokens: read = 0 } = message.usage;
+        this.contextTokens = input + written + read + tokens;
       }
       for (const block of Array.isArray(message?.content) ? message.content : []) {
         if (block?.type === 'tool_use' && block.id) this.tools.add(block.id);
@@ -339,6 +344,9 @@ export class TranscriptWatch {
       else if (payload.type === 'token_count') {
         const tokens = payload.info?.total_token_usage?.output_tokens;
         if (typeof tokens === 'number') this.outputTokens = tokens;
+        // Codex's input_tokens already holds the cached part, so total_tokens is input plus output.
+        const last = payload.info?.last_token_usage?.total_tokens;
+        if (typeof last === 'number') this.contextTokens = last;
         this.#codexLimit(payload.rate_limits);
       }
     }

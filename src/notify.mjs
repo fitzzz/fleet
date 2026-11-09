@@ -69,7 +69,7 @@ export function buildEnd({ run, runDir, status, value, error, failures, usage, m
   }
   const closing = [
     // Only what happened: a problem that did not is not reported (Fitz, 2026-11-06).
-    `<usage ${['agents', 'done', 'failed', 'skipped', 'stopped', 'cached'].filter((k) => k === 'agents' || usage[k]).map((k) => `${k}="${usage[k]}"`).join(' ')} duration_ms="${usage.duration_ms}"/>`,
+    `<usage ${['agents', 'done', 'failed', 'skipped', 'stopped', 'cached', 'tokens'].filter((k) => k === 'agents' || usage[k]).map((k) => `${k}="${usage[k]}"`).join(' ')} duration_ms="${usage.duration_ms}"/>`,
     `Run dir: ${runDir}. To continue from cached results: swarm resume ${run.id} --script ${join(runDir, 'script.js')}`,
     // Named, so a summary of this launch that arrives after a resume is not taken for the resumed run's.
     `Write the panel summary: swarm summary ${run.id}${run.engineTerminal ? ` --launch ${run.engineTerminal}` : ''} "<plain answer to the request>"`,

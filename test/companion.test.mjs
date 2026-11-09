@@ -620,3 +620,63 @@ test('swarm bar: a dismissed or seen run that is resumed gets its pill, its pane
   await bar.refresh(local, cx);
   assert.equal(notices.length, before.notices + 2);
 });
+
+// D51: helpers fold under the agent that asked for them, behind "+N helpers" and the phases' chevron.
+test('companion: an agent\'s helpers are folded under its row until its count is clicked; the row\'s own click still peeks', async () => {
+  const row = (over) => ({ phase: 'Build', state: 'working', runner: 'claude', runnerKind: 'claude', model: 'claude-opus-5-5', effort: 'medium', depth: 1, terminal: 't9', ...over });
+  const status = runStatus({
+    status: 'running', endedAt: null, counts: { running: 4 }, phases: [{ title: 'Build', state: 'running' }],
+    agents: [
+      row({ index: 0, label: 'builder' }),
+      row({ index: 1, label: 'checker', terminal: 't10' }),
+      row({ index: 2, label: 'builder/helper-1', parent: 0, depth: 2, model: 'claude-sonnet-5-5', effort: 'high', terminal: 't11' }),
+      row({ index: 3, label: 'builder/helper-2', parent: 0, depth: 2, model: 'claude-sonnet-5-5', state: 'done', terminal: null, resultKind: 'text', resultPreview: 'found it' }),
+    ],
+  });
+  const peeked = [];
+  const { pane, cx, settle } = companionFor({ exec: statusExec(() => status), run: (what, args) => peeked.push([what, args]) });
+  await settle();
+  // The agent rows in the order they are drawn.
+  const walk = (node) => [...(/^row-r1-\d+$/.test(node?.elementId ?? '') ? [Number(node.elementId.slice(7))] : []), ...(node?.kids ?? []).flatMap(walk)];
+  const ids = () => walk(pane.render());
+  assert.deepEqual(ids(), [0, 1], 'helpers start folded, and are not listed in their phase');
+  assert.match(texts(byId(pane.render(), 'phase-r1-Build')).join(' '), /0\/2/, 'the phase counts its agents, not their helpers');
+  const toggle = byId(pane.render(), 'helpers-r1-0');
+  assert.match(texts(toggle).join(''), /\+2 helpers/);
+  assert.equal(byId(pane.render(), 'helpers-r1-1'), null, 'an agent with no helpers has no count');
+  click(pane.render(), 'helpers-r1-0', cx);
+  assert.deepEqual(peeked, [], 'the count does not peek at the agent');
+  assert.deepEqual(ids(), [0, 2, 3, 1], 'shown right under their agent, before the next agent');
+  const helper = texts(byId(pane.render(), 'row-r1-2')).join(' ');
+  assert.match(helper, /helper-1/);
+  assert.doesNotMatch(helper, /builder\/helper-1/, 'its agent is the row above, so only its own name shows');
+  assert.match(helper, /sonnet 5\.5/);
+  assert.match(helper, /high/);
+  assert.match(texts(byId(pane.render(), 'row-r1-3')).join(' '), /found it/);
+  click(pane.render(), 'row-r1-2', cx);
+  assert.deepEqual(peeked.map(([, args]) => args.terminal), ['t11'], 'a live helper peeks at its own terminal');
+  click(pane.render(), 'helpers-r1-0', cx);
+  assert.deepEqual(ids(), [0, 1]);
+});
+
+// Tokens and time (D51), in the panel's own short forms: the header has the run's total, each row its own.
+test('companion: the header shows the run\'s tokens beside its time; each row its own tokens and time, blank when unknown', async () => {
+  const row = (over) => ({ phase: 'Build', state: 'done', runner: 'claude', runnerKind: 'claude', model: 'claude-opus-5-5', effort: 'medium', depth: 1, ...over });
+  const status = runStatus({
+    tokens: 1234567, startedAt: 0, endedAt: 754000, counts: { done: 3 }, phases: [{ title: 'Build', state: 'done' }],
+    agents: [
+      row({ index: 0, label: 'big', tokens: 154341, firstStartedAt: 1000, startedAt: 5000, endedAt: 754387 }),
+      row({ index: 1, label: 'small', tokens: 8421, startedAt: 2000, endedAt: 47000 }),
+      row({ index: 2, label: 'cached', state: 'cached', tokens: null, startedAt: null, endedAt: 3000 }),
+    ],
+  });
+  const { pane, cx, settle } = companionFor({ exec: statusExec(() => status) });
+  await settle();
+  click(pane.render(), 'head-r1', cx);
+  click(pane.render(), 'head-r1', cx);
+  assert.match(texts(byId(pane.render(), 'head-r1')).join(' '), /12m 34s · 1\.2M · /);
+  const cells = (i) => texts(byId(pane.render(), `row-r1-${i}`));
+  assert.ok(cells(0).includes('154k') && cells(0).includes('12m 33s'), cells(0).join('|'));
+  assert.ok(cells(1).includes('8.4k') && cells(1).includes('45s'), cells(1).join('|'));
+  assert.ok(!cells(2).some((c) => /\d+[kM]$|\d+s$/.test(c)), cells(2).join('|'));
+});

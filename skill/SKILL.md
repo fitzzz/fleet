@@ -56,6 +56,10 @@ tools cannot write, and `swarm return` still delivers. Not covered: a Claude age
 folder, Claude Code creates an empty `.claude/.cc-writes` in the working folder, and a Codex agent keeps its
 built-in `codex_worktrees` tools, untested. These are not logged per run. It has no effect on a custom runner, and needs `bubblewrap` and `socat` for Claude.
 
+**Helpers.** `agent(prompt, { helpers: true })` (or a cap such as `helpers: 3`, or `{ max, effort }`) lets an
+expensive agent hand lookups and reading to Claude Sonnet helpers with `swarm helper`; they are swarm agents of their own,
+shown under it in the panel. Off by default; give them to agents on a top model doing heavy reading. See Helpers in `swarm --skill`.
+
 **Script helpers.** `shuffle(items, seed)` gives judges a fair order that stays the same on a resume, and
 `failures()` returns `[{label, reason}]`, so a script can see why `parallel()` or `pipeline()` gave a `null`.
 The `<swarm:end>` message has a `Models:` line saying what really ran; tell the user if it is not what you expected.

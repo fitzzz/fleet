@@ -128,7 +128,7 @@ const codexEvent = (payload) => write({ type: 'event_msg', payload });
 const codexItem = (payload) => write({ type: 'response_item', payload });
 const codexLimits = (limits) => codexEvent({
   type: 'token_count',
-  info: { total_token_usage: { input_tokens: 9, output_tokens: codexTokens, total_tokens: 9 + codexTokens }, model_context_window: 486400 },
+  info: { total_token_usage: { input_tokens: 9, output_tokens: codexTokens, total_tokens: 9 + codexTokens }, last_token_usage: { input_tokens: 9, cached_input_tokens: 0, output_tokens: codexTokens, total_tokens: 9 + codexTokens }, model_context_window: 486400 },
   rate_limits: { limit_id: 'codex', limit_name: null, primary: null, secondary: null, credits: { has_credits: false, unlimited: false, balance: '0' }, plan_type: 'pro', rate_limit_reached_type: null, ...limits },
 });
 
@@ -236,6 +236,18 @@ async function run(step) {
       execFile(SWARM, ['run', step.swarmRun], { env }, (err, stdout, stderr) => done({ code: err ? err.code : 0, stdout, stderr }));
     });
     appendFileSync(step.logTo, `${JSON.stringify(outcome)}\n`);
+  }
+  // `swarm helper`, each question at once, as an agent with helpers asks them. Every outcome goes to logTo; with
+  // returnAnswers the answers, or ERR and the reason, are this agent's own result, one per line.
+  else if ('askHelpers' in step) {
+    // A question with steps becomes a scenario here: written out in this agent's own prompt, its >> would end that one.
+    const outcomes = await Promise.all(step.askHelpers.map(({ prompt: given, steps: asked, tag, effort }) => new Promise((done) => {
+      const question = given ?? `SCENARIO<<${JSON.stringify(asked)}>>${tag ? ` ${tag}` : ''}`;
+      const child = execFile(SWARM, ['helper', ...(effort ? ['--effort', effort] : [])], (err, stdout, stderr) => done({ code: err ? err.code : 0, stdout, stderr }));
+      child.stdin.end(question);
+    })));
+    if (step.logTo) for (const outcome of outcomes) appendFileSync(step.logTo, `${JSON.stringify(outcome)}\n`);
+    if (step.returnAnswers) await callReturn({ return: outcomes.map((o) => (o.code ? `ERR ${o.stderr.trim()}` : o.stdout.trim())).join('\n') });
   }
   else if ('exit' in step) process.exit(step.exit);
   else if ('exitUnless' in step) {

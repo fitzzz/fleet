@@ -159,7 +159,7 @@ terminals by their `swarm.*` labels.
 
 `opts` fields: `label`, `phase`, `schema`, `isolation: 'worktree'`, `profile`, `runner`, `model`,
 `effort`, `tier`, `sandbox`, `cwd`, `stallMs`, `toolStallMs`, `permissions`, `readOnly`, `accounts` (see
-Accounts). `stallMs` is how long an agent may write nothing to its
+Accounts), `helpers` (see Helpers). `stallMs` is how long an agent may write nothing to its
 transcript before it is restarted: default 600000, or `SWARM_STALL_MS` when the run was launched, and 0
 switches it off. `toolStallMs` is the same for a tool in flight, where nothing has to be happening at all, in the transcript or in
 the processes under the agent: default 1800000, or `SWARM_TOOL_STALL_MS`, and 0 switches it off. A build that prints or computes keeps it
@@ -234,7 +234,9 @@ from the cache. Give agents labels if a script compares them, because `agent-<in
 **The end message** has one line saying what ran, grouped: `Models: 3 gpt-6.1-terra low, 1 claude-haiku-5-5 low`.
 It counts each agent that started, failed and cached ones too, under the model its vendor's own records name.
 Codex's records also name the effort; Claude's do not, so a Claude agent shows the effort swarm asked for. It stays
-one short line for any size of fleet, and is cut at 1000 bytes.
+one short line for any size of fleet, and is cut at 1000 bytes. Its `<usage>` line has `tokens`, every agent's added up,
+helpers included, counted as Claude Code counts them: each agent's latest context plus its last output, added up over
+its conversations. `state.json` has the same per row (`tokens`) and for the run, and the panel shows them.
 
 Limits: 1000 `agent()` calls per run, cached ones included; 4096 items in one `parallel` or `pipeline`.
 Concurrency is `min(16, max(2, cpus-2))` unless `--concurrency` or the config says otherwise. Extra
@@ -343,12 +345,56 @@ such waits a run for each kind of reset), you are told once, and they carry on f
 plan. With no known reset under 24 h, `agent()` gives `null`. `swarm status` and `state.json` show each
 agent's `account` and `moves`. The lead is never moved.
 
+## Helpers
+
+A top model should not spend its tokens on reading and searching that a cheaper one can do. `agent(prompt,
+{ helpers: true })` lets that agent hand such work to helpers: `true` lets 4 run at once, a number sets that
+cap, and `{ max: 4, effort: 'high' }` also sets the effort its helpers get by default. Off unless set.
+
+```js
+const plan = await agent(`Plan the migration of ${args.module}.`, { label: 'plan', model: 'claude-fable-5-2', helpers: { max: 3 } });
+```
+
+The agent asks from its own shell, and its brief tells it how and when (a lookup, a search, or reading many
+files to answer a narrow question):
+
+```sh
+swarm helper [--effort high] <<'SWARM_EOF'
+Which files call parseConfig, and with what arguments?
+SWARM_EOF
+```
+
+It waits and prints the helper's answer as text; it exits nonzero, saying why, when the helper failed, was
+skipped or could not start. Like `swarm return` it only writes in the agent's own folder, so it works inside
+Codex's sandbox and a read-only agent's. The same question at the same effort gets the same helper, so a
+command cut off by a shell's time limit loses nothing: run it again.
+
+- **Model.** Every helper is Claude Sonnet (`claude-sonnet-5-5`), whatever the agent that asks runs on. Its
+  effort is the asker's `--effort` (`low`, `medium`, `high`, `xhigh`, `max`), else the script's `helpers.effort`,
+  else `medium`. Medium suits a plain lookup; the brief tells the agent to ask for more when the helper has to
+  reason about what it reads.
+- **What it is.** A swarm agent like any other, in its own terminal: `readOnly`, in the asker's working
+  folder (its worktree too), on the run's Claude accounts, with the same recovery. It knows only the question.
+  Neither vendor's own subagents are used: Claude agents have no `Agent` tool, and Codex agents run with
+  its `multi_agent` features off.
+- **Depth.** Two levels: the script's agents, then their helpers. A helper cannot ask for one; the request is
+  refused at once, judged by which agent's folder it came from.
+- **Slots.** Helpers count toward the run's concurrency and its 1000 agents, and go ahead of the script's
+  queued agents. When every slot is taken, one helper of each agent runs in that agent's slot, since the
+  agent waits for it. While it waits, its own stall timers do not run.
+- **Rows.** Each helper is a row labelled `<label>/helper-<n>`, with `parent` (its agent's index) and `depth`
+  2; script agents have `depth` 1. The panel folds helpers under their agent behind "+N helpers". `swarm skip`
+  and `swarm retry` work on a helper by its index; ending, skipping or stopping its agent ends its helpers.
+- **Results.** A helper's failure goes to the agent that asked, not to `failures()`. The end message's
+  `Models:` line and its usage count helpers. A resume that runs the same agent again gets what its helpers
+  delivered from the journal, without starting them again.
+
 ## Resume
 
 `swarm resume <id>` re-runs the script from line 1 with the same run id. Each `agent()` call has a key
 made from its place in the script, its raw prompt, and its schema, isolation, sandbox, cwd and resolved
 runner, model, effort and tier, plus `permissions: 'bypass'` and `readOnly: true` when set. `label`,
-`phase`, `stallMs` and `toolStallMs` are not part of it. A call whose key has a result
+`phase`, `stallMs`, `toolStallMs`, `accounts` and `helpers` are not part of it. A call whose key has a result
 gets that result without starting a terminal.
 
 Edit the script and pass `--script` to change course. A changed call misses, and so does everything
