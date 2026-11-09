@@ -5,7 +5,7 @@ import { cpus } from 'node:os';
 import { basename, delimiter, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { PROVIDERS, PlanError, checkPlan, defaultPlan, parsePlanFlags, qualifyPlan, readCatalog } from './accounts.mjs';
-import { ConfigError, SWARM_BIN, MAX_INVALID, PKG_ROOT, compileSchema, configPath, loadConfig, nameWithSuffix, shellWord, terminalName } from './agents.mjs';
+import { ConfigError, EFFORTS, SWARM_BIN, MAX_INVALID, PKG_ROOT, compileSchema, configPath, helperId, loadConfig, nameWithSuffix, shellWord, terminalName } from './agents.mjs';
 import { CONTROL_LIMIT_MS, HcError, coreAnswers, hc, hcJson, socketForbidden } from './hc.mjs';
 import { ScriptError, checkScript } from './meta.mjs';
 import { ENGINE_LOST, endStatus, notTypable, sendToLead, sweep } from './notify.mjs';
@@ -538,14 +538,22 @@ const age = (at) => {
   return `${Math.round(seconds / 3600)}h`;
 };
 
+// Each agent followed by its helpers, indented under it (D51). A helper whose agent's row was trimmed stands alone.
+function nested(rows) {
+  const shown = new Set(rows.map((a) => a.index));
+  const under = (parent) => rows.filter((a) => (shown.has(a.parent) ? a.parent : null) === parent).flatMap((a) => [a, ...under(a.index)]);
+  return under(null);
+}
+
 function renderRun(view) {
   const lines = [`${view.runId}  ${view.name}  ${view.status}`];
   if (view.error) lines.push(`error: ${view.error}`);
   for (const p of view.phases) lines.push(`phase ${p.state.padEnd(7)} ${p.title}`);
-  for (const a of view.agents) {
+  for (const a of nested(view.agents)) {
     const moves = a.moves?.length ? `moved ${a.moves.length}x: ${a.moves.map((m) => m.from).join(', ')}` : null;
     const extra = [a.account, moves, a.blockedKind && `blocked:${a.blockedKind}`, a.statusMsg, a.worktree, a.error].filter(Boolean).join('  ');
-    lines.push(`${String(a.index).padStart(4)} ${a.state.padEnd(9)} ${a.runner.padEnd(7)} #${a.attempt} ${a.label}${extra ? `  ${extra}` : ''}`);
+    const indent = '  '.repeat(Math.max(0, (a.depth ?? 1) - 1));
+    lines.push(`${String(a.index).padStart(4)} ${indent}${a.state.padEnd(9)} ${a.runner.padEnd(7)} #${a.attempt} ${a.label}${extra ? `  ${extra}` : ''}`);
   }
   for (const l of view.logs.slice(-10)) lines.push(`log: ${l.message}`);
   if (view.resultPreview) lines.push(`result: ${view.resultPreview}`);
@@ -775,6 +783,33 @@ function cmdReturn(argv) {
   write('json', value);
 }
 
+// Worker side: ask a helper and wait for its answer (D51). Like `swarm return` it only writes in the agent's
+// own folder, so it works inside Codex's sandbox and a read-only agent's; the engine watches that folder,
+// decides whether a helper may start, and writes the answer beside the request. Asking the same question
+// again finds the same helper, so a command cut off by a shell's time limit loses nothing.
+async function cmdHelper(argv) {
+  const o = args(argv, { effort: { type: 'string' } });
+  const { SWARM_RUN_DIR: runDir, SWARM_CALL: call, SWARM_ATTEMPT: attempt } = process.env;
+  if (!runDir || !call || !attempt) fail('swarm helper works only from inside a workflow agent (SWARM_RUN_DIR, SWARM_CALL and SWARM_ATTEMPT are not set)');
+  if (o.effort !== undefined && !EFFORTS.claude.includes(o.effort)) fail(`unknown effort "${o.effort}". Use one of ${EFFORTS.claude.join(', ')}, or leave it out.`);
+  const prompt = readFileSync(0, 'utf8').trim();
+  if (!prompt) fail('stdin was empty. Put your question on stdin.');
+  const effort = o.effort ?? null;
+  const id = helperId(prompt, effort);
+  const dir = join(runDir, 'agents', call);
+  const answerPath = join(dir, `helper-${id}.answer.json`);
+  if (!readJson(answerPath)) writeJsonAtomic(join(dir, `helper-${id}.json`), { prompt, effort, attempt: Number(attempt), at: Date.now() });
+  let answer;
+  while (!(answer = readJson(answerPath))) await sleep(250);
+  if (answer.status === 'done') {
+    if (answer.flagged) process.stderr.write(`swarm helper: flagged: ${answer.flagged}\n`);
+    process.stdout.write(`${typeof answer.value === 'string' ? answer.value : JSON.stringify(answer.value)}\n`);
+    return;
+  }
+  if (answer.status === 'refused') fail(`no helper started: ${answer.error}`);
+  fail(`no answer, because the helper ${answer.status === 'skipped' ? 'was skipped' : 'failed'}: ${answer.error}. Do that part yourself.`);
+}
+
 function cmdSave(argv) {
   const o = args(argv, { name: { type: 'string' }, user: { type: 'boolean' }, project: { type: 'boolean' }, force: { type: 'boolean' } }, 1);
   if (o.user && o.project) fail('pass --user or --project, not both');
@@ -846,6 +881,7 @@ const USAGE = `swarm ${VERSION}: dynamic workflows for herdr-core, any agent
   swarm skip <runId> <index>
   swarm retry <runId> <index>
   swarm return [--json]               only from a workflow agent; payload on stdin
+  swarm helper [--effort E]           only from a workflow agent given helpers; question on stdin, answer on stdout
   swarm save <runId> [--name N] [--user|--project] [--force]
   swarm saved [--json]
   swarm check <path>
@@ -884,6 +920,7 @@ const COMMANDS = {
   skip: outsideSandbox('skip', (argv) => cmdAgentOp('skip', argv)),
   retry: outsideSandbox('retry', (argv) => cmdAgentOp('retry', argv)),
   return: cmdReturn,
+  helper: cmdHelper,
   save: cmdSave,
   saved: cmdSaved,
   check: cmdCheck,

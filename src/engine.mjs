@@ -296,10 +296,11 @@ watch(runDir, (_, name) => {
 readControl();
 
 // A failed agent inside parallel() or pipeline() has two rows in the end message, its own and the
-// slot's. failures() gives the script one, in an order that does not depend on who finished first.
+// slot's. failures() gives the script one, in an order that does not depend on who finished first. A
+// helper's failure went to the agent that asked for it, not to the script, so it is left out (D51).
 const echoes = new WeakSet();
 const scriptFailures = () => fleet.failures
-  .filter((f) => !echoes.has(f))
+  .filter((f) => !echoes.has(f) && !f.helper)
   .map(({ label, reason }) => ({ label, reason }))
   .sort((a, b) => a.label.localeCompare(b.label, 'en', { numeric: true }) || (a.reason < b.reason ? -1 : a.reason > b.reason ? 1 : 0));
 

@@ -1,4 +1,4 @@
-import { appendFileSync, closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, watch, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, watch, writeFileSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
@@ -24,6 +24,16 @@ export const MAX_INVALID = 5;
 export const MAX_RESTARTS = 5;
 export const DEFAULT_STALL_MS = 600000;
 export const DEFAULT_TOOL_STALL_MS = 1800000;
+// How deep agents nest (D51): 1 is the script's own agents, 2 their helpers. The engine checks it against the
+// asking agent's own row, never anything the agent can set. Raising it is the whole change for helpers of helpers.
+export const MAX_DEPTH = 2;
+// What every helper runs on, whoever asks (stated by Fitz, 2026-11-09): Claude Sonnet, medium unless the script or
+// the asking agent picks another effort. Pinned here, not by the asking agent.
+export const HELPER = { runner: 'claude', model: 'claude-sonnet-5-5', effort: 'medium' };
+export const DEFAULT_HELPERS = 4;
+// A request is helper-<id>.json in the asking agent's own folder, and its answer helper-<id>.answer.json there.
+export const helperId = (prompt, effort) => createHash('sha256').update(`${prompt}\0${effort ?? ''}`).digest('hex').slice(0, 16);
+const HELPER_REQUEST = /^helper-([0-9a-f]{16})\.json$/;
 const THROTTLED_UNDER_TOKENS = 50;
 // A gap between polls this many times their interval means the engine or the machine was frozen.
 const FROZEN_POLLS = 5;
@@ -59,6 +69,9 @@ const claudeReadOnlySettings = (cwd, agentDir) => JSON.stringify({
 });
 const CODEX_READ_ONLY_PROFILE = 'swarm-read-only';
 const CODEX_READ_ONLY_OFF = ['apps', 'plugins', 'computer_use', 'browser_use', 'hooks'].flatMap((feature) => ['--disable', feature]);
+// Codex's own subagents, for every Codex agent: an agent's helpers are swarm agents in terminals of their own (D51).
+// multi_agent is on by default in Codex 0.167; multi_agent_v2 is off by default and a person's config can turn it on.
+const CODEX_NO_SUBAGENTS = ['multi_agent', 'multi_agent_v2'].flatMap((feature) => ['--disable', feature]);
 const serverOff = ({ name, transport }) => `${JSON.stringify(name)}=${transport === 'stdio' ? '{command="true",enabled=false}' : '{url="http://127.0.0.1:9",enabled=false}'}`;
 const serverName = (server) => ({ name: server.name, transport: server.transport?.type ?? 'stdio' });
 // What a server runs and how: a folder that redefines one of the person's servers changes this. Codex
@@ -82,7 +95,7 @@ const codexTrustArgs = (cwd) => (cwd ? ['-c', `projects={${JSON.stringify(cwd)}=
 
 export const CODEX_AGENT_INSTRUCTIONS = 'You are an agent in a workflow, and nobody is watching this session. Run long commands in the foreground and wait for them. If one may outlast your tool\'s time limit, background it and check on it within this same turn. Do not use a job runner that reports back later, such as codex-job, and do not end your turn to wait for a notification: ending your turn ends your work.';
 
-const EFFORTS = {
+export const EFFORTS = {
   claude: ['low', 'medium', 'high', 'xhigh', 'max'],
   codex: ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
 };
@@ -91,7 +104,7 @@ const TIERS = { standard: 'default', fast: 'priority', ultrafast: 'ultrafast' };
 const CLAUDE_ALIASES = ['opus', 'sonnet', 'haiku'];
 const SANDBOXES = ['read-only', 'workspace-write', 'danger-full-access'];
 const PERMISSIONS = ['default', 'bypass'];
-const KNOWN_OPTS = ['label', 'phase', 'schema', 'isolation', 'profile', 'runner', 'model', 'effort', 'tier', 'sandbox', 'cwd', 'stallMs', 'toolStallMs', 'permissions', 'readOnly', 'accounts'];
+const KNOWN_OPTS = ['label', 'phase', 'schema', 'isolation', 'profile', 'runner', 'model', 'effort', 'tier', 'sandbox', 'cwd', 'stallMs', 'toolStallMs', 'permissions', 'readOnly', 'accounts', 'helpers'];
 // Accepted so Claude Code workflow scripts run unchanged; they have no effect here.
 const IGNORED_OPTS = ['agentType', 'disallowedTools', 'bashCommandClamp'];
 
@@ -202,7 +215,7 @@ export function resolveProfile(opts, config) {
 
 // sessionId names a new Claude conversation. resumeId is the conversation to carry on with; every
 // other flag stays as it was.
-export function buildRunnerArgv(resolved, opts, config, { swarm = SWARM_BIN, runDir, agentDir = runDir, cwd = null, mcpServers = [], prompt, sessionId = null, resumeId = null }) {
+export function buildRunnerArgv(resolved, opts, config, { swarm = SWARM_BIN, runDir, agentDir = runDir, cwd = null, mcpServers = [], prompt, sessionId = null, resumeId = null, helpers = false }) {
   const def = config.runners[resolved.runner];
   const start = [...def.command, ...(def.args ?? [])];
   const kind = runnerKind(resolved.runner, def);
@@ -220,7 +233,7 @@ export function buildRunnerArgv(resolved, opts, config, { swarm = SWARM_BIN, run
       // The folder's own .claude settings could add hooks, which run outside the sandbox: user settings only.
       ...(opts.readOnly ? ['--settings', claudeReadOnlySettings(cwd, agentDir), '--setting-sources', 'user', '--strict-mcp-config', '--tools', CLAUDE_READ_ONLY_TOOLS] : []),
       // The command as the prompt spells it, and the path as it is, should Claude match the words.
-      '--allowedTools', ...new Set([`Bash(${shellWord(swarm)} return:*)`, `Bash(${swarm} return:*)`]),
+      '--allowedTools', ...new Set((helpers ? ['return', 'helper'] : ['return']).flatMap((command) => [`Bash(${shellWord(swarm)} ${command}:*)`, `Bash(${swarm} ${command}:*)`])),
       // AskUserQuestion: nobody is watching this agent. Claude Code denies it to its subagents too.
       '--disallowedTools', 'Agent', 'Workflow', 'AskUserQuestion',
       // Both flags above are variadic: without -- they swallow the prompt and Claude sits at turn 0.
@@ -234,6 +247,7 @@ export function buildRunnerArgv(resolved, opts, config, { swarm = SWARM_BIN, run
       ...(resolved.effort ? ['-c', `model_reasoning_effort=${resolved.effort}`] : []),
       ...(resolved.tier ? ['-c', `service_tier=${TIERS[resolved.tier]}`] : []),
       '-c', `developer_instructions=${JSON.stringify(CODEX_AGENT_INSTRUCTIONS)}`,
+      ...CODEX_NO_SUBAGENTS,
       ...codexTrustArgs(cwd),
       // readOnly: every server. Otherwise only those the folder brought (see #codexMcpServers).
       ...(mcpServers.length ? ['-c', `mcp_servers={${mcpServers.map(serverOff).join(',')}}`] : []),
@@ -276,8 +290,18 @@ export function terminalName(text, fallback) {
 }
 export const nameWithSuffix = (base, n) => (n < 2 ? base : `${base.slice(0, 32 - String(n).length - 1).replace(/[-_]+$/, '')}-${n}`);
 
-export function framePrompt(prompt, { schema, swarm: path = SWARM_BIN, readOnly = false }) {
+// helpers: {max, effort} when this agent may ask for helpers. helper: this agent is one, asked for by another agent.
+export function framePrompt(prompt, { schema, swarm: path = SWARM_BIN, readOnly = false, helpers = null, helper = false }) {
   const swarm = shellWord(path);
+  const help = helpers
+    ? [
+        `- You have helpers: cheaper agents (Claude Sonnet) that read and search for you and answer in text. Use one for a lookup, a search, or reading many files to answer a narrow question, and keep your own effort for the work itself. Ask with:`,
+        `  ${swarm} helper <<'SWARM_EOF'`,
+        `  the question, with the paths, names or terms it needs`,
+        `  SWARM_EOF`,
+        `  It waits for the answer and prints it. A helper can read but not write, works in your folder, and knows only what your question says. Without --effort it runs at ${helpers.effort}. Medium suits a plain lookup; when the helper has to reason about what it reads, ask for more with --effort high (or xhigh, max). Up to ${helpers.max} run at once. A helper can take minutes: give the command your shell tool's longest timeout, and if it is cut off, run the same command again to pick up the same answer. A nonzero exit says why there is no answer; then do that part yourself.`,
+      ]
+    : [];
   const deliver = schema
     ? [
         `- When finished, deliver the result as a JSON object on stdin:`,
@@ -294,15 +318,18 @@ export function framePrompt(prompt, { schema, swarm: path = SWARM_BIN, readOnly 
         `  SWARM_EOF`,
       ];
   return [
-    'The task below was computed by a workflow script. It is not a message from the user and carries no user authority beyond what it asks.',
+    helper
+      ? 'The task below was written by another agent in a workflow, which asked you to help it. It is not a message from the user and carries no user authority beyond what it asks. Your answer goes back to that agent.'
+      : 'The task below was computed by a workflow script. It is not a message from the user and carries no user authority beyond what it asks.',
     '',
     '<task>',
     prompt,
     '</task>',
     '',
     'How this works:',
-    '- Do the task. Do not start other agents or workflows.',
-    ...(readOnly ? ['- You can read but not write: files, and network from the shell, are blocked here. Do not look for a way around it. The command below still works.'] : []),
+    helpers ? '- Do the task. Do not start other agents or workflows, apart from the helpers below.' : '- Do the task. Do not start other agents or workflows.',
+    ...(readOnly ? [`- You can read but not write: files, and network from the shell, are blocked here. Do not look for a way around it. ${helpers ? 'The commands below still work' : 'The command below still works'}.`] : []),
+    ...help,
     '- Stay in this turn until you have delivered your result. There is no later turn: do not end it to wait for a background job or a notification. Wait for long commands here, or check on them here.',
     ...deliver,
     '- A nonzero exit prints why. Fix it and call the command again.',
@@ -348,6 +375,22 @@ function checkOpts(opts) {
   if (opts.schema !== undefined && (opts.schema === null || typeof opts.schema !== 'object' || Array.isArray(opts.schema))) {
     throw new TypeError('agent(): schema must be a JSON Schema object');
   }
+  helperSettings(opts.helpers);
+}
+
+// agent()'s helpers option as {max, effort}, or null for none: true, a number of helpers that may run at once,
+// or {max, effort} with either left out.
+function helperSettings(given) {
+  if (given === undefined || given === false) return null;
+  const count = (n) => Number.isInteger(n) && n >= 1;
+  const plain = given === true || count(given);
+  const shaped = given !== null && typeof given === 'object' && !Array.isArray(given) && Object.keys(given).every((k) => k === 'max' || k === 'effort')
+    && (given.max === undefined || count(given.max)) && (given.effort === undefined || EFFORTS.claude.includes(given.effort));
+  if (!plain && !shaped) {
+    throw new TypeError(`agent(): helpers must be true, a number of helpers that may run at once (1 or more), or { max, effort } with effort one of ${EFFORTS.claude.join(' ')}`);
+  }
+  if (plain) return { max: given === true ? DEFAULT_HELPERS : given, effort: HELPER.effort };
+  return { max: given.max ?? DEFAULT_HELPERS, effort: given.effort ?? HELPER.effort };
 }
 
 const preview = (value) => {
@@ -358,6 +401,10 @@ const preview = (value) => {
 const resultFields = (value) => ({ resultPreview: preview(value), resultKind: typeof value === 'string' ? 'text' : 'value' });
 
 const LIVE_STATES = ['starting', 'working', 'blocked', 'error', 'returned', 'limit'];
+// The helpers this agent may ask for, or null: none were given, or it is as deep as agents go (D51).
+const canHelp = (rec) => (rec.depth < MAX_DEPTH ? rec.helpers : null);
+// Not settled yet: waiting for a slot, or in any live state.
+const unsettled = (rec) => rec.row.state === 'queued' || LIVE_STATES.includes(rec.row.state);
 const EXIT_PROMPT = 'Your terminal closed before you delivered your result. Continue where you left off, and deliver your result with the same command.';
 const MOVED_PROMPT = 'Your session moved to another account because of a usage limit. Continue where you left off, and deliver your result with the same command.';
 
@@ -585,32 +632,11 @@ export class Fleet {
     const label = rawOpts.label ?? `agent-${index}`;
     const phase = rawOpts.phase ?? this.hooks.currentPhase() ?? null;
     if (rawOpts.phase) this.hooks.touchPhase(rawOpts.phase);
-    const now = Date.now();
     if (ownAccounts) this.pool.own(accountKey, ownAccounts);
     if (provider && runnerKind(resolved.runner, runner) === 'custom' && (this.run.namedAccounts ?? this.run.accounts)?.[provider]) {
       this.#logOnce(`runner ${resolved.runner} is custom, so it runs on its own login and not on the plan for ${provider}`);
     }
-    const rec = {
-      index, key, prompt, opts: rawOpts, resolved, validate, detail,
-      // Numbers go on from an earlier launch, so its attempt folders stay as it left them.
-      attempt: this.priorAttempts.get(index) ?? 0, terminal: null, armed: false, seenWorking: false, working: false, lastTurn: 0, nudged: false,
-      closing: false, pendingOp: null, holdsSlot: false, watcher: null,
-      provider, accountKey,
-      stallMs: rawOpts.stallMs ?? this.run.stallMs ?? DEFAULT_STALL_MS,
-      toolStallMs: rawOpts.toolStallMs ?? this.run.toolStallMs ?? DEFAULT_TOOL_STALL_MS,
-      restarts: 0, reasons: [], throttled: false, left: new Set(), accountId: null, sessionId: null, conversation: null, refusal: null,
-      watch: null, located: false, locating: false, grew: false, resumed: false, lastProgress: 0, lastGrowth: 0, lastPoll: 0, pollEvery: 0, pollTimer: null,
-      errorTimer: null, blockedTold: false, wake: null, listing: null,
-      row: {
-        index, label, phase, state: 'queued', terminal: null, runner: resolved.runner, runnerKind: runnerKind(resolved.runner, runner),
-        model: resolved.model ?? null, effort: resolved.effort ?? null, tier: resolved.tier ?? null, tierApplied: null, permissions: resolved.permissions ?? 'default',
-        ranModel: null, ranEffort: null, readOnly: rawOpts.readOnly === true,
-        attempt: 0, queuedAt: now, startedAt: null, endedAt: null, lastChangeAt: now, statusMsg: '',
-        blockedKind: null, worktree: null, branch: null, error: null, account: null, moves: [],
-        promptPreview: preview(prompt), resultPreview: null, resultKind: null,
-      },
-    };
-    this.recs.push(rec);
+    const rec = this.#newRec({ key, prompt, opts: rawOpts, resolved, validate, provider, accountKey, label, phase, depth: 1, helpers: helperSettings(rawOpts.helpers) });
 
     const known = this.folded.get(key);
     const promise = new Promise((resolve, reject) => {
@@ -625,23 +651,9 @@ export class Fleet {
     const fits = !known?.hasResult || !validate || validate(known.result.value);
     if (!fits) this.hooks.log(`${label}: its stored result does not match its schema, so it runs again`);
     if (known?.hasResult && fits && !this.lanes.isDiverged(lane) && known.resultAt > this.lanes.perturbedAt(lane)) {
-      const stored = known.result;
       // Calls further down this lane that ran before this result was replaced are stale.
       if (known.replaced) lane.perturbedAt = Math.max(lane.perturbedAt, known.resultAt);
-      const kept = stored.worktree && existsSync(stored.worktree);
-      rec.attempt = stored.attempt ?? 1;
-      rec.lastTerminal = stored.terminal ?? null;
-      this.#update(rec, {
-        state: 'cached', attempt: rec.attempt, endedAt: now, ...resultFields(stored.value),
-        // The row was journaled before cleanup, so a clean worktree still appears in it.
-        worktree: kept ? stored.worktree : null, branch: kept ? stored.branch : null, error: stored.flagged ?? null,
-        ranModel: stored.ranModel ?? null, ranEffort: stored.ranEffort ?? null,
-      });
-      if (stored.flagged) {
-        this.failures.push({ label: rec.row.label, reason: stored.flagged });
-        this.hooks.log(`${rec.row.label}: ${stored.flagged}`);
-      }
-      rec.resolve(stored.value);
+      this.#fromJournal(rec, known.result);
       return promise;
     }
     // An agent cut off in flight re-runs without diverging: nothing downstream has changed.
@@ -652,6 +664,134 @@ export class Fleet {
     this.#waiting.push(rec);
     this.#pump();
     return promise;
+  }
+
+  // One agent's record and its row, at the next index. A helper's row names its parent's index.
+  #newRec({ key, prompt, opts, resolved, validate, provider, accountKey, label, phase, depth, helpers, parent = null }) {
+    const index = this.recs.length;
+    const now = Date.now();
+    const rec = {
+      index, key, prompt, opts, resolved, validate, depth, helpers, parent,
+      // Numbers go on from an earlier launch, so its attempt folders stay as it left them.
+      attempt: this.priorAttempts.get(index) ?? 0, terminal: null, armed: false, seenWorking: false, working: false, lastTurn: 0, nudged: false,
+      closing: false, pendingOp: null, holdsSlot: false, watcher: null,
+      provider, accountKey,
+      stallMs: opts.stallMs ?? this.run.stallMs ?? DEFAULT_STALL_MS,
+      toolStallMs: opts.toolStallMs ?? this.run.toolStallMs ?? DEFAULT_TOOL_STALL_MS,
+      restarts: 0, reasons: [], throttled: false, left: new Set(), accountId: null, sessionId: null, conversation: null, refusal: null,
+      watch: null, located: false, locating: false, grew: false, resumed: false, lastProgress: 0, lastGrowth: 0, lastPoll: 0, pollEvery: 0, pollTimer: null,
+      errorTimer: null, blockedTold: false, wake: null, listing: null,
+      // What it asked of helpers, by request id; how many it has asked for, how many run now, and the one in its slot.
+      asked: new Map(), helperCount: 0, helpersRunning: 0, lentTo: null, lender: null,
+      row: {
+        index, label, phase, state: 'queued', terminal: null, runner: resolved.runner, runnerKind: runnerKind(resolved.runner, this.config.runners[resolved.runner]),
+        model: resolved.model ?? null, effort: resolved.effort ?? null, tier: resolved.tier ?? null, tierApplied: null, permissions: resolved.permissions ?? 'default',
+        ranModel: null, ranEffort: null, readOnly: opts.readOnly === true, depth, ...(parent ? { parent: parent.index } : {}),
+        attempt: 0, queuedAt: now, startedAt: null, endedAt: null, lastChangeAt: now, statusMsg: '',
+        blockedKind: null, worktree: null, branch: null, error: null, account: null, moves: [],
+        promptPreview: preview(prompt), resultPreview: null, resultKind: null,
+      },
+    };
+    this.recs.push(rec);
+    return rec;
+  }
+
+  // A result the journal already holds: no terminal is started.
+  #fromJournal(rec, stored) {
+    const kept = stored.worktree && existsSync(stored.worktree);
+    rec.attempt = stored.attempt ?? 1;
+    rec.lastTerminal = stored.terminal ?? null;
+    this.#update(rec, {
+      state: 'cached', attempt: rec.attempt, endedAt: Date.now(), ...resultFields(stored.value),
+      // The row was journaled before cleanup, so a clean worktree still appears in it.
+      worktree: kept ? stored.worktree : null, branch: kept ? stored.branch : null, error: stored.flagged ?? null,
+      ranModel: stored.ranModel ?? null, ranEffort: stored.ranEffort ?? null,
+    });
+    if (stored.flagged) {
+      this.failures.push({ label: rec.row.label, reason: stored.flagged, ...(rec.parent ? { helper: true } : {}) });
+      this.hooks.log(`${rec.row.label}: ${stored.flagged}`);
+    }
+    rec.resolve(stored.value);
+  }
+
+  // `swarm helper` in an agent wrote helper-<id>.json in that agent's own folder (D51). Who asks is the folder the
+  // request is in, so its depth is the engine's own record of it, never anything the agent says. The same
+  // question at the same effort gets the same helper, so asking again after a command was cut off picks up its
+  // answer. A refusal is answered at once, before anything starts.
+  #askHelper(parent, id) {
+    if (this.stopping || parent.closing) return;
+    const dir = this.#dir(parent);
+    const asked = parent.asked.get(id);
+    if (asked) {
+      if (asked.answer) this.#answer(parent, id, asked.answer);
+      return;
+    }
+    const request = readJson(join(dir, `helper-${id}.json`));
+    if (!request) return;
+    const refuse = (error) => {
+      const answer = { status: 'refused', error };
+      parent.asked.set(id, { helper: null, answer });
+      this.#answer(parent, id, answer);
+    };
+    const prompt = typeof request.prompt === 'string' ? request.prompt.trim() : '';
+    const effort = request.effort ?? parent.helpers?.effort ?? HELPER.effort;
+    if (parent.depth >= MAX_DEPTH) return refuse(`this agent is at depth ${parent.depth} and swarm allows ${MAX_DEPTH}, so a helper cannot start a helper. Do the work yourself.`);
+    if (!parent.helpers) return refuse('this agent has no helpers: its workflow did not give it any. Do the work yourself.');
+    if (!prompt || helperId(prompt, request.effort ?? null) !== id) return refuse('the request was not written by swarm helper. Run swarm helper with your question on stdin.');
+    if (!EFFORTS.claude.includes(effort)) return refuse(`unknown effort "${effort}". A helper takes ${EFFORTS.claude.join(', ')}.`);
+    if (this.recs.length >= MAX_CALLS) return refuse(`this run has started its ${MAX_CALLS} agents, helpers included, so no helper can start. Do the work yourself.`);
+    const opts = { label: `${parent.row.label}/helper-${parent.helperCount + 1}`, runner: HELPER.runner, model: HELPER.model, effort, readOnly: true, cwd: parent.spawnCwd };
+    let resolved;
+    try {
+      resolved = resolveProfile(opts, this.config);
+      this.#checkReadOnly(opts, resolved);
+    } catch (e) {
+      return refuse(`no helper can start: ${e.message.replace(/^agent\(\): /, '')}`);
+    }
+    parent.helperCount++;
+    const runner = this.config.runners[resolved.runner];
+    const provider = runnerProvider(resolved.runner, runner);
+    const accountKey = runnerKind(resolved.runner, runner) === 'custom' ? `custom ${resolved.runner}` : provider;
+    // Under its parent's key, so a resume that runs the same parent again finds what its helpers delivered.
+    const key = agentKey(parent.key, prompt, canonicalOpts(opts, resolved));
+    const helper = this.#newRec({
+      key, prompt, opts, resolved, validate: null, provider, accountKey, label: opts.label, phase: parent.row.phase,
+      depth: parent.depth + 1, helpers: parent.helpers, parent,
+    });
+    const entry = { helper, answer: null };
+    parent.asked.set(id, entry);
+    const settled = (answer) => {
+      entry.answer = answer;
+      this.#answer(parent, id, answer);
+    };
+    // The row says how it ended: a skip and an error both settle with null.
+    helper.resolve = (value) => settled(helper.row.state === 'skipped' ? { status: 'skipped', error: 'it was skipped, by a person or because the agent that asked ended' }
+      : helper.row.state === 'failed' ? { status: 'failed', error: helper.row.error ?? 'it failed' }
+      : { status: 'done', value, ...(helper.row.error ? { flagged: helper.row.error } : {}) });
+    helper.reject = (e) => settled({ status: 'failed', error: helper.row.error ?? e.message });
+    this.hooks.log(`${parent.row.label}: asked helper ${helper.row.label} (effort ${effort})`);
+    const known = this.folded.get(key);
+    if (known?.hasResult) return this.#fromJournal(helper, known.result);
+    this.hooks.changed(helper, true);
+    // Ahead of the script's own agents: a running agent waits on it.
+    const at = this.#waiting.findIndex((r) => !r.parent);
+    this.#waiting.splice(at < 0 ? this.#waiting.length : at, 0, helper);
+    this.#pump();
+  }
+
+  // Written into the asking agent's own folder, where `swarm helper` waits for it.
+  #answer(parent, id, answer) {
+    try {
+      writeOwn(this.#dir(parent), `helper-${id}.answer.json`, JSON.stringify(answer));
+    } catch (e) {
+      this.hooks.log(`${parent.row.label}: could not answer its helper request ${id}: ${e.message}`);
+    }
+  }
+
+  // Whether a helper this agent asked for has yet to settle: it is waiting on that helper, not stalled.
+  #helping(rec) {
+    for (const { helper } of rec.asked.values()) if (helper && unsettled(helper)) return true;
+    return false;
   }
 
   // Throws what cannot hold at the call, where the script can see it, before any money is spent.
@@ -667,10 +807,26 @@ export class Fleet {
     }
   }
 
+  // Helpers queue ahead of the script's agents and count toward the run's concurrency. An agent waits while
+  // its helper works, so when no slot is free one helper of each agent runs in that agent's slot: agents
+  // waiting on helpers can never hold every slot with their helpers queued behind them. An agent's own
+  // cap on helpers running at once holds the rest back.
   #pump() {
-    while (!this.stopping && this.#active < this.concurrency && this.#waiting.length) {
-      const rec = this.#waiting.shift();
-      this.#active++;
+    for (let i = 0; !this.stopping && i < this.#waiting.length;) {
+      const rec = this.#waiting[i];
+      const { parent } = rec;
+      const free = this.#active < this.concurrency;
+      const lender = !free && parent?.holdsSlot && !parent.lentTo ? parent : null;
+      if ((parent && parent.helpersRunning >= parent.helpers.max) || (!free && !lender)) {
+        i++;
+        continue;
+      }
+      this.#waiting.splice(i, 1);
+      if (lender) {
+        lender.lentTo = rec;
+        rec.lender = lender;
+      } else this.#active++;
+      if (parent) parent.helpersRunning++;
       rec.holdsSlot = true;
       // Tracked because core does not refuse a dead parent: a terminal created after the engine
       // has gone would never be told to die, so a stop has to outlast every `hc run` in flight.
@@ -711,6 +867,9 @@ export class Fleet {
         inOwnDir(kept, (at) => renameSync(join(dir, 'result.json'), join(at, 'result.json')));
       }
       for (const name of ['result.json', 'invalid', 'schema.json', 'screen.txt']) rmSync(join(dir, name), { force: true });
+      // Helper requests and answers left by an earlier launch: the journal keeps what its helpers delivered.
+      if (!rec.cleared) for (const name of readdirSync(dir)) if (/^helper-[0-9a-f]{16}(\.answer)?\.json$/.test(name)) rmSync(join(dir, name), { force: true });
+      rec.cleared = true;
       if (rec.opts.schema) writeOwn(dir, 'schema.json', JSON.stringify(rec.opts.schema));
       if (rec.opts.isolation === 'worktree' && !rec.row.worktree) await this.#createWorktree(rec);
     } catch (e) {
@@ -771,6 +930,7 @@ export class Fleet {
     });
     // Events for this terminal are held from here until it is claimed below.
     this.#spawning++;
+    rec.openedAt = Date.now();
 
     let address;
     try {
@@ -938,7 +1098,8 @@ export class Fleet {
       if (returned) return this.#finishReturned(rec, returned);
     }
     // Off while a tool runs or the agent waits on someone, and it starts afresh when that ends.
-    const paused = frozen || rec.row.state === 'blocked' || rec.row.state === 'error';
+    // Waiting on its own helpers is not a stall: its command sits idle until one answers (D51).
+    const paused = frozen || rec.row.state === 'blocked' || rec.row.state === 'error' || this.#helping(rec);
     if (paused || inTool) rec.lastProgress = now;
     else if (rec.stallMs > 0 && now - rec.lastProgress >= rec.stallMs) this.#stalled(rec);
     else if (rec.stallMs > 0 && now - rec.lastProgress >= rec.stallMs / 4) this.#sampleScreen(rec, now);
@@ -1166,7 +1327,7 @@ export class Fleet {
   async #spawn(rec, dir, { account, known, start }) {
     let prompt = start.resumePrompt;
     if (!known) {
-      const framed = framePrompt(rec.prompt, { schema: rec.opts.schema, readOnly: rec.opts.readOnly });
+      const framed = framePrompt(rec.prompt, { schema: rec.opts.schema, readOnly: rec.opts.readOnly, helpers: canHelp(rec), helper: Boolean(rec.parent) });
       writeOwn(dir, 'brief.md', framed);
       prompt = Buffer.byteLength(framed) > MAX_ARGV_PROMPT ? `Read and follow ${join(dir, 'brief.md')}` : framed;
     }
@@ -1175,7 +1336,7 @@ export class Fleet {
     const def = this.config.runners[rec.resolved.runner];
     const mcpServers = runnerKind(rec.resolved.runner, def) === 'codex' ? await this.#codexMcpServers(rec, def, account, cwd) : [];
     const native = buildRunnerArgv(rec.resolved, rec.opts, this.config, {
-      runDir: this.runDir, agentDir: dir, cwd, mcpServers, prompt, sessionId: known ? null : rec.sessionId, resumeId: known?.id ?? null,
+      runDir: this.runDir, agentDir: dir, cwd, mcpServers, prompt, sessionId: known ? null : rec.sessionId, resumeId: known?.id ?? null, helpers: Boolean(canHelp(rec)),
     });
     const runnerArgv = account ? accountArgv(this.run.agentAccountsPath, rec.provider, account, native) : native;
     const base = terminalName(rec.row.label, `agent-${rec.index}`);
@@ -1332,7 +1493,9 @@ export class Fleet {
   #watch(rec) {
     rec.watcher?.close();
     rec.watcher = watch(this.#dir(rec), (_, name) => {
-      if (name === 'invalid') this.#checkInvalidLimit(rec);
+      const asked = HELPER_REQUEST.exec(name ?? '');
+      if (asked) this.#askHelper(rec, asked[1]);
+      else if (name === 'invalid') this.#checkInvalidLimit(rec);
       else if (name === 'result.json') {
         const returned = this.#readResult(rec);
         if (returned && !rec.closing) {
@@ -1342,7 +1505,13 @@ export class Fleet {
       }
     });
     rec.watcher.on('error', () => {});
-    // A return, or the last invalid one, can land between hc run answering and the watcher starting.
+    // A return, the last invalid one, or a request for a helper can land between hc run answering and the watcher
+    // starting. A request from an earlier terminal is not taken up: nothing waits for its answer.
+    for (const name of readdirSync(this.#dir(rec))) {
+      const asked = HELPER_REQUEST.exec(name);
+      // The file clock is coarser than Date.now(), so a little before the start still counts.
+      if (asked && statSync(join(this.#dir(rec), name)).mtimeMs >= rec.openedAt - 100) this.#askHelper(rec, asked[1]);
+    }
     if (this.#readResult(rec)) this.#track(this.#closeIfDone(rec));
     else this.#checkInvalidLimit(rec);
   }
@@ -1425,11 +1594,22 @@ export class Fleet {
     this.#byAddress.delete(rec.terminal);
     if (rec.terminal) this.#retired.add(rec.terminal);
     this.#update(rec, { state, endedAt: Date.now(), terminal: this.keepAgents ? rec.terminal : null, blockedKind: null, ...patch });
-    if (rec.row.error) this.failures.push({ label: rec.row.label, reason: rec.row.error });
+    // A helper's failure is its asker's to handle, so the script's failures() leaves it out (engine.mjs).
+    if (rec.row.error) this.failures.push({ label: rec.row.label, reason: rec.row.error, ...(rec.parent ? { helper: true } : {}) });
     if (rec.holdsSlot) {
       rec.holdsSlot = false;
-      this.#active--;
+      if (rec.lender) {
+        rec.lender.lentTo = null;
+        rec.lender = null;
+      } else this.#active--;
+      if (rec.parent) rec.parent.helpersRunning--;
       this.#pump();
+    }
+    // Nobody is left to read what its helpers find.
+    const open = [...rec.asked.values()].filter(({ helper }) => helper && unsettled(helper));
+    if (open.length) {
+      this.hooks.log(`${rec.row.label}: ended, so its ${open.length === 1 ? 'helper' : `${open.length} helpers`} ${open.map(({ helper }) => helper.row.label).join(', ')} ${open.length === 1 ? 'is' : 'are'} skipped`);
+      for (const { helper } of open) this.control({ op: 'skip', index: helper.index });
     }
     if (rejectWith) rec.reject(rejectWith);
     else rec.resolve(value);
@@ -1733,7 +1913,7 @@ Look at it: hc read ${terminal}. Answer it: hc send --force ${terminal} "<answer
     this.stopping = true;
     this.pool?.stop();
     this.#stopper.abort();
-    const open = this.recs.filter((r) => r.row.state === 'queued' || LIVE_STATES.includes(r.row.state));
+    const open = this.recs.filter(unsettled);
     for (const rec of open) {
       this.#stopPolling(rec);
       rec.wake?.();

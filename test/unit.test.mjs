@@ -44,9 +44,32 @@ test('codex argv is exact and has --add-dir for its own agent folder, not the ru
     'codex', '--no-daemon', '-m', 'gpt-6.1-sol',
     '-c', 'model_reasoning_effort=xhigh', '-c', 'service_tier=ultrafast',
     '-c', `developer_instructions=${JSON.stringify(CODEX_AGENT_INSTRUCTIONS)}`,
+    '--disable', 'multi_agent', '--disable', 'multi_agent_v2',
     '--sandbox', 'workspace-write',
     '--add-dir', '/r/agents/3', 'do it',
   ]);
+});
+
+// D51: helpers are swarm agents, so neither vendor's own subagents are on, and an agent with helpers may run the command.
+test('claude argv with helpers allows swarm helper as well as swarm return; codex argv switches its subagents off', () => {
+  const resolved = resolveProfile({ profile: 'opus' }, config);
+  const argv = buildRunnerArgv(resolved, {}, config, { swarm: '/x/swarm', runDir: '/r', prompt: 'p', helpers: true });
+  assert.deepEqual(argv.slice(argv.indexOf('--allowedTools'), argv.indexOf('--disallowedTools')), ['--allowedTools', 'Bash(/x/swarm return:*)', 'Bash(/x/swarm helper:*)']);
+  assert.ok(argv.join(' ').includes('--disallowedTools Agent Workflow AskUserQuestion --'));
+  const readOnly = buildRunnerArgv(resolveProfile({ profile: 'sol' }, config), { readOnly: true }, config, { swarm: '/x', runDir: '/r', agentDir: '/r/agents/1', prompt: 'p' });
+  assert.ok(readOnly.join(' ').includes('--disable multi_agent --disable multi_agent_v2'));
+});
+
+test('the brief of an agent with helpers says how to ask, when, and at what effort; a helper\'s says who asked', () => {
+  const brief = framePrompt('look', { swarm: '/x/swarm', helpers: { max: 3, effort: 'high' } });
+  assert.match(brief, /Do not start other agents or workflows, apart from the helpers below\./);
+  assert.match(brief, /\/x\/swarm helper <<'SWARM_EOF'/);
+  assert.match(brief, /a lookup, a search, or reading many files to answer a narrow question/);
+  assert.match(brief, /Without --effort it runs at high\. Medium suits a plain lookup; when the helper has to reason about what it reads, ask for more with --effort high/);
+  assert.match(brief, /Up to 3 run at once\./);
+  assert.match(framePrompt('look', { helpers: { max: 1, effort: 'medium' }, readOnly: true }), /The commands below still work\./);
+  assert.doesNotMatch(framePrompt('look', {}), /helper/);
+  assert.match(framePrompt('look', { helper: true }), /^The task below was written by another agent in a workflow, which asked you to help it\./);
 });
 
 test('terminal names: a label made fit for hc, with a suffix when it is taken', () => {
@@ -901,6 +924,7 @@ test('codex argv: resume goes first, the flags stay, the thread comes before the
     'codex', 'resume', '--no-daemon', '-m', 'gpt-6.1-sol',
     '-c', 'model_reasoning_effort=xhigh', '-c', 'service_tier=ultrafast',
     '-c', `developer_instructions=${JSON.stringify(CODEX_AGENT_INSTRUCTIONS)}`,
+    '--disable', 'multi_agent', '--disable', 'multi_agent_v2',
     '--sandbox', 'workspace-write',
     '--add-dir', '/r/agents/0', 'th-1', 'go on',
   ]);

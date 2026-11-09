@@ -63,6 +63,7 @@ from it; only behaviour is reproduced.
 | D48 | An agent row's effort shows as smaller bars (10 px tall, 2.5 px wide; 15 px looked too big) followed by its short word (min, low, med, high, xhigh, max, ultra), and the account column shows agent-accounts' full id, `claude:fitimb@gmail.com`, in place of its short login; a move line names full ids too. The OpenAI mark is drawn in the theme's foreground (white on dark), not the model's grey (all asked for by Fitz on 2026-11-09). Inferred: the word is in the muted text colour, the account column is 230 px and truncates, and a light theme draws the mark in its dark foreground | stated, details inferred |
 | D49 | Beside its vendor's icon a model shows without the vendor's name (asked for by Fitz on 2026-11-09: "no point in writing claude-opus if the claude icon is right there", and the same for gpt). Inferred: as its name and version, `claude-opus-5-5` as "opus 5.5" and `gpt-6.1-sol` as "sol 6.1"; an id of any other shape (`haiku`, `gpt-5.5`) stays as given, a custom runner keeps its name, hovering shows the full id, and the column is 130 px | stated, details inferred |
 | D50 | An agent can name its own accounts with `accounts: [...]`, primary first; it starts and moves only within them, and other agents keep the run's per-provider plan (asked for by Fitz on 2026-11-09, after a run needed Sol builders on two Codex accounts and a Terra checker on a third). Inferred: limits stay marked per account across both kinds of plan, the ids are checked like `--accounts` ones, a custom runner or a run without agent-accounts rejects the call, and the list is not part of the cache key | stated, details inferred |
+| D51 | **Helpers.** An agent may hand basic reading and searching to cheaper helpers, so a top model (Fable 5.2, Astra) does not spend its tokens on it (asked for by Fitz on 2026-11-09). Stated: opt-in per agent and off by default; a helper is a normal swarm agent in its own hc terminal started by the engine, never a Claude-native (Agent tool) or Codex-native subagent ("any subagents should still use herdr-app"); helpers show in the panel under the agent that started them, as collapsible child rows; the helper model is fixed, Claude Sonnet (`claude-sonnet-5-5`, runner claude) for Claude and Codex askers alike, and medium effort is only the default: the asker picks the effort by judgement; no more than 2 levels for now (the script's agents, then their helpers), with the depth on each row and checked by the engine from the asking agent's identity, as "max depth 2" in one place (`MAX_DEPTH`), not a rule about helpers. Inferred (by the supervising agent, then in building): the option is `helpers: true` (4 at once), a number (that cap) or `{max, effort}`, checked at the call and not in the cache key; effort is `swarm helper --effort E` (Claude's `low` to `max`, anything else refused before a helper starts), else the script's `helpers.effort`, else `medium`, and the brief says in a line that medium suits plain lookups and to ask for more when the helper must reason about what it reads; the effort shows on the helper's row like any other; the agent asks with `swarm helper` (question on stdin, answer on stdout, nonzero exit with the reason), which writes `helper-<id>.json` in the agent's own folder and waits for `helper-<id>.answer.json` there, the same file handoff as `swarm return`, so it works in Codex's sandbox and a read-only Claude's, and Claude agents with helpers get it in `--allowedTools`; `<id>` is the question and effort hashed, so asking again after a shell's time limit picks up the same helper; helpers are `readOnly`, in the asker's working folder, on the run's Claude plan, count toward concurrency and the 1000 agents, journal under a key chained from the asker's key (so a resume that re-runs the same asker reuses what they delivered), and get stall and tool-stall recovery and account moves; a helper's row is `<label>/helper-<n>` with `parent` and `depth`; they queue ahead of the script's agents, and with every slot taken one helper per asker runs in the asker's slot, since it waits (otherwise a run whose slots are all held by askers would never start their helpers); an asker's stall and tool-stall timers do not run while any helper of its is unsettled; skipping a helper makes its asker's command fail saying so, and an asker that ends for any reason (done, skipped, failed) ends its unsettled helpers; a helper's failure goes to its asker and not to the script's `failures()`; a refused request (no helpers given, depth, the 1000 cap, a bad effort, a read-only Claude cwd that holds the run folder) is answered at once, before anything starts, and never touches finished results; Codex agents run with `--disable multi_agent --disable multi_agent_v2` (0.167: `multi_agent` stable and on by default, `multi_agent_v2` stable and off, a person's config can turn it on; both flags measured to win over config). Taken from Claude Code (reports in `~/.local/share/agent-work/herdr-dynamic-workflows-rea/reports/`): a spawn depth on each record (its `spawnDepth`, 1 for a workflow agent), a cap enforced centrally, and a spawn that fails fast with a clear reason. Kept swarm's way, where it does better: helpers are visible rows with stall recovery and account moves, where Claude's nested agents are invisible in-process subagents; depth is judged by which agent's folder a request came from, where Claude reads `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` and a worker can set an env var; the helper model is pinned by the engine, where Claude lets the caller's `model` or env choose. Not adopted: Claude's default depth of 3 (Fitz set 2); its env and flag override of the cap (the agent could set it); its model precedence chain (one pinned model); its shared cap-free route through forked skills (a nested run outside the semaphore and the 1000 cap). Flagged, not changed: Claude Code's forked-skill route (a `context: fork` skill) may still start an in-process subagent in a Claude agent although `Agent` is disallowed; the report read it for workflow agents and did not exercise it, and closing it means `--disallowedTools Skill`, which takes every skill away, so it is left for Fitz | stated in part, inferred |
 
 ## Verified facts this design relies on
 
@@ -138,6 +139,7 @@ swarm rerun <runId> [--json]           the run's request typed into its lead aga
 swarm skip <runId> <index>             that agent() returns null
 swarm retry <runId> <index>            restart that agent, same key
 swarm return [--json]                  ONLY from a worker: payload on stdin
+swarm helper [--effort E]              ONLY from a worker given helpers: question on stdin, answer on stdout (D51)
 swarm save <runId> [--name N] [--user|--project] [--force]
 swarm saved [--json]                   the registry, without executing anything
 swarm check <path>                     meta and determinism scan
@@ -168,6 +170,8 @@ says on stderr how to follow the run.
 | `control.jsonl` | CLI, mods | `{"op":"skip"|"retry"|"stop","index":n}` |
 | `agents/<i>/brief.md` | engine | full prompt |
 | `agents/<i>/result.json` | `swarm return` | `{"attempt","kind":"text"|"json","value"}` |
+| `agents/<i>/helper-<id>.json` | `swarm helper` | a request for a helper: `{prompt, effort, attempt, at}`; `<id>` is the first 16 hex of sha256(prompt \0 effort) (D51) |
+| `agents/<i>/helper-<id>.answer.json` | engine | `{status:"done",value,flagged?}`, or `{status:"failed"|"skipped"|"refused",error}`. Requests and answers an earlier launch left are removed when the agent first starts in a launch |
 | `agents/<i>/screen.txt` | engine | final `hc read` capture before the terminal is removed |
 | `result.json` | engine, launcher | final `{status,value,error,failures,usage}`. A launch that could not start writes `failed`, so the run is finished rather than live forever. So does an engine that exits before it records its terminal in `run.json`: the launcher waits for that record, and reports the engine's own output |
 | `summary.json` | `swarm summary` | `{text,at,by,launch}`: the lead's plain answer to the request, which the panel shows as the run's result. `launch` is the engine terminal of the launch it answers: the end message's summary line names it with `--launch`, a summary naming an earlier launch is refused, and `swarm status` shows one only while `launch` is the run's current engine, so a lead still answering the first launch after a resume cannot put that answer on the resumed run (review item N) |
@@ -190,7 +194,7 @@ says on stderr how to follow the run.
  "agents":[{"index":0,"label":"l","phase":"Scan","state":"queued|starting|working|blocked|error|limit|returned|done|failed|skipped|stopped|cached",
             "terminal":"t31","runner":"codex","model":"gpt-6.1-sol","effort":"xhigh","tier":"ultrafast","attempt":1,
             "queuedAt":0,"startedAt":0,"endedAt":null,"lastChangeAt":0,"statusMsg":"","blockedKind":null,
-            "worktree":null,"branch":null,"error":null,"promptPreview":"..","resultPreview":".."}],
+            "worktree":null,"branch":null,"error":null,"promptPreview":"..","resultPreview":"..","depth":1}],
  "logs":[{"at":0,"message":".."}]}
 ```
 
@@ -200,7 +204,8 @@ is still too big it shrinks in steps, and as a last resort drops rows and sets `
 many. `stopped` means the run ended first: never journaled, re-run on resume. `limit` is an agent with no
 account left, waiting for a usage limit to reset (docs/RECOVERY.md). In `counts`, `running` holds every live
 state without a count of its own: `starting`, `working`, `error` and `returned`. Token counts are absent,
-never a false zero.
+never a false zero. `depth` is 1 for a script's agent and 2 for a helper, whose row also has `parent`, the index of the
+agent that asked for it (D51).
 
 ## Script API
 
@@ -315,8 +320,11 @@ hc run --bg --no-notify --json --name <label, else agent-<i>, as a terminal name
 claude: --model M --effort E --session-id <uuid> --allowedTools "Bash(<abs swarm> return:*)"
         [the same with the path quoted, when it needs quoting] --disallowedTools Agent Workflow AskUserQuestion -- <prompt>
 codex:  -m M -c model_reasoning_effort=E -c service_tier=T -c developer_instructions=<swarm's>
+        --disable multi_agent --disable multi_agent_v2
         -c 'projects={"<cwd>"={trust_level="trusted"}}' --sandbox workspace-write --add-dir <runDir>/agents/<i> <prompt>
 ```
+
+A Claude agent with helpers also has `Bash(<abs swarm> helper:*)` in `--allowedTools` (D51).
 
 A continued conversation has `--resume <id>` in place of `--session-id` for Claude, and for Codex starts
 `codex resume` with the thread before the prompt. `permissions: 'bypass'` adds `--permission-mode bypassPermissions` for Claude and replaces
@@ -437,6 +445,9 @@ Prompt is the raw script string before framing.
 `sha256(prev, kind, "fork")`, slot `i` starts at `sha256(prev, kind, "slot:i")`, and join hashes all
 slot tails in slot order. So keys do not depend on completion order.
 
+A helper's key is `"h1:" + sha256(asker's key \0 question \0 canonical(opts))`, with its pinned runner, model,
+effort, `readOnly` and the asker's working folder as `cwd`. It is on no lane, so it never diverges one (D51).
+
 Journal fold: `result` stores; `started` or `starting` after a result demotes it; `failed` removes it.
 `starting` is written just before `hc run`, with the attempt and its worktree, because an agent can return
 before `hc run` answers: a resume harvests a `result.json` of the last `starting` or `started`
@@ -510,6 +521,10 @@ review item O).
 
 `swarm run` and `resume` refuse from a worker: `SWARM_CALL` set, or `hc get $HC_TERMINAL_ID` shows a
 `swarm.call` label. Env alone can be unset by a worker; the label is held by core.
+
+Helpers (D51) are the one nesting there is: depth 1 is the script's agents, depth 2 their helpers, and
+`MAX_DEPTH` in `src/agents.mjs` is the limit. The engine judges a request by the folder it is in, so by its own
+row for that agent, never by an env var or flag the agent could set.
 
 ## Not in v1
 
