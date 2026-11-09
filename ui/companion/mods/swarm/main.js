@@ -639,8 +639,9 @@ export default class Companion extends View {
   }
 
   // The run's outcome for a person (the card Fitz picked, 2026-11-06): one dim status line swarm builds,
-  // then plain prose (the lead's summary, else the script's report(), else swarm's own sentences), then
-  // View result ▸. No heading, no labels, no accent rail: a soft surface and spacing.
+  // with View result ▸ at its right end to save a line (Fitz, 2026-11-09), then plain prose (the lead's
+  // summary, else the script's report(), else swarm's own sentences). No heading, no labels, no accent
+  // rail: a soft surface and spacing.
   result(t, id, s) {
     const r = this.results[id];
     const open = Boolean(this.viewing[id]);
@@ -652,9 +653,10 @@ export default class Companion extends View {
       .gap(4)
       .rounded(6)
       .bg(t.surface)
-      .child(div().text_color(t.dim).child(this.statusLine(s, r)))
-      .children(this.prose(id, s, r).map((text) => div().text_color(t.foreground).child(text)))
-      .when(r?.value !== null && r?.value !== undefined, (el) => el.child(h_flex().child(div().flex_1()).child(this.button(t, `view-${id}`, open ? "Hide result ▾" : "View result ▸", null, (cx) => { this.viewing[id] = !open; cx.notify(); }))));
+      .child(h_flex().items_center().gap(8)
+        .child(div().flex_1().min_w(0).text_color(t.dim).child(this.statusLine(s, r)))
+        .when(r?.value !== null && r?.value !== undefined, (el) => el.child(this.button(t, `view-${id}`, open ? "Hide result ▾" : "View result ▸", null, (cx) => { this.viewing[id] = !open; cx.notify(); }))))
+      .children(this.prose(id, s, r).map((text) => div().text_color(t.foreground).child(text)));
     if (!open || r?.value === null || r?.value === undefined) return card;
     const full = (typeof r.value === "string" ? r.value : JSON.stringify(r.value, null, 2)) ?? "null";
     const all = full.split("\n");
