@@ -46,6 +46,10 @@ const REMOTE_FOLLOW_MS = 1500;
 // Without the "<machine>/" a remote id has here. Props are stored as given, on the tab's machine.
 const bare = (id) => id?.slice(id.indexOf("/") + 1);
 const MAX_PX = 460;
+// A row's status mark (✓, spinner, ✗) and the text after it: about 8 px apart, half the old gap (Fitz,
+// 2026-11-09). The box fits the 12 px header spinner.
+const MARK_W = 12;
+const MARK_GAP = 3;
 // Fewest pane resizes (Fitz, 2026-11-07): one terminal shown in two windows of different widths takes the
 // size of whichever window last laid out, so every resize can flip it and scramble its text. The pane
 // grows only when the content needs more room, never shrinks while a run it shows is live, shrinks at
@@ -434,7 +438,7 @@ export default class Companion extends View {
   }
 
   glyph(t, state) {
-    const g = div().w(14).flex_none();
+    const g = div().w(MARK_W).flex_none();
     if (state === "working" || state === "starting") return g.child(spinner(t.working));
     if (state === "blocked") return g.text_color(t.blocked).font_bold().child("!");
     if (state === "error" || state === "limit") return g.text_color(t.working).child("◌");
@@ -514,8 +518,9 @@ export default class Companion extends View {
       .when(blocked, (el) => el.bg(t.blocked + "1f"))
       .when(Boolean(live), (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)).on_click(() => run("terminal.peek", { terminal: this.address(id, a.terminal) })))
       .child(div().flex_none().text_color(t.border).child(last ? "└─" : "├─"))
-      .child(this.glyph(t, a.state))
-      .child(div().w(140).flex_none().truncate().text_color(t.foreground).when(blocked, (el) => el.font_bold()).child(a.label))
+      .child(h_flex().flex_none().gap(MARK_GAP).items_center()
+        .child(this.glyph(t, a.state))
+        .child(div().w(140).flex_none().truncate().text_color(t.foreground).when(blocked, (el) => el.font_bold()).child(a.label)))
       .child(div().w(80).flex_none().text_color(blocked ? t.blocked : a.state === "failed" ? t.ansi1 : t.dim).child(word))
       .child(this.runner(t, a))
       .child(this.effort(t, a))
@@ -531,8 +536,9 @@ export default class Companion extends View {
         .items_center()
         .when(blocked, (el) => el.bg(t.blocked + "1f"))
         .child(div().flex_none().text_color(t.border).child(trunk))
-        .child(div().w(14).flex_none())
-        .child(div().flex_1().min_w(0).truncate().text_color(w.color).child(w.text))
+        .child(h_flex().flex_1().min_w(0).gap(MARK_GAP).items_center()
+          .child(div().w(MARK_W).flex_none())
+          .child(div().flex_1().min_w(0).truncate().text_color(w.color).child(w.text)))
         .when(i === 0 && blocked, (el) =>
           el.child(this.button(t, `answer-${id}-${a.index}`, `Answer in ${a.terminal} ▸`, t.blocked, () => run("terminal.peek", { terminal: this.address(id, a.terminal) })))
             .child(this.button(t, `skip-${id}-${a.index}`, "Skip", null, (cx) => this.swarm(id, ["skip", bare(id), String(a.index)], null, cx))))
@@ -575,8 +581,9 @@ export default class Companion extends View {
             this.phaseOpen[id] = { ...this.phaseOpen[id], [title]: !open };
             cx.notify();
           }))
-          .child(div().w(14).flex_none().text_color(state === "done" ? t.done : state === "running" ? t.working : t.dim).child({ done: "✓", running: "▸", cut: "■" }[state] ?? "○"))
-          .child(div().flex_none().font_semibold().text_color(state === "pending" ? t.dim : t.foreground).child(title || "(no phase)"))
+          .child(h_flex().flex_none().gap(MARK_GAP).items_center()
+            .child(div().w(MARK_W).flex_none().text_color(state === "done" ? t.done : state === "running" ? t.working : t.dim).child({ done: "✓", running: "▸", cut: "■" }[state] ?? "○"))
+            .child(div().flex_none().font_semibold().text_color(state === "pending" ? t.dim : t.foreground).child(title || "(no phase)")))
           .when(rows.length > 0, (el) => el.child(div().flex_none().text_color(t.dim).child(`${done}/${rows.length}`)))
           .when(failed > 0, (el) => el.child(div().flex_none().text_color(t.dim).child("·")).child(div().flex_none().text_color(t.ansi1).child(`${failed} failed`)))
           .when(rows.length > 0, (el) => el.child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.muted))),
@@ -628,8 +635,9 @@ export default class Companion extends View {
         }
         cx.notify();
       })
-      .child(div().w(14).flex_none().text_color(color).child(s.status === "running" ? spinner(color, 12) : s.status === "completed" ? "✓" : s.status === "failed" ? "✗" : "■"))
-      .child(h_flex().flex_1().min_w(0).gap(6).items_center().overflow_hidden().children(dotted(t, parts)))
+      .child(h_flex().flex_1().min_w(0).gap(MARK_GAP).items_center()
+        .child(div().w(MARK_W).flex_none().text_color(color).child(s.status === "running" ? spinner(color, 12) : s.status === "completed" ? "✓" : s.status === "failed" ? "✗" : "■"))
+        .child(h_flex().flex_1().min_w(0).gap(6).items_center().overflow_hidden().children(dotted(t, parts))))
       .when(c.blocked > 0, (el) => el.child(div().flex_none().px(8).h(20 * this.k).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(11.5 * this.k).font_semibold().text_color(t.blocked).child(`${c.blocked} needs you`)))
       .when(Boolean(s.notice), (el) => el.child(this.button(t, `notice-${id}`, this.noticeShown(id) ? "Hide Diagnostics" : "Diagnostics", null, (cx) => { this.noticeOpen[id] = !this.noticeShown(id); cx.notify(); })))
       .when(!final && !busy, (el) => el.child(this.button(t, `stop-${id}`, "■ Stop", ROYAL_RED, (cx) => this.swarm(id, ["stop", bare(id)], "stopping", cx))))
@@ -724,8 +732,8 @@ export default class Companion extends View {
       .when(Boolean(s.notice) && this.noticeShown(id), (el) => el.child(this.notice(t, s)))
       .when(open && !(final && this.agentsFolded(id)), (el) => el.child(v_flex().py(4).children(this.tree(t, id, s))))
       .when(open && final, (el) => el.child(this.result(t, id, s)))
-      .when(open && Boolean(lastLog) && !final, (el) => el.child(h_flex().h(20 * this.k).px(10).gap(8).items_center().text_color(t.dim)
-        .child(div().w(14).flex_none().child("»")).child(div().flex_1().min_w(0).truncate().child(lastLog.message))));
+      .when(open && Boolean(lastLog) && !final, (el) => el.child(h_flex().h(20 * this.k).px(10).gap(MARK_GAP).items_center().text_color(t.dim)
+        .child(div().w(MARK_W).flex_none().child("»")).child(div().flex_1().min_w(0).truncate().child(lastLog.message))));
   }
 
   render() {
