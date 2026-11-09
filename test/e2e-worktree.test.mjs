@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { META, engineOf, finished, git, hc, launch, project, promptFor, readState, returns, rowWhen, turn, until } from './harness.mjs';
@@ -162,10 +162,12 @@ return await parallel([
   ['assumed', ${shell('assumed', 'echo changed > file.txt && git update-index --assume-unchanged file.txt')}],
   ['skipped', ${shell('skipped', 'echo changed > file.txt && git update-index --skip-worktree file.txt')}],
   ['marked', ${shell('marked', 'git update-index --assume-unchanged file.txt')}],
+  ['chmodAssumed', ${shell('chmodAssumed', 'chmod +x file.txt && git update-index --assume-unchanged file.txt')}],
+  ['chmodSkipped', ${shell('chmodSkipped', 'chmod +x file.txt && git update-index --skip-worktree file.txt')}],
 ].map(([label, prompt]) => () => agentDetail(prompt, { label, isolation: 'worktree' })));`);
   const { result } = await finished(launched);
   assert.equal(result.status, 'completed', result.error);
-  const [submodule, assumed, skipped, marked] = result.value;
+  const [submodule, assumed, skipped, marked, chmodAssumed, chmodSkipped] = result.value;
   assert.equal(git(submodule.worktree, 'status', '--porcelain'), '', 'git status shows nothing here');
   assert.equal(readFileSync(join(submodule.worktree, 'sub', 'file.txt'), 'utf8'), 'changed\n');
   for (const kept of [assumed, skipped]) {
@@ -174,6 +176,12 @@ return await parallel([
   }
   // A mark alone, with the file as committed, is no change.
   assert.equal(marked.worktree, null);
+  // The executable bit is part of what is committed, so a chmod alone is a change.
+  for (const kept of [chmodAssumed, chmodSkipped]) {
+    assert.ok(kept.worktree, 'a chmod on a marked file keeps the worktree');
+    assert.equal(git(kept.worktree, 'status', '--porcelain'), '');
+    assert.ok(statSync(join(kept.worktree, 'file.txt')).mode & 0o100);
+  }
 });
 
 test('commits on the branch are kept when the worktree HEAD has gone back to the base', TIMEOUT, async () => {

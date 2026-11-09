@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { after, test } from 'node:test';
 import * as accounts from '../src/accounts.mjs';
 import { AccountPool, PlanError, accountArgv, accountEnv, checkPlan, defaultPlan, parsePlanFlags, readCatalog, writerLockHeld } from '../src/accounts.mjs';
-import { CODEX_AGENT_INSTRUCTIONS, buildHcRunArgv, buildRunnerArgv, compileSchema, framePrompt, harvestResults, loadConfig, nameWithSuffix, resolveProfile, runnerProvider, terminalName } from '../src/agents.mjs';
+import { CODEX_AGENT_INSTRUCTIONS, buildHcRunArgv, buildRunnerArgv, compileSchema, framePrompt, harvestResults, loadConfig, nameWithSuffix, resolveProfile, runnerProvider, shellWord, terminalName } from '../src/agents.mjs';
 import { hc, followEvents } from '../src/hc.mjs';
 import { Journal, fold, readRows } from '../src/journal.mjs';
 import { codexLeadMarks, leadDefault, pickCodexLead } from '../src/lead.mjs';
@@ -135,6 +135,27 @@ test('the frame marks computed text and names the exact return command', () => {
   assert.match(text, /\/x\/swarm return --json/);
   assert.match(text, /Do not start other agents or workflows/);
   assert.doesNotMatch(framePrompt('y', { swarm: '/x/swarm' }), /--json/);
+});
+
+test('the return command still runs when swarm sits in a path with spaces or quotes', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const root = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'spaced-'));
+  const bin = join(root, "my tools's", 'bin');
+  mkdirSync(bin, { recursive: true });
+  const swarm = join(bin, 'swarm');
+  const got = join(root, 'got');
+  writeFileSync(swarm, `#!/bin/sh\nprintf '%s|' "$@" > ${JSON.stringify(got)}\ncat >> ${JSON.stringify(got)}\n`, { mode: 0o755 });
+  for (const schema of [{ type: 'object' }, undefined]) {
+    // The lines the agent is told to type, as it would type them.
+    const lines = framePrompt('x', { schema, swarm }).split('\n');
+    const from = lines.findIndex((l) => l.includes('<<\'SWARM_EOF\''));
+    const typed = lines.slice(from, from + 3).map((l) => l.replace(/^ {2}/, '')).join('\n');
+    execFileSync('sh', ['-c', typed]);
+    assert.equal(readFileSync(got, 'utf8'), schema ? 'return|--json|{...}\n' : 'return|your result\n');
+  }
+  assert.equal(shellWord('/x/swarm'), '/x/swarm', 'a plain path is left as it is');
+  const argv = buildRunnerArgv(resolveProfile({ profile: 'opus' }, config), {}, config, { swarm, runDir: '/r', prompt: 'p' });
+  assert.deepEqual(argv.slice(argv.indexOf('--allowedTools') + 1, argv.indexOf('--disallowedTools')), [`Bash(${shellWord(swarm)} return:*)`, `Bash(${swarm} return:*)`]);
 });
 
 test('keys ignore label and phase and follow the canonical order', () => {
@@ -850,6 +871,15 @@ test('a schema is checked in the dialect it names', () => {
   const tuple = compileSchema({ type: 'array', items: [{ type: 'string' }], additionalItems: false });
   assert.deepEqual([tuple(['a']), tuple(['a', 1])], [true, false]);
   assert.equal(compileSchema({ $schema: 'http://json-schema.org/draft-07/schema#', type: 'object', required: ['a'] })({}), false);
+  // As AUTHORING.md says: format is passed over, and the keywords beside it still hold.
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    const dated = compileSchema({ type: 'string', format: 'date-time', minLength: 3 });
+    assert.deepEqual([dated('yesterday'), dated('no')], [true, false]);
+  } finally {
+    console.warn = warn;
+  }
 });
 
 test('stallMs is not in the key', () => {
@@ -967,12 +997,12 @@ test('transcript: claude output tokens count each message once', () => {
 });
 
 test('transcript: every claude limit and login row is a signal; other API errors are not, and a good row clears them', () => {
-  for (const [error, status, text, kind] of [
-    ['rate_limit', 429, "You've hit your session limit · resets 3:40pm (America/New_York)", 'limit'],
-    ['rate_limit', 429, "You've hit your weekly limit · resets Nov 5, 9am (America/New_York)", 'limit'],
-    ['rate_limit', 429, "You've hit your monthly spend limit · raise it at https://claude.ai/settings/usage · your session limit resets 3:40pm (America/New_York)", 'limit'],
+  for (const [error, status, text, kind, limitName = null] of [
+    ['rate_limit', 429, "You've hit your session limit · resets 3:40pm (America/New_York)", 'limit', 'session'],
+    ['rate_limit', 429, "You've hit your weekly limit · resets Nov 5, 9am (America/New_York)", 'limit', 'weekly'],
+    ['rate_limit', 429, "You've hit your monthly spend limit · raise it at https://claude.ai/settings/usage · your session limit resets 3:40pm (America/New_York)", 'limit', 'monthly spend'],
     ['rate_limit', 429, "You're out of usage credits · resets 3:30pm (America/New_York)", 'limit'],
-    ['rate_limit', 429, "You've reached your Fable limit. Run /usage-credits to continue or switch models with /model.", 'limit'],
+    ['rate_limit', 429, "You've reached your Fable limit. Run /usage-credits to continue or switch models with /model.", 'limit', 'Fable'],
     ['authentication_failed', undefined, 'Login expired · Please run /login', 'login'],
     ['authentication_failed', undefined, 'Not logged in · Please run /login', 'login'],
   ]) {
@@ -982,6 +1012,7 @@ test('transcript: every claude limit and login row is a signal; other API errors
     watch.read();
     assert.equal(watch.signal.kind, kind, text);
     assert.equal(watch.signal.reason, text);
+    assert.equal(watch.signal.limitName, limitName, text);
     assert.equal(watch.outputTokens, null, 'a synthetic row is not output');
   }
   const { path, add } = transcriptFile();
@@ -1041,6 +1072,19 @@ test('transcript: codex rate_limit_reached_type is a limit at once; primary null
   assert.deepEqual(watch.signal, { kind: 'limit', reason: 'workspace_owner_credits_depleted', resetAt: null });
 });
 
+test('transcript: a codex limit with no window at 100% has no known reset, not the reset of a window that did not stop it', () => {
+  const { path, add } = transcriptFile();
+  const watch = new TranscriptWatch('codex', path);
+  const weekly = { used_percent: 55, window_minutes: 10080, resets_at: 1794445088 };
+  const hourly = { used_percent: 20, window_minutes: 300, resets_at: 1794000000 };
+  add(tokenCount(limits({ limit_id: 'premium', primary: hourly, secondary: weekly, rate_limit_reached_type: 'workspace_owner_credits_depleted' })));
+  watch.read();
+  assert.deepEqual(watch.signal, { kind: 'limit', reason: 'workspace_owner_credits_depleted', resetAt: null });
+  add(tokenCount(limits({ limit_id: 'premium', primary: hourly, secondary: { ...weekly, used_percent: 100 }, rate_limit_reached_type: 'x' })));
+  watch.read();
+  assert.equal(watch.signal.resetAt, 1794445088000, 'a full window is the reset');
+});
+
 test('transcript: a codex window at 100% is only a reason to give for an agent that stopped, and not with credits left', () => {
   const full = { used_percent: 100, window_minutes: 10080, resets_at: 1794445088 };
   const { path, add } = transcriptFile();
@@ -1082,6 +1126,11 @@ test('reset text: the forms real rows use', () => {
   assert.equal(parseResetText('resets 12:15pm (America/New_York)', Date.UTC(2026, 6, 4, 12, 0)), Date.UTC(2026, 6, 4, 16, 15), 'daylight time in July');
   assert.equal(parseResetText("You've reached your Fable limit."), null);
   assert.equal(parseResetText('resets 9am (Not/AZone)'), null);
+  // Read just after New Year: last night, not next December.
+  const newYear = Date.UTC(2027, 0, 1, 5, 30);
+  assert.equal(parseResetText('resets Dec 31, 11pm (America/New_York)', newYear), Date.UTC(2027, 0, 1, 4, 0));
+  assert.equal(parseResetText('resets Jan 2, 9am (America/New_York)', newYear), Date.UTC(2027, 0, 2, 14, 0));
+  assert.equal(parseResetText('resets Jan 1, 9am (America/New_York)', Date.UTC(2026, 11, 31, 20, 0)), Date.UTC(2027, 0, 1, 14, 0), 'just before New Year: the coming one');
 });
 
 const catalogAccount = (id, extra = {}) => ({ id, provider: id.split(':')[0], login: 'ok', usage: { stale: false, windows: [] }, ...extra });
@@ -1212,6 +1261,31 @@ test('writerLockHeld: a missing file and an unlocked file are free', () => {
   assert.equal(writerLockHeld(join(dir, 'free.lock')), false);
 });
 
+test('writerLockHeld: a lock is the file\'s only on its own device or its mount\'s, read from hex', async () => {
+  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'lock-'));
+  const path = join(dir, 'w.lock');
+  writeFileSync(path, '');
+  const { ino } = statSync(path);
+  const row = (device, prefix = '') => () => `1: ${prefix}FLOCK  ADVISORY  WRITE 4242 ${device}:${ino} 0 EOF\n`;
+  // The btrfs case measured on this machine: stat says 0:52, mountinfo and /proc/locks the mount's 0:29.
+  const mountinfo = () => '23 1 0:29 /@ / rw,relatime shared:1 - btrfs /dev/x rw\n';
+  assert.equal(writerLockHeld(path, { locks: row('00:1d'), mountinfo }), true, 'the mount\'s device');
+  assert.equal(writerLockHeld(path, { locks: row('fd:01'), mountinfo }), false, 'the same inode on another filesystem');
+  assert.equal(writerLockHeld(path, { locks: row('00:1d', '-> '), mountinfo }), false, 'a process waiting is not holding');
+  assert.equal(writerLockHeld(path, { locks: row('fd:01'), mountinfo: () => { throw new Error('unreadable'); } }), true, 'no mounts: the inode decides');
+  // A real lock, as Codex takes one, on whatever filesystem the test root is on.
+  const { spawn } = await import('node:child_process');
+  const holder = spawn('flock', [path, 'sleep', '30'], { stdio: 'ignore' });
+  try {
+    for (let waited = 0; !writerLockHeld(path); waited += 20) {
+      assert.ok(waited < 10000, 'the lock was never seen');
+      await new Promise((done) => setTimeout(done, 20));
+    }
+  } finally {
+    holder.kill();
+  }
+});
+
 test('exhaust: a later row never shortens what is known, and an unknown reset does not replace a known one', async () => {
   const hour = 3600000;
   const left = new Set();
@@ -1255,6 +1329,47 @@ test('exhaust: a later row never shortens what is known, and an unknown reset do
   await nonsense.pick('claude', 'm', left);
   nonsense.exhaust('claude:a', Number.NaN);
   assert.match(nonsense.waitFor('claude').declined, /no known reset/);
+});
+
+test('a limit that is one model\'s holds back only that model on the account', async () => {
+  const hour = 3600000;
+  const fable = 'claude-fable-5-1';
+  const opus = 'claude-opus-5-5';
+  const at = (ms) => new Date(ms).toISOString();
+  const t = Date.now() + hour;
+  const windows = [
+    { used_percent: 100, resets_at: at(t), model_label: 'Fable' },
+    { used_percent: 96, resets_at: at(t + 5 * hour) },
+  ];
+  const { pool } = poolOver([catalogAccount('claude:a'), catalogAccount('claude:b', { usage: { stale: false, windows } })], { claude: ['claude:a', 'claude:b'] });
+  const left = new Set();
+  assert.equal(await pool.limitScope('claude:a', fable, 'Fable'), fable, 'the vendor names this model');
+  assert.equal(await pool.limitScope('claude:a', fable, 'weekly'), null, 'the vendor names a limit of the whole account');
+  assert.equal(await pool.limitScope('claude:a', fable, 'monthly spend'), null);
+  assert.equal(await pool.limitScope('claude:a', undefined, 'Fable'), null, 'no model known');
+  assert.equal(await pool.limitScope('claude:a', fable), null, 'nothing at the limit: the whole account, as before');
+  assert.equal(await pool.limitScope('claude:b', fable), null, 'an account window at the limit too');
+  assert.equal(await pool.knownReset('claude:b', fable, true), t, 'only the model\'s own window');
+
+  pool.exhaust('claude:a', null, false, fable);
+  assert.equal(await pool.pick('claude', opus, left), 'claude:a', 'another model still starts there');
+  const standing = poolOver([catalogAccount('claude:s')], { claude: ['claude:s'] }).pool;
+  const accountReset = Date.now() + hour;
+  standing.exhaust('claude:s', accountReset);
+  standing.exhaust('claude:s', null, false, fable);
+  assert.equal(standing.waitFor('claude', fable).until, accountReset + 10, 'a model row with no reset leaves the account\'s standing reset');
+  assert.equal(await pool.pick('claude', fable, left), 'claude:b');
+  pool.exhaust('claude:b', t, false, fable);
+  assert.equal(await pool.pick('claude', fable, left), null);
+  assert.equal(await pool.pick('claude', opus, left), 'claude:a');
+  assert.equal(pool.waitFor('claude', fable).until, t + 10, 'the model waits for its own earliest reset');
+  const accountWide = Date.now() + 2 * hour;
+  pool.exhaust('claude:a', accountWide);
+  assert.equal(await pool.pick('claude', opus, left), 'claude:b', 'a mark on the whole account holds every model');
+  assert.equal(await pool.pick('claude', fable, left), null);
+  pool.exhaust('claude:b', Date.now() + 3 * hour);
+  assert.equal(await pool.pick('claude', opus, left), null);
+  assert.equal(pool.waitFor('claude', opus).until, accountWide + 10);
 });
 
 test('waitFor looks only at accounts that can still start', async () => {

@@ -1,7 +1,7 @@
 // The run's plan of agent-accounts accounts: checking it, choosing from it, and what is known
 // about which ones have hit a limit. swarm only calls the agent-accounts CLI.
 import { execFile } from 'node:child_process';
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { CONTROL_LIMIT_MS } from './hc.mjs';
 
 const SCHEMA = 'bahamut.agent-accounts/1';
@@ -79,17 +79,47 @@ export function checkPlan(plan, accounts) {
 export const accountArgv = (bin, provider, id, nativeArgv) => [bin, 'run', provider, '--account', id, '--', ...nativeArgv.slice(1)];
 export const accountEnv = (id) => [`AGENT_ACCOUNTS_ID=${id}`, 'AGENT_ACCOUNTS_REQUIRED=1'];
 
-// Held if any process in /proc/locks holds the file's inode. A missing file has no holder. Only the
-// inode: on btrfs /proc/locks names the filesystem's device (seen here: 00:1d) and stat a
-// subvolume's (0:37), so comparing devices would call a held lock free.
-export function writerLockHeld(path) {
-  let inode;
+// The devices a lock on this file can be listed under in /proc/locks, which prints them in hex: the
+// file's own, and its mount's. They differ on btrfs, where /proc/locks names the filesystem's device
+// (measured here: 00:1d, which is the mount's 0:29 in mountinfo) and stat a subvolume's (0:52).
+function lockDevices(path, dev, mountinfo) {
+  const devices = new Set([`${(dev >> 8n) & 0xfffn | (dev >> 32n) & ~0xfffn}:${dev & 0xffn | (dev >> 12n) & ~0xffn}`]);
+  const real = realpathSync(path);
+  let best = null;
+  for (const line of mountinfo.split('\n')) {
+    const fields = line.split(' ');
+    if (fields.length < 5) continue;
+    const point = fields[4].replace(/\\([0-7]{3})/g, (_, octal) => String.fromCharCode(parseInt(octal, 8)));
+    const under = point === '/' || real === point || real.startsWith(`${point}/`);
+    // The longest mount point holds the file; of two on one point, the later is on top.
+    if (under && (!best || point.length >= best.point.length)) best = { point, device: fields[2] };
+  }
+  if (best) devices.add(best.device);
+  return devices;
+}
+
+// Held if a process in /proc/locks holds the file: its inode, on its own device or its mount's. A
+// missing file has no holder. If the mounts cannot be read, the inode alone decides, as held is the
+// safe side. A line marked -> is a process waiting for a lock, not one holding it.
+export function writerLockHeld(path, { locks = () => readFileSync('/proc/locks', 'utf8'), mountinfo = () => readFileSync('/proc/self/mountinfo', 'utf8') } = {}) {
+  let st;
   try {
-    inode = String(statSync(path).ino);
+    st = statSync(path, { bigint: true });
   } catch {
     return false;
   }
-  return readFileSync('/proc/locks', 'utf8').split('\n').some((line) => line.split(/\s+/)[5]?.split(':').at(-1) === inode);
+  const inode = String(st.ino);
+  let devices = null;
+  try {
+    devices = lockDevices(path, st.dev, mountinfo());
+  } catch {}
+  return locks().split('\n').some((line) => {
+    const fields = line.trim().split(/\s+/);
+    if (fields[1] === '->') return false;
+    const [major, minor, ino] = fields[5]?.split(':') ?? [];
+    if (ino !== inode) return false;
+    return !devices || devices.has(`${parseInt(major, 16)}:${parseInt(minor, 16)}`);
+  });
 }
 
 // Waits for the lock to be free, and says what to flag if it cannot tell. One read of /proc/locks can
@@ -113,8 +143,9 @@ export async function writerLockClear(path, { held = writerLockHeld, stillWanted
 const compact = (text) => text.toLowerCase().replace(/[^a-z0-9]/g, '');
 
 // A window naming models limits only those. Anything else limits the whole account.
+const modelWindow = (window) => Boolean(window.models?.length || window.model_label);
 function appliesTo(window, model) {
-  if (!window.models?.length && !window.model_label) return true;
+  if (!modelWindow(window)) return true;
   if (!model) return false;
   return Boolean(window.models?.includes(model) || (window.model_label && compact(model).includes(compact(window.model_label))));
 }
@@ -122,6 +153,9 @@ function appliesTo(window, model) {
 // Stale figures count as below, since they may be old either way.
 const belowLimit = (account, model) =>
   account.usage?.stale || !(account.usage?.windows ?? []).some((w) => appliesTo(w, model) && w.used_percent >= NEAR_LIMIT);
+
+// What an account is marked exhausted under: the account, or one model on it.
+const markKey = (id, model) => (model ? `${id}\n${model}` : id);
 
 export class AccountPool {
   #exhausted = new Map();
@@ -170,7 +204,7 @@ export class AccountPool {
   // If every one is over the line, the first of them anyway, since the numbers can be old.
   // Null means none is left. A provider the plan does not name has its native login as its one account.
   async pick(provider, model, left) {
-    const free = (id) => !left.has(id) && !(this.#exhausted.get(id) > Date.now());
+    const free = (id) => !left.has(id) && !(this.#markedUntil(id, model) > Date.now());
     const ids = this.planned(provider);
     if (!ids.length) return free(`${provider}:native`) ? `${provider}:native` : null;
     const accounts = new Map((await this.#accounts()).map((a) => [a.id, a]));
@@ -187,12 +221,33 @@ export class AccountPool {
     return open.find((id) => belowLimit(accounts.get(id), model)) ?? open[0] ?? null;
   }
 
-  // The latest reset among the windows that hold this account at its limit.
-  async knownReset(id, model) {
+  // How long the account is marked for this model, by its own mark or the model's; undefined if neither.
+  #markedUntil(id, model) {
+    const marks = [this.#exhausted.get(id), model ? this.#exhausted.get(markKey(id, model)) : undefined].filter((at) => at !== undefined);
+    return marks.length ? Math.max(...marks) : undefined;
+  }
+
+  // The model a limit holds back, when it is that model's alone; null when it is the whole account's.
+  // A limit the vendor names (Claude: "You've reached your Fable limit", "your weekly limit") is that
+  // model's when the name is part of the model's id. One it does not name is the model's when every
+  // window that holds the account at its limit for this model is a model's window.
+  async limitScope(id, model, name = null) {
+    if (!model) return null;
+    if (name) return compact(model).includes(compact(name)) ? model : null;
+    if (!this.planned(id.split(':')[0]).length) return null;
+    const account = (await this.#accounts().catch(() => [])).find((a) => a.id === id);
+    if (account?.usage?.stale) return null;
+    const full = (account?.usage?.windows ?? []).filter((w) => appliesTo(w, model) && w.used_percent >= NEAR_LIMIT);
+    return full.length && full.every(modelWindow) ? model : null;
+  }
+
+  // The latest reset among the windows that hold this account at its limit, only the model's own for
+  // a limit that is the model's alone.
+  async knownReset(id, model, modelOnly = false) {
     if (!this.planned(id.split(':')[0]).length) return null;
     const account = (await this.#accounts().catch(() => [])).find((a) => a.id === id);
     const resets = (account?.usage?.windows ?? [])
-      .filter((w) => appliesTo(w, model) && w.used_percent >= NEAR_LIMIT)
+      .filter((w) => appliesTo(w, model) && w.used_percent >= NEAR_LIMIT && (!modelOnly || modelWindow(w)))
       .map((w) => Date.parse(w.resets_at))
       .filter(Number.isFinite);
     return resets.length ? Math.max(...resets) : null;
@@ -200,33 +255,38 @@ export class AccountPool {
 
   // Until its reset, or for the rest of the run when none is known. Agents can hit different limits
   // on one account, so a later row never shortens what is known, and not knowing replaces nothing
-  // that still stands. A rejected login has no reset to wait for.
-  exhaust(id, until, login = false) {
+  // that still stands. A rejected login has no reset to wait for. With a model, only that model is
+  // held back on the account (see limitScope), and a mark on the whole account that still stands, which
+  // holds the model too, is one that not knowing does not replace.
+  exhaust(id, until, login = false, model = null) {
     if (login) this.#rejected.add(id);
-    const known = this.#exhausted.get(id) ?? 0;
-    if (this.#rejected.has(id)) this.#exhausted.set(id, Infinity);
-    else if (Number.isFinite(until)) this.#exhausted.set(id, known === Infinity ? until : Math.max(known, until));
-    else if (known <= Date.now()) this.#exhausted.set(id, Infinity);
+    const key = this.#rejected.has(id) ? id : markKey(id, model);
+    const known = this.#exhausted.get(key) ?? 0;
+    const standing = Math.max(known, key === id ? 0 : this.#exhausted.get(id) ?? 0);
+    if (this.#rejected.has(id)) this.#exhausted.set(key, Infinity);
+    else if (Number.isFinite(until)) this.#exhausted.set(key, known === Infinity ? until : Math.max(known, until));
+    else if (standing <= Date.now()) this.#exhausted.set(key, Infinity);
   }
 
   // Claude Code's rule for when none is left: the earliest known reset under 24 h, at most two
-  // waits for resets ahead and two for resets already past. Waiters of a provider share one wait.
-  waitFor(provider) {
+  // waits for resets ahead and two for resets already past. Waiters of a provider and model share one wait.
+  waitFor(provider, model = null) {
     const now = Date.now();
-    const shared = this.#waits.get(provider) ?? { until: 0, ahead: 0, past: 0 };
+    const waitKey = markKey(provider, model);
+    const shared = this.#waits.get(waitKey) ?? { until: 0, ahead: 0, past: 0 };
     if (shared.until > now) return { until: shared.until, first: false };
     // An account that can no longer start is not worth waiting for. A reset already past is: an
     // agent that left that account can go back to it.
     const canStart = (id) => !this.#catalog || !whyNotStartable(this.#catalog.find((a) => a.id === id));
     const ids = this.planned(provider).length ? this.planned(provider).filter(canStart) : [`${provider}:native`];
-    const at = Math.min(...ids.map((id) => this.#exhausted.get(id) ?? Infinity));
+    const at = Math.min(...ids.map((id) => this.#markedUntil(id, model) ?? Infinity));
     if (at === Infinity) return { declined: 'no account left and no known reset' };
     if (at - now > DAY_MS) return { declined: `no account left and the earliest reset, ${new Date(at).toISOString()}, is over 24 h away` };
     const kind = at > now ? 'ahead' : 'past';
     if (shared[kind] >= MAX_WAITS) return { declined: `no account left and this run already waited for ${MAX_WAITS} resets` };
     shared[kind]++;
     shared.until = Math.max(at, now) + this.marginMs;
-    this.#waits.set(provider, shared);
+    this.#waits.set(waitKey, shared);
     return { until: shared.until, first: true };
   }
 }

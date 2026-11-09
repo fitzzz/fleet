@@ -136,7 +136,8 @@ function zonedToMs(year, month, day, hour, minute, zone) {
 }
 
 // "resets 3:30pm (America/New_York)", "resets Nov 5, 9am (America/New_York)", "resets 9am".
-// A time with no date is its next occurrence, and a date with no year is the nearest one ahead.
+// A time with no date is its next occurrence, and a date with no year is the first one that is at
+// most a day past.
 export function parseResetText(text, now = Date.now()) {
   const found = /resets\s+(?:([A-Za-z]{3})[a-z]*\s+(\d{1,2}),?\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b(?:\s*\(([^)]+)\))?/i.exec(text);
   if (!found) return null;
@@ -150,8 +151,9 @@ export function parseResetText(text, now = Date.now()) {
     if (monthWord) {
       const month = MONTHS.indexOf(monthWord.toLowerCase());
       if (month < 0) return null;
-      const at = zonedToMs(part('year'), month, Number(dayWord), hour, minute, zone);
-      return at >= now - 86400000 ? at : zonedToMs(part('year') + 1, month, Number(dayWord), hour, minute, zone);
+      // Last year's comes first, for a December date read just after New Year.
+      const year = part('year');
+      return [year - 1, year, year + 1].map((y) => zonedToMs(y, month, Number(dayWord), hour, minute, zone)).find((at) => at >= now - 86400000);
     }
     const at = zonedToMs(part('year'), part('month') - 1, part('day'), hour, minute, zone);
     return at > now ? at : zonedToMs(part('year'), part('month') - 1, part('day') + 1, hour, minute, zone);
@@ -282,7 +284,8 @@ export class TranscriptWatch {
       if (row.isApiErrorMessage) {
         const text = messageText(message) || String(row.error ?? 'API error');
         const kind = CLAUDE_SIGNALS[row.error];
-        if (kind) this.signal = { kind, reason: text, resetAt: parseResetText(text) };
+        // The limit's own name: "your weekly limit", "your Fable limit" (all seen in real rows).
+        if (kind) this.signal = { kind, reason: text, resetAt: parseResetText(text), limitName: /\byour\s+(.+?)\s+limit\b/i.exec(text)?.[1] ?? null };
         else this.apiError = text;
         return;
       }
@@ -342,12 +345,14 @@ export class TranscriptWatch {
   }
 
   // rate_limit_reached_type is the limit itself. A window at 100% is not: real agents work on past
-  // it, without credits too, so it only says why an agent that has stopped did so.
+  // it, without credits too, so it only says why an agent that has stopped did so. The reset is a full
+  // window's. With none full, a window's reset says nothing about when the limit ends (credits
+  // depleted, as in every real row, has no time-based reset), so there is none, and the list's is used.
   #codexLimit(limits) {
     if (!limits) return;
     const windows = [limits.primary, limits.secondary].filter(Boolean);
     const full = windows.filter((w) => w.used_percent >= 100);
-    const resets = (full.length ? full : windows).map((w) => w.resets_at).filter((at) => typeof at === 'number' && at > 0);
+    const resets = full.map((w) => w.resets_at).filter((at) => typeof at === 'number' && at > 0);
     const resetAt = resets.length ? Math.max(...resets) * 1000 : null;
     if (limits.rate_limit_reached_type) this.signal = { kind: 'limit', reason: limits.rate_limit_reached_type, resetAt };
     const canCarryOn = limits.credits?.has_credits || limits.credits?.unlimited;
