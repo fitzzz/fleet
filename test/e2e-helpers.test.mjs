@@ -15,7 +15,7 @@ const question = (answer, tag) => asking(returns(answer), { tag });
 const helperRows = (state) => state.agents.filter((a) => a.parent !== undefined);
 
 test('an agent with helpers asks one: a Sonnet agent of its own answers, shown under it', TIMEOUT, async () => {
-  const p = project();
+  const p = project({ vendors: true });
   const launched = await launch(p, `${META()}
 const answer = await agent(${lit(promptFor(turn(ask(question('src/a.js holds it')))))}, { label: 'lead-worker', helpers: true });
 return { answer, failures: failures() };`);
@@ -46,7 +46,7 @@ return { answer, failures: failures() };`);
 });
 
 test('effort: the asker\'s --effort, then the script\'s default, then medium; a bad one is refused before anything starts', TIMEOUT, async () => {
-  const p = project();
+  const p = project({ vendors: true });
   const log = p.scratch('asks.log');
   const asks = { ...ask({ ...question('one', 'a'), effort: 'high' }, question('two', 'b'), { ...question('three', 'c'), effort: 'ultra' }), logTo: log };
   const launched = await launch(p, `${META()}
@@ -63,7 +63,7 @@ return await parallel([
 });
 
 test('agent(): helpers takes true, a count, or { max, effort }, and nothing else', TIMEOUT, async () => {
-  const p = project();
+  const p = project({ vendors: true });
   const bad = [0, -1, 1.5, 'yes', null, [], { max: 0 }, { effort: 'ultra' }, { effort: 'minimal' }, { max: 2, other: 1 }];
   const launched = await launch(p, `${META()}
 const out = [];
@@ -77,7 +77,7 @@ return out;`);
 });
 
 test('refused at once: an agent with no helpers, and a helper asking for a helper (depth 2 is the limit)', TIMEOUT, async () => {
-  const p = project();
+  const p = project({ vendors: true });
   const nested = asking(turn(ask(question('too deep'))));
   const launched = await launch(p, `${META()}
 return await parallel([
@@ -92,7 +92,7 @@ return await parallel([
 });
 
 test('the same question twice gets one helper; asking again after the answer gets it at once', TIMEOUT, async () => {
-  const p = project();
+  const p = project({ vendors: true });
   const q = question('same answer');
   const steps = turn({ askHelpers: [q, q] }, ask(q));
   const { result, state } = await finished(await launch(p, `${META()}return await agent(${lit(promptFor(steps))}, { helpers: true });`));
@@ -101,7 +101,7 @@ test('the same question twice gets one helper; asking again after the answer get
 });
 
 test('skipping a helper makes the asker\'s command fail with a clear reason; failures() leaves it out', TIMEOUT, async () => {
-  const p = project();
+  const p = project({ vendors: true });
   const stuck = asking([{ status: 'idle' }, { status: 'working' }, { freeze: true }]);
   const launched = await launch(p, `${META()}
 const answer = await agent(${lit(promptFor(turn(ask(stuck))))}, { label: 'asker', helpers: true });
@@ -116,7 +116,7 @@ return { answer, failures: failures() };`);
 });
 
 test('skipping the asker ends its running helpers', TIMEOUT, async () => {
-  const p = project();
+  const p = project({ vendors: true });
   const stuck = asking([{ status: 'idle' }, { status: 'working' }, { freeze: true }]);
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor(turn(ask(stuck))))}, { label: 'asker', helpers: true });`);
   await until(() => readState(launched.runDir)?.agents.find((a) => a.parent === 0 && a.state === 'working'), 'the helper to work');
@@ -128,7 +128,7 @@ test('skipping the asker ends its running helpers', TIMEOUT, async () => {
 });
 
 test('with every slot taken, a helper runs in its asker\'s slot; a second waits for it, then a free slot', TIMEOUT, async () => {
-  const p = project();
+  const p = project({ vendors: true });
   const slow = (answer, tag) => asking(returns(answer, { sleep: 300 }), { tag });
   const launched = await launch(p, `${META()}
 return await parallel([
@@ -144,7 +144,7 @@ return await parallel([
 });
 
 test('a resume reuses what a helper delivered for the same agent and question', TIMEOUT, async () => {
-  const p = project();
+  const p = project({ vendors: true });
   const q = question('kept');
   const marker = p.scratch('asked');
   const parent = { attempts: { 1: turn({ askHelpers: [q] }, { writeFile: marker }, { freeze: true }), 2: turn(ask(q)) } };

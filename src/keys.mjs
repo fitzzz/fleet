@@ -31,10 +31,16 @@ export function canonicalOpts(opts, resolved) {
     tier: resolved.tier,
     permissions: resolved.permissions === 'bypass' ? 'bypass' : undefined,
     readOnly: opts.readOnly ? true : undefined,
+    helper: opts.helper ? true : undefined,
   });
 }
 
 export const agentKey = (prev, prompt, canonical) => `h1:${sha256(prev, prompt, canonical)}`;
+
+// A helper's key (D51, D53): chained from its asker's key, in a space of its own (helper: true), so it never equals
+// the key of the script call that follows the asker in its lane. Its folder is the asker's own cwd option, not the
+// folder it spawned in: the asker's key already holds its cwd and isolation, and a worktree's path holds an index.
+export const helperKey = (askerKey, question, askerCwd, resolved) => agentKey(askerKey, question, canonicalOpts({ cwd: askerCwd, readOnly: true, helper: true }, resolved));
 
 const newLane = (prev, parent) => ({ prev, diverged: false, perturbedAt: -1, forks: [], parent });
 

@@ -254,7 +254,8 @@ one short line for any size of fleet, and is cut at 1000 bytes. Its `<usage>` li
 helpers included, counted as Claude Code counts them: each agent's latest context plus its last output, added up over
 its conversations. `state.json` has the same per row (`tokens`) and for the run, and the panel shows them.
 
-Limits: 1000 `agent()` calls per run, cached ones included; 4096 items in one `parallel` or `pipeline`.
+Limits: 1000 `agent()` calls per run, cached ones included, and apart from them 1000 helpers (see Helpers), so
+however much agents ask, the script's own calls never run out; 4096 items in one `parallel` or `pipeline`.
 Concurrency is `min(16, max(2, cpus-2))` unless `--concurrency` or the config says otherwise. Extra
 calls queue in order and an agent holds its slot until it is done.
 
@@ -272,7 +273,7 @@ calls queue in order and an agent holds its slot until it is done.
 | It stalled after its one retry for a throttled turn | rejects |
 | Text agent still gave no return after the one nudge | its captured screen text, flagged in the log and the row |
 | The run was stopped | the promise never settles; the row says `stopped`, and resume runs it again |
-| Bad options, an unknown sandbox, the 1000-call cap, an unknown profile or effort, an invalid schema | rejects |
+| Bad options, an unknown sandbox, the 1000-call cap (helpers not counted), an unknown profile or effort, an invalid schema; `helpers` where no helper could start (see Helpers) | rejects |
 | Schema agent gave no valid return after 5 invalid tries, or after the nudge | rejects, and the journal records it failed |
 
 So always handle `null`: `results.filter(Boolean)` after a fan-out. A bare `await agent()` that rejects
@@ -366,6 +367,10 @@ agent's `account` and `moves`. The lead is never moved.
 A top model should not spend its tokens on reading and searching that a cheaper one can do. `agent(prompt,
 { helpers: true })` lets that agent hand such work to helpers: `true` lets 4 run at once, a number sets that
 cap, and `{ max: 4, effort: 'high' }` also sets the effort its helpers get by default. Off unless set.
+The call rejects when no helper could start: when `runners.claude` in your config is not the built-in claude
+runner, and, unless the agent has `isolation: 'worktree'`, when its working folder holds the run folder (a
+script run from your home folder with no `cwd`), since a read-only helper there could not deliver. Helpers
+have a cap of their own, 1000 per run; past it a request is refused, saying so.
 
 ```js
 const plan = await agent(`Plan the migration of ${args.module}.`, { label: 'plan', model: 'claude-fable-5-2', helpers: { max: 3 } });
@@ -382,8 +387,9 @@ SWARM_EOF
 
 It waits and prints the helper's answer as text; it exits nonzero, saying why, when the helper failed, was
 skipped or could not start. Like `swarm return` it only writes in the agent's own folder, so it works inside
-Codex's sandbox and a read-only agent's. The same question at the same effort gets the same helper, so a
-command cut off by a shell's time limit loses nothing: run it again.
+Codex's sandbox and a read-only agent's. The same question at the same effort gets the same helper, with the
+default effort named or not, so a command cut off by a shell's time limit loses nothing: run it again. A request
+from another attempt of the agent (a terminal kept by `--keep-agents`) is passed over.
 
 - **Model.** Every helper is Claude Sonnet (`claude-sonnet-5-5`), whatever the agent that asks runs on. Its
   effort is the asker's `--effort` (`low`, `medium`, `high`, `xhigh`, `max`), else the script's `helpers.effort`,
@@ -402,8 +408,11 @@ command cut off by a shell's time limit loses nothing: run it again.
   2; script agents have `depth` 1. The panel folds helpers under their agent behind "+N helpers". `swarm skip`
   and `swarm retry` work on a helper by its index; ending, skipping or stopping its agent ends its helpers.
 - **Results.** A helper's failure goes to the agent that asked, not to `failures()`. The end message's
-  `Models:` line and its usage count helpers. A resume that runs the same agent again gets what its helpers
-  delivered from the journal, without starting them again.
+  `Models:` line and its usage count helpers. A resume that takes the agent from the cache brings its helpers
+  back as cached rows, with their tokens. One that runs it again because it was cut off, with nothing before it
+  changed, gets what its helpers delivered from the journal, without starting them again; one that runs it again
+  because an agent before it failed, changed or was replaced starts its helpers again, since what they read may
+  be gone.
 
 ## Resume
 
