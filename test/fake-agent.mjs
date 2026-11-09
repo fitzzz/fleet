@@ -238,18 +238,22 @@ async function run(step) {
     appendFileSync(step.logTo, `${JSON.stringify(outcome)}\n`);
   }
   // `swarm helper`, each question at once, as an agent with helpers asks them. Every outcome goes to logTo; with
-  // returnAnswers the answers, or ERR and the reason, are this agent's own result, one per line.
+  // returnAnswers the answers, or ERR and the reason, are this agent's own result, one per line. With noWait the
+  // agent goes on to its next step while they run.
   else if ('askHelpers' in step) {
     // A question with steps becomes a scenario here: written out in this agent's own prompt, its >> would end that one.
     // killAfter cuts a command off, as a shell's time limit does.
-    const outcomes = await Promise.all(step.askHelpers.map(({ prompt: given, steps: asked, tag, effort, killAfter }) => new Promise((done) => {
+    const asking = Promise.all(step.askHelpers.map(({ prompt: given, steps: asked, tag, effort, killAfter }) => new Promise((done) => {
       const question = given ?? `SCENARIO<<${JSON.stringify(asked)}>>${tag ? ` ${tag}` : ''}`;
       const child = execFile(SWARM, ['helper', ...(effort ? ['--effort', effort] : [])], (err, stdout, stderr) => done({ code: err ? err.code ?? err.signal : 0, stdout, stderr }));
       child.stdin.end(question);
       if (killAfter) setTimeout(() => child.kill('SIGKILL'), killAfter);
     })));
-    if (step.logTo) for (const outcome of outcomes) appendFileSync(step.logTo, `${JSON.stringify(outcome)}\n`);
-    if (step.returnAnswers) await callReturn({ return: outcomes.map((o) => (o.code ? `ERR ${o.stderr.trim()}` : o.stdout.trim())).join('\n') });
+    if (!step.noWait) {
+      const outcomes = await asking;
+      if (step.logTo) for (const outcome of outcomes) appendFileSync(step.logTo, `${JSON.stringify(outcome)}\n`);
+      if (step.returnAnswers) await callReturn({ return: outcomes.map((o) => (o.code ? `ERR ${o.stderr.trim()}` : o.stdout.trim())).join('\n') });
+    }
   }
   else if ('exit' in step) process.exit(step.exit);
   else if ('exitUnless' in step) {

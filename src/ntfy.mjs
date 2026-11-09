@@ -69,7 +69,7 @@ function endFacts(runDir) {
   const outcome = readJson(join(runDir, 'result.json'));
   if (outcome) return { status: outcome.status, ms: outcome.usage?.duration_ms ?? 0, agents: outcome.usage?.agents ?? 0, outcome };
   const state = readJson(join(runDir, 'state.json'));
-  return { status: 'killed', ms: state?.startedAt ? Date.now() - state.startedAt : 0, agents: state?.agents?.length ?? 0, outcome: { error: ENGINE_LOST } };
+  return { status: 'killed', ms: (state?.priorMs ?? 0) + (state?.startedAt ? Date.now() - state.startedAt : 0), agents: state?.agents?.length ?? 0, outcome: { error: ENGINE_LOST } };
 }
 
 // With no summary from a lead: the script's report(), else what went wrong, else a text result's first
@@ -188,13 +188,14 @@ export class Pushes {
   }
 
   // A phase the script has moved on from (the engine marks it done, and the panel shows ✓) whose agents
-  // have all settled. One still open when the run ends is left to the end push.
+  // have all settled. One still open when the run ends is left to the end push. Its agents are the script's,
+  // as the panel counts them: a helper is its asker's (D51).
   check(phases, rows) {
     if (!this.url || this.closed) return;
     try {
       for (const phase of phases) {
         if (phase.state !== 'done' || this.sent.has(phase.title)) continue;
-        const mine = rows.filter((r) => r.phase === phase.title);
+        const mine = rows.filter((r) => r.phase === phase.title && r.parent === undefined);
         if (!mine.every((r) => SETTLED.has(r.state))) continue;
         this.sent.add(phase.title);
         this.#send({ type: 'phase', title: phase.title }, phaseMessage(this.run, phase.title, mine, Date.now() - (this.began.get(phase.title) ?? Date.now())));

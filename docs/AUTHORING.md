@@ -252,7 +252,11 @@ It counts each agent that started, failed and cached ones too, under the model i
 Codex's records also name the effort; Claude's do not, so a Claude agent shows the effort swarm asked for. It stays
 one short line for any size of fleet, and is cut at 1000 bytes. Its `<usage>` line has `tokens`, every agent's added up,
 helpers included, counted as Claude Code counts them: each agent's latest context plus its last output, added up over
-its conversations. `state.json` has the same per row (`tokens`) and for the run, and the panel shows them.
+its conversations. `state.json` has the same per row (`tokens`) and for the run, and the panel shows them. Both the
+tokens and the time (`duration_ms`, the panel's header) cover the whole run, every launch of it: after a resume an
+agent that runs again goes on from what it counted before, and a cached one keeps its count (D55). Its `<usage>`
+counts of done, failed, skipped, stopped and cached are the script's agents only; `agents` includes helpers, and
+`helpers` says how many of them there were.
 
 Limits: 1000 `agent()` calls per run, cached ones included, and apart from them 1000 helpers (see Helpers), so
 however much agents ask, the script's own calls never run out; 4096 items in one `parallel` or `pipeline`.
@@ -420,7 +424,9 @@ from another attempt of the agent (a terminal kept by `--keep-agents`) is passed
   so does `swarm retry` on the agent, whose new conversation can ask again for anything not delivered. A
   queued helper of an agent that is ending never starts.
 - **Results.** A helper's failure goes to the agent that asked, not to `failures()`. The end message's
-  `Models:` line and its usage count helpers. A resume that takes the agent from the cache brings its helpers
+  `Models:` line, its `agents` and tokens count helpers; its done, failed, skipped, stopped and cached counts do
+  not, nor does a phase's `1/2 done`, so a helper ended with its asker is not a skip of the run's. A resume that
+  takes the agent from the cache brings its helpers
   back as cached rows, with their tokens. One that runs it again because it was cut off, with nothing before it
   changed, gets what its helpers delivered from the journal, without starting them again; one that runs it again
   because an agent before it failed, changed or was replaced starts its helpers again, since what they read may

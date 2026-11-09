@@ -69,7 +69,7 @@ export function buildEnd({ run, runDir, status, value, error, failures, usage, m
   }
   const closing = [
     // Only what happened: a problem that did not is not reported (Fitz, 2026-11-06).
-    `<usage ${['agents', 'done', 'failed', 'skipped', 'stopped', 'cached', 'tokens'].filter((k) => k === 'agents' || usage[k]).map((k) => `${k}="${usage[k]}"`).join(' ')} duration_ms="${usage.duration_ms}"/>`,
+    `<usage ${['agents', 'helpers', 'done', 'failed', 'skipped', 'stopped', 'cached', 'tokens'].filter((k) => k === 'agents' || usage[k]).map((k) => `${k}="${usage[k]}"`).join(' ')} duration_ms="${usage.duration_ms}"/>`,
     `Run dir: ${runDir}. To continue from cached results: swarm resume ${run.id} --script ${join(runDir, 'script.js')}`,
     // Named, so a summary of this launch that arrives after a resume is not taken for the resumed run's.
     `Write the panel summary: swarm summary ${run.id}${run.engineTerminal ? ` --launch ${run.engineTerminal}` : ''} "<plain answer to the request>"`,
@@ -278,14 +278,19 @@ export const ENGINE_LOST = 'the engine died without writing an outcome';
 function lostOutbox(runDir, run) {
   const state = readJson(join(runDir, 'state.json'));
   const counts = state?.counts ?? {};
+  const agents = state?.agents ?? [];
+  // As the engine counts them: outcomes are the script's agents', so a helper still open is not one stopped (D51).
+  const ended = new Set(['done', 'failed', 'skipped', 'stopped', 'cached']);
   const usage = {
-    agents: state?.agents?.length ?? 0,
+    agents: agents.length,
+    helpers: agents.filter((a) => a.parent !== undefined).length,
     done: counts.done ?? 0,
     failed: counts.failed ?? 0,
     skipped: counts.skipped ?? 0,
-    stopped: (counts.running ?? 0) + (counts.queued ?? 0) + (counts.blocked ?? 0) + (counts.limit ?? 0),
+    stopped: agents.filter((a) => a.parent === undefined && !ended.has(a.state)).length,
     cached: counts.cached ?? 0,
-    duration_ms: state?.startedAt ? Date.now() - state.startedAt : 0,
+    tokens: state?.tokens ?? null,
+    duration_ms: (state?.priorMs ?? 0) + (state?.startedAt ? Date.now() - state.startedAt : 0),
   };
   const text = buildEnd({ run, runDir, status: 'killed', value: null, error: ENGINE_LOST, failures: [], usage, models: modelsLine(state?.agents ?? []) });
   writeFileSync(join(runDir, 'end.txt'), text, { mode: 0o600 });
