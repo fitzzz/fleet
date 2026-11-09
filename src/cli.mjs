@@ -9,6 +9,7 @@ import { ConfigError, SWARM_BIN, MAX_INVALID, PKG_ROOT, compileSchema, configPat
 import { CONTROL_LIMIT_MS, HcError, coreAnswers, hc, hcJson, socketForbidden } from './hc.mjs';
 import { ScriptError, checkScript } from './meta.mjs';
 import { ENGINE_LOST, endStatus, notTypable, sendToLead, sweep } from './notify.mjs';
+import { ntfyUrl, sendEnd } from './ntfy.mjs';
 import { BUILTIN_STEP_DOWN, DEFAULT_EFFORT, FALLBACK_MODELS, codexLeadTerminal, detectLead, leadDefault, terminalVendor } from './lead.mjs';
 import { listSaved, readsAsPath, saveWorkflow } from './registry.mjs';
 import { lockOwner, readJson, releaseDeadLock, releaseLock, runsRoot, takeLock, writeJsonAtomic } from './state.mjs';
@@ -335,6 +336,7 @@ async function cmdRun(argv) {
     // The person's own words, as the lead passed them, for the summary the lead writes at the end.
     request: o.request?.trim() || null,
     notify: await leadWantsNotice(process.env.HC_TERMINAL_ID, o.wait),
+    ntfy: ntfyUrl(config),
     engineTerminal: null,
     pidNamespace: pidNamespace(),
     scriptSha256: createHash('sha256').update(source).digest('hex'),
@@ -415,6 +417,7 @@ async function relaunch(runDir, o) {
   run.toolStallMs = toolStallOption() ?? run.toolStallMs;
   run.lead = process.env.HC_TERMINAL_ID ?? run.lead;
   run.notify = await leadWantsNotice(run.lead, o.wait);
+  run.ntfy = ntfyUrl(config);
   // The launch's default stays whatever the lead runs now: it is in the key of every agent that names no
   // model, so a new one would run and pay for the whole fleet again (D19).
   const now = await leadDefaults(run.lead, config);
@@ -493,7 +496,7 @@ function renderRun(view) {
 const SUMMARY_SOFT = 400;
 
 // The lead's plain answer to the person's request, which the panel shows as the run's result.
-function cmdSummary(argv) {
+async function cmdSummary(argv) {
   const o = args(argv, { json: { type: 'boolean' } }, 2);
   const runDir = runDirOf(o._[0]);
   const text = o._[1].trim();
@@ -502,6 +505,8 @@ function cmdSummary(argv) {
   const sentences = text.split(/[.!?](\s|$)/).filter((s) => s.trim()).length;
   const long = text.length > SUMMARY_SOFT || sentences > 4;
   if (long) process.stderr.write(`swarm summary: kept, but it is ${text.length} characters and ${sentences} sentences. The panel summary should be a few short sentences: the answer to the request and the details that matter.\n`);
+  // The first summary of a launch that has ended carries its end push (D46); a later one sends nothing.
+  await sendEnd(runDir, 'summary');
   if (o.json) printJson({ ok: true, runId: o._[0], length: text.length, long });
 }
 

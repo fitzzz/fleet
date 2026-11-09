@@ -106,6 +106,18 @@ outcomes and patterns. `workflows/review-changes.js` is a complete built-in exam
 Run state lives in `$XDG_STATE_HOME/swarm/runs/<runId>/`; `state.json` there is a compact snapshot for
 UIs, always under 1 MiB. Configuration is `~/.config/swarm/config.json`.
 
+Push notifications through [ntfy](https://ntfy.sh) are off until `config.json` names a topic:
+
+```json
+{"ntfy": {"url": "https://ntfy.sh/<your-topic>"}}
+```
+
+Each run then sends one push when it starts (or is resumed), one when each phase is finished, and one at
+the end with the lead's `swarm summary`, or the run's own words if no summary comes within
+`recovery.summaryWaitMs` (default 10 minutes). `SWARM_NTFY=<url>` overrides the key at `swarm run` and
+`swarm resume`, and `SWARM_NTFY=` turns pushes off. A push that fails is never retried and never holds up
+the run; it is noted in the run's log and in `ntfy.jsonl`. See D46 in [docs/DESIGN.md](docs/DESIGN.md).
+
 [docs/DESIGN.md](docs/DESIGN.md) records the decisions and the file formats.
 
 ## Tests
