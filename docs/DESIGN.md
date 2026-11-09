@@ -30,7 +30,7 @@ from it; only behaviour is reproduced.
 | D15 | `sandbox` outside the codex runner is logged as having no effect, so a script can switch profiles. Unknown values reject on every runner. Rejecting it outright on claude is the other reading, for Fitz to choose | inferred |
 | D16 | Intl date formatting with no date throws like the other clock routes. With a date it works | inferred |
 | D17 | Parent calls made while a fork of theirs is still open can change key between launches, and chained `Promise.all` without a fork too. Documented, not solved: fixing it means leaving slot tails out of the chain | inferred |
-| D18 | Nothing is typed into a lead that has never reported OSC 7501: hc presses Enter, so a shell would run agent text. A shell where an agent once ran stays `reported`, with its last status and `agent` (measured, hc 0.1.18), so a lead is also refused when its foreground program is a shell (`bash`, `zsh`, `fish`, `sh`, ...) or has exited, since hc notices a new foreground about half a second late (measured). Checked at launch and before each send; a shell or exit in the moment between the check and `hc send` is not caught | inferred |
+| D18 | Nothing is typed into a lead that has never reported OSC 7501: hc presses Enter, so a shell would run agent text. A shell where an agent once ran stays `reported`, with its last status and `agent` (measured, hc 0.1.18), so a lead is also refused when its foreground program is a shell (`bash`, `zsh`, `fish`, `sh`, ...) or has exited, since hc notices a new foreground about half a second late (measured). Checked at launch and before each send; a shell or exit in the moment between the check and `hc send` is not caught The foreground program must also be Claude Code or Codex, known by its vendor's record of the process or by its name (`claude`, `codex`), as `swarm rerun` already required: no shell list can name every REPL, database client, remote shell or editor a person may start there next (review item B) | inferred |
 | D19 | An `agent()` that names no profile or model gets the lead's model, stepped down by a map in config (built in: `claude-fable-5-1` to `claude-opus-5-5`, `gpt-6-astra` to `gpt-6.1-sol`), at medium effort and no tier. The engine enforces it rather than leaving it to the script. An agent of the other vendor gets its vendor's fallback: `claude-opus-5-5` or `gpt-6.1-sol`, at medium. With no lead model known, one that names no vendor runs `claude-opus-5-5`, and one that names Claude or Codex gets that vendor's fallback, all at medium (Fitz first said high for the unnamed case, then corrected it to medium). Any effort left unset is medium, and the built-in `opus` profile is medium. See "Agent defaults" | stated by Fitz on 2026-11-06 |
 | D20 | The product is named `swarm`: the skill (`/swarm` in Claude Code, `$swarm` in Codex) and the CLI, with no `hflow` alias. The repository folder keeps its name. `SWARM_*` env vars, `~/.local/state/swarm`, the tags typed into the lead (D21), the `swarm`, `swarm-bar` and `swarm-start` mods, the `swarm.runs` key, UI copy and the install links follow it. The config folder (`~/.config/swarm`), the hc labels (`swarm.run`, ...) and the agent terminal names (`sw-<run6>-<i>`) follow it too | stated by Fitz on 2026-11-06; config folder, labels and terminal names inferred |
 | D21 | Two tags are typed into the lead. During a run, `<swarm:attention>...</swarm:attention>` (an agent blocked, no account left). A hook review no longer sends one: see D28. At the end, `<swarm:end>...</swarm:end>`, keeping the inner `<result>`, `<error>`, `<failures>` and `<usage/>`. Their closers are escaped in worker and script text like the others. Code and docs call them attention and end messages: `attention.txt`, `end.txt`, `end.sent`, and `end` in `swarm status --json` and `swarm ls --json` (was `notification`) | stated by Fitz on 2026-11-06, after an interim `<swarm:notice>`/`<swarm:notification>` |
@@ -131,7 +131,7 @@ swarm ls [--all] [--json]              runs for this project (--all: every proje
 swarm status <runId> [--json]
 swarm watch <runId>                    live text view for a plain terminal
 swarm result <runId>
-swarm summary <runId> <text>           the lead's plain answer to the request, shown in the panel
+swarm summary <runId> [--launch T] <text>   the lead's plain answer to the request, shown in the panel
 swarm stop <runId>
 swarm rerun <runId> [--json]           the run's request typed into its lead again (D43)
 swarm skip <runId> <index>             that agent() returns null
@@ -169,13 +169,14 @@ says on stderr how to follow the run.
 | `agents/<i>/result.json` | `swarm return` | `{"attempt","kind":"text"|"json","value"}` |
 | `agents/<i>/screen.txt` | engine | final `hc read` capture before the terminal is removed |
 | `result.json` | engine, launcher | final `{status,value,error,failures,usage}`. A launch that could not start writes `failed`, so the run is finished rather than live forever. So does an engine that exits before it records its terminal in `run.json`: the launcher waits for that record, and reports the engine's own output |
-| `summary.json` | `swarm summary` | `{text,at,by}`: the lead's plain answer to the request, which the panel shows as the run's result |
+| `summary.json` | `swarm summary` | `{text,at,by,launch}`: the lead's plain answer to the request, which the panel shows as the run's result. `launch` is the engine terminal of the launch it answers: the end message's summary line names it with `--launch`, a summary naming an earlier launch is refused, and `swarm status` shows one only while `launch` is the run's current engine, so a lead still answering the first launch after a resume cannot put that answer on the resumed run (review item N) |
 | `attention.txt` | engine | every attention message of the run, one after another, whether or not there is a lead to type them into |
 | `end.txt`, `end.sent` | engine, watcher | outbox and delivery claim |
 | `ntfy.jsonl` | engine | each start and phase push of every launch, recorded before it goes (`{at,launch,type,title}`), and each failure (`type: "failed"`); a phase in it is not pushed again (D46) |
 | `ntfy-end.<launch>` | `swarm summary`, watcher | the end push's claim for one launch, created with O_EXCL: `{by,at,summary,error}` (D46) |
 | `lock` | engine, watcher, launcher | pid and start time, there from the moment the file exists; a second engine on one run refuses (D37). The engine lets go of it once the outcome is written, before its end message, and on any exit, so one that throws before its watcher runs leaves none. The watcher of an engine that died without releasing it (SIGKILL) removes it, under the same claim a takeover needs, and so does the launcher for an engine killed before it recorded its terminal, so from another pid namespace the run does not look live |
 | `resume.lock` | `swarm resume` | held from its check of `lock` until its engine holds `lock`, so a second resume cannot reset a run the first has just started |
+| `resume.undo/` | `swarm resume` | copies of the files a resume changes, made before it changes any and removed once its engine holds `lock`. A resume killed in between leaves it, with a `run.json` that names no engine; the next `swarm` command to look at the run (status, ls, watch, result, stop, resume) takes `resume.lock` and puts the run back as it was. From another pid namespace it is left alone |
 
 ### state.json
 
@@ -443,7 +444,10 @@ lock is held by a live engine. Every check (the script, config, accounts) comes 
 folder changes. It then writes the new `script.js` and `run.json` and removes `result.json`, `summary.json`,
 `state.json`, `end.*` and `control.jsonl`, and if its engine does not start (its folder gone, the core down,
 an engine that exits before it records its terminal) it puts all of them back as they were, so a completed
-run stays completed with its script and summary (inferred fix, review item D).
+run stays completed with its script and summary (inferred fix, review item D). What it puts back is kept on
+disk (`resume.undo/`), not in memory, so a resume killed before its engine starts (SIGKILL, a crash, while it
+waits for an old engine's name) is undone by the next command that looks at the run, and does not look
+running for good with `swarm stop` waiting on it (inferred fix, review item C).
 
 ### End message
 
@@ -456,7 +460,7 @@ Summary: n completed in 12m, 4 agents.
 <failures>label: reason, one per line</failures>
 <usage agents="4" done="3" failed="1" duration_ms="0"/>
 Run dir: <path>. To continue from cached results: swarm resume wf_x --script <path>
-Write the panel summary: swarm summary wf_x "<plain answer to the request>"
+Write the panel summary: swarm summary wf_x --launch <engine terminal> "<plain answer to the request>"
 </swarm:end>
 ```
 

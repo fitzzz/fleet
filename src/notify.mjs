@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { CONTROL_LIMIT_MS, coreAnswers, hc, hcJson } from './hc.mjs';
 import { readRows } from './journal.mjs';
 import { pushEnd } from './ntfy.mjs';
+import { terminalVendor } from './lead.mjs';
 import { readJson, releaseDeadLock } from './state.mjs';
 
 // Any closer of this frame, its sections or hc's frame around it, however spaced or cased.
@@ -70,7 +71,8 @@ export function buildEnd({ run, runDir, status, value, error, failures, usage, m
     // Only what happened: a problem that did not is not reported (Fitz, 2026-11-06).
     `<usage ${['agents', 'done', 'failed', 'skipped', 'stopped', 'cached'].filter((k) => k === 'agents' || usage[k]).map((k) => `${k}="${usage[k]}"`).join(' ')} duration_ms="${usage.duration_ms}"/>`,
     `Run dir: ${runDir}. To continue from cached results: swarm resume ${run.id} --script ${join(runDir, 'script.js')}`,
-    `Write the panel summary: swarm summary ${run.id} "<plain answer to the request>"`,
+    // Named, so a summary of this launch that arrives after a resume is not taken for the resumed run's.
+    `Write the panel summary: swarm summary ${run.id}${run.engineTerminal ? ` --launch ${run.engineTerminal}` : ''} "<plain answer to the request>"`,
     '</swarm:end>',
   ];
   if (failures.length) {
@@ -128,7 +130,7 @@ export async function deliver(runDir, lead, { engine, takeOver = false } = {}) {
   };
   record('sending');
   try {
-    const outcome = await sendToLead(lead, () => text, stillOurs);
+    const outcome = await sendToLead(lead, () => text, stillOurs, { config: runConfig(runDir) });
     if (outcome) record(outcome.state, outcome.reason);
   } finally {
     closeSync(fd);
@@ -145,27 +147,33 @@ const processExists = (pid) => {
 };
 
 // Why nothing may be typed into this terminal, or null when it may. hc presses Enter after the text, so a
-// shell would run each line, and backticks or $(...) in it. A terminal stays `reported`, with its last
-// status, after the agent that reported has exited (D18), so a shell back in the foreground is told by
-// the foreground program itself. hc notices a new foreground about half a second late (measured with hc
-// 0.1.18), so one that has exited counts as gone, where its pids can be seen from here at all.
-export function notTypable(record) {
+// shell would run each line, and backticks or $(...) in it, and a REPL, database client, remote shell or
+// editor would take it as its own input. A terminal stays `reported`, with its last status, after the
+// agent that reported has exited (D18), so what runs there now is told by the foreground program itself,
+// which must be Claude Code or Codex (terminalVendor, with the config that says where Claude Code keeps
+// its records). hc notices a new foreground about half a second late (measured with hc 0.1.18), so one
+// that has exited counts as gone, where its pids can be seen from here at all.
+export function notTypable(record, config = {}) {
   if (!record.reported) return NOT_AN_AGENT;
   const { name, argv, pid } = record.foreground ?? {};
   const shell = [name, argv?.[0]].map((word) => word && basename(word).replace(/^-/, '')).find((word) => SHELLS.has(word));
   if (shell) return `the lead's terminal is back at a shell (${shell}), so nothing was typed into it`;
   if (pid && record.pid && processExists(record.pid) && !processExists(pid)) return 'the lead program has exited, so its terminal may be back at a shell: nothing was typed into it';
+  if (!terminalVendor(record, config)) return `the lead's terminal runs ${name ?? 'a program'}, not Claude Code or Codex, so nothing was typed into it`;
   return null;
 }
 
+// The run's config, for where its lead's vendor keeps its records.
+const runConfig = (runDir) => readJson(readJson(join(runDir, 'run.json'))?.configPath ?? '') ?? {};
+
 // Null when it stopped being wanted before it could go. The text is asked for at each try.
-export async function sendToLead(lead, text, stillWanted, signal) {
+export async function sendToLead(lead, text, stillWanted, { signal, config } = {}) {
   let failures = 0;
   while (stillWanted()) {
     try {
       if (!(await coreIsUp())) return { state: 'undelivered', reason: 'the core is not running' };
       // Checked every time: what is typed here is submitted, and a shell would run it.
-      const refused = notTypable(await hcJson(['get', lead], { signal }));
+      const refused = notTypable(await hcJson(['get', lead], { signal }), config);
       if (refused) return { state: 'undelivered', reason: refused };
       await hc(['send', lead, text()], { signal });
       return { state: 'delivered' };
@@ -187,6 +195,7 @@ export async function sendToLead(lead, text, stillWanted, signal) {
 // What the lead should hear during a run, through one sender. attention.txt is the full record. A busy
 // lead gets what still holds when it frees up, in one message, and nothing after the run has ended.
 export function attentionSender(runDir, lead) {
+  const config = runConfig(runDir);
   const stopper = new AbortController();
   let pending = [];
   let sending = false;
@@ -203,7 +212,7 @@ export function attentionSender(runDir, lead) {
         batch = pending.filter((message) => (bytes += Buffer.byteLength(message.text) + 1) <= TOTAL_BYTES);
         return batch.map((message) => message.text).join('\n');
       };
-      const outcome = await sendToLead(lead, text, stillWanted, stopper.signal);
+      const outcome = await sendToLead(lead, text, stillWanted, { signal: stopper.signal, config });
       if (outcome?.state === 'delivered') pending = pending.filter((message) => !batch.includes(message));
       // A lead that cannot take text at all: they stay in attention.txt.
       else if (outcome) pending = [];
@@ -215,6 +224,14 @@ export function attentionSender(runDir, lead) {
       // Kept with no lead too: it is where a person finds out why an agent waited.
       appendFileSync(join(runDir, 'attention.txt'), `${text}\n`, { mode: 0o600 });
       if (!lead) return;
+      // Agent labels have no length limit. A message over one send would never fit a batch, and the
+      // sender would send nothing, again and again: it goes cut, its closing line kept when it is short.
+      if (Buffer.byteLength(text) >= TOTAL_BYTES) {
+        const close = text.slice(text.lastIndexOf('\n') + 1);
+        const kept = text.includes('\n') && Buffer.byteLength(close) <= NAME_LIMIT ? [close] : [];
+        const tail = [`... cut: the whole message is in ${join(runDir, 'attention.txt')}`, ...kept].join('\n');
+        text = `${cutBytes(text, TOTAL_BYTES - 2 - Buffer.byteLength(tail))}\n${tail}`;
+      }
       pending.push({ text, holds });
       if (!sending) drain();
     },
@@ -249,7 +266,7 @@ export function endStatus(runDir, run) {
 // journaled result says --keep-agents kept. A resumed engine's agents carry a different address.
 export async function sweep(runDir, engine) {
   const kept = new Set(readRows(join(runDir, 'journal.jsonl')).filter((r) => r.type === 'result').map((r) => r.terminal));
-  const { terminals } = await hcJson(['ls', '--all', '--label', `swarm.engine=${engine}`]);
+  const { terminals } = await hcJson(['ls', '--all', '--label', `swarm.engine=${engine}`], { limitMs: CONTROL_LIMIT_MS });
   await Promise.all(terminals.filter((t) => !kept.has(t.address)).map(async (t) => {
     await hc(['kill', t.address], { limitMs: CONTROL_LIMIT_MS }).catch(() => {});
     await hc(['rm', t.address], { limitMs: CONTROL_LIMIT_MS }).catch(() => {});
@@ -298,7 +315,8 @@ async function afterEngine(runDir, engine, pid, summaryWaitMs) {
   // A stop of the core ends the engine first; give it a moment to take its socket down too.
   await pause(250);
   const up = (await coreAnswers()) && (await engineFinished(engine));
-  if (up) await sweep(runDir, engine);
+  // A wedged hc must not keep the end message from going: the sweep is only tidying up.
+  if (up) await sweep(runDir, engine).catch(() => {});
   const run = readJson(join(runDir, 'run.json'));
   // A resume has taken the run over: this launch has nothing more to say.
   if (run?.engineTerminal === engine) {

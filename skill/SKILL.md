@@ -25,7 +25,7 @@ and end your turn. Only with `"notify":false` is nothing typed; then follow it w
 short `label` such as `propose:opus`; its terminal is named after it.
 
 **Request and summary.** Always pass the person's request verbatim: `swarm run <script> --request "<their
-words>"`. When `<swarm:end>` arrives, read the result, then run `swarm summary <id> "<text>"` before you
+words>"`. When `<swarm:end>` arrives, read the result, then run its summary line, `swarm summary <id> --launch <terminal> "<text>"`, before you
 reply: the panel shows it first. Work out what they wanted from their request and answer that in plain
 English, very briefly, keeping every detail that matters to them (the verdict, the number, the fix, the
 catch); technical terms only when the task was technical. Caveats go inside your sentences, not as

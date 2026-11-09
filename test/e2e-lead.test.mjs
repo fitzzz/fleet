@@ -2,7 +2,7 @@
 // lead's model is read from its vendor's own records, never from what it says.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
@@ -50,6 +50,32 @@ test('a lead started by a UI is found through its terminal, and its latest model
   await hc(['kill', lead]);
 });
 
+// Long-lived leads (the machine consoles) have transcripts of 579 MB to 1.6 GB and rollouts of 740 MB, past the
+// 512 MiB one string can hold: run, resume and rerun stopped with ERR_STRING_TOO_LONG. A hole keeps this one cheap.
+for (const [as, model, record] of [['claude', 'claude-sonnet-5', '.claude/projects'], ['codex', 'gpt-6-astra', '.codex/sessions']]) {
+  test(`a ${as} lead whose ${as === 'claude' ? 'transcript' : 'rollout'} is over 512 MiB is read from its end`, TIMEOUT, async () => {
+    const p = project({ vendors: true });
+    const lead = await startVendorLead(p, as, [{ status: 'idle' }, { model }]);
+    const walk = (dir) => (existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)])) : []);
+    const file = await until(() => walk(join(p.dir, record)).find((f) => f.endsWith('.jsonl') && readFileSync(f, 'utf8').includes(model)), 'the lead to write its model');
+    await until(async () => (await hcJson(['get', lead])).reported, 'the lead to report');
+    const rows = readFileSync(file, 'utf8');
+    truncateSync(file, 600 * 1024 * 1024);
+    appendFileSync(file, `\n${rows}`);
+    try {
+      const out = await p.run(['run', p.script('x.js', `${META()}return await agent(${lit(promptFor(returns('a')))});`)], { env: { HC_TERMINAL_ID: lead } });
+      assert.equal(out.code, 0, out.stderr);
+      const launched = JSON.parse(out.stdout);
+      assert.equal(launched.defaults.leadModel.model, model);
+      assert.equal(launched.notify, true);
+      await finished(launched);
+    } finally {
+      rmSync(file);
+      await hc(['kill', lead]);
+    }
+  });
+}
+
 test('an Astra lead gets Sol agents with no tier; a named model or effort still wins', TIMEOUT, async () => {
   const p = project({ vendors: true });
   const lead = await startVendorLead(p, 'codex', [{ status: 'idle' }, { model: 'gpt-6-astra' }]);
@@ -85,13 +111,15 @@ test('a Codex lead whose processes are out of sight (its sandbox) is found by CO
   await hc(['kill', lead]);
 });
 
-// A pane that looks like a Codex lead in mid-turn: it reports working as Codex and shows this text.
+// A pane that looks like a Codex lead in mid-turn: it reports working as Codex and shows this text, and its
+// program then runs as `codex`, which is what may be typed into (D18).
 const codexPane = async (p, text) => {
-  const show = `cat "$0"; printf '\\033]7501;state=working:app=codex\\033\\\\'; sleep 300`;
+  const show = `cat "$0"; printf '\\033]7501;state=working:app=codex\\033\\\\'; exec -a codex sleep 300`;
   const file = p.scratch(`pane-${randomUUID()}`);
   writeFileSync(file, `${text}\n`);
-  const { address } = await hcJson(['run', '--bg', '--no-notify', '--cwd', p.work, '--', 'sh', '-c', show, file]);
+  const { address } = await hcJson(['run', '--bg', '--no-notify', '--cwd', p.work, '--', 'bash', '-c', show, file]);
   await until(async () => (await hcJson(['ls'])).terminals.find((t) => t.address === address)?.status === 'working', 'the pane to report working');
+  await until(async () => (await hcJson(['get', address])).foreground?.argv?.[0] === 'codex', 'the pane to run as codex');
   return address;
 };
 

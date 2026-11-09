@@ -14,12 +14,12 @@ const REQUEST = 'fix the flaky test\nthen run `npm test` and $(echo this) too\nl
 
 const reported = (lead) => until(async () => (await hcJson(['get', lead])).reported, 'the lead to report');
 
-// A run of this lead that has ended, its end message typed, and where the lead's input log stood then.
-async function endedRun(p, lead, input, flags = ['--request', REQUEST]) {
+// A run of this lead that has ended, its end message typed unless the lead takes none, and where the lead's input log stood then.
+async function endedRun(p, lead, input, flags = ['--request', REQUEST], { typed = true } = {}) {
   const ends = endsIn(input);
   const launched = await launch(p, `${META('rerun-me')}return await agent(${lit(promptFor(returns('ok')))});`, flags, { env: { HC_TERMINAL_ID: lead } });
   await finished(launched);
-  await until(() => endsIn(input) > ends, 'the end message');
+  if (typed) await until(() => endsIn(input) > ends, 'the end message');
   await launchClosed(engineOf(launched));
   await typedSoFar(lead, input);
   return { runId: launched.runId, mark: readFileSync(input, 'utf8').length };
@@ -84,16 +84,18 @@ test('Re-run refuses a run with no request, a lead that is not Claude Code or Co
   const p = project();
   const input = p.scratch('lead.log');
   // The plain fake agent reports status but is neither CLI: no vendor record, and its program is node.
-  const lead = await startLead(p, [{ bracketedPaste: true }, { logInput: input }, { status: 'idle' }]);
+  const lead = await startLead(p, [{ bracketedPaste: true }, { logInput: input }, { status: 'idle' }], { plain: true });
   await reported(lead);
-  const bare = await endedRun(p, lead, input, []);
+  // Nothing is typed into it at the end either (D18).
+  const bare = await endedRun(p, lead, input, [], { typed: false });
   let out = await p.run(['rerun', bare.runId]);
   assert.equal(out.code, 1);
   assert.match(out.stderr, /cannot re-run wf_\w+: it has no recorded request/);
-  const asked = await endedRun(p, lead, input);
+  const asked = await endedRun(p, lead, input, undefined, { typed: false });
+  assert.equal(endsIn(input), 0);
   out = await p.run(['rerun', asked.runId]);
   assert.equal(out.code, 1);
-  assert.match(out.stderr, new RegExp(`cannot re-run ${asked.runId}: the lead terminal ${lead} runs \\S+, not Claude Code or Codex, so nothing was typed into it`));
+  assert.match(out.stderr, new RegExp(`cannot re-run ${asked.runId}: the lead's terminal runs \\S+, not Claude Code or Codex, so nothing was typed into it`));
   assert.equal(await typedSince(lead, input, asked.mark), F12);
   await hc(['kill', lead]);
   await until(async () => (await hcJson(['get', lead])).state === 'finished', 'the lead to finish');

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { META, agentTerminals as agentTerminalsOf, engineOf, finished, hc, hcWrapper, launch, project, promptFor, readJournal, readState, returns, rowWhen, startedSinceResume, statesOf, turn, until } from './harness.mjs';
+import { META, SWARM, agentTerminals as agentTerminalsOf, engineOf, finished, hc, hcWrapper, launch, launchClosed, project, promptFor, readJournal, readState, returns, rowWhen, startedSinceResume, statesOf, turn, until } from './harness.mjs';
 
 const TIMEOUT = { timeout: 180000 };
 const lit = (value) => JSON.stringify(value);
@@ -413,4 +414,83 @@ test('a resume that cannot start leaves the run as it was: outcome, summary and 
   const again = await finished(await resume(p, launched, '--script', other));
   assert.equal(again.result.value, 'other');
   assert.equal(JSON.parse((await p.run(['status', launched.runId, '--json'])).stdout).summary, null);
+});
+
+// A resume keeps what it resets on disk until its engine holds the run. Killed in between, before, it lost the
+// outcome, summary and script, and run.json named no engine: status said running and swarm stop waited for good.
+test('a resume killed before its engine starts leaves the run as it was, and swarm stop does not wait on it', TIMEOUT, async () => {
+  const p = project();
+  const launched = await launch(p, `${META('first')}return 'value';`);
+  await finished(launched);
+  await launchClosed(engineOf(launched));
+  assert.equal((await p.run(['summary', launched.runId, 'It worked.'])).code, 0);
+  const names = ['run.json', 'script.js', 'result.json', 'summary.json', 'state.json', 'end.txt', 'end.sent', 'journal.jsonl'];
+  const files = () => Object.fromEntries(names.map((name) => [name, existsSync(join(launched.runDir, name)) ? readFileSync(join(launched.runDir, name), 'utf8') : null]));
+  const before = files();
+  // The engine's start never answers, as when a resume waits for an old engine's name, and the resume is killed there.
+  const held = p.scratch('held');
+  const env = { SWARM_HC: hcWrapper(p, `if [ "$1" = run ]; then echo $$ > ${held}; exec sleep 600; fi`) };
+  const resuming = spawn(SWARM, ['resume', launched.runId, '--script', p.script('y.js', `${META('second')}return 'other';`)], { cwd: p.work, env: { ...process.env, ...p.env, ...env }, stdio: 'ignore' });
+  const exited = new Promise((done) => resuming.on('exit', done));
+  await until(() => existsSync(held) && readFileSync(held, 'utf8').trim(), 'the resume to start its engine');
+  assert.equal(existsSync(join(launched.runDir, 'result.json')), false, 'the run was reset');
+  resuming.kill('SIGKILL');
+  await exited;
+  process.kill(Number(readFileSync(held, 'utf8')), 'SIGKILL');
+
+  const status = JSON.parse((await p.run(['status', launched.runId, '--json'])).stdout);
+  assert.equal(status.status, 'completed');
+  assert.equal(status.summary, 'It worked.');
+  assert.deepEqual(files(), before);
+  assert.equal(existsSync(join(launched.runDir, 'resume.undo')), false);
+  assert.equal((await p.run(['result', launched.runId])).stdout.trim(), 'value');
+  const stopped = await Promise.race([p.run(['stop', launched.runId, '--json']), new Promise((done) => setTimeout(done, 20000, null))]);
+  assert.ok(stopped, 'swarm stop waited on a resume that died');
+  assert.deepEqual(JSON.parse(stopped.stdout), { runId: launched.runId, status: 'completed' });
+
+  // Killed again, and found this time by the next resume, which starts from the run as it was.
+  rmSync(held);
+  const again = spawn(SWARM, ['resume', launched.runId], { cwd: p.work, env: { ...process.env, ...p.env, ...env }, stdio: 'ignore' });
+  const gone = new Promise((done) => again.on('exit', done));
+  await until(() => existsSync(held) && readFileSync(held, 'utf8').trim(), 'the second resume to start its engine');
+  again.kill('SIGKILL');
+  await gone;
+  process.kill(Number(readFileSync(held, 'utf8')), 'SIGKILL');
+  assert.ok(existsSync(join(launched.runDir, 'resume.undo')));
+  const resumed = await finished(await resume(p, launched, '--script', p.script('z.js', `${META('third')}return 'third';`)));
+  assert.equal(resumed.result.value, 'third');
+  assert.equal(existsSync(join(launched.runDir, 'resume.undo')), false);
+});
+
+// A lead still answering the first launch's end message after a resume used to put that answer on the resumed run.
+test('a summary of an earlier launch, written after a resume, is not taken for the resumed run', TIMEOUT, async () => {
+  const p = project();
+  const gate = p.scratch('gate');
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(turn({ waitFile: gate }, { return: 'answer' })))});`);
+  writeFileSync(gate, 'go');
+  await finished(launched);
+  const first = engineOf(launched);
+  await launchClosed(first);
+  const line = /swarm summary (\S+) --launch (\S+) "/.exec(readFileSync(join(launched.runDir, 'end.txt'), 'utf8'));
+  assert.deepEqual(line.slice(1), [launched.runId, first]);
+  rmSync(gate);
+  // The resumed run's agent re-runs (a new prompt) and waits.
+  await resume(p, launched, '--script', p.script('y.js', `${META()}return await agent(${lit(promptFor(turn({ waitFile: gate }, { return: 'answer 2' })))});`));
+  await until(() => engineOf(launched) && engineOf(launched) !== first, 'the resumed engine');
+  const late = await p.run(['summary', launched.runId, '--launch', first, 'The first answer.']);
+  assert.equal(late.code, 1);
+  assert.match(late.stderr, /was resumed after the launch this summary answers/);
+  assert.equal(existsSync(join(launched.runDir, 'summary.json')), false);
+  // One written as the resume removed the last, naming the launch it read then.
+  writeFileSync(join(launched.runDir, 'summary.json'), JSON.stringify({ text: 'The first answer.', at: Date.now(), by: null, launch: first }));
+  assert.equal(JSON.parse((await p.run(['status', launched.runId, '--json'])).stdout).summary, null);
+  writeFileSync(gate, 'go');
+  await finished(launched);
+  const second = engineOf(launched);
+  assert.match(readFileSync(join(launched.runDir, 'end.txt'), 'utf8'), new RegExp(`swarm summary ${launched.runId} --launch ${second} "`));
+  assert.equal((await p.run(['summary', launched.runId, '--launch', second, 'The second answer.'])).code, 0);
+  assert.equal(JSON.parse((await p.run(['status', launched.runId, '--json'])).stdout).summary, 'The second answer.');
+  // Typed by hand, with no launch: this launch's.
+  assert.equal((await p.run(['summary', launched.runId, 'By hand.'])).code, 0);
+  assert.equal(JSON.parse((await p.run(['status', launched.runId, '--json'])).stdout).summary, 'By hand.');
 });
