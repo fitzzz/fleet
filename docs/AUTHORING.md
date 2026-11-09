@@ -158,7 +158,8 @@ terminals by their `swarm.*` labels.
 | `setTimeout`, `clearTimeout`, `console` | Provided. `console` goes to `log`. |
 
 `opts` fields: `label`, `phase`, `schema`, `isolation: 'worktree'`, `profile`, `runner`, `model`,
-`effort`, `tier`, `sandbox`, `cwd`, `stallMs`, `toolStallMs`, `permissions`, `readOnly`. `stallMs` is how long an agent may write nothing to its
+`effort`, `tier`, `sandbox`, `cwd`, `stallMs`, `toolStallMs`, `permissions`, `readOnly`, `accounts` (see
+Accounts). `stallMs` is how long an agent may write nothing to its
 transcript before it is restarted: default 600000, or `SWARM_STALL_MS` when the run was launched, and 0
 switches it off. `toolStallMs` is the same for a tool in flight, where nothing has to be happening at all, in the transcript or in
 the processes under the agent: default 1800000, or `SWARM_TOOL_STALL_MS`, and 0 switches it off. A build that prints or computes keeps it
@@ -321,6 +322,14 @@ calls that reach it reject. A custom runner always runs on its own login, which 
 named its provider, because agent-accounts would start the vendor's program in place of the runner's.
 swarm finds the CLI at `SWARM_AGENT_ACCOUNTS`, else `agent-accounts` on `PATH`. A list that does not
 answer within 30 s counts as unreadable; during a run the last good list carries on.
+
+One agent can have accounts of its own: `agent(prompt, { profile: 'cx', accounts: ['codex:c@x.com', 'codex:d@x.com'] })`,
+primary first, all of the agent's own provider. It starts and moves only within that list; every other agent keeps
+the run's plan. So builders on one set of Codex accounts and a checker on another fit in one run. A limit is
+still marked per account, so an agent on its own list and one on the run's plan that share an account both see
+it. An unknown id, another provider's account, a `:main` alias, a custom runner, or a run where
+agent-accounts could not be read make that `agent()` call reject before anything starts. The list is not part
+of the cache key.
 
 Each start takes the first account in plan order that is not exhausted in this run and is below 95% in
 every window that applies to its model. When a running agent hits a usage limit or has its login

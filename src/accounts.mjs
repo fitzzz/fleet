@@ -166,6 +166,7 @@ export class AccountPool {
   #reading = null;
   #skipLogged = new Set();
   #stopper = new AbortController();
+  #own = new Map();
 
   // list is what the launch read, so the first look needs no second chance at the CLI.
   constructor({ plan = {}, bin = null, log = () => {}, marginMs = 30000, list = null, memoMs = CATALOG_MEMO_MS, limitMs = CONTROL_LIMIT_MS }) {
@@ -179,8 +180,15 @@ export class AccountPool {
     this.#stopper.abort();
   }
 
-  planned(provider) {
-    return this.plan[provider] ?? [];
+  // key is a provider, or an agent's own list (see own()).
+  planned(key) {
+    return this.#own.get(key) ?? this.plan[key] ?? [];
+  }
+
+  // An agent that names its own accounts gets a plan of its own under key. Marks stay per account, so
+  // a limit one agent hits holds back every agent on that account.
+  own(key, ids) {
+    this.#own.set(key, ids);
   }
 
   // Cached by the CLI and refreshed about every 30 minutes, so this only has to be recent.
@@ -234,7 +242,7 @@ export class AccountPool {
   async limitScope(id, model, name = null) {
     if (!model) return null;
     if (name) return compact(model).includes(compact(name)) ? model : null;
-    if (!this.planned(id.split(':')[0]).length) return null;
+    if (id.endsWith(':native')) return null;
     const account = (await this.#accounts().catch(() => [])).find((a) => a.id === id);
     if (account?.usage?.stale) return null;
     const full = (account?.usage?.windows ?? []).filter((w) => appliesTo(w, model) && w.used_percent >= NEAR_LIMIT);
@@ -244,7 +252,7 @@ export class AccountPool {
   // The latest reset among the windows that hold this account at its limit, only the model's own for
   // a limit that is the model's alone.
   async knownReset(id, model, modelOnly = false) {
-    if (!this.planned(id.split(':')[0]).length) return null;
+    if (id.endsWith(':native')) return null;
     const account = (await this.#accounts().catch(() => [])).find((a) => a.id === id);
     const resets = (account?.usage?.windows ?? [])
       .filter((w) => appliesTo(w, model) && w.used_percent >= NEAR_LIMIT && (!modelOnly || modelWindow(w)))

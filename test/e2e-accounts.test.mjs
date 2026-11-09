@@ -484,3 +484,48 @@ test('an agent running below the tier it asked for is flagged, and its row says 
   assert.equal(state.agents[0].tierApplied, 'standard');
   assert.ok(state.logs.some((l) => /asked for tier ultrafast, running at standard/.test(l.message)));
 });
+
+test('an agent can name its own accounts: it starts on them and moves within them; the others keep the run plan', TIMEOUT, async () => {
+  const Z = 'codex:z@example.com';
+  const { p, fake, env } = setup([{ id: A }, { id: B }, { id: X }, { id: Y }, { id: Z }]);
+  const hitter = { byAccount: { [Z]: [...start, { limit: 'weekly' }], [Y]: [{ status: 'working' }, { return: 'moved' }, { status: 'done' }] } };
+  const launched = await launch(p, `${META()}
+return await parallel([
+  () => agent(${lit(promptFor(returns('plan'), 'plan'))}, { label: 'plan', profile: 'cx', stallMs: 10000 }),
+  () => agent(${lit(promptFor(hitter, 'own'))}, { label: 'own', profile: 'cx', accounts: [${lit(Z)}, ${lit(Y)}], stallMs: 10000 }),
+  () => agent(${lit(promptFor(returns('claude'), 'claude'))}, { label: 'claude', accounts: [${lit(B)}], stallMs: 10000 }),
+]);`, ['--accounts', `codex=${X}`, '--accounts', `claude=${A}`], env);
+  const { result, state } = await finished(launched);
+  assert.deepEqual(result.value, ['plan', 'moved', 'claude']);
+  const row = (label) => state.agents.find((a) => a.label === label);
+  assert.equal(row('plan').account, X);
+  assert.equal(row('own').account, Y);
+  assert.deepEqual(row('own').moves.map((m) => [m.from, m.to]), [[Z, Y]]);
+  assert.equal(row('claude').account, B);
+  assert.deepEqual(fake.runs().map((r) => r.account).sort(), [X, Z, Y, B].sort());
+  assert.deepEqual(JSON.parse(readFileSync(join(launched.runDir, 'run.json'))).accounts, { codex: [X], claude: [A] });
+});
+
+test('an agent\'s own accounts are checked before it starts', TIMEOUT, async () => {
+  const { p, env } = setup([{ id: A }, { id: X }]);
+  const launched = await launch(p, `${META()}
+const out = [];
+for (const opts of [{ accounts: 'claude:a@example.com' }, { accounts: [] }, { accounts: ['claude:nobody@example.com'] }, { accounts: [${lit(X)}] }, { accounts: ['claude:main'] }, { runner: 'fake', accounts: [${lit(A)}] }]) {
+  try {
+    await agent('x', opts);
+    out.push('resolved');
+  } catch (e) {
+    out.push(e.message);
+  }
+}
+return out;`, [], env);
+  const { result, state } = await finished(launched);
+  const [notList, empty, unknown, wrong, alias, custom] = result.value;
+  assert.match(notList, /accounts must be a list/);
+  assert.match(empty, /accounts must be a list/);
+  assert.match(unknown, /unknown account claude:nobody@example.com/);
+  assert.match(wrong, /is a codex account, not claude/);
+  assert.match(alias, /mutable alias/);
+  assert.match(custom, /accounts needs a claude or codex runner/);
+  assert.equal(state.agents.length, 0);
+});
