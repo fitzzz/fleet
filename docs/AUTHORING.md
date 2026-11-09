@@ -257,7 +257,8 @@ its conversations. `state.json` has the same per row (`tokens`) and for the run,
 Limits: 1000 `agent()` calls per run, cached ones included, and apart from them 1000 helpers (see Helpers), so
 however much agents ask, the script's own calls never run out; 4096 items in one `parallel` or `pipeline`.
 Concurrency is `min(16, max(2, cpus-2))` unless `--concurrency` or the config says otherwise. Extra
-calls queue in order and an agent holds its slot until it is done.
+calls queue in order and an agent holds its slot until it is done. The one excess is a helper running in its
+waiting agent's slot while every slot is taken (see Helpers).
 
 ## What `agent()` can give you
 
@@ -302,9 +303,10 @@ concurrency slot. Each attempt's screen and transcript path are kept in `agents/
 | The first attempt's turn ended with no return and under 50 output tokens (throttled) | Sleeps 45 s and restarts once. A stall after that gets no restarts |
 | Its terminal ended or was lost with no return | Resumes the same conversation in a new terminal; if that comes to nothing, starts over |
 | `hc run` could not start it | Tries again |
-| `swarm retry` | Starts over |
+| `swarm retry` | Starts over. Its helpers are skipped, and what they did not deliver is forgotten, so the new conversation can ask again |
 | Status `error` | Waits 30 s for it to clear, then reads the transcript for the reason |
 | Status `blocked` | Timer off, you are told, it waits. Answer with `hc send --force`, since a plain send refuses a blocked terminal |
+| Waiting on its own helper: a helper it asked for has not ended and its `swarm helper` is still waiting (touched in the last 30 s) | Both timers off. A command that was cut off, or killed, stops pausing them within 30 s, so an agent that then hangs is restarted as usual |
 | `swarm skip` or `swarm retry` while it is between terminals | Honoured before anything new starts |
 
 Stalls, stuck tools, exits, failed starts and `swarm retry` share a budget of 5 restarts, so 6 attempts. A tool
@@ -403,12 +405,20 @@ from another attempt of the agent (a terminal kept by `--keep-agents`) is passed
   token counts. This is read in Claude Code's code and has not been exercised (D51).
 - **Depth.** Two levels: the script's agents, then their helpers. A helper cannot ask for one; the request is
   refused at once, judged by which agent's folder it came from.
-- **Slots.** Helpers count toward the run's concurrency and its 1000 agents, and go ahead of the script's
-  queued agents. When every slot is taken, one helper of each agent runs in that agent's slot, since the
-  agent waits for it. While it waits, its own stall timers do not run.
+- **Slots.** Helpers take the run's slots and go ahead of the script's queued agents. They have their own cap,
+  1000 per run, and do not count in the script's 1000 calls. When every slot is taken, one helper of each agent runs in that agent's slot, since the agent
+  waits for it, and moves onto the first slot that frees before anything queued starts. So live agents exceed
+  the concurrency by at most one helper per agent, and only while every slot is taken. An agent's stall
+  timers do not run while its `swarm helper` waits for a helper that has not ended; a command cut off for 30 s
+  no longer pauses them.
+- **Limits.** A helper never waits for a usage reset: with no Claude account left it fails at once, and the
+  agent's command says why and when the earliest reset is, so the agent does that part itself. A blocked
+  helper waits for a person, like any agent.
 - **Rows.** Each helper is a row labelled `<label>/helper-<n>`, with `parent` (its agent's index) and `depth`
   2; script agents have `depth` 1. The panel folds helpers under their agent behind "+N helpers". `swarm skip`
-  and `swarm retry` work on a helper by its index; ending, skipping or stopping its agent ends its helpers.
+  and `swarm retry` work on a helper by its index; ending, skipping or stopping its agent ends its helpers, and
+  so does `swarm retry` on the agent, whose new conversation can ask again for anything not delivered. A
+  queued helper of an agent that is ending never starts.
 - **Results.** A helper's failure goes to the agent that asked, not to `failures()`. The end message's
   `Models:` line and its usage count helpers. A resume that takes the agent from the cache brings its helpers
   back as cached rows, with their tokens. One that runs it again because it was cut off, with nothing before it

@@ -282,7 +282,8 @@ export class AccountPool {
 
   // Claude Code's rule for when none is left: the earliest known reset under 24 h, at most two
   // waits for resets ahead and two for resets already past. Waiters of a provider and model share one wait.
-  waitFor(provider, model = null) {
+  // With peek, only when that would be: nothing is counted or shared (a helper never waits, D54).
+  waitFor(provider, model = null, { peek = false } = {}) {
     const now = Date.now();
     const waitKey = markKey(provider, model);
     const shared = this.#waits.get(waitKey) ?? { until: 0, ahead: 0, past: 0 };
@@ -294,6 +295,7 @@ export class AccountPool {
     const at = Math.min(...ids.map((id) => this.#markedUntil(id, model) ?? Infinity));
     if (at === Infinity) return { declined: 'no account left and no known reset' };
     if (at - now > DAY_MS) return { declined: `no account left and the earliest reset, ${new Date(at).toISOString()}, is over 24 h away` };
+    if (peek) return { until: Math.max(at, now) + this.marginMs, first: false };
     const kind = at > now ? 'ahead' : 'past';
     if (shared[kind] >= MAX_WAITS) return { declined: `no account left and this run already waited for ${MAX_WAITS} resets` };
     shared[kind]++;

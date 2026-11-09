@@ -142,7 +142,7 @@ const BUILTIN_CONFIG = {
   // helperStartMs: an agent's own helpers have started by this long after its first transcript row, and its first
   // command has not. Measured: helpers up to 0.04 s after it, the first command from about 1 s (a row at 1.4 s, less the 0.4 s it can trail).
   // summaryWaitMs: how long the end push waits for the lead's summary before it goes without one (D46).
-  recovery: { throttleSleepMs: 45000, errorGraceMs: 30000, limitMarginMs: 30000, listLimitMs: CONTROL_LIMIT_MS, listMemoMs: 30000, helperStartMs: 500, summaryWaitMs: 600000 },
+  recovery: { throttleSleepMs: 45000, errorGraceMs: 30000, limitMarginMs: 30000, listLimitMs: CONTROL_LIMIT_MS, listMemoMs: 30000, helperStartMs: 500, helperWaitMs: 30000, summaryWaitMs: 600000 },
   // How many agent() calls, and how many helpers, one run may start. Tests shrink these; nothing else should need to.
   limits: { calls: MAX_CALLS, helpers: MAX_HELPERS },
   transcripts: {},
@@ -834,7 +834,8 @@ export class Fleet {
     parent.askedKeys.set(key, entry);
     const settled = (answer) => {
       entry.answer = answer;
-      for (const each of entry.ids) this.#answer(parent, each, answer);
+      // Not for an id a retry of the asker forgot: its fresh conversation may ask that question again (D54).
+      for (const each of entry.ids) if (parent.asked.get(each) === entry) this.#answer(parent, each, answer);
     };
     // The row says how it ended: a skip and an error both settle with null.
     helper.resolve = (value) => settled(helper.row.state === 'skipped' ? { status: 'skipped', error: 'it was skipped, by a person or because the agent that asked ended' }
@@ -897,10 +898,35 @@ export class Fleet {
     }
   }
 
-  // Whether a helper this agent asked for has yet to settle: it is waiting on that helper, not stalled.
+  // Whether this agent is waiting on a helper, not stalled: one it asked for has yet to settle, and its `swarm
+  // helper` is still waiting for that answer, which it shows by touching helper-<id>.wait (D54). An agent whose
+  // command was cut off, and which then hung, gets its stall timers back.
   #helping(rec) {
-    for (const { helper } of rec.asked.values()) if (helper && unsettled(helper)) return true;
+    const fresh = Date.now() - this.config.recovery.helperWaitMs;
+    for (const [id, { helper }] of rec.asked) {
+      if (!helper || !unsettled(helper)) continue;
+      try {
+        if (statSync(join(this.#dir(rec), `helper-${id}.wait`)).mtimeMs >= fresh) return true;
+      } catch {}
+    }
     return false;
+  }
+
+  // A retry starts a fresh conversation, which reads nothing the old one asked for (D54): its unsettled helpers
+  // are skipped, and every answer that is not a delivered one is forgotten, so it can ask again. A delivered
+  // answer stays, so the same question costs nothing.
+  #forgetHelpers(rec) {
+    const dir = this.#dir(rec);
+    const skipped = new Set();
+    for (const [id, entry] of rec.asked) {
+      if (entry.answer?.status === 'done') continue;
+      rec.asked.delete(id);
+      for (const [key, same] of rec.askedKeys) if (same === entry) rec.askedKeys.delete(key);
+      // One helper can answer several ids (the same question with its effort named and not): skipped once.
+      if (entry.helper && unsettled(entry.helper) && !skipped.has(entry)) this.control({ op: 'skip', index: entry.helper.index });
+      skipped.add(entry);
+      for (const name of [`helper-${id}.json`, `helper-${id}.answer.json`, `helper-${id}.wait`]) rmSync(join(dir, name), { force: true });
+    }
   }
 
   // Throws what cannot hold at the call, where the script can see it, before any money is spent.
@@ -920,15 +946,17 @@ export class Fleet {
 
   // Helpers queue ahead of the script's agents and count toward the run's concurrency. An agent waits while
   // its helper works, so when no slot is free one helper of each agent runs in that agent's slot: agents
-  // waiting on helpers can never hold every slot with their helpers queued behind them. An agent's own
-  // cap on helpers running at once holds the rest back.
+  // waiting on helpers can never hold every slot with their helpers queued behind them. Such a helper moves
+  // onto the first slot that frees (#settle), so the run is over its concurrency only while every slot is
+  // held (D54). An agent's own cap on helpers running at once holds the rest back.
   #pump() {
     for (let i = 0; !this.stopping && i < this.#waiting.length;) {
       const rec = this.#waiting[i];
       const { parent } = rec;
       const free = this.#active < this.concurrency;
       const lender = !free && parent?.holdsSlot && !parent.lentTo ? parent : null;
-      if ((parent && parent.helpersRunning >= parent.helpers.max) || (!free && !lender)) {
+      // A helper of an agent whose end is decided would start for nobody; that end skips it (D54).
+      if (parent?.ending || (parent && parent.helpersRunning >= parent.helpers.max) || (!free && !lender)) {
         i++;
         continue;
       }
@@ -983,7 +1011,7 @@ export class Fleet {
       }
       for (const name of ['result.json', 'invalid', 'schema.json', 'screen.txt']) rmSync(join(dir, name), { force: true });
       // Helper requests and answers left by an earlier launch: the journal keeps what its helpers delivered.
-      if (!rec.cleared) for (const name of readdirSync(dir)) if (/^helper-[0-9a-f]{16}(\.answer)?\.json$/.test(name)) rmSync(join(dir, name), { force: true });
+      if (!rec.cleared) for (const name of readdirSync(dir)) if (/^helper-[0-9a-f]{16}(\.answer\.json|\.json|\.wait)$/.test(name)) rmSync(join(dir, name), { force: true });
       rec.cleared = true;
       if (rec.opts.schema) writeOwn(dir, 'schema.json', JSON.stringify(rec.opts.schema));
       if (rec.opts.isolation === 'worktree' && !rec.row.worktree) await this.#createWorktree(rec);
@@ -1096,6 +1124,13 @@ export class Fleet {
 
   // Claude Code's rule, once the plan has run out: wait for the earliest reset under 24 h, else decline.
   async #waitForAccount(rec, start) {
+    // A helper does not wait: its asker, which may run on another provider, is told at once and does that part
+    // itself (D54).
+    if (rec.parent) {
+      const peek = this.pool.waitFor(rec.accountKey, rec.resolved.model, { peek: true });
+      const when = peek.declined ?? `the earliest reset is ${new Date(peek.until).toISOString()}`;
+      return this.#close(rec, () => this.#endFailed(rec, `${rec.refusal ?? 'usage limit'}: no ${rec.accountKey} account is left in this run (${when}), and a helper does not wait`));
+    }
     const wait = this.pool.waitFor(rec.accountKey, rec.resolved.model);
     if (wait.declined) return this.#close(rec, () => this.#endFailed(rec, `${rec.refusal ?? 'usage limit'}: ${wait.declined}`));
     const at = new Date(wait.until).toISOString();
@@ -1133,6 +1168,8 @@ export class Fleet {
   }
 
   async #endSkipped(rec) {
+    rec.ending = true;
+    this.#readTranscript(rec);
     await this.#teardown(rec, { force: true });
     await this.#cleanWorktree(rec);
     this.journal.append({ type: 'failed', key: rec.key, index: rec.index, attempt: rec.attempt, reason: 'skipped' });
@@ -1368,11 +1405,14 @@ export class Fleet {
     rec.reasons.push(why);
     if (rec.restarts >= MAX_RESTARTS) return this.#rejectNoReturn(rec, abandonedMessage(rec.reasons, rec, rec.spawnError));
     rec.restarts++;
+    if (why === 'user-retry') this.#forgetHelpers(rec);
     await this.#startAttempt(rec, start);
   }
 
   // Ends this agent's terminal for good, whatever --keep-agents says: another is about to take over.
   async #endTerminal(rec, options = {}) {
+    // The last poll can be a second old: what the agent wrote since counts before it is carried on.
+    this.#readTranscript(rec);
     this.#stopPolling(rec);
     await this.#teardown(rec, { force: true, ...options });
     this.#byAddress.delete(rec.terminal);
@@ -1432,6 +1472,7 @@ export class Fleet {
   }
 
   async #endFailed(rec, reason) {
+    rec.ending = true;
     await this.#teardown(rec, { force: true });
     await this.#cleanWorktree(rec);
     this.journal.append({ type: 'failed', key: rec.key, index: rec.index, attempt: rec.attempt, reason });
@@ -1734,7 +1775,16 @@ export class Fleet {
       if (rec.lender) {
         rec.lender.lentTo = null;
         rec.lender = null;
-      } else this.#active--;
+      } else {
+        this.#active--;
+        // A helper running in its asker's slot takes the freed one before anything queued starts (D54).
+        const lent = this.recs.find((r) => r.lender && r.holdsSlot);
+        if (lent) {
+          lent.lender.lentTo = null;
+          lent.lender = null;
+          this.#active++;
+        }
+      }
       if (rec.parent) rec.parent.helpersRunning--;
       this.#pump();
     }
@@ -1791,6 +1841,7 @@ export class Fleet {
   }
 
   async #endReturned(rec, returned) {
+    rec.ending = true;
     this.#readTranscript(rec);
     this.journal.append({
       type: 'result', key: rec.key, index: rec.index, attempt: rec.attempt, value: returned.value, terminal: rec.terminal ?? rec.lastTerminal,
@@ -1803,6 +1854,7 @@ export class Fleet {
   }
 
   async #rejectNoReturn(rec, reason) {
+    rec.ending = true;
     await this.#teardown(rec);
     await this.#cleanWorktree(rec);
     this.journal.append({ type: 'failed', key: rec.key, index: rec.index, attempt: rec.attempt, reason });
@@ -2048,6 +2100,7 @@ Look at it: hc read ${terminal}. Answer it: hc send --force ${terminal} "<answer
     this.#stopper.abort();
     const open = this.recs.filter(unsettled);
     for (const rec of open) {
+      if (!rec.closing) this.#readTranscript(rec);
       this.#stopPolling(rec);
       rec.wake?.();
       rec.listing?.abort();
