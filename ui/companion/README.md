@@ -62,7 +62,7 @@ bugs". Clicking it takes you there. There is no dialog.
 **While it runs:** the header reads `name · running · 3m 12s · started by t1 · 4 working · 1 done`.
 Click anywhere on a run's header row to hide what is under it, and again to show it; the row's buttons
 (Diagnostics, Agents, Stop, Resume, Re-run, Dismiss) do only their own job. The pane's text is the size of your
-terminals' text (Herdr's `font_size`, which zoom scales for both), the run name in bold, in the yellow of
+terminals' text (Herdr's `font_size`, which zoom scales for both), the run name in regular weight, in the yellow of
 Claude Code's "auto mode on" (`#FFC107`), and the buttons' labels a little smaller, in proportion. The pane lists the phases, each with its agents. Click a phase (its chevron shows which way it is
 folded) to show or hide its agents. A phase folds by itself to its summary row, such as `✓ Propose 5/5`,
 once every agent in it is done, cached, skipped or stopped. A phase with a failed agent stays open, so the

@@ -615,7 +615,7 @@ export default class Companion extends View {
       c.queued ? `${c.queued} queued` : null,
     ].filter(Boolean).map((text) => div().flex_none().text_color(t.dim).child(text));
     const parts = [
-      div().flex_none().font_bold().text_color(AUTO_MODE_YELLOW).child(s.name),
+      div().flex_none().text_color(AUTO_MODE_YELLOW).child(s.name),
       div().flex_none().text_color(color).child(busy ? `${busy}…` : word),
       div().flex_none().text_color(t.dim).child(elapsed),
       div().flex_none().text_color(t.dim).child(who),

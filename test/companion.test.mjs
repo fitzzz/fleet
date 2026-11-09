@@ -325,7 +325,7 @@ test('companion: text is the terminals\' size, settings().font_size, with smalle
     const root = pane.render();
     assert.deepEqual(sizes(root), expected);
     assert.equal(root.textSize, setting ?? 12);
-    // The run name is the terminals' size too: it inherits the panel's, bold, with no size of its own.
+    // The run name is the terminals' size too: it inherits the panel's, in regular weight, with no size of its own.
     const label = (n) => (n?.kids?.length === 1 && n.kids[0] === 'new' ? n : (n?.kids ?? []).reduce((f, k) => f ?? label(k), null));
     assert.equal(label(byId(root, 'head-new')).textSize, null);
   }
