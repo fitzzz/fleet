@@ -124,7 +124,7 @@ test('a lead whose vendor keeps no record here is told by its program name', asy
   }
 });
 
-test('Re-run refuses a lead that is waiting for an answer, before any key, and sends once', async () => {
+test('Re-run refuses a lead waiting for an answer before any key; once /swarm is typed, its request always follows', async () => {
   const p = project();
   const stub = p.scratch('stub');
   mkdirSync(stub);
@@ -139,17 +139,28 @@ test('Re-run refuses a lead that is waiting for an answer, before any key, and s
       writeFileSync(join(stub, 'rules.json'), JSON.stringify(rules));
       writeFileSync(join(stub, 'calls.log'), '');
       const out = await p.run(['rerun', runId], { env: { SWARM_HC: join(import.meta.dirname, 'stub-hc.mjs'), SWARM_STUB: stub } });
-      assert.equal(out.code, 1);
-      assert.match(out.stderr, /cannot re-run wf_blocked1: its lead t9 is waiting for an answer\. Answer it, then re-run/);
-      return readFileSync(join(stub, 'calls.log'), 'utf8').split('\n').filter((l) => /^(keys|send) /.test(l));
+      return { out, typed: readFileSync(join(stub, 'calls.log'), 'utf8').split('\n').filter((l) => /^(keys|send|wait) /.test(l)) };
     };
     // Seen blocked: no key at all, since a key could answer its dialog.
-    assert.deepEqual(await rerun({ get: [{ out: { ...lead, status: { app: 'claude-code', state: 'blocked' } } }] }), []);
-    // Blocked by the time the text goes: hc send refuses it, once.
-    assert.deepEqual(await rerun({ get: [{ out: lead }], send: [{ kind: 'blocked', code: 9 }] }), [
+    let { out, typed } = await rerun({ get: [{ out: { ...lead, status: { app: 'claude-code', state: 'blocked' } } }] });
+    assert.equal(out.code, 1);
+    assert.match(out.stderr, /cannot re-run wf_blocked1: its lead t9 is waiting for an answer\. Answer it, then re-run/);
+    assert.deepEqual(typed, []);
+    // Blocked by the time the text goes, with /swarm already typed: it waits for the dialog to be answered
+    // and then sends the request, rather than leave /swarm to start the skill with the person's next message.
+    ({ out, typed } = await rerun({ get: [{ out: lead }], send: [{ kind: 'blocked', code: 9 }, { out: {} }] }));
+    assert.equal(out.code, 0, out.stderr);
+    assert.deepEqual(typed, [
       'keys ["t9","/","s","w","a","r","m","space"]',
       'send ["t9","fix it"]',
+      'wait ["t9"]',
+      'send ["t9","fix it"]',
     ]);
+    // A lead that is gone by then: it says /swarm is left in the input box.
+    ({ out, typed } = await rerun({ get: [{ out: lead }, { out: lead }, { kind: 'not_found' }], send: [{ kind: 'blocked', code: 9 }] }));
+    assert.equal(out.code, 1);
+    assert.match(out.stderr, /cannot re-run wf_blocked1: the request was not sent \(stub: not_found\), but "\/swarm " was typed into t9 and is still in its input box: clear it before typing there/);
+    assert.deepEqual(typed, ['keys ["t9","/","s","w","a","r","m","space"]', 'send ["t9","fix it"]', 'wait ["t9"]']);
   } finally {
     claude.kill();
   }

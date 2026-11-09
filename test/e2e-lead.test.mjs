@@ -197,6 +197,39 @@ test('with no lead model, an unnamed agent gets Opus and a codex one Sol, at med
   await hc(['kill', lead]);
 });
 
+// The default is in the key of every agent that names no model: a new one would run the whole fleet again.
+test('a resume from a lead that now runs another model keeps the launch default, so its agents stay cached', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const fable = await startVendorLead(p, 'claude', [{ status: 'idle' }, { model: 'claude-fable-5-1' }]);
+  await until(async () => (await hcJson(['get', fable])).reported, 'the lead to report');
+  let launched;
+  await until(async () => {
+    launched = await launch(p, ONE, [], { env: { HC_TERMINAL_ID: fable } });
+    return launched.defaults.leadModel.model === 'claude-fable-5-1' || (await hc(['kill', runJson(launched).engineTerminal]), false);
+  }, 'the lead model to be read');
+  const first = await finished(launched);
+  assert.equal(first.state.agents[0].model, 'claude-opus-5-5');
+
+  // A lead switched to another model (/model, or another session resuming it), and readable as such.
+  const sonnet = await startVendorLead(p, 'claude', [{ status: 'idle' }, { model: 'claude-sonnet-5' }]);
+  await until(async () => (await hcJson(['get', sonnet])).reported, 'the second lead to report');
+  const projects = join(p.dir, '.claude', 'projects');
+  const files = () => readdirSync(projects).flatMap((d) => readdirSync(join(projects, d)).map((f) => join(projects, d, f)));
+  await until(() => files().some((f) => readFileSync(f, 'utf8').includes('claude-sonnet-5')), 'the second lead to write its model');
+  const out = await p.run(['resume', launched.runId], { env: { HC_TERMINAL_ID: sonnet } });
+  assert.equal(out.code, 0, out.stderr);
+  const resumed = JSON.parse(out.stdout);
+  assert.equal(resumed.defaults.leadModel.model, 'claude-fable-5-1');
+  assert.equal(resumed.defaults.leadModel.reason, 'kept from the earlier launch: the lead now runs claude-sonnet-5');
+  assert.match(resumed.defaults.agents, /^claude claude-opus-5-5, effort medium \(the lead ran claude-fable-5-1 at launch, kept from the earlier launch: the lead now runs claude-sonnet-5;/);
+  assert.deepEqual(runJson(launched).leadDefault, { runner: 'claude', model: 'claude-opus-5-5' });
+  const second = await finished(resumed);
+  assert.equal(second.state.agents[0].state, 'cached');
+  assert.equal(second.state.agents[0].model, 'claude-opus-5-5');
+  await hc(['kill', fable]);
+  await hc(['kill', sonnet]);
+});
+
 test('swarm profiles shows the step-down map, the fallbacks and the medium effort', TIMEOUT, async () => {
   const p = project({ config: { stepDown: { 'claude-x': 'claude-y' } } });
   const json = JSON.parse((await p.run(['profiles', '--json'])).stdout);

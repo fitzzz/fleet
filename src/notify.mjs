@@ -158,7 +158,7 @@ export function notTypable(record) {
 }
 
 // Null when it stopped being wanted before it could go. The text is asked for at each try.
-async function sendToLead(lead, text, stillWanted, signal) {
+export async function sendToLead(lead, text, stillWanted, signal) {
   let failures = 0;
   while (stillWanted()) {
     try {
@@ -211,8 +211,9 @@ export function attentionSender(runDir, lead) {
   };
   return {
     tell(text, holds = () => true) {
-      if (!lead) return;
+      // Kept with no lead too: it is where a person finds out why an agent waited.
       appendFileSync(join(runDir, 'attention.txt'), `${text}\n`, { mode: 0o600 });
+      if (!lead) return;
       pending.push({ text, holds });
       if (!sending) drain();
     },

@@ -8,10 +8,10 @@ import { PROVIDERS, PlanError, checkPlan, defaultPlan, parsePlanFlags, readCatal
 import { ConfigError, SWARM_BIN, MAX_INVALID, PKG_ROOT, compileSchema, configPath, loadConfig, nameWithSuffix, terminalName } from './agents.mjs';
 import { CONTROL_LIMIT_MS, HcError, coreAnswers, hc, hcJson, socketForbidden } from './hc.mjs';
 import { ScriptError, checkScript } from './meta.mjs';
-import { ENGINE_LOST, endStatus, notTypable, sweep } from './notify.mjs';
+import { ENGINE_LOST, endStatus, notTypable, sendToLead, sweep } from './notify.mjs';
 import { BUILTIN_STEP_DOWN, DEFAULT_EFFORT, FALLBACK_MODELS, codexLeadTerminal, detectLead, leadDefault, terminalVendor } from './lead.mjs';
-import { listSaved, saveWorkflow } from './registry.mjs';
-import { lockOwner, readJson, releaseLock, runsRoot, takeLock, writeJsonAtomic } from './state.mjs';
+import { listSaved, readsAsPath, saveWorkflow } from './registry.mjs';
+import { lockOwner, readJson, releaseDeadLock, releaseLock, runsRoot, takeLock, writeJsonAtomic } from './state.mjs';
 
 const VERSION = readJson(join(PKG_ROOT, 'package.json')).version;
 const TERMINAL_STATES = ['done', 'failed', 'skipped', 'stopped', 'cached'];
@@ -140,7 +140,7 @@ const concurrencyOption = (value, config) => {
 
 function readRunSource(target, cwd) {
   if (target === '-') return { source: readFileSync(0, 'utf8') };
-  if (target.includes('/') || target.endsWith('.js')) {
+  if (readsAsPath(target)) {
     const path = resolve(target);
     if (!existsSync(path)) fail(`no such script: ${path}`);
     return { source: readFileSync(path, 'utf8') };
@@ -161,9 +161,14 @@ const runDirOf = (runId) => {
   return dir;
 };
 
-// A launch that fails leaves a finished run, not one that looks live with nothing behind it.
-async function launchEngine(runDir, run) {
+// A launch that fails leaves a finished run, not one that looks live with nothing behind it. A resume
+// passes `undo`, which puts the run back as it was before the resume instead.
+async function launchEngine(runDir, run, undo = null) {
   const giveUp = (message) => {
+    if (undo) {
+      undo();
+      fail(`${message}. The run is as it was before this resume`);
+    }
     writeJsonAtomic(join(runDir, 'result.json'), { status: 'failed', value: null, error: message, failures: [], usage: null });
     fail(message);
   };
@@ -174,7 +179,7 @@ async function launchEngine(runDir, run) {
   let name = base;
   let suffix = 1;
   let address;
-  for (let tries = 0; !address; tries++) {
+  for (let tries = 0, waits = 0; !address; tries++) {
     const argv = [
       'run', '--bg', '--no-notify', '--outlive-parent',
       '--name', name,
@@ -187,11 +192,16 @@ async function launchEngine(runDir, run) {
       address = (await hcJson(argv)).address;
     } catch (e) {
       if (!(e instanceof HcError)) throw e;
-      if (e.kind !== 'name_taken' || tries >= 50) giveUp(`cannot start the engine in ${run.cwd}: ${e.message}`);
-      // After a stop or a resume, this run's old engine can take a moment to finish. Another run's keeps its name.
+      if (e.kind !== 'name_taken' || tries >= 100) giveUp(`cannot start the engine in ${run.cwd}: ${e.message}`);
+      // After a stop or a resume, this run's old engine can take a moment to finish, and longer while it ends
+      // a send of its end message (hc send waits for a person to pause): then this one takes the next name,
+      // as names are only for people (D29). Another run's engine keeps its name.
       const holder = await hcJson(['get', name]).catch(() => null);
-      if (holder && holder.labels?.['swarm.run'] !== run.id) name = nameWithSuffix(base, ++suffix);
-      else await sleep(100);
+      if (holder && (holder.labels?.['swarm.run'] !== run.id || waits >= 50)) name = nameWithSuffix(base, ++suffix);
+      else {
+        waits++;
+        await sleep(100);
+      }
     }
   }
   // The engine records its terminal in run.json once it holds the lock, and only from then on is a lost
@@ -210,6 +220,9 @@ async function launchEngine(runDir, run) {
   const owner = lockOwner(runDir);
   // Another engine has this run: it is not this launch's to mark as ended.
   if (owner) fail(`run ${run.id} is held by another engine (pid ${owner.pid}); ${why}`);
+  // An engine killed before its own exit handler could run (SIGKILL) had no watcher yet to remove its lock.
+  const left = readJson(join(runDir, 'lock'));
+  if (left) releaseDeadLock(runDir, left.pid);
   giveUp(`cannot start the engine in ${run.cwd}: ${why}`);
 }
 
@@ -248,7 +261,8 @@ async function leadDefaults(lead, config) {
 
 // One line a lead can act on: what its unnamed agents will run.
 function describeDefaults(run) {
-  const lead = run.leadModel?.model ? `the lead runs ${run.leadModel.model}` : `lead model not detected: ${run.leadModel?.reason ?? 'no lead'}`;
+  const { model, reason } = run.leadModel ?? {};
+  const lead = model ? `the lead ${reason ? `ran ${model} at launch, ${reason}` : `runs ${model}`}` : `lead model not detected: ${reason ?? 'no lead'}`;
   if (run.leadDefault) {
     const other = run.leadDefault.runner === 'claude' ? `codex ${FALLBACK_MODELS.codex}` : `claude ${FALLBACK_MODELS.claude}`;
     return `${run.leadDefault.runner} ${run.leadDefault.model}, effort ${DEFAULT_EFFORT} (${lead}; agents of the other vendor: ${other})`;
@@ -373,15 +387,19 @@ async function cmdResume(argv) {
   printJson({ status: 'async_launched', runId: run.id, terminal, scriptPath, runDir, notify: run.notify, notice: run.notice, defaults: defaultsJson(run) });
 }
 
+// What a resume replaces or removes: one end message per launch, and stale control lines must not replay.
+const RESET_ON_RESUME = ['end.sent', 'end.txt', 'result.json', 'summary.json', 'control.jsonl', 'state.json'];
+
 async function relaunch(runDir, o) {
   const owner = lockOwner(runDir);
   if (owner) fail(`run ${o._[0]} is held by a live engine (pid ${owner.pid}). Stop it first: swarm stop ${o._[0]}`);
   const run = readJson(join(runDir, 'run.json'));
   const scriptPath = join(runDir, 'script.js');
+  // Every check comes before anything in the run folder changes, so a refused resume changes nothing.
+  let source = null;
   if (o.script && resolve(o.script) !== scriptPath) {
-    const source = readFileSync(resolve(o.script), 'utf8');
+    source = readFileSync(resolve(o.script), 'utf8');
     const meta = checkScript(source);
-    writeFileSync(scriptPath, source, { mode: 0o600 });
     Object.assign(run, {
       name: meta.name,
       description: meta.description,
@@ -397,22 +415,30 @@ async function relaunch(runDir, o) {
   run.toolStallMs = toolStallOption() ?? run.toolStallMs;
   run.lead = process.env.HC_TERMINAL_ID ?? run.lead;
   run.notify = await leadWantsNotice(run.lead, o.wait);
-  // A resume from somewhere the lead's model cannot be read keeps the launch's default, so cached
-  // calls keep their keys; one that reads a model uses it.
+  // The launch's default stays whatever the lead runs now: it is in the key of every agent that names no
+  // model, so a new one would run and pay for the whole fleet again (D19).
   const now = await leadDefaults(run.lead, config);
-  if (now.leadModel.model || !run.leadModel?.model) Object.assign(run, now);
-  else run.leadModel = { ...run.leadModel, reason: `kept from the earlier launch: ${now.leadModel.reason}` };
+  if (!run.leadModel) Object.assign(run, now);
+  else run.leadModel = { ...run.leadModel, reason: `kept from the earlier launch: ${now.leadModel.model ? `the lead now runs ${now.leadModel.model}` : now.leadModel.reason}` };
   run.agentDefaults = describeDefaults(run);
   run.engineTerminal = null;
   run.pidNamespace = pidNamespace();
   run.version = VERSION;
   run.notice = launchNotice(run, 'resumed');
+  // Kept until the new engine holds the run: one that does not start leaves the run as it was, its outcome,
+  // summary and script included, not a completed run turned failed.
+  const names = ['run.json', 'script.js', ...RESET_ON_RESUME];
+  const earlier = new Map(names.map((name) => [name, existsSync(join(runDir, name)) ? readFileSync(join(runDir, name)) : null]));
+  const undo = () => {
+    for (const [name, content] of earlier) {
+      if (content === null) rmSync(join(runDir, name), { force: true });
+      else writeFileSync(join(runDir, name), content, { mode: 0o600 });
+    }
+  };
+  if (source !== null) writeFileSync(scriptPath, source, { mode: 0o600 });
   writeJsonAtomic(join(runDir, 'run.json'), run);
-  // One end message per launch, and stale control lines must not replay.
-  for (const name of ['end.sent', 'end.txt', 'result.json', 'summary.json', 'control.jsonl', 'state.json']) {
-    rmSync(join(runDir, name), { force: true });
-  }
-  return { run, terminal: await launchEngine(runDir, run) };
+  for (const name of RESET_ON_RESUME) rmSync(join(runDir, name), { force: true });
+  return { run, terminal: await launchEngine(runDir, run, undo) };
 }
 
 // What a run looks like now, including a dead engine that never wrote its end.
@@ -595,15 +621,23 @@ async function cmdRerun(argv) {
   // Sent as from no terminal: run from another agent's terminal (one that reports status), hc wraps a send
   // in its <hc from=...> tag (measured, hc 0.1.19), and the lead would no longer see /swarm or $swarm first.
   delete process.env.HC_TERMINAL_ID;
-  // Claude Code folds a long paste (10 lines, 1,566 characters) into "[Pasted text]" and submits it as plain
-  // text, so /swarm at its start is not a command and the skill does not load (measured, 2.1.318). Typed as
-  // keys, the command stays a command and the pasted request becomes its arguments, whole.
-  if (vendor === 'claude') await hc(['keys', run.lead, ...'/swarm'.split(''), 'space']);
-  // hc pastes the text in one bracketed paste and then presses Enter once, so a request of several lines is one message.
-  await hc(['send', run.lead, vendor === 'claude' ? run.request : `${prefix}${run.request}`]).catch((e) => {
-    if (e.kind === 'blocked') waiting();
-    throw e;
-  });
+  if (vendor === 'claude') {
+    // Claude Code folds a long paste (10 lines, 1,566 characters) into "[Pasted text]" and submits it as plain
+    // text, so /swarm at its start is not a command and the skill does not load (measured, 2.1.318). Typed as
+    // keys, the command stays a command and the pasted request becomes its arguments, whole.
+    await hc(['keys', run.lead, ...'/swarm'.split(''), 'space']);
+    // From here `/swarm ` sits in the input box, where it would start the skill with the person's next
+    // message. So its request goes after it whatever happens meanwhile: a lead that has turned blocked is
+    // waited out, as for the end message, and only a lead that can take no text at all ends it.
+    const outcome = await sendToLead(run.lead, () => run.request, () => true);
+    if (outcome.state !== 'delivered') fail(`cannot re-run ${id}: the request was not sent (${outcome.reason}), but "/swarm " was typed into ${run.lead} and is still in its input box: clear it before typing there`);
+  } else {
+    // hc pastes the text in one bracketed paste and then presses Enter once, so a request of several lines is one message.
+    await hc(['send', run.lead, `${prefix}${run.request}`]).catch((e) => {
+      if (e.kind === 'blocked') waiting();
+      throw e;
+    });
+  }
   const text = `${prefix}${run.request}`;
   if (o.json) printJson({ runId: id, lead: run.lead, vendor, text });
   else process.stdout.write(`${id}: sent to ${run.lead} (${vendor === 'codex' ? 'Codex' : 'Claude Code'})\n`);

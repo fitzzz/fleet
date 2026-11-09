@@ -413,13 +413,15 @@ test('blocked: no restart, and the lead is told once per blocked spell how to an
   await hc(['kill', lead]);
 });
 
-test('blocked with messages to the lead off tells nobody', TIMEOUT, async () => {
+test('blocked with no lead to tell still leaves the attention message in attention.txt', TIMEOUT, async () => {
   const p = project({ vendors: true });
   const steps = [...start, { status: 'blocked', kind: 'permission' }, { sleep: 300 }, { status: 'working' }, { return: 'x' }, { status: 'done' }];
-  const launched = await launch(p, one(steps));
+  const launched = await launch(p, one(steps, { label: 'asker' }));
   const { result } = await finished(launched);
   assert.equal(result.value, 'x');
-  assert.equal(existsSync(join(launched.runDir, 'attention.txt')), false);
+  const kept = readFileSync(join(launched.runDir, 'attention.txt'), 'utf8');
+  assert.equal(kept.split('<swarm:attention ').length - 1, 1);
+  assert.match(kept, /Agent "asker" \(index 0\) is blocked/);
 });
 
 test('a return just before the window finishes normally though the status never left working', TIMEOUT, async () => {

@@ -130,7 +130,7 @@ for (const delay of [0, 300, 800]) {
     assert.equal(second.state.agents[0].state, 'done');
     assert.equal(second.journal.filter((r) => r.type === 'failed').length, 0);
     await until(() => /status="completed"/.test(existsSync(input) ? readFileSync(input, 'utf8') : ''), 'the end message of the new launch', 30000);
-    assert.equal((await statusOf(p, launched)).end.state, 'delivered');
+    await until(async () => (await statusOf(p, launched)).end.state === 'delivered', 'delivered state');
     await hc(['kill', lead]);
   });
 }
@@ -398,7 +398,8 @@ test('a resume that cannot start names the directory and the run stays resumable
   const out = await p.run(['resume', launched.runId]);
   assert.equal(out.code, 1);
   assert.match(out.stderr, /going/);
-  assert.equal((await statusOf(p, launched)).status, 'failed');
+  // The run keeps the outcome it had: a resume that never started has not run it.
+  assert.equal((await statusOf(p, launched)).status, 'completed');
   mkdirSync(cwd);
   const again = await finished(await resume(p, launched));
   assert.equal(again.result.value, 'value');

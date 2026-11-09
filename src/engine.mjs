@@ -22,6 +22,17 @@ try {
   console.error(e.message);
   process.exit(1);
 }
+// Let go once the outcome is written, so a resume can take the run while the end message waits on a lead
+// at a dialog, and on any exit: an engine that throws before its watcher starts leaves no lock behind,
+// which from another pid namespace would show the run live for good. Never twice, since by then the
+// lock at that path can be a resumed engine's.
+let lockHeld = true;
+const dropLock = () => {
+  if (!lockHeld) return;
+  lockHeld = false;
+  releaseLock(runDir);
+};
+process.on('exit', dropLock);
 
 const engineTerminal = process.env.HC_TERMINAL_ID ?? run.engineTerminal;
 run.engineTerminal = engineTerminal;
@@ -48,14 +59,21 @@ let resultPreview = null;
 // The script's own words on the outcome, from report(); the last call wins.
 let reportText = null;
 
-const addEvent = (row) => appendFileSync(file('events.jsonl'), `${JSON.stringify({ at: Date.now(), ...row })}\n`);
+// Once the lock is let go a resume may own the run's files, so a launch that is only sending its end
+// message writes nothing more to them, whatever its script still does.
+const addEvent = (row) => {
+  if (lockHeld) appendFileSync(file('events.jsonl'), `${JSON.stringify({ at: Date.now(), ...row })}\n`);
+};
+const markState = () => {
+  if (lockHeld) state.mark();
+};
 
 function log(message) {
   const text = String(message);
   logs.push({ at: Date.now(), message: text.slice(0, LOG_CUT) });
   if (logs.length > LOG_KEEP) logs.shift();
   addEvent({ type: 'log', message: text });
-  state.mark();
+  markState();
 }
 
 function startPhase(title) {
@@ -68,7 +86,7 @@ function startPhase(title) {
     phase.state = 'running';
     addEvent({ type: 'phase', index: phase.index, title });
   }
-  state.mark();
+  markState();
   return phase;
 }
 
@@ -133,7 +151,7 @@ const fleet = new Fleet({
         const { index, label, state: word, terminal, attempt, blockedKind, phase } = rec.row;
         addEvent({ type: 'agent', index, label, state: word, terminal, attempt, blockedKind, phase });
       }
-      state.mark();
+      markState();
     },
   },
 });
@@ -188,8 +206,10 @@ async function finish(finalStatus, value, error, reason) {
   writeOutcome(finalStatus, value, error);
   events.stop();
   reportStatus('done');
+  // The end message can wait as long as the lead sits at a dialog; a resume meanwhile removes end.sent,
+  // which ends this send (deliver), and this launch with it.
+  dropLock();
   await deliver(runDir, run.notify === false ? null : run.lead, { engine: engineTerminal });
-  releaseLock(runDir);
   process.exit(0);
 }
 
@@ -203,7 +223,7 @@ function endNow(interrupted) {
     writeOutcome(finalStatus, value, error);
   }
   events.stop();
-  releaseLock(runDir);
+  dropLock();
 }
 
 function onSignal() {
@@ -260,7 +280,7 @@ function readControl() {
   }
 }
 watch(runDir, (_, name) => {
-  if (name === 'control.jsonl') readControl();
+  if (name === 'control.jsonl' && lockHeld) readControl();
 });
 readControl();
 
