@@ -9,7 +9,7 @@ import Ajv2019 from 'ajv/dist/2019.js';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { PlanError, accountArgv, checkPlan, qualify, accountEnv, writerLockClear } from './accounts.mjs';
 import { CONTROL_LIMIT_MS, HcError, hc, hcJson } from './hc.mjs';
-import { agentKey, canonicalOpts } from './keys.mjs';
+import { agentKey, canonicalOpts, helperKey } from './keys.mjs';
 import { TranscriptWatch, claudeProjectsDir, codexSqliteHome, codexThreadId, findClaudeTranscript, findCodexRollout, processesUnder, secondsSinceBoot, toolWorked } from './progress.mjs';
 import { DEFAULT_EFFORT, FALLBACK_MODELS } from './lead.mjs';
 import { configHome, readJson } from './state.mjs';
@@ -20,6 +20,8 @@ export const SWARM_BIN = join(PKG_ROOT, 'bin', 'swarm');
 export const shellWord = (text) => (/^[\w/.,:@%+=-]+$/.test(text) ? text : `'${text.replace(/'/g, "'\\''")}'`);
 
 export const MAX_CALLS = 1000;
+// Helpers have a cap of their own, so however much agents ask, the script's own agent() never meets MAX_CALLS for it (D53).
+export const MAX_HELPERS = 1000;
 export const MAX_INVALID = 5;
 export const MAX_RESTARTS = 5;
 export const DEFAULT_STALL_MS = 600000;
@@ -141,6 +143,8 @@ const BUILTIN_CONFIG = {
   // command has not. Measured: helpers up to 0.04 s after it, the first command from about 1 s (a row at 1.4 s, less the 0.4 s it can trail).
   // summaryWaitMs: how long the end push waits for the lead's summary before it goes without one (D46).
   recovery: { throttleSleepMs: 45000, errorGraceMs: 30000, limitMarginMs: 30000, listLimitMs: CONTROL_LIMIT_MS, listMemoMs: 30000, helperStartMs: 500, summaryWaitMs: 600000 },
+  // How many agent() calls, and how many helpers, one run may start. Tests shrink these; nothing else should need to.
+  limits: { calls: MAX_CALLS, helpers: MAX_HELPERS },
   transcripts: {},
   profiles: {
     opus: { runner: 'claude', model: 'claude-opus-5-5', effort: 'medium' },
@@ -172,6 +176,7 @@ export function loadConfig(path = configPath()) {
     profiles: { ...BUILTIN_CONFIG.profiles, ...user.profiles },
     runners: { ...BUILTIN_CONFIG.runners, ...user.runners },
     recovery: { ...BUILTIN_CONFIG.recovery, ...user.recovery },
+    limits: { ...BUILTIN_CONFIG.limits, ...user.limits },
   };
 }
 
@@ -615,6 +620,9 @@ export class Fleet {
   #loggedOnce = new Set();
   #mcpLists = new Map();
   #stopper = new AbortController();
+  // The script's own agent() calls, and the helpers, counted apart (D53).
+  #calls = 0;
+  #helpers = 0;
   stopping = false;
 
   constructor({ run, runDir, config, journal, folded, priorAttempts = new Map(), kept, lanes, concurrency, keepAgents, engineTerminal, pool, hooks }) {
@@ -636,6 +644,13 @@ export class Fleet {
       else this.#logOnce(`flagged: ${resolved.runner} agents in this run have permission checks off`);
     }
     if (rawOpts.readOnly) this.#checkReadOnly(rawOpts, resolved);
+    const helpers = helperSettings(rawOpts.helpers);
+    if (helpers) {
+      // What would refuse every request this agent makes is thrown here, where the script's author sees it (D53).
+      const helperRunner = this.#helperRunnerProblem();
+      if (helperRunner) throw new TypeError(`agent(): ${helperRunner}`);
+      if (rawOpts.isolation !== 'worktree') this.#checkReadOnly({ cwd: rawOpts.cwd }, { runner: HELPER.runner }, 'helpers');
+    }
     const runner = this.config.runners[resolved.runner];
     const provider = runnerProvider(resolved.runner, runner);
     // agent-accounts starts the vendor's program, which is not a custom runner's own.
@@ -649,8 +664,10 @@ export class Fleet {
       accountKey = `${provider} (${ownAccounts.join(', ')})`;
     }
     const validate = rawOpts.schema ? compileSchema(rawOpts.schema) : null;
-    if (this.recs.length >= MAX_CALLS) throw new RangeError(`more than ${MAX_CALLS} agent() calls in one run`);
+    const maxCalls = this.config.limits?.calls ?? MAX_CALLS;
+    if (this.#calls >= maxCalls) throw new RangeError(`more than ${maxCalls} agent() calls in one run`);
     if (this.stopping) return new Promise(() => {});
+    this.#calls++;
 
     const lane = this.lanes.current();
     const key = agentKey(lane.prev, prompt, canonicalOpts(rawOpts, resolved));
@@ -664,7 +681,10 @@ export class Fleet {
     if (provider && runnerKind(resolved.runner, runner) === 'custom' && (this.run.namedAccounts ?? this.run.accounts)?.[provider]) {
       this.#logOnce(`runner ${resolved.runner} is custom, so it runs on its own login and not on the plan for ${provider}`);
     }
-    const rec = this.#newRec({ key, prompt, opts: rawOpts, resolved, validate, provider, accountKey, label, phase, depth: 1, helpers: helperSettings(rawOpts.helpers) });
+    const rec = this.#newRec({ key, prompt, opts: rawOpts, resolved, validate, provider, accountKey, label, phase, depth: 1, helpers });
+    // What call() itself checks a stored result against, kept for this agent's helpers (D53): a lane changed upstream
+    // means what they read may be gone.
+    rec.laneAtCall = { diverged: this.lanes.isDiverged(lane), perturbedAt: this.lanes.perturbedAt(lane) };
 
     const known = this.folded.get(key);
     const promise = new Promise((resolve, reject) => {
@@ -682,6 +702,7 @@ export class Fleet {
       // Calls further down this lane that ran before this result was replaced are stale.
       if (known.replaced) lane.perturbedAt = Math.max(lane.perturbedAt, known.resultAt);
       this.#fromJournal(rec, known.result);
+      this.#restoreHelpers(rec);
       return promise;
     }
     // An agent cut off in flight re-runs without diverging: nothing downstream has changed.
@@ -710,7 +731,8 @@ export class Fleet {
       watch: null, located: false, locating: false, grew: false, resumed: false, lastProgress: 0, lastGrowth: 0, lastPoll: 0, pollEvery: 0, pollTimer: null,
       errorTimer: null, blockedTold: false, wake: null, listing: null,
       // What it asked of helpers, by request id; how many it has asked for, how many run now, and the one in its slot.
-      asked: new Map(), helperCount: 0, helpersRunning: 0, lentTo: null, lender: null,
+      // askedKeys: the same, by helper key, so one question asked with and without its effort named gets one helper.
+      asked: new Map(), askedKeys: new Map(), helperCount: 0, helpersRunning: 0, lentTo: null, lender: null,
       // Tokens: the earlier conversations' last counts added up, and this conversation's (see TranscriptWatch.contextTokens).
       priorTokens: 0, convTokens: null,
       row: {
@@ -759,18 +781,25 @@ export class Fleet {
     }
     const request = readJson(join(dir, `helper-${id}.json`));
     if (!request) return;
-    const refuse = (error) => {
-      const answer = { status: 'refused', error };
-      parent.asked.set(id, { helper: null, answer });
-      this.#answer(parent, id, answer);
-    };
-    const prompt = typeof request.prompt === 'string' ? request.prompt.trim() : '';
+    const refuse = (error) => this.#refuseHelper(parent, id, error);
+    // An earlier attempt's terminal, such as one kept by --keep-agents, is not this agent: its answer would be read by
+    // this agent asking the same question, so it gets none (D53).
+    if (request.attempt !== parent.attempt) {
+      this.hooks.log(`${parent.row.label}: passed over helper request ${id}: it names attempt ${JSON.stringify(request.attempt ?? null)}, and this agent is on attempt ${parent.attempt}`);
+      return;
+    }
+    // The agent can write this file itself, so nothing in it is used before it is checked (D53).
+    if (typeof request.prompt !== 'string' || (request.effort != null && typeof request.effort !== 'string')) {
+      return refuse('the request was not written by swarm helper. Run swarm helper with your question on stdin.');
+    }
+    const prompt = request.prompt.trim();
     const effort = request.effort ?? parent.helpers?.effort ?? HELPER.effort;
     if (parent.depth >= MAX_DEPTH) return refuse(`this agent is at depth ${parent.depth} and swarm allows ${MAX_DEPTH}, so a helper cannot start a helper. Do the work yourself.`);
     if (!parent.helpers) return refuse('this agent has no helpers: its workflow did not give it any. Do the work yourself.');
     if (!prompt || helperId(prompt, request.effort ?? null) !== id) return refuse('the request was not written by swarm helper. Run swarm helper with your question on stdin.');
     if (!EFFORTS.claude.includes(effort)) return refuse(`unknown effort "${effort}". A helper takes ${EFFORTS.claude.join(', ')}.`);
-    if (this.recs.length >= MAX_CALLS) return refuse(`this run has started its ${MAX_CALLS} agents, helpers included, so no helper can start. Do the work yourself.`);
+    const helperRunner = this.#helperRunnerProblem();
+    if (helperRunner) return refuse(`no helper can start: ${helperRunner}. Do the work yourself.`);
     const opts = { label: `${parent.row.label}/helper-${parent.helperCount + 1}`, runner: HELPER.runner, model: HELPER.model, effort, readOnly: true, cwd: parent.spawnCwd };
     let resolved;
     try {
@@ -779,21 +808,33 @@ export class Fleet {
     } catch (e) {
       return refuse(`no helper can start: ${e.message.replace(/^agent\(\): /, '')}`);
     }
+    // Under its asker's key, so a resume that runs the same asker again finds what its helpers delivered.
+    const key = helperKey(parent.key, prompt, parent.opts.cwd, resolved);
+    // The same question at the same effort, asked under another id (its effort named once and once not): one helper.
+    const same = parent.askedKeys.get(key);
+    if (same) {
+      same.ids.push(id);
+      parent.asked.set(id, same);
+      if (same.answer) this.#answer(parent, id, same.answer);
+      return;
+    }
+    const maxHelpers = this.config.limits?.helpers ?? MAX_HELPERS;
+    if (this.#helpers >= maxHelpers) return refuse(`this run has started ${maxHelpers} helpers, the most one run may, so no helper can start. Do the work yourself.`);
+    this.#helpers++;
     parent.helperCount++;
     const runner = this.config.runners[resolved.runner];
     const provider = runnerProvider(resolved.runner, runner);
     const accountKey = runnerKind(resolved.runner, runner) === 'custom' ? `custom ${resolved.runner}` : provider;
-    // Under its parent's key, so a resume that runs the same parent again finds what its helpers delivered.
-    const key = agentKey(parent.key, prompt, canonicalOpts(opts, resolved));
     const helper = this.#newRec({
       key, prompt, opts, resolved, validate: null, provider, accountKey, label: opts.label, phase: parent.row.phase,
       depth: parent.depth + 1, helpers: parent.helpers, parent,
     });
-    const entry = { helper, answer: null };
+    const entry = { helper, answer: null, ids: [id] };
     parent.asked.set(id, entry);
+    parent.askedKeys.set(key, entry);
     const settled = (answer) => {
       entry.answer = answer;
-      this.#answer(parent, id, answer);
+      for (const each of entry.ids) this.#answer(parent, each, answer);
     };
     // The row says how it ended: a skip and an error both settle with null.
     helper.resolve = (value) => settled(helper.row.state === 'skipped' ? { status: 'skipped', error: 'it was skipped, by a person or because the agent that asked ended' }
@@ -801,13 +842,50 @@ export class Fleet {
       : { status: 'done', value, ...(helper.row.error ? { flagged: helper.row.error } : {}) });
     helper.reject = (e) => settled({ status: 'failed', error: helper.row.error ?? e.message });
     this.hooks.log(`${parent.row.label}: asked helper ${helper.row.label} (effort ${effort})`);
+    // Reused only as call() would reuse its asker's own result: from an asker whose lane nothing upstream has
+    // changed, and newer than the newest result that lane built on and saw replaced (D53).
     const known = this.folded.get(key);
-    if (known?.hasResult) return this.#fromJournal(helper, known.result);
+    const fresh = parent.laneAtCall && !parent.laneAtCall.diverged && known?.resultAt > parent.laneAtCall.perturbedAt;
+    if (known?.hasResult && fresh) return this.#fromJournal(helper, known.result);
     this.hooks.changed(helper, true);
     // Ahead of the script's own agents: a running agent waits on it.
     const at = this.#waiting.findIndex((r) => !r.parent);
     this.#waiting.splice(at < 0 ? this.#waiting.length : at, 0, helper);
     this.#pump();
+  }
+
+  // Answered at once and kept: asking the same request again gets the same refusal.
+  #refuseHelper(parent, id, error) {
+    const answer = { status: 'refused', error };
+    parent.asked.set(id, { helper: null, answer, ids: [id] });
+    this.#answer(parent, id, answer);
+  }
+
+  // Helpers are readOnly Claude Sonnet, which only the built-in claude runner gives them (D53).
+  #helperRunnerProblem() {
+    const kind = runnerKind(HELPER.runner, this.config.runners[HELPER.runner] ?? {});
+    return kind === 'claude' ? null : `helpers need the built-in claude runner, and runners.${HELPER.runner} in this config is of kind ${kind}`;
+  }
+
+  // An asker taken from the journal brings back the helpers it had, as cached rows under it (D53): the same work
+  // shows the same rows, models and tokens after a resume. An asker that runs again asks them again instead.
+  #restoreHelpers(parent) {
+    for (const [key, known] of this.folded) {
+      if (known.parentKey !== parent.key || !known.hasResult) continue;
+      this.#helpers++;
+      parent.helperCount++;
+      const effort = known.effort ?? HELPER.effort;
+      const opts = { label: `${parent.row.label}/helper-${parent.helperCount}`, runner: HELPER.runner, model: HELPER.model, effort, readOnly: true };
+      const runner = this.config.runners[HELPER.runner] ?? {};
+      const helper = this.#newRec({
+        key, prompt: known.promptPreview ?? '', opts, resolved: { runner: HELPER.runner, model: HELPER.model, effort }, validate: null,
+        provider: 'claude', accountKey: runnerKind(HELPER.runner, runner) === 'custom' ? `custom ${HELPER.runner}` : 'claude',
+        label: opts.label, phase: parent.row.phase, depth: parent.depth + 1, helpers: parent.helpers, parent,
+      });
+      helper.resolve = () => {};
+      helper.reject = () => {};
+      this.#fromJournal(helper, known.result);
+    }
   }
 
   // Written into the asking agent's own folder, where `swarm helper` waits for it.
@@ -826,7 +904,8 @@ export class Fleet {
   }
 
   // Throws what cannot hold at the call, where the script can see it, before any money is spent.
-  #checkReadOnly(opts, resolved) {
+  // what: the option the check is for, readOnly on claude, or an agent's helpers, which are readOnly on claude.
+  #checkReadOnly(opts, resolved, what = 'readOnly on claude') {
     if (resolved.permissions === 'bypass') throw new Error("agent(): readOnly cannot be combined with permissions: 'bypass'");
     if (opts.sandbox !== undefined && opts.sandbox !== 'read-only') throw new Error(`agent(): readOnly cannot be combined with sandbox: '${opts.sandbox}'`);
     const kind = runnerKind(resolved.runner, this.config.runners[resolved.runner]);
@@ -834,7 +913,8 @@ export class Fleet {
     if (kind !== 'claude') return;
     const cwd = resolve(this.run.cwd, opts.cwd ?? '.');
     if (opts.isolation !== 'worktree' && (this.runDir === cwd || this.runDir.startsWith(`${cwd}/`))) {
-      throw new Error(`agent(): readOnly on claude cannot work from ${cwd}: it holds the run folder ${this.runDir}, and the agent could not deliver its result. Set cwd to a folder that does not hold it`);
+      const who = what === 'helpers' ? 'a helper' : 'the agent';
+      throw new Error(`agent(): ${what} cannot work from ${cwd}: it holds the run folder ${this.runDir}, and ${who} could not deliver its result. Set cwd to a folder that does not hold it`);
     }
   }
 
@@ -962,6 +1042,8 @@ export class Fleet {
     this.journal.append({
       type: 'starting', key: rec.key, index: rec.index, attempt: rec.attempt, label: rec.row.label,
       worktree: rec.row.worktree, branch: rec.row.branch, baseCommit: rec.baseCommit, schema: rec.opts.schema ?? null,
+      // A helper names its asker's key, its effort and its question's start, for a resume that takes the asker from the cache.
+      ...(rec.parent ? { parentKey: rec.parent.key, effort: rec.row.effort, promptPreview: rec.row.promptPreview } : {}),
     });
     // Events for this terminal are held from here until it is claimed below.
     this.#spawning++;
@@ -1534,9 +1616,18 @@ export class Fleet {
 
   #watch(rec) {
     rec.watcher?.close();
+    // A request the agent wrote by hand can be anything: whatever it throws refuses that request, never the run (D53).
+    const ask = (id) => {
+      try {
+        this.#askHelper(rec, id);
+      } catch (e) {
+        this.hooks.log(`${rec.row.label}: refused helper request ${id}: ${e.message}`);
+        this.#refuseHelper(rec, id, 'the request could not be read. Run swarm helper with your question on stdin.');
+      }
+    };
     rec.watcher = watch(this.#dir(rec), (_, name) => {
       const asked = HELPER_REQUEST.exec(name ?? '');
-      if (asked) this.#askHelper(rec, asked[1]);
+      if (asked) ask(asked[1]);
       else if (name === 'invalid') this.#checkInvalidLimit(rec);
       else if (name === 'result.json') {
         const returned = this.#readResult(rec);
@@ -1552,7 +1643,7 @@ export class Fleet {
     for (const name of readdirSync(this.#dir(rec))) {
       const asked = HELPER_REQUEST.exec(name);
       // The file clock is coarser than Date.now(), so a little before the start still counts.
-      if (asked && statSync(join(this.#dir(rec), name)).mtimeMs >= rec.openedAt - 100) this.#askHelper(rec, asked[1]);
+      if (asked && statSync(join(this.#dir(rec), name)).mtimeMs >= rec.openedAt - 100) ask(asked[1]);
     }
     if (this.#readResult(rec)) this.#track(this.#closeIfDone(rec));
     else this.#checkInvalidLimit(rec);
