@@ -45,6 +45,14 @@ const UNLIT = "38"; // 0.22 opacity, as a hex alpha
 // theme's foreground: white on dark, as OpenAI draws it (Fitz, 2026-11-09), not the model's grey.
 const VENDOR_ICON = { claude: { image: "icons/claude.svg" }, codex: { mark: "mods/swarm/openai.svg" } };
 const ICON_PX = 13;
+// Beside the vendor's icon the vendor's name says nothing (Fitz, 2026-11-09), so the model shows as its
+// name and version: claude-opus-5-5 -> "opus 5.5", gpt-6.1-sol -> "sol 6.1". Anything else stays as given.
+const shortModel = (model) => {
+  const claude = /^claude-([a-z]+)-(\d+(?:-\d+)*)$/.exec(model);
+  if (claude) return `${claude[1]} ${claude[2].replaceAll("-", ".")}`;
+  const gpt = /^gpt-(\d+(?:\.\d+)*)-([a-z]+)$/.exec(model);
+  return gpt ? `${gpt[2]} ${gpt[1]}` : model;
+};
 // The effort bars' own column, so every row's bars line up (Fitz, 2026-11-07): five 2.5 px bars, 1.4 px apart.
 const EFFORT_W = 18;
 // The effort in short beside its bars, where the account's short name was (Fitz, 2026-11-09).
@@ -506,8 +514,9 @@ export default class Companion extends View {
   // The vendor's icon in place of its name, then the model. A custom runner keeps its name.
   runner(t, a) {
     const icon = VENDOR_ICON[a.runnerKind ?? a.runner];
-    const text = `${icon ? "" : `${a.runner} `}${a.model ?? ""}`.trim();
-    return h_flex().w(200).flex_none().gap(6).items_center().overflow_hidden()
+    const text = icon ? shortModel(a.model ?? "") : `${a.runner} ${a.model ?? ""}`.trim();
+    return h_flex().id(`model-${a.index}`).w(130).flex_none().gap(6).items_center().overflow_hidden()
+      .when(Boolean(icon && a.model), (el) => el.tooltip(a.model))
       .when(Boolean(icon?.image), (el) => el.child(image(icon.image).w(ICON_PX).h(ICON_PX).flex_none()))
       .when(Boolean(icon?.mark), (el) => el.child(svg(icon.mark).size(ICON_PX).flex_none().text_color(t.foreground)))
       .child(div().flex_shrink(1).min_w(0).truncate().text_color(t.muted).child(text));
