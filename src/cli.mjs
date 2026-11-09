@@ -4,7 +4,7 @@ import { accessSync, appendFileSync, constants, copyFileSync, existsSync, mkdirS
 import { cpus } from 'node:os';
 import { basename, delimiter, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { PROVIDERS, PlanError, checkPlan, defaultPlan, parsePlanFlags, readCatalog } from './accounts.mjs';
+import { PROVIDERS, PlanError, checkPlan, defaultPlan, parsePlanFlags, qualifyPlan, readCatalog } from './accounts.mjs';
 import { ConfigError, SWARM_BIN, MAX_INVALID, PKG_ROOT, compileSchema, configPath, loadConfig, nameWithSuffix, shellWord, terminalName } from './agents.mjs';
 import { CONTROL_LIMIT_MS, HcError, coreAnswers, hc, hcJson, socketForbidden } from './hc.mjs';
 import { ScriptError, checkScript } from './meta.mjs';
@@ -66,7 +66,8 @@ const toolStallOption = () => windowOption('SWARM_TOOL_STALL_MS', 'tool timer');
 // anyone naming accounts. With no agent-accounts, or nothing usable in it, that provider runs on its
 // native login and accountsNote says why. The list read goes to the engine, so one bad read just
 // after this one costs nothing.
-async function checkedAccounts(named, known, config) {
+async function checkedAccounts(given, known, config) {
+  const named = qualifyPlan(given);
   let agentAccountsPath = null;
   let list = null;
   let why = null;

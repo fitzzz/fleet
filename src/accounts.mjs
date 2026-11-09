@@ -61,6 +61,10 @@ export function defaultPlan(provider, { accounts, defaults }) {
   return ids.includes(first) ? [first, ...ids.filter((id) => id !== first)] : ids;
 }
 
+// An id may leave out its provider where the provider is already said: codex=a@x.com is codex:a@x.com.
+export const qualify = (provider, id) => (typeof id === 'string' && id && !id.includes(':') ? `${provider}:${id}` : id);
+export const qualifyPlan = (plan) => Object.fromEntries(Object.entries(plan).map(([provider, ids]) => [provider, Array.isArray(ids) ? ids.map((id) => qualify(provider, id)) : ids]));
+
 // Throws on what can never work. An account that cannot start today is left to pick(), which skips it.
 export function checkPlan(plan, accounts) {
   const byId = new Map(accounts.map((a) => [a.id, a]));

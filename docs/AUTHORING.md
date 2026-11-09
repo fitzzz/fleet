@@ -49,7 +49,7 @@ swarm run ./review.js --request "<the person's words>"   # always pass what they
 swarm run ./review.js --args '{"focus":"auth"}'   # returns at once, prints runId and paths
 swarm run review-changes                          # a saved workflow, by name
 swarm run - < script.js                           # from stdin
-swarm run ./review.js --accounts claude=claude:a@x.com,claude:b@x.com --accounts codex=codex:c@x.com
+swarm run ./review.js --accounts claude=a@x.com,b@x.com --accounts codex=c@x.com
 ```
 
 `run` returns immediately with `{"status":"async_launched","runId",...}`. Keep working. When the run
@@ -313,7 +313,8 @@ account for a provider, that provider runs on its native login and the run log s
 (`accounts: codex on native login: <why>`).
 
 To choose yourself, name accounts before a run, primary first, one `--accounts` per provider, or set
-`accounts` in `config.json`. Ids are full ids such as `claude:a@x.com`. A provider you name gets exactly
+`accounts` in `config.json`. Ids are agent-accounts ids such as `claude:a@x.com`; under a provider the prefix may
+be left out, so `--accounts claude=a@x.com,b@x.com` is the same plan. A provider you name gets exactly
 those; a provider you do not name still gets agent-accounts' choice. The named plan is stored with the
 run, so a resume keeps it. An unknown id, the wrong provider or a `:main` alias is refused at launch, and
 so is a named plan when agent-accounts cannot be read. An account with `spawnable: false` or
@@ -323,8 +324,8 @@ named its provider, because agent-accounts would start the vendor's program in p
 swarm finds the CLI at `SWARM_AGENT_ACCOUNTS`, else `agent-accounts` on `PATH`. A list that does not
 answer within 30 s counts as unreadable; during a run the last good list carries on.
 
-One agent can have accounts of its own: `agent(prompt, { profile: 'cx', accounts: ['codex:c@x.com', 'codex:d@x.com'] })`,
-primary first, all of the agent's own provider. It starts and moves only within that list; every other agent keeps
+One agent can have accounts of its own: `agent(prompt, { profile: 'cx', accounts: ['c@x.com', 'd@x.com'] })`,
+primary first, all of the agent's own provider (the `codex:` prefix may be left out here too). It starts and moves only within that list; every other agent keeps
 the run's plan. So builders on one set of Codex accounts and a checker on another fit in one run. A limit is
 still marked per account, so an agent on its own list and one on the run's plan that share an account both see
 it. An unknown id, another provider's account, a `:main` alias, a custom runner, or a run where

@@ -39,7 +39,7 @@ into your terminal again. Treat it as the request arriving afresh: look at where
 new workflow with `--request`, and follow it up as before. Do not `swarm resume` the old run for it.
 
 **Accounts.** Agents run on agent-accounts by default: its default account per provider, then its other
-enabled ones, so a usage limit moves an agent on by itself. `--accounts` overrides that per provider, and `agent(prompt, { accounts: ['codex:a@x.com', ...] })` gives one agent
+enabled ones, so a usage limit moves an agent on by itself. `--accounts` overrides that per provider, and `agent(prompt, { accounts: ['a@x.com', ...] })` gives one agent
 its own list, primary first, which it starts and moves within.
 
 **Models.** An `agent()` with no `model` or `profile` gets a default that swarm enforces. A

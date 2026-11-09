@@ -492,9 +492,9 @@ test('an agent can name its own accounts: it starts on them and moves within the
   const launched = await launch(p, `${META()}
 return await parallel([
   () => agent(${lit(promptFor(returns('plan'), 'plan'))}, { label: 'plan', profile: 'cx', stallMs: 10000 }),
-  () => agent(${lit(promptFor(hitter, 'own'))}, { label: 'own', profile: 'cx', accounts: [${lit(Z)}, ${lit(Y)}], stallMs: 10000 }),
+  () => agent(${lit(promptFor(hitter, 'own'))}, { label: 'own', profile: 'cx', accounts: ['z@example.com', ${lit(Y)}], stallMs: 10000 }),
   () => agent(${lit(promptFor(returns('claude'), 'claude'))}, { label: 'claude', accounts: [${lit(B)}], stallMs: 10000 }),
-]);`, ['--accounts', `codex=${X}`, '--accounts', `claude=${A}`], env);
+]);`, ['--accounts', 'codex=x@example.com', '--accounts', `claude=${A}`], env);
   const { result, state } = await finished(launched);
   assert.deepEqual(result.value, ['plan', 'moved', 'claude']);
   const row = (label) => state.agents.find((a) => a.label === label);
@@ -510,7 +510,7 @@ test('an agent\'s own accounts are checked before it starts', TIMEOUT, async () 
   const { p, env } = setup([{ id: A }, { id: X }]);
   const launched = await launch(p, `${META()}
 const out = [];
-for (const opts of [{ accounts: 'claude:a@example.com' }, { accounts: [] }, { accounts: ['claude:nobody@example.com'] }, { accounts: [${lit(X)}] }, { accounts: ['claude:main'] }, { runner: 'fake', accounts: [${lit(A)}] }]) {
+for (const opts of [{ accounts: 'claude:a@example.com' }, { accounts: [] }, { accounts: ['nobody@example.com'] }, { accounts: [${lit(X)}] }, { accounts: ['main'] }, { runner: 'fake', accounts: [${lit(A)}] }]) {
   try {
     await agent('x', opts);
     out.push('resolved');

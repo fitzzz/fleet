@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import Ajv from 'ajv';
 import Ajv2019 from 'ajv/dist/2019.js';
 import Ajv2020 from 'ajv/dist/2020.js';
-import { PlanError, accountArgv, checkPlan, accountEnv, writerLockClear } from './accounts.mjs';
+import { PlanError, accountArgv, checkPlan, qualify, accountEnv, writerLockClear } from './accounts.mjs';
 import { CONTROL_LIMIT_MS, HcError, hc, hcJson } from './hc.mjs';
 import { agentKey, canonicalOpts } from './keys.mjs';
 import { TranscriptWatch, claudeProjectsDir, codexSqliteHome, codexThreadId, findClaudeTranscript, findCodexRollout, processesUnder, secondsSinceBoot, toolWorked } from './progress.mjs';
@@ -565,11 +565,13 @@ export class Fleet {
     const provider = runnerProvider(resolved.runner, runner);
     // agent-accounts starts the vendor's program, which is not a custom runner's own.
     let accountKey = runnerKind(resolved.runner, runner) === 'custom' ? `custom ${resolved.runner}` : provider;
+    let ownAccounts = null;
     if (rawOpts.accounts) {
       if (!provider || accountKey !== provider) throw new TypeError(`agent(): accounts needs a claude or codex runner; ${resolved.runner} runs on its own login`);
       if (!this.run.accountList) throw new TypeError(`agent(): accounts needs agent-accounts, and this run could not read it${this.run.accountsNote ? ` (${this.run.accountsNote})` : ''}`);
-      checkPlan({ [provider]: rawOpts.accounts }, this.run.accountList.accounts);
-      accountKey = `${provider} (${rawOpts.accounts.join(', ')})`;
+      ownAccounts = rawOpts.accounts.map((id) => qualify(provider, id));
+      checkPlan({ [provider]: ownAccounts }, this.run.accountList.accounts);
+      accountKey = `${provider} (${ownAccounts.join(', ')})`;
     }
     const validate = rawOpts.schema ? compileSchema(rawOpts.schema) : null;
     if (this.recs.length >= MAX_CALLS) throw new RangeError(`more than ${MAX_CALLS} agent() calls in one run`);
@@ -584,7 +586,7 @@ export class Fleet {
     const phase = rawOpts.phase ?? this.hooks.currentPhase() ?? null;
     if (rawOpts.phase) this.hooks.touchPhase(rawOpts.phase);
     const now = Date.now();
-    if (rawOpts.accounts) this.pool.own(accountKey, rawOpts.accounts);
+    if (ownAccounts) this.pool.own(accountKey, ownAccounts);
     if (provider && runnerKind(resolved.runner, runner) === 'custom' && (this.run.namedAccounts ?? this.run.accounts)?.[provider]) {
       this.#logOnce(`runner ${resolved.runner} is custom, so it runs on its own login and not on the plan for ${provider}`);
     }
