@@ -35,6 +35,8 @@ export const DEFAULT_HELPERS = 4;
 export const helperId = (prompt, effort) => createHash('sha256').update(`${prompt}\0${effort ?? ''}`).digest('hex').slice(0, 16);
 const HELPER_REQUEST = /^helper-([0-9a-f]{16})\.json$/;
 const THROTTLED_UNDER_TOKENS = 50;
+// How often at most an agent's changing token count is journaled (D53).
+const TOKENS_EVERY_MS = 60000;
 // A gap between polls this many times their interval means the engine or the machine was frozen.
 const FROZEN_POLLS = 5;
 const SPAWN_RETRY_MS = 500;
@@ -447,9 +449,11 @@ function abandonedMessage(reasons, { stallMs, toolStallMs }, lastError) {
 export function harvestResults(runDir, rows, journal) {
   const last = new Map();
   const starts = new Map();
+  const tokens = new Map();
   for (const row of rows) {
     if (['starting', 'started', 'result', 'failed'].includes(row.type)) last.set(row.index, row);
     if (row.type === 'starting') starts.set(`${row.index}:${row.attempt}`, row);
+    if (row.type === 'tokens') tokens.set(`${row.index}:${row.attempt}`, row.tokens);
   }
   for (const [index, row] of last) {
     if (row.type !== 'starting' && row.type !== 'started') continue;
@@ -461,6 +465,8 @@ export function harvestResults(runDir, rows, journal) {
     const harvested = {
       type: 'result', key: row.key, index, attempt: row.attempt, value: returned.value, terminal: row.terminal ?? null,
       worktree: row.worktree, branch: row.branch, harvested: true,
+      // The last count the dead engine journaled for this attempt (D53).
+      tokens: tokens.get(`${index}:${row.attempt}`) ?? null,
     };
     journal.append(harvested);
     rows.push(harvested);
@@ -608,8 +614,9 @@ export class Fleet {
   #stopper = new AbortController();
   stopping = false;
 
-  constructor({ run, runDir, config, journal, folded, priorAttempts = new Map(), kept, lanes, concurrency, keepAgents, engineTerminal, pool, hooks }) {
-    Object.assign(this, { run, runDir, config, journal, folded, priorAttempts, kept, lanes, concurrency, keepAgents, engineTerminal, pool, hooks });
+  // priorTokens: by key, the tokens earlier launches journaled for agents whose result is not reused (D53).
+  constructor({ run, runDir, config, journal, folded, priorAttempts = new Map(), priorTokens = new Map(), kept, lanes, concurrency, keepAgents, engineTerminal, pool, hooks }) {
+    Object.assign(this, { run, runDir, config, journal, folded, priorAttempts, priorTokens, kept, lanes, concurrency, keepAgents, engineTerminal, pool, hooks });
   }
 
   // agent() and agentDetail(). Throws synchronously on bad input, before the lane advances.
@@ -689,6 +696,7 @@ export class Fleet {
   #newRec({ key, prompt, opts, resolved, validate, provider, accountKey, label, phase, depth, helpers, parent = null }) {
     const index = this.recs.length;
     const now = Date.now();
+    const before = this.priorTokens.get(key) ?? null;
     const rec = {
       index, key, prompt, opts, resolved, validate, depth, helpers, parent,
       // Numbers go on from an earlier launch, so its attempt folders stay as it left them.
@@ -698,18 +706,19 @@ export class Fleet {
       stallMs: opts.stallMs ?? this.run.stallMs ?? DEFAULT_STALL_MS,
       toolStallMs: opts.toolStallMs ?? this.run.toolStallMs ?? DEFAULT_TOOL_STALL_MS,
       restarts: 0, reasons: [], throttled: false, left: new Set(), accountId: null, sessionId: null, conversation: null, refusal: null,
-      watch: null, located: false, locating: false, grew: false, resumed: false, lastProgress: 0, lastGrowth: 0, lastPoll: 0, pollEvery: 0, pollTimer: null,
+      watch: null, located: false, locating: null, grew: false, resumed: false, lastProgress: 0, lastGrowth: 0, lastPoll: 0, pollEvery: 0, pollTimer: null,
       errorTimer: null, blockedTold: false, wake: null, listing: null,
       // What it asked of helpers, by request id; how many it has asked for, how many run now, and the one in its slot.
       asked: new Map(), helperCount: 0, helpersRunning: 0, lentTo: null, lender: null,
-      // Tokens: the earlier conversations' last counts added up, and this conversation's (see TranscriptWatch.contextTokens).
-      priorTokens: 0, convTokens: null,
+      // Tokens: the earlier conversations' last counts added up, earlier launches' included, and this conversation's
+      // (see TranscriptWatch.contextTokens); the count last journaled, and when (D53).
+      priorTokens: before ?? 0, convTokens: null, journaledTokens: before, tokensAt: -Infinity,
       row: {
         index, label, phase, state: 'queued', terminal: null, runner: resolved.runner, runnerKind: runnerKind(resolved.runner, this.config.runners[resolved.runner]),
         model: resolved.model ?? null, effort: resolved.effort ?? null, tier: resolved.tier ?? null, tierApplied: null, permissions: resolved.permissions ?? 'default',
         ranModel: null, ranEffort: null, readOnly: opts.readOnly === true, depth, ...(parent ? { parent: parent.index } : {}),
         // startedAt is this attempt's; firstStartedAt this launch's first, which its time counts from. tokens is null until known.
-        attempt: 0, queuedAt: now, startedAt: null, firstStartedAt: null, endedAt: null, lastChangeAt: now, statusMsg: '', tokens: null,
+        attempt: 0, queuedAt: now, startedAt: null, firstStartedAt: null, endedAt: null, lastChangeAt: now, statusMsg: '', tokens: before,
         blockedKind: null, worktree: null, branch: null, error: null, account: null, moves: [],
         promptPreview: preview(prompt), resultPreview: null, resultKind: null,
       },
@@ -1214,8 +1223,26 @@ export class Fleet {
       if (rec.watch.contextTokens !== null && rec.watch.contextTokens !== rec.convTokens) {
         rec.convTokens = rec.watch.contextTokens;
         this.#update(rec, { tokens: rec.priorTokens + rec.convTokens });
+        this.#journalTokens(rec);
       }
     }
+  }
+
+  // An agent's count in the journal as it changes, so a later launch adds it to the run's even when this
+  // attempt never journals a result (D53): at most once a minute, and at once when it ends or the engine stops.
+  #journalTokens(rec, now = false) {
+    const { tokens } = rec.row;
+    if (tokens === null || tokens === rec.journaledTokens || (!now && performance.now() - rec.tokensAt < TOKENS_EVERY_MS)) return;
+    rec.journaledTokens = tokens;
+    rec.tokensAt = performance.now();
+    this.journal.append({ type: 'tokens', key: rec.key, index: rec.index, attempt: rec.attempt, tokens });
+  }
+
+  // The last look at the transcript before an agent's result is journaled. A Codex rollout is found through
+  // hc get, so an agent that returned before the first lookup answered waits for it, within the control limit.
+  async #finalRead(rec) {
+    if (rec.watch && !rec.located) await this.#locate(rec);
+    this.#readTranscript(rec);
   }
 
   // Codex drops a tier its catalog does not list for this account, with only a startup warning, so
@@ -1232,7 +1259,8 @@ export class Fleet {
     }
   }
 
-  // Claude's file is named by the session id we gave it. Codex's is whichever rollout its process has open.
+  // Claude's file is named by the session id we gave it. Codex's is whichever rollout its process has open,
+  // found by a lookup this returns; one already on its way is returned again.
   #locate(rec) {
     if (rec.provider === 'claude') {
       const path = findClaudeTranscript(claudeProjectsDir(this.config), rec.conversation?.id ?? rec.sessionId);
@@ -1240,10 +1268,11 @@ export class Fleet {
       rec.located = true;
       rec.conversation = { id: rec.conversation?.id ?? rec.sessionId, path };
       rec.watch.attach(path);
-    } else if (!rec.locating && rec.terminal) {
-      rec.locating = true;
+    } else if (rec.locating) {
+      return rec.locating;
+    } else if (rec.terminal) {
       const { terminal, watch } = rec;
-      hcJson(['get', terminal], { limitMs: CONTROL_LIMIT_MS }).then((record) => {
+      rec.locating = hcJson(['get', terminal], { limitMs: CONTROL_LIMIT_MS }).then((record) => {
         // Core fills in foreground a moment after the start, and it can be a child later on.
         const path = findCodexRollout(record.foreground?.pid) ?? findCodexRollout(record.pid);
         if (!path || rec.terminal !== terminal || !codexThreadId(path)) return;
@@ -1251,8 +1280,9 @@ export class Fleet {
         rec.conversation = { id: codexThreadId(path), path };
         watch.attach(path);
       }).catch(() => {}).finally(() => {
-        rec.locating = false;
+        rec.locating = null;
       });
+      return rec.locating;
     }
   }
 
@@ -1627,6 +1657,8 @@ export class Fleet {
     this.#byAddress.delete(rec.terminal);
     if (rec.terminal) this.#retired.add(rec.terminal);
     this.#update(rec, { state, endedAt: Date.now(), terminal: this.keepAgents ? rec.terminal : null, blockedKind: null, ...patch });
+    // A result row carries its tokens; a failed or skipped agent's are journaled here.
+    if (state !== 'done') this.#journalTokens(rec, true);
     // A helper's failure is its asker's to handle, so the script's failures() leaves it out (engine.mjs).
     if (rec.row.error) this.failures.push({ label: rec.row.label, reason: rec.row.error, ...(rec.parent ? { helper: true } : {}) });
     if (rec.holdsSlot) {
@@ -1691,7 +1723,7 @@ export class Fleet {
   }
 
   async #endReturned(rec, returned) {
-    this.#readTranscript(rec);
+    await this.#finalRead(rec);
     this.journal.append({
       type: 'result', key: rec.key, index: rec.index, attempt: rec.attempt, value: returned.value, terminal: rec.terminal ?? rec.lastTerminal,
       worktree: rec.row.worktree, branch: rec.row.branch, ranModel: rec.row.ranModel, ranEffort: rec.row.ranEffort, tokens: rec.row.tokens,
@@ -1742,6 +1774,7 @@ export class Fleet {
     }
     if (rec.validate) return this.#close(rec, () => this.#rejectNoReturn(rec, 'no valid return after the nudge'));
     return this.#close(rec, async () => {
+      await this.#finalRead(rec);
       await this.#teardown(rec);
       let screen = '';
       try {
@@ -1962,6 +1995,7 @@ Look at it: hc read ${terminal}. Answer it: hc send --force ${terminal} "<answer
       } else {
         // A closing agent settles itself and overwrites this, unless the engine dies first.
         this.#update(rec, { state: 'stopped', endedAt: Date.now(), error: reason, blockedKind: null });
+        this.#journalTokens(rec, true);
       }
     }
     return open.filter((r) => !r.closing);

@@ -691,7 +691,8 @@ export default class Companion extends View {
     const open = this.runOpen(id);
     const agentsShown = open && !this.agentsFolded(id);
     const c = s.counts ?? {};
-    const elapsed = ago((s.endedAt ?? Date.now()) - (s.startedAt ?? Date.now()));
+    // The whole run's time, earlier launches included, as its tokens are (D53).
+    const elapsed = ago((s.priorMs ?? 0) + (s.endedAt ?? Date.now()) - (s.startedAt ?? Date.now()));
     const word = { running: "running", completed: "completed", failed: "failed", killed: "stopped" }[s.status] ?? s.status;
     const color = { running: t.working, completed: t.done, failed: t.ansi1, killed: t.dim }[s.status] ?? t.dim;
     const lead = s.lead && this.place(id, s.lead);
@@ -780,7 +781,7 @@ export default class Companion extends View {
     const u = r?.usage ?? {};
     const c = s.counts ?? {};
     const agents = u.agents ?? s.agents.length;
-    const took = ago((s.endedAt ?? Date.now()) - (s.startedAt ?? Date.now()));
+    const took = ago((s.priorMs ?? 0) + (s.endedAt ?? Date.now()) - (s.startedAt ?? Date.now()));
     const lead = s.status === "completed" ? `Done in ${took}` : s.status === "failed" ? `Failed after ${took}` : s.error === ENGINE_LOST ? `Stopped: its engine was lost after ${took}` : `Stopped after ${took}`;
     const some = (n, word) => (n ? `${n} ${word}` : null);
     return [

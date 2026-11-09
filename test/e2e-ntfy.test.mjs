@@ -59,6 +59,24 @@ return { a, b };`;
   assert.equal(endClaims(launched).length, 1);
 });
 
+test('a phase push counts the script\'s agents, as the panel does: one agent and its two helpers read 1/1', TIMEOUT, async (t) => {
+  const stub = await ntfyStub();
+  t.after(stub.close);
+  const p = project();
+  const helper = (answer, tag) => ({ steps: returns(answer), tag });
+  const launched = await launch(p, `${META('helped')}
+phase('One');
+await agent(${lit(promptFor(turn({ askHelpers: [helper('a', 'a'), helper('b', 'b')], returnAnswers: true })))}, { label: 'asker', helpers: 2 });
+phase('Two');
+return await agent(${lit(promptFor(returns('C')))}, { label: 'c' });`, [], { env: stub.env });
+  const { result, state } = await finished(launched);
+  assert.equal(result.status, 'completed', result.error);
+  assert.equal(state.agents.filter((a) => a.parent === 0).length, 2);
+  await settle(launched);
+  const one = stub.requests.find((r) => r.title === 'helped · One');
+  assert.match(one.body, /^1\/1 done · \d+s$/);
+});
+
 test('a failed run: high priority, the error as its body, and no phases', TIMEOUT, async (t) => {
   const stub = await ntfyStub();
   t.after(stub.close);

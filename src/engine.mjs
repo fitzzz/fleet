@@ -47,8 +47,21 @@ const config = { ...loadConfig(run.configPath), leadDefault: run.leadDefault ?? 
 const priorRows = readRows(file('journal.jsonl'));
 const journal = new Journal(file('journal.jsonl'));
 const launched = priorRows.find((r) => r.type === 'launched');
+// The run's time is every launch's added up (D53): an earlier one's runs from its launched or resumed row
+// to the last row it journaled.
+let priorMs = 0;
+for (const [i, row] of priorRows.entries()) {
+  if (row.type !== 'launched' && row.type !== 'resumed') continue;
+  const next = priorRows.findIndex((r, j) => j > i && (r.type === 'launched' || r.type === 'resumed'));
+  const last = priorRows[(next === -1 ? priorRows.length : next) - 1];
+  if (row.at && last.at) priorMs += last.at - row.at;
+}
 journal.append({ type: launched ? 'resumed' : 'launched', scriptSha256: run.scriptSha256, version: run.version });
 harvestResults(runDir, priorRows, journal);
+// What earlier launches counted for each agent, as the last result or tokens row for its key says (D53). One whose
+// result is reused shows that result's count; one that runs again goes on from this.
+const priorTokens = new Map();
+for (const row of priorRows) if ((row.type === 'result' || row.type === 'tokens') && row.tokens != null) priorTokens.set(row.key, row.tokens);
 
 const LOG_KEEP = 200;
 const LOG_CUT = 500;
@@ -99,16 +112,21 @@ const closePhases = () => {
   for (const p of phases) if (p.state === 'running') p.state = 'done';
 };
 
+// How the run came out counts the script's agents: a helper's end is its asker's business (D51). What is
+// still open, and a block that needs a person, counts every row.
+const OUTCOMES = new Set(['done', 'failed', 'skipped', 'stopped', 'cached']);
 const countRows = () => {
   const counts = { queued: 0, running: 0, blocked: 0, limit: 0, done: 0, failed: 0, skipped: 0, stopped: 0, cached: 0 };
   for (const { row } of fleet.recs) {
+    if (OUTCOMES.has(row.state) && row.parent !== undefined) continue;
     if (row.state in counts) counts[row.state]++;
     else counts.running++;
   }
   return counts;
 };
 
-// Every agent's tokens added up, helpers included, as Claude Code's totalTokens is; null while none is known.
+// Every agent's tokens added up, helpers included, as Claude Code's totalTokens is, earlier launches' too (D53);
+// null while none is known.
 const totalTokens = () => fleet.recs.reduce((sum, { row }) => (row.tokens === null ? sum : (sum ?? 0) + row.tokens), null);
 
 const state = new StateWriter(file('state.json'), () => ({
@@ -119,6 +137,8 @@ const state = new StateWriter(file('state.json'), () => ({
   status,
   startedAt,
   endedAt,
+  // What earlier launches of this run took; the run's time is this plus this launch's (D53).
+  priorMs,
   cwd: run.cwd,
   lead: run.lead ?? null,
   engineTerminal,
@@ -143,6 +163,7 @@ const fleet = new Fleet({
   journal,
   folded: fold(priorRows),
   priorAttempts: new Map(priorRows.filter((r) => r.type === 'started' || r.type === 'starting').map((r) => [r.index, r.attempt])),
+  priorTokens,
   kept: new Set(priorRows.filter((r) => r.type === 'result').map((r) => r.terminal)),
   lanes,
   concurrency: run.concurrency,
@@ -185,16 +206,19 @@ function writeOutcome(finalStatus, value, error) {
   scriptError = error;
   resultPreview = value === null || value === undefined ? null : (typeof value === 'string' ? value : JSON.stringify(value)).slice(0, 200);
   closePhases();
+  // The end of this launch's span in the run's time (D53).
+  if (lockHeld) journal.append({ type: 'ended', status });
   const counts = countRows();
   const usage = {
     agents: fleet.recs.length,
+    helpers: fleet.recs.filter((r) => r.parent).length,
     done: counts.done,
     failed: counts.failed,
     skipped: counts.skipped,
     stopped: counts.stopped,
     cached: counts.cached,
     tokens: totalTokens(),
-    duration_ms: endedAt - startedAt,
+    duration_ms: priorMs + endedAt - startedAt,
   };
   // failures has a parallel()/pipeline() slot's echo of an agent's failure; distinctFailures lists each once.
   writeJsonAtomic(file('result.json'), { status, value: value ?? null, error, report: reportText, failures: fleet.failures, distinctFailures: scriptFailures(), usage });

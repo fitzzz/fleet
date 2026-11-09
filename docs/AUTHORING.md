@@ -252,7 +252,11 @@ It counts each agent that started, failed and cached ones too, under the model i
 Codex's records also name the effort; Claude's do not, so a Claude agent shows the effort swarm asked for. It stays
 one short line for any size of fleet, and is cut at 1000 bytes. Its `<usage>` line has `tokens`, every agent's added up,
 helpers included, counted as Claude Code counts them: each agent's latest context plus its last output, added up over
-its conversations. `state.json` has the same per row (`tokens`) and for the run, and the panel shows them.
+its conversations. `state.json` has the same per row (`tokens`) and for the run, and the panel shows them. Both the
+tokens and the time (`duration_ms`, the panel's header) cover the whole run, every launch of it: after a resume an
+agent that runs again goes on from what it counted before, and a cached one keeps its count (D53). Its `<usage>`
+counts of done, failed, skipped, stopped and cached are the script's agents only; `agents` includes helpers, and
+`helpers` says how many of them there were.
 
 Limits: 1000 `agent()` calls per run, cached ones included; 4096 items in one `parallel` or `pipeline`.
 Concurrency is `min(16, max(2, cpus-2))` unless `--concurrency` or the config says otherwise. Extra
@@ -402,7 +406,8 @@ command cut off by a shell's time limit loses nothing: run it again.
   2; script agents have `depth` 1. The panel folds helpers under their agent behind "+N helpers". `swarm skip`
   and `swarm retry` work on a helper by its index; ending, skipping or stopping its agent ends its helpers.
 - **Results.** A helper's failure goes to the agent that asked, not to `failures()`. The end message's
-  `Models:` line and its usage count helpers. A resume that runs the same agent again gets what its helpers
+  `Models:` line, its `agents` and tokens count helpers; its done, failed, skipped, stopped and cached counts do not,
+  nor does a phase's `1/2 done`, so a helper ended with its asker is not a skip of the run's. A resume that runs the same agent again gets what its helpers
   delivered from the journal, without starting them again.
 
 ## Resume
