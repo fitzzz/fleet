@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { accessSync, appendFileSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { accessSync, appendFileSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { basename, delimiter, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -503,6 +503,14 @@ async function relaunch(runDir, o) {
   return { run, terminal };
 }
 
+const lastWrite = (path) => {
+  try {
+    return Math.floor(statSync(path).mtimeMs);
+  } catch {
+    return null;
+  }
+};
+
 // What a run looks like now, including a dead engine that never wrote its end.
 function describe(runDir) {
   undoLostResume(runDir);
@@ -519,7 +527,8 @@ function describe(runDir) {
     ...state,
     // result.json is written before state.json, so it wins in the moment between the two.
     ...(outcome ? { status: outcome.status } : {}),
-    ...(lost ? { status: 'killed', error: ENGINE_LOST } : {}),
+    // A lost engine never wrote its end: the run ended no later than its last state.json, not now.
+    ...(lost ? { status: 'killed', error: ENGINE_LOST, endedAt: state.endedAt ?? lastWrite(join(runDir, 'state.json')) } : {}),
     notice: run.notice ?? null,
     request: run.request ?? null,
     // One written for an earlier launch is not this launch's answer. One from before summaries named their launch has no launch field.
