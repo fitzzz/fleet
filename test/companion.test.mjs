@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 register('./companion-hooks.mjs', import.meta.url);
-const { texts, byId } = await import('./companion-stub.mjs');
+const { texts, byId, click } = await import('./companion-stub.mjs');
 const { default: Companion } = await import('../ui/companion/mods/swarm/main.js');
 const { default: SwarmBar } = await import('../ui/companion/mods/swarm-bar/main.js');
 
@@ -142,6 +142,149 @@ for (const how of ['rejects', 'stops partway']) {
     }
   });
 }
+
+// A run's header row shows or hides what is under it; the Open/Fold button is gone (Fitz, 2026-11-09).
+const built = (name, over) => runStatus({
+  runId: name, name, runDir: `/runs/${name}`, phases: [{ title: 'Build', state: 'done' }],
+  agents: [{ index: 0, label: `${name}-agent`, phase: 'Build', state: 'done', runner: 'claude', model: 'haiku', effort: 'low', resultKind: 'text', resultPreview: 'ok' }],
+  ...over,
+});
+// Two finished runs in tab t1: "old" started first, "new" is the newest.
+function twoRuns(over = {}) {
+  const status = { old: built('old', { startedAt: 100 }), new: built('new', { startedAt: 300 }), ...over };
+  const settle = stubHerdr({
+    shared: () => ({ old: { tab: 't1', startedAt: 100 }, new: { tab: 't1', startedAt: 300 } }),
+    props: () => ({ tab: 't1' }),
+    exec: async (cmd, args) => (cmd === 'swarm' && args[0] === 'status' ? { code: 0, stdout: JSON.stringify(status[args[1]]) } : { code: 0, stdout: '', stderr: '' }),
+    readTextFile: async (path) => JSON.stringify({ status: 'completed', value: { ok: true }, report: `${path.split('/')[2]} report.`, failures: [], usage: { agents: 1 } }),
+  });
+  const cx = fakeCx();
+  const pane = new Companion();
+  pane.init({}, cx);
+  return { pane, cx, settle, shown: () => texts(pane.render()).join('\n') };
+}
+
+test('companion: a click on the newest run\'s header row hides its outcome, and a second shows it again', async () => {
+  const { pane, cx, settle, shown } = twoRuns();
+  await settle();
+  assert.match(shown(), /new report\./);
+  assert.match(shown(), /View result/);
+  click(pane.render(), 'head-new', cx);
+  assert.doesNotMatch(shown(), /new report\./);
+  assert.equal(byId(pane.render(), 'view-new'), null, 'View result goes with it');
+  assert.match(shown(), /\bnew\b/, 'the header row stays');
+  click(pane.render(), 'head-new', cx);
+  assert.match(shown(), /new report\./);
+});
+
+test('companion: an older run opens from its header row to where it left off, as Open did, and folds again', async () => {
+  const { pane, cx, settle, shown } = twoRuns();
+  await settle();
+  assert.doesNotMatch(shown(), /old report\./, 'older runs start folded');
+  assert.doesNotMatch(shown(), /Open ▸|Fold ▾/);
+  click(pane.render(), 'head-old', cx);
+  assert.match(shown(), /old report\./);
+  // Its phases and agents too, as Open showed them; the newest completed run still hides its own.
+  const tree = byId(pane.render(), 'phase-old-Build');
+  assert.ok(tree, 'the older run shows its phases');
+  assert.equal(byId(pane.render(), 'phase-new-Build'), null);
+  assert.match(texts(byId(pane.render(), 'agents-old')).join(''), /Agents ▾/);
+  click(pane.render(), 'head-old', cx);
+  assert.doesNotMatch(shown(), /old report\./);
+  assert.equal(byId(pane.render(), 'phase-old-Build'), null);
+});
+
+test('companion: header buttons do their own job without folding the row', async () => {
+  const { pane, cx, settle, shown } = twoRuns({ new: built('new', { startedAt: 300, notice: 'Launch notice line.' }) });
+  await settle();
+  click(pane.render(), 'notice-new', cx);
+  assert.match(shown(), /Launch notice line\./);
+  assert.match(shown(), /new report\./, 'still open after Notice');
+  click(pane.render(), 'agents-new', cx);
+  assert.ok(byId(pane.render(), 'phase-new-Build'), 'Agents ▸ shows the agents');
+  assert.match(shown(), /new report\./, 'still open after Agents');
+  click(pane.render(), 'agents-new', cx);
+  assert.equal(byId(pane.render(), 'phase-new-Build'), null, 'Agents ▾ hides them');
+  assert.match(shown(), /new report\./);
+  click(pane.render(), 'view-new', cx);
+  assert.match(shown(), /"ok": true/);
+  assert.match(shown(), /new report\./, 'still open after View result');
+  // Agents ▸ on a folded older run opens it with its agents.
+  click(pane.render(), 'agents-old', cx);
+  assert.ok(byId(pane.render(), 'phase-old-Build'));
+  assert.match(shown(), /old report\./);
+});
+
+test('companion: opening a finished run from its header row shows every phase and agent; a phase row still folds', async () => {
+  const agent = (index, phase) => ({ index, label: `${phase.toLowerCase()}-${index}`, phase, state: 'done', runner: 'claude', model: 'haiku', effort: 'low', resultKind: 'text', resultPreview: 'ok' });
+  const phased = (name, startedAt) => built(name, {
+    startedAt, counts: { done: 4 },
+    phases: [{ title: 'Propose', state: 'done' }, { title: 'Rank', state: 'done' }],
+    agents: [agent(0, 'Propose'), agent(1, 'Propose'), agent(2, 'Rank'), agent(3, 'Rank')],
+  });
+  const { pane, cx, settle } = twoRuns({ old: phased('old', 100), new: phased('new', 300) });
+  await settle();
+  const rows = (id) => [0, 1, 2, 3].filter((i) => byId(pane.render(), `row-${id}-${i}`)).length;
+  assert.equal(rows('new'), 0, 'settled phases fold by themselves until the run is opened');
+  click(pane.render(), 'head-old', cx);
+  assert.equal(rows('old'), 4, 'an older run opens with every phase and agent showing');
+  click(pane.render(), 'phase-old-Propose', cx);
+  assert.equal(rows('old'), 2, 'a phase row still folds its phase');
+  assert.ok(byId(pane.render(), 'row-old-2'));
+  // The newest run, folded and opened again by its row, shows everything as well, its Agents included.
+  click(pane.render(), 'head-new', cx);
+  click(pane.render(), 'head-new', cx);
+  assert.equal(rows('new'), 4);
+  assert.match(texts(byId(pane.render(), 'agents-new')).join(''), /Agents ▾/);
+});
+
+test('companion: the launch notice sits behind Diagnostics', async () => {
+  const { pane, cx, settle } = twoRuns({ new: built('new', { startedAt: 300, notice: 'Launch notice line.' }) });
+  await settle();
+  assert.equal(texts(byId(pane.render(), 'notice-new')).join(''), 'Diagnostics');
+  click(pane.render(), 'notice-new', cx);
+  assert.equal(texts(byId(pane.render(), 'notice-new')).join(''), 'Hide Diagnostics');
+});
+
+test('companion: Resume and Stop act without folding the row', async () => {
+  const calls = [];
+  const killed = built('new', { startedAt: 300, status: 'killed' });
+  const running = built('old', { startedAt: 100, status: 'running', endedAt: null });
+  const { pane, cx, settle, shown } = twoRuns({ new: killed, old: running });
+  const exec = globalThis.herdrStub.exec;
+  globalThis.herdrStub.exec = async (cmd, args, opts) => {
+    calls.push(args.join(' '));
+    return exec(cmd, args, opts);
+  };
+  await settle();
+  assert.ok(byId(pane.render(), 'phase-old-Build'), 'a live older run is open');
+  click(pane.render(), 'resume-new', cx);
+  click(pane.render(), 'stop-old', cx);
+  await settle();
+  assert.ok(calls.includes('resume new') && calls.includes('stop old'));
+  assert.match(shown(), /This run was stopped\./, 'the stopped run stays open');
+  assert.ok(byId(pane.render(), 'phase-old-Build'), 'the live run stays open');
+});
+
+test('companion: text is the terminals\' size, settings().font_size, with smaller text in proportion', async () => {
+  const sizes = (root) => {
+    const out = new Set();
+    const walk = (n) => { if (n?.textSize != null) out.add(n.textSize); (n?.kids ?? []).forEach(walk); };
+    walk(root);
+    return [...out].sort((a, b) => a - b);
+  };
+  for (const [setting, expected] of [[15, [15 * 11.5 / 12, 15]], [undefined, [11.5, 12]]]) {
+    const { pane, settle } = twoRuns();
+    globalThis.herdrStub.settings = () => (setting ? { font_size: setting, zoom: 1.25 } : {});
+    await settle();
+    const root = pane.render();
+    assert.deepEqual(sizes(root), expected);
+    assert.equal(root.textSize, setting ?? 12);
+    // The run name is the terminals' size too: it inherits the panel's, bold, with no size of its own.
+    const label = (n) => (n?.kids?.length === 1 && n.kids[0] === 'new' ? n : (n?.kids ?? []).reduce((f, k) => f ?? label(k), null));
+    assert.equal(label(byId(root, 'head-new')).textSize, null);
+  }
+});
 
 // Item N: a remote run that starts and ends between two of the bar's looks.
 test('swarm bar: a new run that ended before the bar first saw it still gets its pane and a notice', async () => {

@@ -54,13 +54,16 @@ out of the run.
 **When a run starts, whoever started it:** a pane titled `swarm` opens under the terminal that ran
 `swarm run`. That is usually your Claude or Codex lead, after its skill started the workflow. Your
 keyboard stays where it was. swarm's launch notice (the workflow, the lead, the accounts, and how to
-stop it) goes to the lead, and the pane keeps it behind its **Notice** button, closed until you ask
+stop it) goes to the lead, and the pane keeps it behind its **Diagnostics** button (**Hide Diagnostics** closes it), closed until you ask
 for it (Fitz, 2026-11-06: too much at the top). If you are looking at another tab or space, a
 notification also appears: "Workflow started: review-and-fix, t1 started it in my-project › fix
 bugs". Clicking it takes you there. There is no dialog.
 
 **While it runs:** the header reads `name · running · 3m 12s · started by t1 · 4 working · 1 done`.
-The pane lists the phases, each with its agents. Click a phase (its chevron shows which way it is
+Click anywhere on a run's header row to hide what is under it, and again to show it; the row's buttons
+(Diagnostics, Agents, Stop, Resume, Dismiss) do only their own job. The pane's text is the size of your
+terminals' text (Herdr's `font_size`, which zoom scales for both), the run name in bold and the buttons'
+labels a little smaller, in proportion. The pane lists the phases, each with its agents. Click a phase (its chevron shows which way it is
 folded) to show or hide its agents. A phase folds by itself to its summary row, such as `✓ Propose 5/5`,
 once every agent in it is done, cached, skipped or stopped. A phase with a failed agent stays open, so the
 error shows, and its row says `· 1 failed`. A phase you opened or closed by hand stays as you left it, for
@@ -101,7 +104,11 @@ once. **View result ▸** opens the full value
 under the card. A `result.json` over 1 MiB, more than the app reads at once, is read on its machine by a
 small `node` program that shortens its strings and lists until it fits; the card then reads as usual, and
 the full value says "Shortened to fit here; swarm result <id> has all of it." The agents fold away; "Agents ▸" brings them back directly under the header, above the
-card. The top run's header stays in place while the pane scrolls. The tab-bar pill stays until you have seen the run in its tab. "Dismiss" removes
+card. An older finished run folds to its header row; click the row to open it where it left off (its
+phases and agents, then its card) and again to fold it. A finished run opened by its row shows everything:
+its agents and every phase expanded, even phases that had folded themselves; a click on a phase row still
+folds that phase. "Agents ▸" on a folded run opens it with its agents.
+The top run's header stays in place while the pane scrolls. The tab-bar pill stays until you have seen the run in its tab. "Dismiss" removes
 the run from the pane. The pane closes when its last run is dismissed. If you close the pane while
 a run is live, it stays closed, and the pill brings it back.
 

@@ -30,7 +30,7 @@ export const closeOverlay = h('closeOverlay');
 export class View {}
 
 function element(tag) {
-  const node = { tag, kids: [], elementId: null, onClick: null };
+  const node = { tag, kids: [], elementId: null, onClick: null, textSize: null };
   const proxy = new Proxy(node, {
     get(target, key) {
       if (key in target) return target[key];
@@ -40,6 +40,7 @@ function element(tag) {
       if (key === 'when') return (cond, f) => (cond ? f(proxy) : proxy);
       if (key === 'id') return (id) => { target.elementId = id; return proxy; };
       if (key === 'on_click') return (f) => { target.onClick = f; return proxy; };
+      if (key === 'text_size') return (px) => { target.textSize = px; return proxy; };
       return () => proxy;
     },
   });
@@ -55,3 +56,24 @@ export const h_flex = () => element('h_flex');
 export const texts = (node) => (typeof node === 'string' || typeof node === 'number' ? [String(node)] : (node?.kids ?? []).flatMap(texts));
 // The element with this id, or null.
 export const byId = (node, id) => (node?.elementId === id ? node : (node?.kids ?? []).reduce((found, k) => found ?? byId(k, id), null));
+// The elements from the root down to the one with this id, or null.
+const pathTo = (node, id) => {
+  if (node?.elementId === id) return [node];
+  for (const k of node?.kids ?? []) {
+    const below = pathTo(k, id);
+    if (below) return [node, ...below];
+  }
+  return null;
+};
+// A click on the element with this id, bubbling up as GPUI's does: its own on_click first, then each
+// enclosing one's, until a handler calls cx.stop_propagation().
+export function click(root, id, cx) {
+  const path = pathTo(root, id);
+  if (!path) throw new Error(`no element ${id}`);
+  let stopped = false;
+  const event = { ...cx, stop_propagation: () => { stopped = true; } };
+  for (const node of path.reverse()) {
+    if (node.onClick) node.onClick(null, event);
+    if (stopped) break;
+  }
+}

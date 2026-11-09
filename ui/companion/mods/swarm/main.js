@@ -1,8 +1,9 @@
 // The companion: a pane under the terminal that started a workflow, in that tab.
 // Props: { tab }. It shows every run whose home is that tab (shared "swarm.runs",
 // kept by the swarm-bar mod), newest first, as a tree of phases and agents.
-// Click an agent to peek at its live terminal. Data: `swarm status <id> --json`, on the run's
-// own machine, refreshed when the run's folder changes, plus result.json once a run ends.
+// Click a run's header row to show or hide what is under it. Click an agent to peek at its live
+// terminal. Data: `swarm status <id> --json`, on the run's own machine, refreshed when the run's
+// folder changes, plus result.json once a run ends.
 // A run's key in the registry is its id here, <machine>/<id> for another machine's run.
 // Key commands (keys.json "swarm.<command>", or `herdr-app do swarm.<command>`):
 // stop, resume, close, notice, agents (fold or unfold a finished run's agents), view (the full result), peek:<label>,
@@ -51,8 +52,12 @@ const MAX_PX = 460;
 // most once after they have all ended, and resizes at most once per RESIZE_MS, to the latest height.
 const RESIZE_MS = 1500;
 const MIN_STEP = 4;
-// The fixed header's height, 32 px and its 1 px rule, which fit() adds to the scrolling content's.
-const HEADER_PX = 33;
+// Text is the terminals' size (Fitz, 2026-11-09): settings().font_size, px at zoom 1, which zoom scales for
+// terminals and mods alike (measured). The panel was drawn for 12 px; smaller text and the rows' heights
+// keep their proportion to it.
+const DESIGN_PX = 12;
+// A run's header row at 12 px. fit() adds it, scaled, and its 1 px rule to the scrolling content's height.
+const HEADER_H = 32;
 // The full result shows this many lines in the pane; swarm result has the rest.
 const FULL_LINES = 400;
 const SUMMARY_WAIT_MS = 30 * 60000;
@@ -128,6 +133,12 @@ function excerpts(value) {
 // What failed, once each, as sentences.
 const failedProse = (failures) => failures.map((f) => `${f.label} failed: ${f.reason.replace(/[.\s]+$/, "")}.`);
 
+// A run's phases in order, then any phase only its agents name ("" for agents with none).
+function phaseTitles(s) {
+  const titles = s.phases.map((p) => p.title);
+  return [...titles, ...new Set(s.agents.map((a) => a.phase ?? "").filter((p) => !titles.includes(p)))];
+}
+
 // " · " between the parts of a row, each in its own color.
 const dotted = (t, parts) => parts.filter(Boolean).flatMap((p, i) => (i ? [div().flex_none().text_color(t.dim).child("·"), p] : [p]));
 
@@ -138,7 +149,12 @@ export default class Companion extends View {
     this.watching = new Set();
     this.busy = {};
     this.noticeOpen = {};
+    // Opened or closed by a click on the run's header row; the rest follow runOpen()'s default.
+    this.opened = {};
+    // A finished run's agents hidden (true) or shown by hand (Agents ▸/▾); the rest follow agentsFolded().
     this.folded = {};
+    // Text scale, settings().font_size over DESIGN_PX, set by each render.
+    this.k = 1;
     // Phases opened or closed by hand, per run: { [id]: { [title]: open } }. The rest follow their agents.
     this.phaseOpen = {};
     // Runs whose full result is open under the card.
@@ -308,8 +324,11 @@ export default class Companion extends View {
     else if (verb === "resume") this.swarm(id, ["resume", bare(id)], "resuming", cx);
     else if (verb === "close") this.closePane();
     else if (verb === "dismiss") this.dismiss(id);
-    else if (verb === "agents") this.folded[id] = !this.folded[id];
-    else if (verb === "view") this.viewing[id] = !this.viewing[id];
+    else if (verb === "agents") this.toggleAgents(id);
+    else if (verb === "view") {
+      this.viewing[id] = !this.viewing[id];
+      if (this.viewing[id]) this.opened[id] = true;
+    }
     else if (verb === "notice") this.noticeOpen[id] = !this.noticeShown(id);
     else if (verb === "peek" && row?.terminal) run("terminal.peek", { terminal: this.address(id, row.terminal) });
     else if (verb === "skip" && row) this.swarm(id, ["skip", bare(id), String(row.index)], null, cx);
@@ -319,6 +338,30 @@ export default class Companion extends View {
   // Closed until asked for: swarm run prints the same notice for the lead.
   noticeShown(id) {
     return Boolean(this.noticeOpen[id]);
+  }
+
+  // The newest run this pane has read: the one at the top.
+  isNewest(id) {
+    return this.ids().find((i) => this.runs[i]) === id;
+  }
+
+  // What is under a run's header row, which a click on the row shows or hides: open for the newest run
+  // and any live one, folded to the header for an older finished one, until clicked.
+  runOpen(id) {
+    return this.opened[id] ?? (this.isNewest(id) || !FINAL.has(this.runs[id]?.status));
+  }
+
+  // A finished run's agents (Agents ▸/▾): the newest completed run leads with its result and hides them;
+  // a failed or stopped one, and an older run once opened, shows them.
+  agentsFolded(id) {
+    return this.folded[id] ?? (this.isNewest(id) && this.runs[id]?.status === "completed");
+  }
+
+  // Agents ▸ shows them, opening the run if its header row had folded it; Agents ▾ hides them.
+  toggleAgents(id) {
+    const shown = this.runOpen(id) && !this.agentsFolded(id);
+    this.folded[id] = shown;
+    if (!shown) this.opened[id] = true;
   }
 
   // The pane grows to fit what it shows, up to MAX_PX, so a small run costs few lines. See RESIZE_MS.
@@ -373,13 +416,13 @@ export default class Companion extends View {
       .id(id)
       .flex_none()
       .px(8)
-      .h(22)
+      .h(22 * this.k)
       .flex()
       .items_center()
       .rounded(5)
       .border(1)
       .border_color(t.border)
-      .text_size(11.5)
+      .text_size(11.5 * this.k)
       .text_color(color ?? t.muted)
       .cursor_pointer()
       .hover((s) => s.bg(t.hover).text_color(color ?? t.foreground))
@@ -464,7 +507,7 @@ export default class Companion extends View {
     const trunk = last ? "   " : "│  ";
     const line = h_flex()
       .id(`row-${id}-${a.index}`)
-      .h(21)
+      .h(21 * this.k)
       .px(10)
       .gap(10)
       .items_center()
@@ -479,10 +522,10 @@ export default class Companion extends View {
       .child(this.account(t, a))
       .when(showTier, (el) => el.child(this.tier(t, a)))
       .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(message ?? ""))
-      .when(Boolean(live), (el) => el.child(div().flex_none().text_size(11).text_color(blocked ? t.blocked : t.dim).child(`${a.terminal} ▸`)));
+      .when(Boolean(live), (el) => el.child(div().flex_none().text_size(11 * this.k).text_color(blocked ? t.blocked : t.dim).child(`${a.terminal} ▸`)));
     const extra = why.map((w, i) =>
       h_flex()
-        .h(19)
+        .h(19 * this.k)
         .px(10)
         .gap(10)
         .items_center()
@@ -509,8 +552,7 @@ export default class Companion extends View {
   }
 
   tree(t, id, s) {
-    const titles = s.phases.map((p) => p.title);
-    const groups = [...titles, ...new Set(s.agents.map((a) => a.phase ?? "").filter((p) => !titles.includes(p)))];
+    const groups = phaseTitles(s);
     const showTier = s.agents.some((a) => this.tierShown(a));
     const out = [];
     for (const title of groups) {
@@ -525,7 +567,7 @@ export default class Companion extends View {
       out.push(
         h_flex()
           .id(`phase-${id}-${title}`)
-          .h(21)
+          .h(21 * this.k)
           .px(10)
           .gap(8)
           .items_center()
@@ -544,10 +586,12 @@ export default class Companion extends View {
     return out;
   }
 
+  // The run's header row. A click anywhere on it, except on its buttons, shows or hides the run's contents.
   header(t, id, s, reg) {
     const final = FINAL.has(s.status);
     const busy = this.busy[id]?.word;
-    const newest = this.ids()[0] === id;
+    const open = this.runOpen(id);
+    const agentsShown = open && !this.agentsFolded(id);
     const c = s.counts ?? {};
     const elapsed = ago((s.endedAt ?? Date.now()) - (s.startedAt ?? Date.now()));
     const word = { running: "running", completed: "completed", failed: "failed", killed: "stopped" }[s.status] ?? s.status;
@@ -560,24 +604,37 @@ export default class Companion extends View {
       c.queued ? `${c.queued} queued` : null,
     ].filter(Boolean).map((text) => div().flex_none().text_color(t.dim).child(text));
     const parts = [
-      div().flex_none().font_bold().text_size(13).text_color(t.foreground).child(s.name),
+      div().flex_none().font_bold().text_color(t.foreground).child(s.name),
       div().flex_none().text_color(color).child(busy ? `${busy}…` : word),
       div().flex_none().text_color(t.dim).child(elapsed),
       div().flex_none().text_color(t.dim).child(who),
       ...tally,
     ];
     return h_flex()
-      .h(32)
+      .id(`head-${id}`)
+      .h(HEADER_H * this.k)
       .px(10)
       .gap(10)
       .items_center()
+      .cursor_pointer()
+      .hover((st) => st.bg(t.hover))
+      .on_click((_e, cx) => {
+        this.opened[id] = !open;
+        // A finished run opens with everything showing (Fitz, 2026-11-09): its agents and every phase,
+        // each of which a click on its row still folds. A live run's settled phases keep folding by themselves.
+        if (!open && final) {
+          this.folded[id] = false;
+          this.phaseOpen[id] = Object.fromEntries(phaseTitles(s).map((title) => [title, true]));
+        }
+        cx.notify();
+      })
       .child(div().w(14).flex_none().text_color(color).child(s.status === "running" ? spinner(color, 12) : s.status === "completed" ? "✓" : s.status === "failed" ? "✗" : "■"))
       .child(h_flex().flex_1().min_w(0).gap(6).items_center().overflow_hidden().children(dotted(t, parts)))
-      .when(c.blocked > 0, (el) => el.child(div().flex_none().px(8).h(20).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(11.5).font_semibold().text_color(t.blocked).child(`${c.blocked} needs you`)))
-      .when(Boolean(s.notice), (el) => el.child(this.button(t, `notice-${id}`, this.noticeShown(id) ? "Hide notice" : "Notice", null, (cx) => { this.noticeOpen[id] = !this.noticeShown(id); cx.notify(); })))
+      .when(c.blocked > 0, (el) => el.child(div().flex_none().px(8).h(20 * this.k).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(11.5 * this.k).font_semibold().text_color(t.blocked).child(`${c.blocked} needs you`)))
+      .when(Boolean(s.notice), (el) => el.child(this.button(t, `notice-${id}`, this.noticeShown(id) ? "Hide Diagnostics" : "Diagnostics", null, (cx) => { this.noticeOpen[id] = !this.noticeShown(id); cx.notify(); })))
       .when(!final && !busy, (el) => el.child(this.button(t, `stop-${id}`, "■ Stop", ROYAL_RED, (cx) => this.swarm(id, ["stop", bare(id)], "stopping", cx))))
       .when(s.status === "killed" && !busy, (el) => el.child(this.button(t, `resume-${id}`, "▶ Resume", t.foreground, (cx) => this.swarm(id, ["resume", bare(id)], "resuming", cx))))
-      .when(final, (el) => el.child(this.button(t, `fold-${id}`, newest ? (this.folded[id] ? "Agents ▸" : "Agents ▾") : this.folded[id] ? "Open ▸" : "Fold ▾", null, (cx) => { this.folded[id] = !this.folded[id]; cx.notify(); }))
+      .when(final, (el) => el.child(this.button(t, `agents-${id}`, agentsShown ? "Agents ▾" : "Agents ▸", null, (cx) => { this.toggleAgents(id); cx.notify(); }))
         .child(this.button(t, `dismiss-${id}`, "Dismiss", null, () => this.dismiss(id))));
   }
 
@@ -654,17 +711,18 @@ export default class Companion extends View {
       .children(s.notice.split("\n").map((l, i) => div().text_color(i === 0 ? t.foreground : t.muted).child(l)));
   }
 
-  // A run below its header: notice, then the agents (right under the header, so opening them shows
-  // them at once), then the outcome. Folded: the newest finished run keeps its outcome and hides its
-  // agents; older ones show their header only.
-  body(t, id, s, newest) {
+  // A run below its header: the launch notice (Diagnostics shows it, even while the run is folded), then, while the
+  // run is open, the agents (right under the header, so opening them shows them at once) and the outcome.
+  // A finished run's agents fold behind Agents ▸/▾; its outcome stays.
+  body(t, id, s) {
     const final = FINAL.has(s.status);
+    const open = this.runOpen(id);
     const lastLog = s.logs.at(-1);
     return v_flex()
       .when(Boolean(s.notice) && this.noticeShown(id), (el) => el.child(this.notice(t, s)))
-      .when(!(final && this.folded[id]), (el) => el.child(v_flex().py(4).children(this.tree(t, id, s))))
-      .when(final && !(this.folded[id] && !newest), (el) => el.child(this.result(t, id, s)))
-      .when(Boolean(lastLog) && !final, (el) => el.child(h_flex().h(20).px(10).gap(8).items_center().text_color(t.dim)
+      .when(open && !(final && this.agentsFolded(id)), (el) => el.child(v_flex().py(4).children(this.tree(t, id, s))))
+      .when(open && final, (el) => el.child(this.result(t, id, s)))
+      .when(open && Boolean(lastLog) && !final, (el) => el.child(h_flex().h(20 * this.k).px(10).gap(8).items_center().text_color(t.dim)
         .child(div().w(14).flex_none().child("»")).child(div().flex_1().min_w(0).truncate().child(lastLog.message))));
   }
 
@@ -672,12 +730,8 @@ export default class Companion extends View {
     const t = theme();
     const reg = shared("swarm.runs") ?? {};
     const ids = this.ids().filter((id) => this.runs[id]);
-    // Older finished runs fold to their header so the newest one has the room.
-    // A completed run leads with its result: its agents fold away until asked for.
-    ids.forEach((id, i) => {
-      const s = this.runs[id];
-      if (FINAL.has(s.status) && !(id in this.folded) && (i > 0 || s.status === "completed")) this.folded[id] = true;
-    });
+    const fontPx = settings().font_size ?? DESIGN_PX;
+    this.k = fontPx / DESIGN_PX;
     // The top run's header stays put above the scrolling area; gpui-kit has no sticky positioning, so a
     // later run's header scrolls with its run.
     const [top, ...rest] = ids;
@@ -691,7 +745,7 @@ export default class Companion extends View {
       })
       .bg(t.background)
       .font_family(settings().font_family ?? "JetBrains Mono")
-      .text_size(12)
+      .text_size(fontPx)
       .text_color(t.foreground)
       .when(Boolean(top), (el) => el.child(div().flex_none().border_b(1).border_color(t.border).child(this.header(t, top, this.runs[top], reg[top]))))
       .child(
@@ -704,12 +758,12 @@ export default class Companion extends View {
             v_flex()
               .id("swarm-content")
               .flex_none()
-              .on_size_change((size, cx) => this.fit(size.height + (top ? HEADER_PX : 0), cx))
+              .on_size_change((size, cx) => this.fit(size.height + (top ? HEADER_H * this.k + 1 : 0), cx))
               .when(ids.length === 0, (el) => el.child(div().p(12).text_color(t.dim).child(this.ids().length ? "Reading the run…" : "No workflow runs belong to this tab any more.")))
-              .when(Boolean(top), (el) => el.child(v_flex().border_b(1).border_color(t.border).child(this.body(t, top, this.runs[top], true))))
+              .when(Boolean(top), (el) => el.child(v_flex().border_b(1).border_color(t.border).child(this.body(t, top, this.runs[top]))))
               .children(rest.map((id) => v_flex().border_b(1).border_color(t.border)
                 .child(div().border_b(1).border_color(t.border).child(this.header(t, id, this.runs[id], reg[id])))
-                .child(this.body(t, id, this.runs[id], false)))),
+                .child(this.body(t, id, this.runs[id])))),
           ),
       );
   }
