@@ -178,8 +178,16 @@ still win. A hook that this brings up for review is skipped, so it does not run,
 MCP servers the folder defines are switched off for every Codex agent, with no prompt, because they run outside
 Codex's sandbox: a cloned repository could otherwise start its own programs. Your own servers, from
 `~/.codex/config.toml` and your plugins, stay on, unless the folder redefines one, which switches that one off too.
-A `readOnly` agent takes none of that folder's hooks and no MCP servers at all. Claude Code showed no trust prompt in new
-folders, so nothing changes for Claude agents.
+A `readOnly` agent takes none of that folder's hooks and no MCP servers at all.
+
+**Folders Claude has never seen.** Claude Code asks "Is this a project you created or one you trust?" in a folder
+that neither it nor a folder above it was trusted in. On this machine your home folder is trusted, and agent-accounts trusts each
+agent's folder before it starts, so swarm agents have not met it; an agent started some other way could.
+Claude Code then asks about each MCP server from a `.mcp.json` in the working folder or any folder above it
+("New MCP server found in this project"), and nobody answers. swarm declines those servers for every Claude agent,
+with no prompt, read from those files at each start: they run outside any sandbox, and a folder's own
+`.claude/settings.json` can otherwise start them without asking. Your own servers (`~/.claude.json`, your plugins,
+claude.ai connectors) stay on. A `readOnly` agent runs no MCP servers at all. Measured with Claude Code 2.1.321 (D52).
 
 **`readOnly: true`** runs an agent that can read and cannot write, on both vendors, and it can still deliver
 its result. It is part of the cache key only when set. It throws at the call with `permissions: 'bypass'`
