@@ -20,7 +20,7 @@ first. Do not start one because the task looks large.
 An `agent()` call with no `profile` and no `model` gets a default that swarm enforces:
 
 - **Your own model, stepped down, at `medium`.** swarm reads which model you, the lead, are running when
-  you call `swarm run`. A `claude-fable-5-1` lead gets `claude-opus-5-5` agents, a `gpt-6-astra` lead gets
+  you call `swarm run`. A `claude-fable-5-2` lead gets `claude-opus-5-5` agents, a `gpt-6-astra` lead gets
   `gpt-6.1-sol` agents, and any other lead gets its own model.
 - **An agent of the other vendor** than yours (`runner: 'codex'` under a Claude lead, say) gets that
   vendor's fallback: `claude-opus-5-5` or `gpt-6.1-sol`, at `medium`.
@@ -544,7 +544,7 @@ A profile names a runner plus model, effort and tier. Two are built in, and `~/.
 merges over them:
 
 ```json
-{"stepDown": {"claude-fable-5-1": "claude-opus-5-5", "gpt-6-astra": "gpt-6.1-sol"},
+{"stepDown": {"claude-fable-5-2": "claude-opus-5-5", "gpt-6-astra": "gpt-6.1-sol"},
  "profiles": {
    "opus": {"runner": "claude", "model": "claude-opus-5-5", "effort": "medium"},
    "sol": {"runner": "codex", "model": "gpt-6.1-sol", "effort": "xhigh", "tier": "ultrafast"}}}

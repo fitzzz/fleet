@@ -43,7 +43,7 @@ enabled ones, so a usage limit moves an agent on by itself. `--accounts` overrid
 its own list, primary first, which it starts and moves within.
 
 **Models.** An `agent()` with no `model` or `profile` gets a default that swarm enforces. A
-`claude-fable-5-1` lead gets `claude-opus-5-5` agents, a `gpt-6-astra` lead gets `gpt-6.1-sol`, any other
+`claude-fable-5-2` lead gets `claude-opus-5-5` agents, a `gpt-6-astra` lead gets `gpt-6.1-sol`, any other
 lead gets its own model, all at `medium` effort. An agent of the other vendor gets `claude-opus-5-5` or
 `gpt-6.1-sol` at medium. With no lead model known, an agent gets `claude-opus-5-5`, or `gpt-6.1-sol` if it names
 `runner: 'codex'`, at medium. Override per agent

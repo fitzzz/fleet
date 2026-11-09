@@ -262,12 +262,13 @@ test('swarm profiles shows the step-down map, the fallbacks and the medium effor
   const p = project({ config: { stepDown: { 'claude-x': 'claude-y' } } });
   const json = JSON.parse((await p.run(['profiles', '--json'])).stdout);
   assert.equal(json.defaults.effort, 'medium');
-  assert.deepEqual(json.defaults.stepDown, { 'claude-fable-5-1': 'claude-opus-5-5', 'gpt-6-astra': 'gpt-6.1-sol', 'claude-x': 'claude-y' });
+  assert.deepEqual(json.defaults.stepDown, { 'claude-fable-5-2': 'claude-opus-5-5', 'claude-fable-5-1': 'claude-opus-5-5', 'gpt-6-astra': 'gpt-6.1-sol', 'claude-x': 'claude-y' });
   assert.deepEqual(json.defaults.fallback, { claude: 'claude-opus-5-5', codex: 'gpt-6.1-sol' });
   assert.equal(json.profiles.opus.effort, 'medium');
   assert.ok(!('defaultProfile' in json));
   assert.ok(!('defaultProfile' in json.defaults));
   const text = (await p.run(['profiles'])).stdout;
+  assert.match(text, /lead claude-fable-5-2 -> agents claude-opus-5-5/);
   assert.match(text, /lead claude-fable-5-1 -> agents claude-opus-5-5/);
   assert.match(text, /Any effort left unset is medium/);
   assert.match(text, /an agent that names no vendor is claude/);
