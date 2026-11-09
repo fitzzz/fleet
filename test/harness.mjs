@@ -2,6 +2,8 @@
 import { execFile, execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { createServer as createNetServer } from 'node:net';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -266,3 +268,48 @@ export const rowWhen = (launched, index, word) => until(() => {
   const row = readState(launched.runDir)?.agents[index];
   return row?.state === word && row;
 }, `agent ${index} ${word}`);
+
+// A stand-in for ntfy.sh on this machine, so no test reaches the network (D46). Each request is kept with
+// its headers, an RFC 2047 title decoded. `hold` leaves every request unanswered: an ntfy that hangs.
+export async function ntfyStub({ hold = false } = {}) {
+  const requests = [];
+  const held = new Set();
+  const decode = (value) => value?.replace(/=\?UTF-8\?B\?([A-Za-z0-9+/=]*)\?=/g, (_, b64) => Buffer.from(b64, 'base64').toString('utf8')) ?? null;
+  const server = createServer((req, res) => {
+    let body = '';
+    req.setEncoding('utf8');
+    req.on('data', (chunk) => (body += chunk));
+    req.on('end', () => {
+      const row = {
+        at: Date.now(), method: req.method, path: req.url, title: decode(req.headers.title), rawTitle: req.headers.title ?? null,
+        tags: req.headers.tags ?? null, priority: req.headers.priority ?? null, body, closedAt: null,
+      };
+      requests.push(row);
+      if (!hold) return res.end('{}');
+      held.add(res);
+      req.socket.on('close', () => (row.closedAt = Date.now()));
+    });
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  const url = `http://127.0.0.1:${server.address().port}/swarm-test`;
+  return {
+    url,
+    requests,
+    env: { SWARM_NTFY: url },
+    ends: () => requests.filter((r) => / (completed|failed|stopped) · /.test(r.title ?? '')),
+    close: () => new Promise((done) => {
+      for (const res of held) res.destroy();
+      server.closeAllConnections();
+      server.close(() => done());
+    }),
+  };
+}
+
+// An address where nothing listens: an ntfy that cannot be reached.
+export async function deadUrl() {
+  const server = createNetServer();
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  const { port } = server.address();
+  await new Promise((done) => server.close(done));
+  return `http://127.0.0.1:${port}/swarm-test`;
+}

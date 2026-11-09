@@ -99,7 +99,8 @@ const BUILTIN_CONFIG = {
   // How long the recovery paths sit still. Tests shrink these; nothing else should need to.
   // helperStartMs: an agent's own helpers have started by this long after its first transcript row, and its first
   // command has not. Measured: helpers up to 0.04 s after it, the first command from about 1 s (a row at 1.4 s, less the 0.4 s it can trail).
-  recovery: { throttleSleepMs: 45000, errorGraceMs: 30000, limitMarginMs: 30000, listLimitMs: CONTROL_LIMIT_MS, listMemoMs: 30000, helperStartMs: 500 },
+  // summaryWaitMs: how long the end push waits for the lead's summary before it goes without one (D46).
+  recovery: { throttleSleepMs: 45000, errorGraceMs: 30000, limitMarginMs: 30000, listLimitMs: CONTROL_LIMIT_MS, listMemoMs: 30000, helperStartMs: 500, summaryWaitMs: 600000 },
   transcripts: {},
   profiles: {
     opus: { runner: 'claude', model: 'claude-opus-5-5', effort: 'medium' },
