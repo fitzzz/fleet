@@ -721,11 +721,10 @@ test('fold: a failover is one attempt with two started rows, and nothing demotes
   assert.equal(finished.replaced, undefined);
 });
 
-function harvestCase(rows, returned, schema) {
+function harvestCase(rows, returned) {
   const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'harvest-'));
   mkdirSync(join(dir, 'agents', '0'), { recursive: true });
   if (returned) writeFileSync(join(dir, 'agents', '0', 'result.json'), JSON.stringify(returned));
-  if (schema) writeFileSync(join(dir, 'agents', '0', 'schema.json'), JSON.stringify(schema));
   const journal = new Journal(join(dir, 'journal.jsonl'));
   const all = [...rows];
   harvestResults(dir, all, journal);
@@ -747,9 +746,11 @@ test('harvest leaves alone: an older attempt, a journaled agent, a failed one, a
   assert.deepEqual(harvestCase([started], { ...result, attempt: 1 }).added, []);
   assert.deepEqual(harvestCase([started, { type: 'result', key: 'k', index: 0, attempt: 2, value: 'v' }], result).added, []);
   assert.deepEqual(harvestCase([started, { type: 'failed', key: 'k', index: 0, attempt: 2 }], result).added, []);
-  assert.deepEqual(harvestCase([started], { attempt: 2, kind: 'json', value: { a: 1 } }, { type: 'object', required: ['b'] }).added, []);
+  // The schema is the script's, as the starting row of that attempt recorded it.
+  const starting = { type: 'starting', key: 'k', index: 0, attempt: 2, schema: { type: 'object', required: ['b'] } };
+  assert.deepEqual(harvestCase([starting, started], { attempt: 2, kind: 'json', value: { a: 1 } }).added, []);
   assert.deepEqual(harvestCase([started], null).added, []);
-  assert.equal(harvestCase([started], { attempt: 2, kind: 'json', value: { b: 1 } }, { type: 'object', required: ['b'] }).added.length, 1);
+  assert.equal(harvestCase([starting, started], { attempt: 2, kind: 'json', value: { b: 1 } }).added.length, 1);
 });
 
 test('harvest: a result delivered before hc run answered is found by its starting row, worktree and all', () => {

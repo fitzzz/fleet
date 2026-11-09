@@ -217,6 +217,22 @@ test('skip during a limit wait gives null at once', TIMEOUT, async () => {
   assert.equal(state.agents[0].state, 'skipped');
 });
 
+test('retry during a limit wait starts over: a new attempt, which waits for the reset in turn', TIMEOUT, async () => {
+  const { p, env } = setup([{ id: A, windows: [limitWindow(soon(3600000))] }]);
+  const launched = await launch(p, `${META()}return { v: await agent(${lit(promptFor([...start, { limit: 'model' }]))}, { stallMs: 10000 }) };`, ['--accounts', `claude=${A}`], env);
+  await rowWhen(launched, 0, 'limit');
+  assert.equal(readState(launched.runDir).agents[0].attempt, 1);
+  assert.equal((await p.run(['retry', launched.runId, '0'])).code, 0);
+  await until(() => {
+    const row = readState(launched.runDir)?.agents[0];
+    return row?.attempt === 2 && row.state === 'limit';
+  }, 'the second attempt to wait');
+  assert.equal((await p.run(['skip', launched.runId, '0'])).code, 0);
+  const { result, journal } = await finished(launched);
+  assert.deepEqual(result.value, { v: null });
+  assert.deepEqual(journal.filter((r) => r.type === 'failed').map((r) => [r.attempt, r.reason]), [[2, 'skipped']]);
+});
+
 test('stop during a limit wait does not wait for the reset', TIMEOUT, async () => {
   const { p, env } = setup([{ id: A, windows: [limitWindow(soon(3600000))] }]);
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor([...start, { limit: 'model' }]))}, { stallMs: 10000 });`, ['--accounts', `claude=${A}`], env);

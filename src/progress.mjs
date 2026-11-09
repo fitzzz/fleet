@@ -73,7 +73,15 @@ function processUsage(pid) {
 export function processesUnder(root) {
   if (!existsSync(`/proc/${root}/task/${root}/children`)) return null;
   const found = new Map();
-  const childrenOf = (pid) => readdirSync(`/proc/${pid}/task`).flatMap((task) => {
+  const tasksOf = (pid) => {
+    try {
+      return readdirSync(`/proc/${pid}/task`);
+    } catch {
+      // It ended since the check above, or since its parent's listing: ENOENT or ESRCH (both measured).
+      return [];
+    }
+  };
+  const childrenOf = (pid) => tasksOf(pid).flatMap((task) => {
     try {
       return readFileSync(`/proc/${pid}/task/${task}/children`, 'utf8').split(' ').filter(Boolean).map(Number);
     } catch {
