@@ -30,6 +30,7 @@ const reviewSchema = {
   properties: { findings: { type: 'array', items: finding } },
 };
 
+// The verifier answers by id; the findings themselves come from the reviewer, so nothing it leaves out is lost.
 const verifySchema = {
   type: 'object',
   required: ['findings'],
@@ -37,10 +38,10 @@ const verifySchema = {
     findings: {
       type: 'array',
       items: {
-        ...finding,
-        required: [...finding.required, 'verdict', 'reason'],
+        type: 'object',
+        required: ['id', 'verdict', 'reason'],
         properties: {
-          ...finding.properties,
+          id: { type: 'integer' },
           verdict: { enum: ['confirmed', 'refuted', 'uncertain'] },
           reason: { type: 'string' },
         },
@@ -56,28 +57,35 @@ const reviewers = [
 
 const reviewPrompt = `Review the current changes in this repository. See them with: ${showDiff}.
 ${focus}
-Report bugs a user would hit: wrong behaviour, data loss, races, security holes, missing error handling that matters. Read the surrounding code before you report anything. Leave out style opinions. Do not edit any file. An empty list is a fine answer when the changes are sound.`;
+Report bugs a user would hit: wrong behaviour, data loss, races, security holes, missing error handling that matters. Read the surrounding code before you report anything. Leave out style opinions. You can read files and run commands, but you cannot write. An empty list is a fine answer when the changes are sound.`;
 
 const verifyPrompt = (reviewer, findings) => `A ${reviewer} reviewer reported the findings below on the current changes in this repository. See the changes with: ${showDiff}.
 
-Try to prove each finding wrong. Read the code it names, trace the path it claims, and look for what would stop the failure. Give each finding a verdict: "confirmed" if you can show the failing case, "refuted" if you can show it cannot happen, "uncertain" if you could do neither. Keep every finding in your answer with its fields unchanged and add verdict and reason. Do not edit any file.
+Try to prove each finding wrong. Read the code it names, trace the path it claims, and look for what would stop the failure. Give each finding a verdict: "confirmed" if you can show the failing case, "refuted" if you can show it cannot happen, "uncertain" if you could do neither. Answer with one entry per finding: its id, the verdict and the reason. You can read files and run commands, but you cannot write.
 
 Findings:
-${JSON.stringify(findings, null, 2)}`;
+${JSON.stringify(findings.map((f, i) => ({ id: i + 1, ...f })), null, 2)}`;
 
 const reviews = await pipeline(
   reviewers,
-  (r) => agent(reviewPrompt, { label: `review:${r.name}`, phase: 'Review', profile: r.profile, schema: reviewSchema }),
+  // readOnly: the agents work in the person's own checkout, which holds the uncommitted changes under review.
+  (r) => agent(reviewPrompt, { label: `review:${r.name}`, phase: 'Review', profile: r.profile, schema: reviewSchema, readOnly: true }),
   async (review, r) => {
     if (review.findings.length === 0) return { reviewer: r.name, verifier: r.verifier, findings: [] };
     let verified = null;
     try {
-      verified = await agent(verifyPrompt(r.name, review.findings), { label: `verify:${r.name}`, phase: 'Verify', profile: r.verifierProfile, schema: verifySchema });
+      verified = await agent(verifyPrompt(r.name, review.findings), { label: `verify:${r.name}`, phase: 'Verify', profile: r.verifierProfile, schema: verifySchema, readOnly: true });
     } catch (e) {
       log(`verify:${r.name} gave no valid answer: ${e.message}`);
     }
-    // A verifier that fell over does not cost the findings: they come through marked unverified.
-    const findings = verified?.findings ?? review.findings.map((f) => ({ ...f, verdict: 'unverified', reason: 'the verifier gave no answer' }));
+    // Every finding comes through. One the verifier fell over on, or left out of its answer, is marked unverified.
+    const answers = new Map();
+    for (const v of verified?.findings ?? []) if (!answers.has(v.id)) answers.set(v.id, v);
+    const findings = review.findings.map((f, i) => {
+      const v = answers.get(i + 1);
+      if (v) return { ...f, verdict: v.verdict, reason: v.reason };
+      return { ...f, verdict: 'unverified', reason: verified ? 'the verifier left it out of its answer' : 'the verifier gave no answer' };
+    });
     return { reviewer: r.name, verifier: r.verifier, findings };
   },
 );

@@ -105,6 +105,67 @@ test('companion: a run seen running again drops the old result and reads the new
   assert.match(shown(), /Second launch report\./);
 });
 
+// Item K: a resume reuses the run folder, so a slow read of the last launch's result.json must not land
+// after the resumed launch's own read and replace it. settle() would wait for the hanging call, so these pause.
+const pause = () => new Promise((r) => setTimeout(r, 20));
+test('companion: a slow read of the last launch\'s result that ends after the resumed launch\'s read is dropped', async () => {
+  let status = runStatus();
+  const first = { status: 'completed', value: 'one', report: 'First launch report.', failures: [], usage: { agents: 1 } };
+  const second = { ...first, value: 'two', report: 'Second launch report.' };
+  let release;
+  const slow = new Promise((done) => { release = done; });
+  let reads = 0;
+  const { pane, cx, shown } = companionFor({
+    exec: statusExec(() => status),
+    // The first read hangs until released, then gives the first launch's file as it read it.
+    readTextFile: async () => (reads++ === 0 ? slow : JSON.stringify(second)),
+  });
+  await pause();
+  assert.equal(pane.results.r1, undefined, 'the first read is still going');
+  status = runStatus({ startedAt: 300, endedAt: 400 });
+  cx.tick(1);
+  await pause();
+  assert.match(shown(), /Second launch report\./);
+  release(JSON.stringify(first));
+  for (let i = 0; i < 12; i++) {
+    cx.tick(1);
+    await pause();
+  }
+  assert.match(shown(), /Second launch report\./);
+  assert.doesNotMatch(shown(), /First launch report\./);
+});
+
+// A look that started before the resume and hears back after a newer one does not bring the old launch back.
+test('companion: a slow status of the last launch that answers after the resumed launch\'s is dropped', async () => {
+  const old = runStatus();
+  let status = old;
+  let release;
+  let looks = 0;
+  const result = { status: 'completed', value: 'one', report: 'Launch report.', failures: [], usage: { agents: 1 } };
+  const { cx, shown } = companionFor({
+    exec: async (cmd, args) => {
+      if (cmd !== 'swarm' || args[0] !== 'status') return { code: 1, stdout: '', stderr: '' };
+      // The second look hangs and then answers with what it saw: the first launch.
+      if (looks++ === 1) return new Promise((done) => { release = () => done({ code: 0, stdout: JSON.stringify(old) }); });
+      return { code: 0, stdout: JSON.stringify(status) };
+    },
+    readTextFile: async () => JSON.stringify(result),
+  });
+  await pause();
+  // A finished run with no lead is looked at again only on the FINISHED_LOOK_S tick.
+  for (let i = 0; i < 9; i++) cx.tick(1);
+  await pause();
+  assert.ok(release, 'the second look is hanging');
+  status = runStatus({ startedAt: 300, endedAt: 1400 });
+  for (let i = 0; i < 9; i++) cx.tick(1);
+  await pause();
+  assert.match(shown(), /Done in 1s/);
+  release();
+  await pause();
+  assert.match(shown(), /Done in 1s/);
+  assert.doesNotMatch(shown(), /Done in 0s/);
+});
+
 // Item F: readTextFile stops at 1 MiB; result.json has no bound.
 for (const how of ['rejects', 'stops partway']) {
   test(`companion: a result.json over 1 MiB still shows its report and JSON (readTextFile ${how})`, async () => {
@@ -265,6 +326,34 @@ test('companion: Resume and Stop act without folding the row', async () => {
   assert.ok(calls.includes('resume new') && calls.includes('stop old'));
   assert.match(shown(), /This run was stopped\./, 'the stopped run stays open');
   assert.ok(byId(pane.render(), 'phase-old-Build'), 'the live run stays open');
+});
+
+// Item L: a failed run is resumed from its cached agents, as a stopped one is; Re-run would pay for all of them again.
+test('companion: a failed run offers Resume and says what it does; a completed or live run does not', async () => {
+  const calls = [];
+  const failed = built('new', { startedAt: 300, status: 'failed', error: 'review:codex gave up', request: 'fix the bug', lead: 't17' });
+  const live = built('old', { startedAt: 100, status: 'running', endedAt: null });
+  const { pane, cx, settle, shown } = twoRuns({ new: failed, old: live });
+  globalThis.herdrStub.readTextFile = async () => JSON.stringify({ status: 'failed', value: null, error: 'review:codex gave up', failures: [], usage: { agents: 1 } });
+  const exec = globalThis.herdrStub.exec;
+  globalThis.herdrStub.exec = async (cmd, args, opts) => {
+    calls.push(args.join(' '));
+    return exec(cmd, args, opts);
+  };
+  await settle();
+  assert.match(shown(), /The run failed: review:codex gave up\. Resume runs it again from here: finished agents are kept and failed ones start again \(swarm resume new\)\./);
+  const buttons = byId(pane.render(), 'head-new').kids.map((k) => k.elementId).filter(Boolean);
+  assert.deepEqual(buttons.slice(-4), ['resume-new', 'agents-new', 'rerun-new', 'dismiss-new']);
+  assert.equal(byId(pane.render(), 'resume-old'), null, 'a live run has Stop, not Resume');
+  click(pane.render(), 'resume-new', cx);
+  await settle();
+  assert.ok(calls.includes('resume new'));
+});
+
+test('companion: a completed run has no Resume', async () => {
+  const { pane, settle } = twoRuns();
+  await settle();
+  assert.equal(byId(pane.render(), 'resume-new'), null);
 });
 
 // Re-run (Fitz, 2026-11-09): the run's request sent to its lead again, by `swarm rerun` on the run's machine.

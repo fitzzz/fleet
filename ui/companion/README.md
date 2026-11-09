@@ -92,7 +92,8 @@ in red. Clicking the pill takes you to the run's tab.
 answer it there, or use "↗ keep" to give it a pane.
 
 **Stopping:** click **■ Stop** in the pane header (its text in royal red, `#E23D57`). One click, with no confirmation. A stopped run can
-be resumed, so nothing is lost. The pane says what stopping did, and offers **▶ Resume**. A finished run is
+be resumed, so nothing is lost. The pane says what stopping did, and offers **▶ Resume**. A failed run offers it
+too: it runs again from its cached agents, and the failed ones start again. A finished run is
 looked at again every 9 s, so one resumed from a terminal (`swarm resume`) shows as running again, and its
 card then shows that launch's outcome, never the one before.
 

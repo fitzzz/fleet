@@ -160,19 +160,48 @@ test('--skill prints the reference and profiles lists the merged config', TIMEOU
   assert.equal(runners.codex.command[1], '--no-daemon');
 });
 
-test('the built-in review-changes runs both reviewers through pipeline and verify', TIMEOUT, async () => {
-  const finding = { file: 'a.js', line: 3, severity: 'P2', title: 'bug', evidence: 'because', verdict: 'confirmed', reason: 'seen' };
-  const steps = returns({ findings: [finding] });
+test('the built-in review-changes runs both reviewers through pipeline and verify, read-only', TIMEOUT, async () => {
+  const one = { file: 'a.js', line: 3, severity: 'P2', title: 'first', evidence: 'because' };
+  const two = { file: 'b.js', line: 9, severity: 'P1', title: 'second', evidence: 'also' };
+  // Reviewers follow the scenario in focus, which only their prompt carries; verifiers fall back to --default.
+  // This verifier answers for the first finding only, and for one nobody reported.
+  const answer = { findings: [{ id: 1, verdict: 'confirmed', reason: 'seen' }, { id: 7, verdict: 'refuted', reason: 'invented' }] };
   const p = project({
-    runnerArgs: ['--default', JSON.stringify(steps)],
+    runnerArgs: ['--default', JSON.stringify(returns(answer))],
     config: { profiles: { opus: { runner: 'fake' }, sol: { runner: 'fake' } } },
   });
   const check = await p.run(['check', join(import.meta.dirname, '..', 'workflows', 'review-changes.js')]);
   assert.equal(check.code, 0, check.stderr);
-  const launched = JSON.parse((await p.run(['run', 'review-changes'])).stdout);
+  const focus = promptFor(returns({ findings: [one, two] }));
+  const launched = JSON.parse((await p.run(['run', 'review-changes', '--args', JSON.stringify({ focus })])).stdout);
   const { result, state } = await finished(launched);
   assert.equal(result.status, 'completed', result.error);
   assert.deepEqual(result.value.reviews.map((r) => [r.reviewer, r.verifier]), [['claude', 'codex'], ['codex', 'claude']]);
-  assert.equal(result.value.reviews[0].findings[0].verdict, 'confirmed');
+  for (const review of result.value.reviews) {
+    assert.deepEqual(review.findings, [
+      { ...one, verdict: 'confirmed', reason: 'seen' },
+      { ...two, verdict: 'unverified', reason: 'the verifier left it out of its answer' },
+    ]);
+  }
   assert.deepEqual(state.agents.map((a) => a.label).sort(), ['review:claude', 'review:codex', 'verify:claude', 'verify:codex']);
+  // They work in the person's own checkout, which holds the uncommitted changes under review.
+  assert.ok(state.agents.every((a) => a.readOnly), JSON.stringify(state.agents.map((a) => [a.label, a.readOnly])));
+});
+
+test('review-changes keeps the findings a verifier leaves out of its answer, marked unverified', TIMEOUT, async () => {
+  const one = { file: 'a.js', line: 3, severity: 'P2', title: 'first', evidence: 'because' };
+  const two = { file: 'b.js', line: 9, severity: 'P1', title: 'second', evidence: 'also' };
+  // Reviewers follow the scenario in focus, which only their prompt carries; verifiers fall back to --default.
+  const p = project({
+    runnerArgs: ['--default', JSON.stringify(returns({ findings: [] }))],
+    config: { profiles: { opus: { runner: 'fake' }, sol: { runner: 'fake' } } },
+  });
+  const focus = promptFor(returns({ findings: [one, two] }));
+  const launched = JSON.parse((await p.run(['run', 'review-changes', '--args', JSON.stringify({ focus })])).stdout);
+  const { result } = await finished(launched);
+  assert.equal(result.status, 'completed', result.error);
+  assert.deepEqual(result.value.missing, []);
+  for (const review of result.value.reviews) {
+    assert.deepEqual(review.findings.map((f) => [f.title, f.verdict]), [['first', 'unverified'], ['second', 'unverified']]);
+  }
 });
