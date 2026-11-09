@@ -97,6 +97,14 @@ Claude Code's agents cannot die on their own, so these have no original.
 - **Trouble in one agent's transcript** (unreadable file, a row that is not an object) is no growth or a skipped row. It does
   not end the run.
 - **Attempt numbers** go on across `swarm resume`, by agent index, so each launch keeps its own `attempt-<n>/`.
+- **An agent waiting on its helpers (D51, D53):** its stall and tool-stall timers pause only while a helper it asked for
+  has not ended and its `swarm helper` is still waiting, which the command shows by touching `helper-<id>.wait` in the
+  agent's folder every second; a mark older than 30 s (`recovery.helperWaitMs`) does not count. So an agent whose command
+  was cut off by its shell's limit, or killed, and which then hangs, is restarted as usual while its helper runs on. Once
+  every helper has ended, or the marks are stale, the window starts afresh. A helper with no Claude account left does not
+  wait in `limit`: it fails at once with the earliest reset in its reason. `swarm retry` on the agent skips its unsettled
+  helpers and forgets every answer that was not delivered; delivered ones are kept. A retry, a skip and a stop read the
+  transcript once more before the terminal goes, so tokens written since the last poll count.
 - **Attention messages to the lead:** one sender per run. A message is dropped if it no longer holds when the lead can take text, what
   remains goes as one message, and the sender stops when the run ends. `attention.txt` keeps them all, with no lead too. A send already inside
   core's wait for a pause cannot be called back, so one can still land just after the run.

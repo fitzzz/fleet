@@ -799,8 +799,18 @@ async function cmdHelper(argv) {
   const dir = join(runDir, 'agents', call);
   const answerPath = join(dir, `helper-${id}.answer.json`);
   if (!readJson(answerPath)) writeJsonAtomic(join(dir, `helper-${id}.json`), { prompt, effort, attempt: Number(attempt), at: Date.now() });
+  // Touched every second while this waits: the engine pauses the agent's stall timers only while it is fresh (D53).
+  const waitPath = join(dir, `helper-${id}.wait`);
   let answer;
-  while (!(answer = readJson(answerPath))) await sleep(250);
+  for (let beat = 0; !(answer = readJson(answerPath)); beat++) {
+    if (beat % 4 === 0) {
+      try {
+        writeFileSync(waitPath, '');
+      } catch {}
+    }
+    await sleep(250);
+  }
+  rmSync(waitPath, { force: true });
   if (answer.status === 'done') {
     if (answer.flagged) process.stderr.write(`swarm helper: flagged: ${answer.flagged}\n`);
     process.stdout.write(`${typeof answer.value === 'string' ? answer.value : JSON.stringify(answer.value)}\n`);
