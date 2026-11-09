@@ -105,6 +105,31 @@ test('save writes the script, renames meta.name, refuses to overwrite without --
   assert.equal(byName.stdout.trim(), 'saved run');
 });
 
+// `swarm run audit.js` reads a path, so a workflow named audit.js could never run by name: save wrote
+// audit.js.js, and the Companion's start panel, which runs saved workflows by name, ran a local file instead.
+test('a name ending in .js is no saved name: save refuses it, and a hand-made one is listed broken', TIMEOUT, async () => {
+  const p = project();
+  const launched = await launch(p, `${META('audit.js')}return 'from the run';`);
+  await finished(launched);
+  for (const flags of [[], ['--name', 'audit.js'], ['--name', 'audit.js', '--project']]) {
+    const out = await p.run(['save', launched.runId, ...flags]);
+    assert.equal(out.code, 1, flags.join(' '));
+    assert.match(out.stderr, /"audit\.js" cannot be a saved workflow name: swarm run reads it as a file path or stdin/);
+  }
+  assert.equal(existsSync(join(p.env.XDG_CONFIG_HOME, 'swarm', 'workflows', 'audit.js.js')), false);
+  assert.equal(existsSync(join(p.work, '.herdr', 'workflows', 'audit.js.js')), false);
+  assert.equal((await p.run(['save', launched.runId, '--name', 'audit'])).code, 0);
+
+  put(join(p.work, '.herdr', 'workflows'), 'hand.js', saved('hand.js', 'made by hand'));
+  const { workflows, broken } = JSON.parse((await p.run(['saved', '--json'])).stdout);
+  assert.deepEqual(workflows.filter((w) => w.name.endsWith('.js')), []);
+  assert.equal(workflows.find((w) => w.name === 'audit').description, 'a test workflow');
+  assert.equal(broken.length, 1);
+  assert.equal(broken[0].name, 'hand');
+  assert.match(broken[0].error, /meta\.name "hand\.js": swarm run reads it as a file path or stdin, so it cannot run by name; rename it/);
+  assert.equal((await p.run(['run', 'audit', '--wait'])).stdout.trim(), 'from the run');
+});
+
 // Case 12
 test('check and run refuse Date.now; a route past the scan throws at runtime', TIMEOUT, async () => {
   const p = project();

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { META, agentTerminals as agentTerminalsOf, engineOf, finished, hc, hcWrapper, launch, project, promptFor, readJournal, readState, returns, rowWhen, startedSinceResume, statesOf, turn, until } from './harness.mjs';
@@ -354,4 +354,63 @@ return { saw: failures(), got: typeof text };`;
   const second = await finished(await resume(p, launched));
   assert.deepEqual(startedSinceResume(second.journal), []);
   assert.deepEqual(second.result.value, first.result.value);
+});
+
+// A resume used to replace the script, then remove the outcome, summary and state, before it knew its
+// engine could start; one that failed turned a completed run into a failed one.
+test('a resume that cannot start leaves the run as it was: outcome, summary and script; its engine leaves no lock', TIMEOUT, async () => {
+  const p = project();
+  const cwd = join(p.work, 'going');
+  mkdirSync(cwd);
+  const launched = JSON.parse((await p.run(['run', p.script('x.js', `${META('first')}return 'value';`), '--cwd', cwd])).stdout);
+  await finished(launched);
+  assert.equal((await p.run(['summary', launched.runId, 'It worked.'])).code, 0);
+  const names = ['run.json', 'script.js', 'result.json', 'summary.json', 'state.json', 'end.txt', 'journal.jsonl'];
+  const files = () => Object.fromEntries(names.map((name) => [name, existsSync(join(launched.runDir, name)) ? readFileSync(join(launched.runDir, name), 'utf8') : null]));
+  const before = files();
+  const other = p.script('y.js', `${META('second')}return 'other';`);
+  const asBefore = async (what) => {
+    assert.deepEqual(files(), before, what);
+    const status = JSON.parse((await p.run(['status', launched.runId, '--json'])).stdout);
+    assert.equal(status.status, 'completed', what);
+    assert.equal(status.summary, 'It worked.', what);
+    assert.equal(status.engineAlive, false, what);
+    assert.equal((await p.run(['result', launched.runId])).stdout.trim(), 'value', what);
+    assert.equal(existsSync(join(launched.runDir, 'lock')), false, what);
+  };
+
+  // Refused by a check: nothing is written, the new script included.
+  const config = join(p.env.XDG_CONFIG_HOME, 'swarm', 'config.json');
+  const good = readFileSync(config, 'utf8');
+  writeFileSync(config, '{not json');
+  let out = await p.run(['resume', launched.runId, '--script', other]);
+  assert.equal(out.code, 1);
+  assert.match(out.stderr, /not valid JSON/);
+  await asBefore('a config error');
+  writeFileSync(config, good);
+
+  // No engine at all: its folder is gone.
+  rmSync(cwd, { recursive: true });
+  out = await p.run(['resume', launched.runId, '--script', other]);
+  assert.equal(out.code, 1);
+  assert.match(out.stderr, /going/);
+  assert.match(out.stderr, /The run is as it was before this resume/);
+  await asBefore('a folder that is gone');
+  mkdirSync(cwd);
+
+  // An engine that throws after taking the lock, before its watcher runs: an unreadable journal.
+  const journal = join(launched.runDir, 'journal.jsonl');
+  renameSync(journal, `${journal}.aside`);
+  mkdirSync(journal);
+  out = await p.run(['resume', launched.runId, '--script', other]);
+  assert.equal(out.code, 1);
+  assert.match(out.stderr, /the engine exited before it started/);
+  assert.match(out.stderr, /EISDIR/);
+  rmSync(journal, { recursive: true });
+  renameSync(`${journal}.aside`, journal);
+  await asBefore('an engine that threw');
+
+  const again = await finished(await resume(p, launched, '--script', other));
+  assert.equal(again.result.value, 'other');
+  assert.equal(JSON.parse((await p.run(['status', launched.runId, '--json'])).stdout).summary, null);
 });

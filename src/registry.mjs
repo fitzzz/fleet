@@ -6,6 +6,10 @@ import { configHome } from './state.mjs';
 
 const userDir = () => join(configHome(), 'swarm', 'workflows');
 
+// What `swarm run` reads as a script's path, never as a saved workflow's name. `-` is stdin.
+export const readsAsPath = (target) => target.includes('/') || target.endsWith('.js');
+const NOT_A_NAME = 'swarm run reads it as a file path or stdin, so it cannot run by name';
+
 // Lowest precedence first. Walks from the filesystem root down so the nearest directory wins;
 // at one level .herdr beats .claude because it is this tool's own.
 function searchDirs(cwd) {
@@ -36,6 +40,8 @@ export function listSaved(cwd) {
       const stem = basename(entry, '.js');
       try {
         const meta = checkScript(readFileSync(path, 'utf8'));
+        // Run by name it would be a file in the current folder, or another script there (the Companion runs by name too).
+        if (meta.name === '-' || readsAsPath(meta.name)) throw new Error(`meta.name "${meta.name}": ${NOT_A_NAME}; rename it`);
         good.set(meta.name, {
           name: meta.name,
           description: meta.description,
@@ -59,6 +65,7 @@ export function saveWorkflow(source, { name, project, cwd, force }) {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(target)) {
     throw new Error(`"${target}" cannot be a saved workflow name: use letters, digits, dot, dash and underscore. Pass --name.`);
   }
+  if (readsAsPath(target)) throw new Error(`"${target}" cannot be a saved workflow name: ${NOT_A_NAME}. Pass --name without .js.`);
   const dir = project ? join(cwd, '.herdr', 'workflows') : userDir();
   const path = join(dir, `${target}.js`);
   if (existsSync(path) && !force) throw new Error(`${path} exists; pass --force to overwrite it`);

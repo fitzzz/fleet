@@ -122,7 +122,8 @@ test('a blocked lead is retried until it can take the text', TIMEOUT, async () =
   assert.equal(JSON.parse((await p.run(['status', launched.runId, '--json'])).stdout).end.state, 'undelivered');
   writeFileSync(gate, 'go');
   await until(() => endsIn(input) === 1, 'the end message after unblocking');
-  await finished(launched);
+  // The lock goes with the outcome written, before the end message: its send is over once the launch has closed.
+  await launchClosed(engineOf(launched));
   assert.equal(JSON.parse((await p.run(['status', launched.runId, '--json'])).stdout).end.state, 'delivered');
   await hc(['kill', lead]);
 });
@@ -203,6 +204,40 @@ test('resuming sends a new end message for the new launch', TIMEOUT, async () =>
   const out = await p.run(['resume', launched.runId], { env: { HC_TERMINAL_ID: lead } });
   await finished(JSON.parse(out.stdout));
   await until(() => endsIn(input) === 2, 'second end message');
+  await hc(['kill', lead]);
+});
+
+// The end message waits as long as the lead sits at a dialog. The lock used to wait with it, so resume said
+// "Stop it first" and stop, the outcome written, did nothing.
+test('a lead still blocked when the run ends does not hold the run: a resume takes it, and only its end message is typed', TIMEOUT, async () => {
+  const p = project();
+  const input = p.scratch('lead.log');
+  const gate = p.scratch('unblock');
+  const lead = await startLead(p, [{ logInput: input }, { status: 'blocked', kind: 'permission' }, { waitFile: gate }, { status: 'idle' }]);
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(returns('x')))});`, [], { env: { HC_TERMINAL_ID: lead } });
+  const lock = join(launched.runDir, 'lock');
+  await until(() => existsSync(join(launched.runDir, 'result.json')) && !existsSync(lock), 'the lock to go with the outcome written', 20000);
+  const first = engineOf(launched);
+  assert.equal((await hcJson(['get', first])).state, 'live', 'the engine is still sending its end message');
+  const status = JSON.parse((await p.run(['status', launched.runId, '--json'])).stdout);
+  assert.equal(status.status, 'completed');
+  assert.equal(status.engineAlive, false);
+  assert.equal(status.end.state, 'undelivered');
+
+  const out = await p.run(['resume', launched.runId], { env: { HC_TERMINAL_ID: lead } });
+  assert.equal(out.code, 0, out.stderr);
+  const resumed = JSON.parse(out.stdout);
+  const again = await finished(resumed);
+  assert.equal(again.result.value, 'x');
+  assert.equal(again.state.agents[0].state, 'cached');
+  // The first launch gives up its send once the resume has taken the run.
+  await launchClosed(first);
+  writeFileSync(gate, 'go');
+  await until(() => endsIn(input) === 1, 'the end message of the resumed launch');
+  await launchClosed(engineOf(resumed));
+  await typedSoFar(lead, input);
+  assert.equal(endsIn(input), 1);
+  assert.equal(JSON.parse((await p.run(['status', launched.runId, '--json'])).stdout).end.state, 'delivered');
   await hc(['kill', lead]);
 });
 

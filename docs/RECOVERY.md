@@ -98,7 +98,7 @@ Claude Code's agents cannot die on their own, so these have no original.
   not end the run.
 - **Attempt numbers** go on across `swarm resume`, by agent index, so each launch keeps its own `attempt-<n>/`.
 - **Attention messages to the lead:** one sender per run. A message is dropped if it no longer holds when the lead can take text, what
-  remains goes as one message, and the sender stops when the run ends. `attention.txt` keeps them all. A send already inside
+  remains goes as one message, and the sender stops when the run ends. `attention.txt` keeps them all, with no lead too. A send already inside
   core's wait for a pause cannot be called back, so one can still land just after the run.
 
 ### A tool that hangs: the one case that does not mirror Claude Code

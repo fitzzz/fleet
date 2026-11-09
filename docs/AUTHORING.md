@@ -29,7 +29,8 @@ An `agent()` call with no `profile` and no `model` gets a default that swarm enf
 - **Effort is `medium`** whenever neither the call nor its profile sets one. No speed tier is set.
 
 `swarm run` says what it applied, in its JSON (`defaults.leadModel`, `defaults.agents`) and in the launch
-notice ("Agents default to: ..."); read it before you wait. Override per agent with `model`, `effort`,
+notice ("Agents default to: ..."); read it before you wait. `swarm resume` keeps the first launch's default
+even if you now run another model, since it is part of each such agent's cache key. Override per agent with `model`, `effort`,
 `runner` or `profile`, for example `{ model: 'haiku', effort: 'low' }` or
 `{ runner: 'codex', model: 'gpt-6.1-terra', effort: 'low' }`. The step-down map is `stepDown` in
 `~/.config/swarm/config.json`; `swarm profiles` prints it.
@@ -291,7 +292,7 @@ was recorded: its `result.json` becomes its result, and it is not paid for again
 `attempt-<n>/` folders stay as they were.
 
 While you are busy, attention messages wait. When you free up you get the ones that still hold, in one message,
-and none after the run has ended. `attention.txt` in the run folder has them all.
+and none after the run has ended. `attention.txt` in the run folder has them all, also for a run with no lead.
 
 ## Accounts
 
@@ -340,6 +341,10 @@ siblings stay cached. An agent that was cut off in flight re-runs without distur
 Calls that gave `null` or failed re-run, and so does what follows them in the lane. If the engine dies
 before those are done, the next resume still re-runs whatever is older than the new answer. To keep this
 working, make prompts a pure function of `args` and earlier results.
+
+A resume whose engine cannot start (its folder is gone, say) leaves the run as it was: its outcome,
+summary and script. A run whose end message is still waiting for you (at a dialog) can be resumed: the
+new launch takes over and sends its own.
 
 A key must not depend on timing, so run concurrent work through `parallel` and `pipeline`. These two
 shapes do not meet that, and re-run agents on resume even with nothing changed:
@@ -606,4 +611,4 @@ broken file never hides a good lower copy.
 
 `swarm save <id> --name N` keeps a run's script for later, rewriting `meta.name` if needed. It goes to
 your user directory, or to `.herdr/workflows` with `--project`, and refuses to overwrite without
-`--force`.
+`--force`. A name cannot end in `.js`: `swarm run x.js` reads a file path.
