@@ -37,15 +37,18 @@ const EFFORT_BARS = {
   max: { lit: 5, color: "#ff5c7a" },
   ultra: { lit: 5, colors: ["#4fd18b", "#4f9dff", "#a374ff", "#f2a93b", "#ff5c7a"] },
 };
-const BAR_H = 15;
+const BAR_H = 10; // a size down from 15, which looked too big (Fitz, 2026-11-09)
 const UNLIT = "38"; // 0.22 opacity, as a hex alpha
 // The vendor's icon. Claude: Herdr's own, as its sidebar draws it (not one-color, so image()). Codex: the
 // OpenAI mark (Fitz, 2026-11-07), openai.svg here, from Simple Icons 15.22.0 (npm simple-icons,
-// icons/openai.svg, CC0-1.0; 16.0.0 removed it). It is one colour, so svg(), in the row's text colour.
+// icons/openai.svg, CC0-1.0; 16.0.0 removed it). It is one colour, so svg(), in the
+// theme's foreground: white on dark, as OpenAI draws it (Fitz, 2026-11-09), not the model's grey.
 const VENDOR_ICON = { claude: { image: "icons/claude.svg" }, codex: { mark: "mods/swarm/openai.svg" } };
 const ICON_PX = 13;
-// The effort bars' own column, so every row's bars line up (Fitz, 2026-11-07): five 3 px bars, 1.6 px apart.
-const EFFORT_W = 22;
+// The effort bars' own column, so every row's bars line up (Fitz, 2026-11-07): five 2.5 px bars, 1.4 px apart.
+const EFFORT_W = 18;
+// The effort in short beside its bars, where the account's short name was (Fitz, 2026-11-09).
+const EFFORT_WORD = { minimal: "min", low: "low", medium: "med", high: "high", xhigh: "xhigh", max: "max", ultra: "ultra" };
 const REMOTE_FOLLOW_MS = 1500;
 // Without the "<machine>/" a remote id has here. Props are stored as given, on the tab's machine.
 const bare = (id) => id?.slice(id.indexOf("/") + 1);
@@ -95,13 +98,6 @@ const ago = (ms) => {
   if (s < 60) return `${s}s`;
   if (s < 3600) return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`;
   return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
-};
-// "codex:primary@example.com" -> "primary", "codex:kb@relfi.co+personal" -> "kb+personal": short, and
-// still telling apart two logins of one address. The vendor shows in the row's icon.
-const acct = (id) => {
-  const [local, domain = ""] = id.replace(/^[a-z]+:/, "").split("@");
-  const tag = domain.split("+")[1];
-  return tag ? `${local}+${tag}` : local;
 };
 // For a run with neither a lead's summary nor a report(): at most two short plain excerpts of the
 // value, from summary, answer or fix fields at the shallowest depth that has any, each led by where it
@@ -498,8 +494,13 @@ export default class Companion extends View {
     if (!a.effort) return col;
     if (!e) return col.items_center().tooltip(`effort: ${a.effort}`).child(div().truncate().text_color(t.dim).child(a.effort));
     const bars = [0, 1, 2, 3, 4].map((i) =>
-      div().w(3).h(BAR_H * (0.36 + 0.16 * i)).rounded(1.5).flex_none().bg(e.colors ? e.colors[i] : i < e.lit ? e.color : e.color + UNLIT));
-    return col.gap(1.6).items_end().tooltip(`effort: ${a.effort}`).children(bars);
+      div().w(2.5).h(BAR_H * (0.36 + 0.16 * i)).rounded(1.25).flex_none().bg(e.colors ? e.colors[i] : i < e.lit ? e.color : e.color + UNLIT));
+    return col.gap(1.4).items_end().tooltip(`effort: ${a.effort}`).children(bars);
+  }
+
+  // The effort's short word in its own column; an effort with no short word shows as given.
+  effortWord(t, a) {
+    return div().w(44).flex_none().truncate().text_color(t.muted).child(a.effort ? EFFORT_WORD[a.effort] ?? a.effort : "");
   }
 
   // The vendor's icon in place of its name, then the model. A custom runner keeps its name.
@@ -508,15 +509,15 @@ export default class Companion extends View {
     const text = `${icon ? "" : `${a.runner} `}${a.model ?? ""}`.trim();
     return h_flex().w(200).flex_none().gap(6).items_center().overflow_hidden()
       .when(Boolean(icon?.image), (el) => el.child(image(icon.image).w(ICON_PX).h(ICON_PX).flex_none()))
-      .when(Boolean(icon?.mark), (el) => el.child(svg(icon.mark).size(ICON_PX).flex_none().text_color(t.muted)))
+      .when(Boolean(icon?.mark), (el) => el.child(svg(icon.mark).size(ICON_PX).flex_none().text_color(t.foreground)))
       .child(div().flex_shrink(1).min_w(0).truncate().text_color(t.muted).child(text));
   }
 
-  // The account an agent runs on, the same way from start to end: agent-accounts' login in short,
-  // "native" for the vendor's own login, "–" before it starts. The full id shows on hover.
+  // The account an agent runs on, the same way from start to end: agent-accounts' full id
+  // ("claude:fitimb@gmail.com", Fitz 2026-11-09), "native" for the vendor's own login, "–" before it starts.
   account(t, a) {
-    const text = a.account ? acct(a.account) : a.startedAt ? "native" : "–";
-    return div().id(`acct-${a.index}`).w(150).flex_none().truncate()
+    const text = a.account ? a.account : a.startedAt ? "native" : "–";
+    return div().id(`acct-${a.index}`).w(230).flex_none().truncate()
       .text_color((a.moves ?? []).length ? t.working : a.account ? t.muted : t.dim)
       .when(Boolean(a.account), (el) => el.tooltip(a.account))
       .child(text);
@@ -528,7 +529,7 @@ export default class Companion extends View {
     const flag = s.logs.filter((l) => l.message.startsWith(`${a.label}: flagged:`)).at(-1);
     const why = [];
     if (blocked) why.push({ color: t.blocked, text: `${a.blockedKind ?? "waiting"}: ${a.statusMsg || "see its terminal"}. It waits for you; nothing times it out.` });
-    for (const m of a.moves ?? []) why.push({ color: t.working, text: `⇄ moved from ${acct(m.from)} to ${acct(m.to)}: ${m.reason}` });
+    for (const m of a.moves ?? []) why.push({ color: t.working, text: `⇄ moved from ${m.from} to ${m.to}: ${m.reason}` });
     if (flag) why.push({ color: t.working, text: `⚑ ${flag.message.slice(a.label.length + 2)}` });
     if (a.state === "failed" && a.error) why.push({ color: t.ansi1, text: a.error });
     // swarm waits 30 s for an error to clear; Retry starts the agent again now. A failed agent has
@@ -553,6 +554,7 @@ export default class Companion extends View {
       .child(div().w(80).flex_none().text_color(blocked ? t.blocked : a.state === "failed" ? t.ansi1 : t.dim).child(word))
       .child(this.runner(t, a))
       .child(this.effort(t, a))
+      .child(this.effortWord(t, a))
       .child(this.account(t, a))
       .when(showTier, (el) => el.child(this.tier(t, a)))
       .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(message ?? ""))
