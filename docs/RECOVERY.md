@@ -222,7 +222,10 @@ empty turn. The real test has to cover that.
   skip, retry or stop does not wait for one (inferred).
 - **Writer lock:** free means 10 clean reads of `/proc/locks` in a row, about 1 s, because one read can miss a held lock.
   Only the inode is compared: on btrfs `/proc/locks` shows the filesystem's device (seen here: `00:1d`) and `stat` a
-  subvolume's (`0:37`). An unreadable `/proc/locks` is flagged and the move goes on (inferred).
+  subvolume's (`0:37`). An unreadable `/proc/locks` is flagged and the move goes on (inferred). A lock still held after
+  30 s, or an old terminal still alive after its exit deadline, is flagged too, and the move resumes the same
+  conversation anyway (stated by Fitz, 2026-11-09). Starting a fresh conversation instead would avoid two writers but lose
+  the agent's context, and a clash needs Codex to hang for 30 s during a failover.
 - **Hook review:** only a line that starts with the count and the word "hook" counts, and not one quoted in the agent's own
   prompt. A phrase anywhere on the screen would match task text. The real prompt, captured on 2026-11-06 with a folder's
   own hook: "Hooks need review / 1 hook is new or changed." with "1. Review hooks 2. Trust all and continue 3. Continue
