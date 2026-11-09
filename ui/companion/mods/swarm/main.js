@@ -11,7 +11,7 @@
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { exec, readTextFile, watchFolder, panes, props, run, theme, settings, shared, setShared, nextCommand, notify } from "herdr";
+import { exec, readTextFile, watchFolder, panes, spaces, props, run, theme, settings, shared, setShared, nextCommand, notify } from "herdr";
 
 const FINAL = new Set(["completed", "failed", "killed"]);
 const spinner = (color, size = 11) => svg("mods/workspace-chrome/spinner.svg").size(size).flex_none().text_color(color).spin(900);
@@ -203,6 +203,18 @@ export default class Companion extends View {
   }
 
   // An agent's terminal, as this window can reach it.
+  // Where a run's lead lives, as Fitz reads it (2026-11-09): "<space> > <tab>", the tab only when its
+  // space has more than one, and an unnamed tab as "tab 2" (inferred). The terminal's own id when no
+  // pane on this screen shows it (inferred).
+  place(key, terminal) {
+    const address = this.address(key, terminal);
+    const pane = panes().find((p) => p.terminal === address);
+    const space = pane && spaces().find((sp) => sp.tabs.some((tab) => tab.id === pane.tab));
+    if (!space) return terminal;
+    const tab = space.tabs.find((tb) => tb.id === pane.tab);
+    return space.tabs.length > 1 ? `${space.name} > ${tab.named ? tab.name : `tab ${tab.index}`}` : space.name;
+  }
+
   address(key, terminal) {
     const machine = this.machine(key);
     return machine ? `${machine}/${terminal}` : terminal;
@@ -607,7 +619,8 @@ export default class Companion extends View {
     const elapsed = ago((s.endedAt ?? Date.now()) - (s.startedAt ?? Date.now()));
     const word = { running: "running", completed: "completed", failed: "failed", killed: "stopped" }[s.status] ?? s.status;
     const color = { running: t.working, completed: t.done, failed: t.ansi1, killed: t.dim }[s.status] ?? t.dim;
-    const who = reg?.by === "you" ? `started by you${s.lead ? `, reports to ${s.lead}` : ""}` : s.lead ? `started by ${s.lead}` : "started outside Herdr";
+    const lead = s.lead && this.place(id, s.lead);
+    const who = reg?.by === "you" ? `started by you${lead ? `, reports to ${lead}` : ""}` : lead ? `started by ${lead}` : "started outside Herdr";
     const tally = [
       c.running ? `${c.running} working` : null,
       c.done ? `${c.done} done` : null,

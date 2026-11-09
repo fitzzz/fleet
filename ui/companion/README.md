@@ -59,7 +59,7 @@ for it (Fitz, 2026-11-06: too much at the top). If you are looking at another ta
 notification also appears: "Workflow started: review-and-fix, t1 started it in my-project › fix
 bugs". Clicking it takes you there. There is no dialog.
 
-**While it runs:** the header reads `name · running · 3m 12s · started by t1 · 4 working · 1 done`.
+**While it runs:** the header reads `name · running · 3m 12s · started by swarm > some-fix · 4 working · 1 done`. "Started by" names the lead's Herdr space, then its tab when the space has more than one (an unnamed tab reads "tab 2"); a lead no pane shows keeps its terminal id.
 Click anywhere on a run's header row to hide what is under it, and again to show it; the row's buttons
 (Diagnostics, Agents, Stop, Resume, Re-run, Dismiss) do only their own job. The pane's text is the size of your
 terminals' text (Herdr's `font_size`, which zoom scales for both), the run name in regular weight, in the yellow of

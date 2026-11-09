@@ -368,3 +368,23 @@ test('swarm bar: a new run that ended before the bar first saw it still gets its
   assert.ok(actions.some((a) => a.name === 'pane.split' && a.args.pane === 'zen/p1'));
   assert.deepEqual(bar.shownRuns().map((r) => r.key), ['zen/new1']);
 });
+
+// Fitz, 2026-11-09: "started by t17" says nothing; he reads the lead's place as "<space> > <tab>".
+test('companion: the lead shows as its space, and its tab when the space has more than one', async () => {
+  let tabs = [{ id: 'tabA', name: 'some-fix', named: true, index: 1 }, { id: 'tabB', name: '2', named: false, index: 2 }];
+  let terminal = 't17';
+  const { settle, shown } = companionFor({
+    exec: statusExec(() => runStatus({ lead: 't17' })),
+    readTextFile: async () => JSON.stringify({ status: 'completed', value: 'v', report: 'Done.', failures: [], usage: { agents: 1 } }),
+    spaces: () => [{ name: 'swarm', tabs }],
+    panes: () => [{ pane: 'p1', tab: 'tabA', terminal }],
+  });
+  await settle();
+  assert.match(shown(), /started by swarm > some-fix/);
+  tabs = [{ id: 'tabA', name: '1', named: false, index: 1 }, { id: 'tabB', name: '2', named: false, index: 2 }];
+  assert.match(shown(), /started by swarm > tab 1/);
+  tabs = [{ id: 'tabA', name: '1', named: false, index: 1 }];
+  assert.match(shown(), /started by swarm(?! >)/);
+  terminal = 't99';
+  assert.match(shown(), /started by t17/, 'a lead no pane shows keeps its terminal id');
+});
