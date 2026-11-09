@@ -14,10 +14,8 @@ import { v_flex, h_flex } from "gpui-base";
 import { exec, readTextFile, watchFolder, panes, spaces, props, run, theme, settings, shared, setShared, nextCommand, notify } from "herdr";
 
 const FINAL = new Set(["completed", "failed", "killed"]);
-const spinner = (color, size = 11) => svg("mods/workspace-chrome/spinner.svg").size(size).flex_none().text_color(color).spin(900);
-// The done mark, drawn at the spinner's size beside it rather than as a smaller text ✓ (Fitz, 2026-11-09). Its own
-// file: the shared check.svg has wide margins, so its tick drew smaller than the spinner's ring.
-const check = (color, size = 11) => svg("mods/swarm/check.svg").size(size).flex_none().text_color(color);
+// A tad smaller than the text, to sit beside the text ✓ (Fitz, 2026-11-09).
+const spinner = (color, size = 10) => svg("mods/workspace-chrome/spinner.svg").size(size).flex_none().text_color(color).spin(900);
 const LIVE_ROW = new Set(["starting", "working", "blocked", "error", "limit"]);
 const ENDED_ROW = new Set(["returned", "done", "cached"]);
 // An agent that will not move again. A phase whose agents are all here folds by itself.
@@ -53,8 +51,7 @@ const REMOTE_FOLLOW_MS = 1500;
 const bare = (id) => id?.slice(id.indexOf("/") + 1);
 const MAX_PX = 460;
 // A row's status mark (✓, spinner, ✗) and the text after it: half the old gap (Fitz, 2026-11-09), then a little
-// more once the ✓ became the spinner-sized icon, so it does not hug the text (Fitz, 2026-11-09). The box fits the
-// 12 px header spinner.
+// more so it does not hug the text (Fitz, 2026-11-09). The box fits the header spinner.
 const MARK_W = 12;
 const MARK_GAP = 5;
 // Fewest pane resizes (Fitz, 2026-11-07): one terminal shown in two windows of different widths takes the
@@ -468,7 +465,7 @@ export default class Companion extends View {
     if (state === "working" || state === "starting") return g.child(spinner(t.working));
     if (state === "blocked") return g.text_color(t.blocked).font_bold().child("!");
     if (state === "error" || state === "limit") return g.text_color(t.working).child("◌");
-    if (ENDED_ROW.has(state)) return g.child(check(t.done));
+    if (ENDED_ROW.has(state)) return g.text_color(t.done).child("✓");
     if (state === "failed") return g.text_color(t.ansi1).child("✗");
     if (state === "skipped" || state === "stopped") return g.text_color(t.dim).child("–");
     return g.text_color(t.dim).child("·");
@@ -610,7 +607,7 @@ export default class Companion extends View {
           .child(h_flex().flex_none().gap(MARK_GAP).items_center()
             .child(div().w(MARK_W).flex_none().flex().items_center().text_color(state === "done" ? t.done : state === "running" ? t.working : t.dim)
               // The running phase's ▸ at the marks' size, so it reads beside them (Fitz, 2026-11-09).
-              .child(state === "done" ? check(t.done) : state === "running" ? svg("mods/swarm/caret.svg").size(10).flex_none().text_color(t.working) : state === "cut" ? "■" : "○"))
+              .child(state === "done" ? "✓" : state === "running" ? svg("mods/swarm/caret.svg").size(10).flex_none().text_color(t.working) : state === "cut" ? "■" : "○"))
             .child(div().flex_none().font_semibold().text_color(state === "pending" ? t.dim : t.foreground).child(title || "(no phase)")))
           .when(rows.length > 0, (el) => el.child(div().flex_none().text_color(t.dim).child(`${done}/${rows.length}`)))
           .when(failed > 0, (el) => el.child(div().flex_none().text_color(t.dim).child("·")).child(div().flex_none().text_color(t.ansi1).child(`${failed} failed`)))
@@ -665,7 +662,7 @@ export default class Companion extends View {
         cx.notify();
       })
       .child(h_flex().flex_1().min_w(0).gap(MARK_GAP).items_center()
-        .child(div().w(MARK_W).flex_none().text_color(color).child(s.status === "running" ? spinner(color, 12) : s.status === "completed" ? check(color, 12) : s.status === "failed" ? "✗" : "■"))
+        .child(div().w(MARK_W).flex_none().text_color(color).child(s.status === "running" ? spinner(color, 11) : s.status === "completed" ? "✓" : s.status === "failed" ? "✗" : "■"))
         .child(h_flex().flex_1().min_w(0).gap(6).items_center().overflow_hidden().children(dotted(t, parts))))
       .when(c.blocked > 0, (el) => el.child(div().flex_none().px(8).h(20 * this.k).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(11.5 * this.k).font_semibold().text_color(t.blocked).child(`${c.blocked} needs you`)))
       .when(Boolean(s.notice), (el) => el.child(this.button(t, `notice-${id}`, this.noticeShown(id) ? "Hide Diagnostics" : "Diagnostics", null, (cx) => { this.noticeOpen[id] = !this.noticeShown(id); cx.notify(); })))
