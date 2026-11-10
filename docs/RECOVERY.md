@@ -292,6 +292,49 @@ Automatic rotation was disabled by Fitz on 2026-10-28 for the refresh service (`
 only its own agents, and only under a plan given for that run. Bahamut needs no change: swarm only calls the CLI.
 `swarm` finds it at `SWARM_AGENT_ACCOUNTS`, else `agent-accounts` on `PATH`.
 
+## On the proxy's pool (D66)
+
+With `"accounts": "pool"` agents run as the bare vendor program, which reaches CLIProxyAPI through its own settings,
+and each provider's pool counts as one account (`<provider>:native` inside swarm). Evidence:
+`~/.local/share/agent-work/bahamut-cliproxy-migration-plan-20261110/swarm-evidence/` (real sessions through the
+proxy, and fixtures through an isolated proxy with two fake API-key upstreams, not live OAuth quota).
+
+### What a limit looks like through the proxy
+
+| Vendor | Seen | Not seen, so inferred or unknown |
+|---|---|---|
+| Proxy, HTTP | First 429 forwards the last upstream's body (Claude `rate_limit_error`; Codex `usage_limit_reached` with `resets_at`). While every account cools: Claude `rate_limit_error` "All credentials for model M are cooling down (...) (reset after 2m8s)", Codex `code: model_cooldown`, `reset_seconds`. `Retry-After` 128 and 120, not always the upstream's own | Live OAuth quota through the proxy |
+| Claude session `.jsonl` | Each 429 retry is a `system`/`api_error` row: `error.status: 429`, the body in `error.message`, `rateLimits: null`, `retryAttempt` of `maxRetries: 10`; delays 31 s, 20 s, so `Retry-After` is not honoured. These rows are transcript growth, so no stall | The row after the tenth retry. Native limit rows are `isApiErrorMessage`, `error: "rate_limit"`, `apiErrorStatus: 429` (all ~280 real ones); swarm takes that row as the limit, and on the pool also one with `apiErrorStatus: 429` or the proxy's "cooling down" words, whatever its `error`. Its text is unknown, so a reset is read from "reset after", else from the last retry row's |
+| Codex rollout | Normal turns: every `rate_limits` field null (no rate-limit headers through the proxy), so neither `rate_limit_reached_type` nor a window at 100% ever fires. Natively, a usage limit ends the turn with `task_complete.error` `{message: "You’ve hit your usage limit. ... try again at Nov 4th, 2026 7:56 PM.", codex_error_info: "usage_limit_exceeded"}` (18 real rows); `codex exec` through the proxy printed the same message for the forwarded `usage_limit_reached` body | No rollout through the proxy was kept (the fixture ran `--ephemeral`). What Codex writes for `model_cooldown`, a 429 that is not `usage_limit_reached`, is unknown: swarm also takes a turn error with `http_status_code` 429 in its `codex_error_info`, "429 Too Many Requests" or the proxy's words in its message, as a limit |
+
+Model, tokens and tool tracking read the real proxy sessions (`claude-normal.jsonl`, `codex-normal.jsonl`) the same
+as native ones: model, output and context tokens, tool calls opened and closed. One difference: the proxy session's
+`thread_settings_applied` has no `service_tier` (native ones always do), so a Codex agent asking for a tier shows
+`T → ?` until Codex reports one. Whether Codex sends a tier to a custom provider at all is not known.
+
+These pool-only readings are switched on only for a run on the pool, so a run on agent-accounts reads transcripts
+exactly as before.
+
+### Waiting
+
+On a limit swarm runs the status command (default `~/Bahamut/bin/cliproxy-pool-status --json`, schema 1), once per
+limit, with no `--model`: `providers` then counts only what stops a whole account, and `models[<id>]` adds a
+model's own cooldowns. With `--model` its `models` is empty. The model is the one the transcript says ran, since the
+status keys full ids and an agent may ask for `haiku`.
+
+1. Live and that provider used up: wait until its `earliest_reset`, for every agent of the provider.
+2. Live and only this model used up: wait until the model's `earliest_reset`, for agents of that model only.
+3. Live and an account usable: wait the margin (30 s), or the transcript's reset, and try again.
+4. Not live (`error: pool_status_unavailable`, or reachable with stale quota readings), or used up with no reset,
+   or the command failed (nonzero exit, not JSON, another schema, no answer in 30 s): the transcript's reset; else,
+   when the status was not live, its `retry_after_seconds`; else nothing is known and the agent gives `null`
+   (`usage limit: no account left and no known reset`), logged with why.
+
+Every wait goes through the same rule as accounts: under 24 h, at most two waits of each kind per provider and
+model, shared by the agents that wait, state `limit`, the lead told once. Then the same conversation resumes with
+"Your session stopped at a usage limit and waited for it to reset. ..."; same attempt, none of the budget. A login
+rejected on the pool (`authentication_failed`) is not waited for, as before.
+
 ## Sol ultrafast: settled
 
 Stated by Fitz on 2026-11-06: ultrafast needs a `promax` Codex account, such as `codex:krisblaku@gmail.com`. So a plan for

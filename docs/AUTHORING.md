@@ -211,7 +211,9 @@ A `readOnly` agent takes none of that folder's hooks and no MCP servers at all.
 
 **Folders Claude has never seen.** Claude Code asks "Is this a project you created or one you trust?" in a folder
 that neither it nor a folder above it was trusted in. On this machine your home folder is trusted, and agent-accounts trusts each
-agent's folder before it starts, so swarm agents have not met it; an agent started some other way could.
+agent's folder before it starts, so swarm agents have not met it; an agent started some other way could. On the
+proxy's pool agent-accounts does not run, so only the trusted home folder covers them: a Claude agent in a folder
+outside your home, such as one under `/tmp`, could be asked.
 Claude Code then asks about each MCP server from a `.mcp.json` in the working folder or any folder above it
 ("New MCP server found in this project"), and nobody answers. swarm declines those servers for every Claude agent,
 with no prompt, read from those files at each start: they run outside any sandbox, and a folder's own
@@ -395,6 +397,46 @@ could not start on any account (<a>, <b>): <reason>`. With no account left, agen
 such waits a run for each kind of reset), you are told once, and they carry on from the start of the
 plan. With no known reset under 24 h, `agent()` gives `null`. `swarm status` and `state.json` show each
 agent's `account` and `moves`. The lead is never moved.
+
+### On the proxy's pool
+
+With `"accounts": "pool"` in `config.json`, a local proxy (CLIProxyAPI) picks the account for each request, and
+swarm never calls agent-accounts: no list read, no `agent-accounts run`, no `AGENT_ACCOUNTS_*` variables, for agents,
+restarts, nudges and Codex's MCP listing alike. Each agent runs as the bare `claude` or `codex`, whose own settings
+point at the proxy; swarm holds no key and no URL. The default, `"agent-accounts"` or no `accounts` key, is
+everything above, unchanged. A value that is neither, nor a plan, is refused when the config is read.
+
+```json
+{"accounts": "pool"}
+```
+
+Two optional paths go under `pool`, as absolute paths: `statusCommand`, the pool's status command (default
+`$HOME/Bahamut/bin/cliproxy-pool-status`), and `codexWorktreeRoots`, the file of repositories whose linked worktrees
+Codex agents may write git metadata in (default `$HOME/Bahamut/experiences/cliproxy/codex-worktree-roots.json`).
+
+- **Named accounts are ignored, never refused.** `--accounts`, a plan in the config and `agent(prompt, { accounts })`
+  each give one `flagged:` log line, since the proxy cannot pin an account. A plan you named is kept in `run.json`,
+  so a resume back on agent-accounts uses it again.
+- **What shows.** The launch notice says `Accounts: claude and codex on the pool, which picks the account for each
+  request`. The panel's account column is blank (not `native`), and `state.json` has `accountSource: "pool"`.
+- **A usage limit.** Each provider's pool counts as one account. On a limit, swarm runs the status command once
+  (`--json`, no `--model`) and, if it is live and says that provider, or only this agent's model, is used up,
+  waits in state `limit` until its earliest reset, then resumes the same conversation with "Your session stopped at
+  a usage limit and waited for it to reset. Continue where you left off, and deliver your result with the same
+  command." Same attempt, no budget used. The caps are those above: 24 h, two waits of each kind per provider
+  and model. A status that says an account can serve waits one margin (30 s) and tries again, so a limit that
+  keeps coming back ends after two waits. A status that is not live (the proxy could not be reached, or its quota
+  readings are stale) is not taken as used up: swarm waits for the reset the agent's transcript gave, else for the
+  status's `retry_after_seconds`. A status command that fails does the same with the transcript's reset. With no
+  time anywhere, the agent gives `null` as it would on a native login, and the log says why.
+- **Codex in a linked worktree.** A Codex agent whose folder is a linked worktree of a repository listed in
+  `codexWorktreeRoots` (`git rev-parse --git-common-dir` must be exactly a listed `git_common_dirs` entry) gets
+  `--add-dir <that worktree's own metadata folder>`, `<common dir>/worktrees/<name>`, so it can commit. Only a
+  workspace-write start or resume: never readOnly, `permissions: 'bypass'`, another `sandbox`, a runner whose
+  command line picks a profile or permissions, or a folder whose Codex config sets `default_permissions`. A missing or
+  unreadable roots file means no grants, said once in the log.
+- **Folder trust.** Codex is trusted per session as before. Claude agents get nothing new: on this machine your
+  home folder is trusted, so folders under it do not ask.
 
 ## Helpers
 

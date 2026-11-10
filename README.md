@@ -96,7 +96,9 @@ for `stallMs` (default 10 minutes, `agent(prompt, {stallMs})` or `SWARM_STALL_MS
 tool in flight is restarted, and so is one whose tool has done nothing for `toolStallMs` (default 30 minutes,
 `SWARM_TOOL_STALL_MS`, 0 for off; a tool that prints or computes keeps it open). One whose terminal ends is resumed. All of it
 up to 6 attempts. With `--accounts`, one
-that hits a usage limit is resumed on the next account in the plan, without the script seeing it.
+that hits a usage limit is resumed on the next account in the plan, without the script seeing it. With
+`{"accounts": "pool"}` in `config.json`, agents skip agent-accounts and run on a local proxy's pool of accounts
+(CLIProxyAPI), and one at a limit waits for the pool's reset (D66).
 [docs/RECOVERY.md](docs/RECOVERY.md) has the rules.
 
 Run `swarm --help` for every command, `swarm <command> --help` for one command's options, and [docs/AUTHORING.md](docs/AUTHORING.md) for the script API,

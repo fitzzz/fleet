@@ -46,7 +46,10 @@ after about 2 minutes, by swarm after 5; a `state="permission-ended"` notice the
 
 **Accounts.** Agents run on agent-accounts by default: its default account per provider, then its other
 enabled ones, so a usage limit moves an agent on by itself. `--accounts` overrides that per provider, and `agent(prompt, { accounts: ['a@x.com', ...] })` gives one agent
-its own list, primary first, which it starts and moves within.
+its own list, primary first, which it starts and moves within. With `"accounts": "pool"` in
+`~/.config/swarm/config.json`, a local proxy picks the account per request instead: agent-accounts is never called,
+named accounts are ignored with a `flagged:` log line (do not treat that as an error), and an agent at a usage
+limit waits for the pool's reset and carries on (see Accounts in `swarm --skill`).
 
 **Models.** An `agent()` with no `model` or `profile` gets a default that swarm enforces. A
 `claude-fable-5-2` lead gets `claude-opus-5-5` agents, a `gpt-6-astra` lead gets `gpt-6.1-sol`, any other
