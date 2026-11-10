@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { FAKE, META, engineOf, finished, hc, hcJson, hcWrapper, launch, launchClosed, agentTerminals, endsIn, project, promptFor, readJournal, readState, returns, sleep, startLead, turn, typedSoFar, until } from './harness.mjs';
@@ -381,6 +381,29 @@ test('--keep-agents leaves the terminal live after the run; a stop right after l
   const stopped = await p.run(['stop', quick.runId, '--json']);
   assert.equal(JSON.parse(stopped.stdout).status, 'killed');
   assert.deepEqual(await agentTerminals(quick.runId), []);
+});
+
+// A command that delivers for its agent marks the result final, so the agent's own later return cannot replace it (D67).
+test('swarm return --final stands for its attempt; without it a later return still replaces the earlier one', TIMEOUT, async () => {
+  const p = project();
+  const runDir = p.scratch('run');
+  const call = (n) => join(runDir, 'agents', String(n));
+  const ret = (n, attempt, text, ...flags) => p.run(['return', ...flags], { input: text, env: { SWARM_RUN_DIR: runDir, SWARM_CALL: String(n), SWARM_ATTEMPT: String(attempt) } });
+  const stored = (n) => JSON.parse(readFileSync(join(call(n), 'result.json'), 'utf8'));
+  for (const n of [0, 1]) mkdirSync(call(n), { recursive: true });
+
+  assert.equal((await ret(0, 1, 'from the command', '--final')).code, 0);
+  const again = await ret(0, 1, 'by hand');
+  assert.equal(again.code, 1);
+  assert.match(again.stderr, /A final result is already recorded for this attempt, and it stands/);
+  assert.deepEqual(stored(0), { attempt: 1, kind: 'text', value: 'from the command', final: true });
+  // A new attempt starts clean.
+  assert.equal((await ret(0, 2, 'next attempt')).code, 0);
+  assert.deepEqual(stored(0), { attempt: 2, kind: 'text', value: 'next attempt' });
+
+  assert.equal((await ret(1, 1, 'first')).code, 0);
+  assert.equal((await ret(1, 1, 'second')).code, 0);
+  assert.equal(stored(1).value, 'second');
 });
 
 test('swarm return outside a worker explains itself', TIMEOUT, async () => {

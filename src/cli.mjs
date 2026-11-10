@@ -66,7 +66,13 @@ const SPECS = {
   retry: { args: '<runId> <index>', positionals: 2, about: 'restart that agent, with the same key' },
   approve: { args: '<runId> <index>', positionals: 2, about: 'answer Yes, once, to the permission prompt that agent waits on', options: { json: JSON_OUT } },
   deny: { args: '<runId> <index> [reason]', positionals: [2, Infinity], about: 'answer No; the reason goes to the agent, which does it another way', options: { json: JSON_OUT } },
-  return: { about: 'only from a workflow agent: deliver the result, on stdin', options: { json: { type: 'boolean', about: 'the result is a JSON object (an agent with a schema must use it)' } } },
+  return: {
+    about: 'only from a workflow agent: deliver the result, on stdin',
+    options: {
+      json: { type: 'boolean', about: 'the result is a JSON object (an agent with a schema must use it)' },
+      final: { type: 'boolean', about: 'nothing returned after this in the same attempt replaces it; a later return is refused' },
+    },
+  },
   helper: {
     about: 'only from a workflow agent given helpers: question on stdin, answer on stdout',
     options: { effort: { type: 'string', value: 'E', about: `the helper's effort: ${EFFORTS.claude.join(', ')} (default: the script's, else medium)` } },
@@ -899,9 +905,16 @@ function cmdReturn(argv) {
   if (!runDir || !call || !attempt) fail('swarm return works only from inside a workflow agent (SWARM_RUN_DIR, SWARM_CALL and SWARM_ATTEMPT are not set)');
   const dir = join(runDir, 'agents', call);
   const schema = readJson(join(dir, 'schema.json'));
+  // A final return stands for its attempt (D67): a command that delivers for the agent can mark its result so the agent's own
+  // later return, by mistake or by hand, cannot replace it. Without --final a later valid return still replaces an earlier one.
+  const resultPath = join(dir, 'result.json');
+  const prior = readJson(resultPath);
+  if (prior?.final && prior.attempt === Number(attempt)) {
+    fail('A final result is already recorded for this attempt, and it stands. This return was not recorded. Stop now.');
+  }
   const input = readFileSync(0, 'utf8');
   const write = (kind, value) => {
-    writeJsonAtomic(join(dir, 'result.json'), { attempt: Number(attempt), kind, value });
+    writeJsonAtomic(resultPath, { attempt: Number(attempt), kind, value, ...(o.final ? { final: true } : {}) });
     process.stdout.write('Result recorded. You can stop now.\n');
   };
 
