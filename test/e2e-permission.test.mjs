@@ -1,7 +1,7 @@
 // Permission prompts (D56): the lead answers with swarm approve or deny, swarm refuses one nobody answers, and a late
 // answer fails cleanly. The fake agent draws and answers the prompts as the real Claude Code and Codex do.
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { META, finished, launch, project, promptFor, readLines, readState, until } from './harness.mjs';
@@ -12,9 +12,9 @@ const COMMAND = 'OUT="$PWD/probe-out" && mkdir -p "$OUT" && rm -f "$OUT"/*';
 const REASON = 'Dangerous rm operation on possibly-empty variable path';
 
 // An agent that asks once, then returns what the prompt's outcome was.
-function asking(p, vendor, extra = {}) {
+function asking(p, vendor, extra = {}, after = []) {
   const log = p.scratch(`outcome-${vendor}.jsonl`);
-  const steps = [{ status: 'idle' }, { status: 'working' }, { permission: { vendor, command: COMMAND, reason: REASON, logTo: log, ...extra } }, { return: 'carried on' }, { status: 'done' }];
+  const steps = [{ status: 'idle' }, { status: 'working' }, { permission: { vendor, command: COMMAND, reason: REASON, logTo: log, ...extra } }, ...after, { return: 'carried on' }, { status: 'done' }];
   const source = `${META()}return await agent(${lit(promptFor(steps))}, ${lit({ profile: vendor === 'claude' ? 'cl' : 'cx', label: 'asker' })});`;
   return { log, source };
 }
@@ -86,11 +86,14 @@ for (const vendor of ['claude', 'codex']) {
 
 test('claude: when Claude Code refuses it by itself first, the lead is told plainly and a late approve fails saying so', TIMEOUT, async () => {
   const p = project({ vendors: true });
-  const { log, source } = asking(p, 'claude', { autoBlockMs: 1500 });
+  // The agent waits after the refusal, so the run is still going when the late approve arrives.
+  const gate = p.scratch('gate');
+  const { log, source } = asking(p, 'claude', { autoBlockMs: 1500 }, [{ waitFile: gate }]);
   const launched = await launch(p, source);
   await pending(launched);
   await until(() => readState(launched.runDir)?.agents[0]?.lastPermission, 'the prompt to end');
   const late = await p.run(['approve', launched.runId, '0']);
+  writeFileSync(gate, 'go');
   assert.notEqual(late.code, 0);
   assert.match(late.stderr, /not waiting on a permission prompt any more: Claude Code refused it by itself after 2 s with no answer/);
   const { result } = await finished(launched);
