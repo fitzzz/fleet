@@ -70,19 +70,42 @@ const MARK_W = 12;
 // An agent's label column. 140 px cut a quarter of real labels (Fitz, 2026-11-10: "should get a little more
 // space"); 200 px holds 28 characters at 12 px, 97% of the 779 labels in this machine's runs (width inferred).
 const LABEL_W = 200;
-// Wider when a run has a longer label: the column fits its longest one (Fitz, 2026-11-10). The font is monospaced, so a
-// character is 0.6 of the text size (JetBrains Mono's advance; inferred for other fonts). A helper's label shares its
-// column with its "└─" branch and the gap after it. Kept per run as read, so it is worked out once per change.
+// Each column of a run's agent rows is as wide as its widest value in that run, and the row's gap follows it (Fitz,
+// 2026-11-10: "take up the space needed, then 1 more empty space, then the next column"); the label column is 200 px at
+// least. The font is monospaced, so a character is 0.6 of the text size (JetBrains Mono's advance; inferred for other
+// fonts). A helper's label shares its column with its "└─" branch and the gap after it. The time column is sized by the
+// longest time's form (45s, 12m 34s, 17h 03m 47s), so a ticking clock does not move the columns every second.
+// Worked out once per run as read.
 const CHAR_EM = 0.6;
-const labelWidths = new WeakMap();
-const labelWidth = (s, fontPx) => {
-  const known = labelWidths.get(s);
-  if (known?.fontPx === fontPx) return known.w;
+const columnWidths = new WeakMap();
+const columns = (s, fontPx) => {
+  const known = columnWidths.get(s);
+  if (known?.fontPx === fontPx) return known;
   const ch = CHAR_EM * fontPx;
-  const need = Math.max(0, ...s.agents.map((a) => (a.parent != null ? (a.label.length - a.label.lastIndexOf("/") - 1 + 2) * ch + MARK_GAP : a.label.length * ch)));
-  const w = Math.max(LABEL_W, Math.ceil(need) + 2);
-  labelWidths.set(s, { fontPx, w });
-  return w;
+  const widest = (text) => Math.ceil(Math.max(0, ...s.agents.map((a) => String(text(a) ?? "").length)) * ch) + 2;
+  const longest = Math.max(0, ...s.agents.filter((a) => a.startedAt).map((a) => (a.endedAt ?? (FINAL.has(s.status) ? s.endedAt : null) ?? Date.now()) - (a.firstStartedAt ?? a.startedAt)));
+  const widths = {
+    fontPx,
+    label: Math.max(LABEL_W, Math.ceil(Math.max(0, ...s.agents.map((a) => (a.parent != null ? (a.label.length - a.label.lastIndexOf("/") - 1 + 2) * ch + MARK_GAP : a.label.length * ch)))) + 2),
+    word: widest(stateWord),
+    model: widest((a) => (VENDOR_ICON[a.runnerKind ?? a.runner] ? shortModel(a.model ?? "") : `${a.runner} ${a.model ?? ""}`.trim())) + ICON_PX + 6,
+    effortWord: widest((a) => (a.effort ? EFFORT_WORD[a.effort] ?? a.effort : "")),
+    account: widest(accountText),
+    tier: widest(tierText),
+    tokens: widest((a) => tokenText(a.tokens)),
+    time: Math.ceil((longest >= 3600000 ? 11 : longest >= 60000 ? 7 : 3) * ch) + 2,
+  };
+  columnWidths.set(s, widths);
+  return widths;
+};
+// What an agent's state, account and tier columns say. An account not known yet is left blank (Fitz, 2026-11-10).
+const stateWord = (a) => (a.state === "blocked" ? "needs you" : a.state === "returned" || a.state === "cached" ? "done" : a.state);
+const accountText = (a) => (a.account ? a.account : a.startedAt ? "native" : "");
+// Shown only when a tier was asked for, or Codex applied one other than its standard; null otherwise.
+const tierText = (a) => {
+  if (!(a.tier || (a.tierApplied && a.tierApplied !== "standard"))) return null;
+  const text = !a.tier ? `– → ${a.tierApplied}` : !a.tierApplied ? `${a.tier} → ?` : a.tier === a.tierApplied ? a.tier : `${a.tier} → ${a.tierApplied}`;
+  return a.tier && a.tierApplied && a.tier !== a.tierApplied ? `⚑ ${text}` : text;
 };
 const MARK_GAP = 5;
 // The text ✓ a tad bigger than the row's text, to match the spinner, centred in the mark's box (Fitz, 2026-11-09).
@@ -581,16 +604,14 @@ export default class Companion extends View {
     return g.text_color(t.dim).child("·");
   }
 
-  // Shown only when a tier was asked for, or Codex applied one other than its standard.
   tierShown(a) {
-    return Boolean(a.tier || (a.tierApplied && a.tierApplied !== "standard"));
+    return tierText(a) !== null;
   }
 
-  tier(t, a) {
-    if (!this.tierShown(a)) return div().w(170).flex_none();
-    const text = !a.tier ? `– → ${a.tierApplied}` : !a.tierApplied ? `${a.tier} → ?` : a.tier === a.tierApplied ? a.tier : `${a.tier} → ${a.tierApplied}`;
-    const dropped = a.tier && a.tierApplied && a.tier !== a.tierApplied;
-    return div().w(170).flex_none().truncate().text_color(dropped ? t.working : a.tier ? t.muted : t.dim).child(dropped ? `⚑ ${text}` : text);
+  tier(t, a, w) {
+    const text = tierText(a);
+    if (text === null) return div().w(w).flex_none();
+    return div().w(w).flex_none().truncate().text_color(text.startsWith("⚑") ? t.working : a.tier ? t.muted : t.dim).child(text);
   }
 
   // Five rounded bars rising from 36% to 100% of the height, drawn as the panel's own elements so they
@@ -607,15 +628,15 @@ export default class Companion extends View {
   }
 
   // The effort's short word in its own column; an effort with no short word shows as given.
-  effortWord(t, a) {
-    return div().w(44).flex_none().truncate().text_color(t.muted).child(a.effort ? EFFORT_WORD[a.effort] ?? a.effort : "");
+  effortWord(t, a, w) {
+    return div().w(w).flex_none().truncate().text_color(t.muted).child(a.effort ? EFFORT_WORD[a.effort] ?? a.effort : "");
   }
 
   // The vendor's icon in place of its name, then the model. A custom runner keeps its name.
-  runner(t, a) {
+  runner(t, a, w) {
     const icon = VENDOR_ICON[a.runnerKind ?? a.runner];
     const text = icon ? shortModel(a.model ?? "") : `${a.runner} ${a.model ?? ""}`.trim();
-    return h_flex().id(`model-${a.index}`).w(130).flex_none().gap(6).items_center().overflow_hidden()
+    return h_flex().id(`model-${a.index}`).w(w).flex_none().gap(6).items_center().overflow_hidden()
       .when(Boolean(icon && a.model), (el) => el.tooltip(a.model))
       .when(Boolean(icon?.image), (el) => el.child(image(icon.image).w(ICON_PX).h(ICON_PX).flex_none()))
       .when(Boolean(icon?.mark), (el) => el.child(svg(icon.mark).size(ICON_PX).flex_none().text_color(t.foreground)))
@@ -623,10 +644,10 @@ export default class Companion extends View {
   }
 
   // The account an agent runs on, the same way from start to end: agent-accounts' full id
-  // ("claude:fitimb@gmail.com", Fitz 2026-11-09), "native" for the vendor's own login, "–" before it starts.
-  account(t, a) {
-    const text = a.account ? a.account : a.startedAt ? "native" : "–";
-    return div().id(`acct-${a.index}`).w(230).flex_none().truncate()
+  // ("claude:fitimb@gmail.com", Fitz 2026-11-09), "native" for the vendor's own login, blank before it starts.
+  account(t, a, w) {
+    const text = accountText(a);
+    return div().id(`acct-${a.index}`).w(w).flex_none().truncate()
       .text_color((a.moves ?? []).length ? t.working : a.account ? t.muted : t.dim)
       .when(Boolean(a.account), (el) => el.tooltip(a.account))
       .child(text);
@@ -636,7 +657,8 @@ export default class Companion extends View {
   // trunk shows or not. Its own branch and mark share the label's column, which keeps every other column in line.
   agentRow(t, id, s, a, last, showTier, { helpers = [], under = null } = {}) {
     const nested = under !== null;
-    const labelW = labelWidth(s, this.fontPx);
+    const col = columns(s, this.fontPx);
+    const labelW = col.label;
     const live = LIVE_ROW.has(a.state) && a.terminal && !FINAL.has(s.status);
     const blocked = a.state === "blocked";
     const flag = s.logs.filter((l) => l.message.startsWith(`${a.label}: flagged:`)).at(-1);
@@ -650,7 +672,7 @@ export default class Companion extends View {
     if (a.state === "error") why.push({ color: t.working, text: `error: ${a.statusMsg || "waiting up to 30 s for it to clear"}` });
     // A text result shows its first line; a value (a schema object) shows nothing: raw JSON told nobody anything.
     const message = blocked ? "" : ENDED_ROW.has(a.state) ? (a.resultKind === "text" ? (a.resultPreview ?? "").split("\n")[0] : "") : a.state === "failed" ? "" : a.statusMsg;
-    const word = blocked ? "needs you" : a.state === "returned" || a.state === "cached" ? "done" : a.state;
+    const word = stateWord(a);
     const trunk = last ? "   " : "│  ";
     // The agent's trunk in the same glyphs as "├─", so the column is as wide.
     const outer = () => h_flex().flex_none().child(div().text_color(under ? CLEAR : t.border).child("│")).child(div().text_color(CLEAR).child("─"));
@@ -682,15 +704,16 @@ export default class Companion extends View {
         : h_flex().flex_none().gap(MARK_GAP).items_center()
           .child(this.glyph(t, a.state))
           .child(div().w(labelW).flex_none().truncate().text_color(t.foreground).when(blocked, (el) => el.font_bold()).child(a.label)))
-      .child(div().w(80).flex_none().text_color(blocked ? t.blocked : a.state === "failed" ? t.ansi1 : t.dim).child(word))
-      .child(this.runner(t, a))
+      // "working" in the white of the label, so a working agent is easy to find (Fitz, 2026-11-10).
+      .child(div().w(col.word).flex_none().text_color(blocked ? t.blocked : a.state === "failed" ? t.ansi1 : a.state === "working" ? t.foreground : t.dim).child(word))
+      .child(this.runner(t, a, col.model))
       // The word sits closer to its bars than the row's 10 px gap (Fitz, 2026-11-09).
-      .child(h_flex().flex_none().gap(5).items_center().child(this.effort(t, a)).child(this.effortWord(t, a)))
-      .child(this.account(t, a))
-      .when(showTier, (el) => el.child(this.tier(t, a)))
+      .child(h_flex().flex_none().gap(5).items_center().child(this.effort(t, a)).child(this.effortWord(t, a, col.effortWord)))
+      .child(this.account(t, a, col.account))
+      .when(showTier, (el) => el.child(this.tier(t, a, col.tier)))
       // Its own tokens and time, a helper's not included, in columns of their own (D51). Blank until known.
-      .child(div().w(52).flex_none().truncate().text_color(t.dim).child(tokenText(a.tokens)))
-      .child(div().w(84).flex_none().truncate().text_color(t.dim).child(a.startedAt ? ago(until - (a.firstStartedAt ?? a.startedAt)) : ""))
+      .child(div().w(col.tokens).flex_none().truncate().text_color(t.dim).child(tokenText(a.tokens)))
+      .child(div().w(col.time).flex_none().truncate().text_color(t.dim).child(a.startedAt ? ago(until - (a.firstStartedAt ?? a.startedAt)) : ""))
       // Its helpers fold behind a count with the phases' chevron. Folded, the count says what waits on a person.
       .when(helpers.length > 0, (el) => el.child(h_flex().id(`helpers-${id}-${a.index}`).flex_none().gap(4).items_center().cursor_pointer()
         .on_click((_e, cx) => {

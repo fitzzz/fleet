@@ -950,3 +950,38 @@ test('companion: an agent label column fits the run\'s longest label, and is nev
     assert.ok(widths.length >= 1 && widths.every((w) => w === want), `${labels.length} labels: ${widths.join(',')} want ${want}`);
   }
 });
+
+// "working" is in the label's white, so a working agent is easy to find; "done" stays dim (Fitz, 2026-11-10).
+test('companion: an agent\'s "working" is drawn in the foreground colour, its "done" dim', async () => {
+  const row = (over) => ({ phase: 'Build', runner: 'claude', runnerKind: 'claude', model: 'claude-opus-5-5', effort: 'medium', depth: 1, terminal: 't9', ...over });
+  const status = runStatus({ status: 'running', endedAt: null, counts: { running: 1, done: 1 }, phases: [{ title: 'Build', state: 'running' }],
+    agents: [row({ index: 0, label: 'w', state: 'working' }), row({ index: 1, label: 'd', state: 'done', terminal: null })] });
+  const colours = { foreground: '#fff', dim: '#777' };
+  const { pane, settle } = companionFor({ exec: statusExec(() => status), theme: () => new Proxy(colours, { get: (o, k) => o[k] ?? '#123' }) });
+  await settle();
+  const found = {};
+  const walk = (n) => { for (const k of n?.kids ?? []) { if (k === 'working' || k === 'done') found[k] = n.textColor; walk(k); } };
+  walk(pane.render());
+  assert.equal(found.working, '#fff');
+  assert.equal(found.done, '#777');
+});
+
+// Every column is as wide as its widest value in the run, and an account not known yet is blank (Fitz, 2026-11-10).
+test('companion: agent columns take the width their widest value needs; an unknown account is blank, not "–"', async () => {
+  const row = (over) => ({ phase: 'Build', state: 'done', runner: 'claude', runnerKind: 'claude', model: 'claude-opus-5-5', effort: 'high', depth: 1, ...over });
+  const status = runStatus({ counts: { done: 2 }, phases: [{ title: 'Build', state: 'done' }], agents: [
+    row({ index: 0, label: 'a', account: 'claude:fitz@relfi.co', tokens: 256000, startedAt: 1000, endedAt: 61000 }),
+    row({ index: 1, label: 'b', tokens: 99000 }),
+  ] });
+  const { pane, cx, settle } = companionFor({ exec: statusExec(() => status) });
+  await settle();
+  click(pane.render(), 'head-r1', cx);
+  click(pane.render(), 'head-r1', cx);
+  const ch = 0.6 * 12;
+  const acct = (i) => byId(pane.render(), `acct-${i}`);
+  assert.equal(acct(0).width, Math.ceil('claude:fitz@relfi.co'.length * ch) + 2);
+  assert.equal(acct(1).width, acct(0).width);
+  assert.deepEqual(texts(acct(1)).filter(Boolean), []);
+  assert.equal(byId(pane.render(), 'model-0').width, Math.ceil('opus 5.5'.length * ch) + 2 + 13 + 6);
+  assert.ok(!texts(byId(pane.render(), 'row-r1-1')).includes('–'), texts(byId(pane.render(), 'row-r1-1')).join('|'));
+});
