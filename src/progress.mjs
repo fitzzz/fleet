@@ -1,6 +1,6 @@
 // Reads what a running agent writes about itself: transcript growth, tools in flight, output
 // tokens, and the rows that mean a limit, a rejected login or an API error.
-import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, readlinkSync, statSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, readlinkSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -25,20 +25,41 @@ export function findClaudeTranscript(projectsDir, sessionId) {
 
 // The rollout that is this agent's own conversation, among those its process has open. Codex can hold other
 // rollouts open too (seen: a 770 MB one from another conversation, 25 days old, read as the agent's and crashing
-// the run), so a resume names the thread it carries on, and a new conversation must have begun at this start or
-// after: its first row, session_meta, says when. Of those, the earliest, since subagent threads start later.
-const ROLLOUT_HEAD = 64 * 1024;
+// the run; and another live agent's, begun minutes earlier, D64), so a resume names the thread it carries on,
+// and a new conversation must have begun at this start or after: its first row, session_meta, says when. Either
+// must also be this agent's (D64): session_meta's folder is the one it was started in, and where the first
+// turn_context names the sandbox's writable roots, they hold the agent's own run folder, which no other agent
+// has. Of those, the earliest, since subagent threads start later.
+// The first turn_context comes after the instructions, 100 to 300 KB in (400 rollouts of Codex 0.167).
+const ROLLOUT_HEAD = 1024 * 1024;
 const READ_CHUNK = 32 * 1024 * 1024;
 const START_SLACK_MS = 60000;
-function rolloutStart(path) {
+// When it began, in which folder, and its sandbox's writable roots: null when the sandbox names none (no
+// sandbox, or read-only), undefined when no turn has begun in what was read. full: the head was all read.
+function rolloutHead(path) {
   try {
     const fd = openSync(path, 'r');
     try {
       const head = Buffer.alloc(ROLLOUT_HEAD);
       const n = readSync(fd, head, 0, head.length, 0);
-      const line = head.subarray(0, n).toString('utf8').split('\n')[0];
-      const row = JSON.parse(line);
-      return Date.parse(row?.payload?.timestamp ?? row?.timestamp) || null;
+      // Only whole lines: the last may be torn.
+      const lines = head.subarray(0, n).toString('utf8').split('\n').slice(0, -1);
+      const meta = JSON.parse(lines[0]);
+      let roots;
+      for (const line of lines.slice(1)) {
+        if (!line.includes('"turn_context"')) continue;
+        let row;
+        try {
+          row = JSON.parse(line);
+        } catch {
+          continue;
+        }
+        if (row?.type !== 'turn_context') continue;
+        const given = row.payload?.sandbox_policy?.writable_roots;
+        roots = Array.isArray(given) ? given : null;
+        break;
+      }
+      return { start: Date.parse(meta?.payload?.timestamp ?? meta?.timestamp) || null, cwd: meta?.payload?.cwd ?? null, roots, full: n === head.length };
     } finally {
       closeSync(fd);
     }
@@ -47,7 +68,29 @@ function rolloutStart(path) {
   }
 }
 
-export function findCodexRollout(pid, { thread = null, since = null } = {}) {
+// Codex records its working folder as the system gives it, so a path through a link is compared resolved too.
+function samePath(recorded, own) {
+  if (typeof recorded !== 'string') return false;
+  if (recorded === own) return true;
+  try {
+    return realpathSync(recorded) === realpathSync(own);
+  } catch {
+    return false;
+  }
+}
+
+// No turn begun in the head: not shown to be its own yet, so looked at again, unless the head is full and the
+// turn lies past it, where the folder decides.
+function isOwnRollout(head, cwd, agentDir) {
+  if (!head) return false;
+  if (cwd && !samePath(head.cwd, cwd)) return false;
+  if (!agentDir) return true;
+  if (head.roots === undefined) return head.full;
+  return head.roots === null || head.roots.some((root) => samePath(root, agentDir));
+}
+
+// rejected, when given, collects the rollouts open in the process that are not this agent's.
+export function findCodexRollout(pid, { thread = null, since = null, cwd = null, agentDir = null, rejected = null } = {}) {
   if (!pid) return null;
   let fds;
   try {
@@ -62,8 +105,16 @@ export function findCodexRollout(pid, { thread = null, since = null } = {}) {
       if (/\/rollout-[^/]*\.jsonl$/.test(target)) open.add(target);
     } catch {}
   }
-  if (thread) return [...open].find((path) => codexThreadId(path) === thread) ?? null;
-  const own = since === null ? [...open] : [...open].filter((path) => (rolloutStart(path) ?? -Infinity) >= since - START_SLACK_MS);
+  const named = thread ? [...open].filter((path) => codexThreadId(path) === thread) : [...open];
+  // With nothing to check (the lead's own lookup), no rollout is read.
+  if (!thread && since === null && !cwd && !agentDir) return named.sort()[0] ?? null;
+  const own = named.filter((path) => {
+    const head = rolloutHead(path);
+    const begun = thread || since === null || (head?.start ?? -Infinity) >= since - START_SLACK_MS;
+    if (begun && isOwnRollout(head, cwd, agentDir)) return true;
+    rejected?.push(path);
+    return false;
+  });
   return own.sort()[0] ?? null;
 }
 

@@ -106,6 +106,16 @@ function choose(node) {
 const steps = choose(parsed);
 
 const write = (row) => writeSync(vendor.fd, `${JSON.stringify({ timestamp: now(), ...row })}\n`);
+// The sandbox as Codex 0.167 records it in turn_context: a workspace sandbox's writable roots (its --add-dir, or a
+// permissions profile's write entries), none without a sandbox.
+function sandboxPolicy() {
+  if (argv.includes('--dangerously-bypass-approvals-and-sandbox')) return { type: 'danger-full-access' };
+  const profile = argv.find((x) => /^permissions\.[^.]+\.filesystem=/.test(x));
+  if (profile) return { type: 'workspace-write', writable_roots: [...profile.matchAll(/"([^"]+)"="write"/g)].map((m) => m[1]) };
+  const sandbox = flag('--sandbox') ?? 'read-only';
+  if (sandbox !== 'workspace-write') return { type: sandbox };
+  return { type: sandbox, writable_roots: argv.flatMap((x, i) => (x === '--add-dir' ? [argv[i + 1]] : [])) };
+}
 const claudeUser = (content) => write({ type: 'user', uuid: randomUUID(), sessionId: vendor.id, cwd: process.cwd(), version: '2.1.318', message: { role: 'user', content } });
 const claudeAssistant = (content, usage, extra = {}) => write({
   type: 'assistant', uuid: randomUUID(), sessionId: vendor.id, cwd: process.cwd(), version: '2.1.318', ...extra,
@@ -435,9 +445,19 @@ if (as) {
     claudeUser(prompt);
   }
   else {
-    if (!vendor.resumed) write({ type: 'session_meta', payload: { id: vendor.id, cwd: process.cwd(), cli_version: '0.166.0' } });
-    // As the real one does at the start of each turn, for an agent told which model to use.
-    if (flag('-m')) write({ type: 'turn_context', payload: { model: flag('-m'), effort: argv.find((x) => x.startsWith('model_reasoning_effort='))?.split('=')[1] } });
+    // Another session's rollout held open too, begun a moment before and named first, as seen in wf_74b4ff9f1957 (D64).
+    if (parsed.otherRollout) {
+      const at = new Date(Date.now() - 5000).toISOString();
+      const other = join(dirname(vendor.path), `rollout-${at.slice(0, 19).replace(/:/g, '-')}-${randomUUID()}.jsonl`);
+      writeFileSync(other, [
+        { timestamp: at, type: 'session_meta', payload: { id: randomUUID(), timestamp: at, cwd: '/elsewhere', cli_version: '0.167.0' } },
+        { timestamp: at, type: 'turn_context', payload: { cwd: '/elsewhere', sandbox_policy: { type: 'workspace-write', writable_roots: ['/elsewhere/runs/wf_other/agents/9'] }, model: 'gpt-other', effort: 'max' } },
+      ].map((row) => `${JSON.stringify(row)}\n`).join(''));
+      vendor.otherFd = openSync(other, 'r');
+    }
+    if (!vendor.resumed) write({ type: 'session_meta', payload: { id: vendor.id, cwd: parsed.rolloutCwd ?? process.cwd(), cli_version: '0.166.0' } });
+    // As the real one does at the start of each turn: the sandbox it runs in, and the model and effort when told them.
+    write({ type: 'turn_context', payload: { cwd: process.cwd(), sandbox_policy: sandboxPolicy(), model: flag('-m') ?? undefined, effort: argv.find((x) => x.startsWith('model_reasoning_effort='))?.split('=')[1] } });
     codexEvent({ type: 'task_started', turn_id: randomUUID() });
     codexItem({ type: 'message', role: 'user', content: [{ type: 'input_text', text: prompt }] });
   }
