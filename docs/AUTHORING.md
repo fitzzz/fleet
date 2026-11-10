@@ -294,6 +294,7 @@ waiting agent's slot while every slot is taken (see Helpers).
 | Skipped | `null`, and the journal records it failed |
 | An API error it could not get past (status `error` for 30 s, or an error row at the end of a turn) | `null`, logged `[label] failed: <reason>` |
 | A usage limit, rejected login or refused start with no account left and no known reset under 24 h | `null`, logged `[label] failed: <reason>` |
+| Its start ended with an error on every account that can start | `null` at once, logged `[label] failed: could not start on any account (<a>, <b>): exited <code>: <reason>` |
 | It stalled, got stuck in a tool, exited or could not start on all 6 attempts, or you ran `swarm retry` until the budget ran out | rejects, naming the reason, for example `agent stalled on all 6 attempts`; the journal records it failed |
 | It stalled after its one retry for a throttled turn | rejects |
 | Text agent still gave no return after the one nudge | its captured screen text, flagged in the log and the row |
@@ -384,7 +385,10 @@ rejected, the engine marks the account exhausted until its reset, closes the age
 conversation on the next account: same attempt, no budget used, logged as `[label] moved from <a> to
 <b>: <reason>`. Other agents on that account run on until they hit the limit themselves; new starts skip
 it. A start that ends with an error before the agent does anything, which is what a refusal by
-agent-accounts looks like, moves the same way but leaves the account only for that attempt. With no account left, agents wait in state `limit` for the earliest reset under 24 h (at most two
+agent-accounts looks like, moves the same way but leaves the account only for that attempt; its reason
+is the error line from its screen (`[label] launch on <a> exited 1: Error ...`). If that happens on every
+account that can start, the launch itself is broken: the agent gives `null` at once, logged `failed:
+could not start on any account (<a>, <b>): <reason>`. With no account left, agents wait in state `limit` for the earliest reset under 24 h (at most two
 such waits a run for each kind of reset), you are told once, and they carry on from the start of the
 plan. With no known reset under 24 h, `agent()` gives `null`. `swarm status` and `state.json` show each
 agent's `account` and `moves`. The lead is never moved.

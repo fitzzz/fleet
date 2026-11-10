@@ -436,6 +436,17 @@ const preview = (value) => {
   const text = typeof value === 'string' ? value : JSON.stringify(value) ?? '';
   return text.slice(0, PREVIEW);
 };
+// Why a start ended early, from its screen: whole lines, from the last one that names an error, else the
+// last few, cut at the end to fit a preview. hc's own notes ("[hc] incomplete: ...") are not the agent's.
+export function launchExcerpt(screen) {
+  const lines = screen.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('[hc] '));
+  const error = lines.findLastIndex((l) => /\bError\b|\berror:/.test(l));
+  let from = error >= 0 ? error : Math.max(0, lines.length - 3);
+  if (error < 0) while (from < lines.length - 1 && lines.slice(from).join(' ').length > PREVIEW) from++;
+  const text = lines.slice(from).join(' ');
+  return text.length > PREVIEW ? `${text.slice(0, PREVIEW - 1)}…` : text;
+}
+
 // A row's result: its preview, and whether it is text, which the panel shows, or a value, which it does not.
 const resultFields = (value) => ({ resultPreview: preview(value), resultKind: typeof value === 'string' ? 'text' : 'value' });
 
@@ -748,7 +759,8 @@ export class Fleet {
       provider, accountKey,
       stallMs: opts.stallMs ?? this.run.stallMs ?? DEFAULT_STALL_MS,
       toolStallMs: opts.toolStallMs ?? this.run.toolStallMs ?? DEFAULT_TOOL_STALL_MS,
-      restarts: 0, reasons: [], throttled: false, left: new Set(), accountId: null, sessionId: null, conversation: null, refusal: null,
+      // left: the accounts this attempt has left, each with why its launch ended early, or null for a limit.
+      restarts: 0, reasons: [], throttled: false, left: new Map(), accountId: null, sessionId: null, conversation: null, refusal: null,
       watch: null, located: false, locating: null, grew: false, resumed: false, lastProgress: 0, lastGrowth: 0, lastPoll: 0, pollEvery: 0, pollTimer: null,
       errorTimer: null, blockedTold: false, wake: null, listing: null,
       // A permission prompt on its screen that swarm recognised (D56), its timer, and whether swarm is answering it now.
@@ -1152,6 +1164,16 @@ export class Fleet {
 
   // Claude Code's rule, once the plan has run out: wait for the earliest reset under 24 h, else decline.
   async #waitForAccount(rec, start) {
+    // Every account that could start ended its launch early: the launch is broken, not the accounts
+    // used up, and no reset mends it (D57).
+    const tried = this.pool.planned(rec.accountKey).filter((id) => this.pool.canStart(id));
+    if (tried.length && tried.every((id) => rec.left.get(id))) {
+      const whys = new Set(tried.map((id) => rec.left.get(id)));
+      const reason = whys.size === 1
+        ? `could not start on any account (${tried.join(', ')}): ${[...whys][0]}`
+        : `could not start on any account: ${tried.map((id) => `${id} ${rec.left.get(id)}`).join('; ')}`;
+      return this.#close(rec, () => this.#endFailed(rec, reason));
+    }
     // A helper does not wait: its asker, which may run on another provider, is told at once and does that part
     // itself (D54).
     if (rec.parent) {
@@ -1500,7 +1522,7 @@ export class Fleet {
       const login = signal.kind === 'login';
       const model = login ? null : await this.pool.limitScope(from, rec.resolved.model, signal.limitName);
       this.pool.exhaust(from, login ? null : signal.resetAt ?? await this.pool.knownReset(from, rec.resolved.model, Boolean(model)), login, model);
-      rec.left.add(from);
+      rec.left.set(from, null);
       rec.refusal = null;
       this.hooks.log(`[${rec.row.label}] ${login ? 'login rejected' : 'usage limit'} on ${from}: ${signal.reason}`);
       if (await this.#endForRestart(rec, { confirm: true })) return;
@@ -1516,11 +1538,12 @@ export class Fleet {
     const from = rec.accountId;
     let screen = '';
     try {
-      screen = readFileSync(join(this.#dir(rec), 'screen.txt'), 'utf8').trim().split('\n').slice(-3).join(' ').slice(-PREVIEW);
+      screen = launchExcerpt(readFileSync(join(this.#dir(rec), 'screen.txt'), 'utf8'));
     } catch {}
-    rec.refusal = `launch on ${from} exited ${exitCode}${screen ? `: ${screen}` : ''}`;
+    const why = `exited ${exitCode}${screen ? `: ${screen}` : ''}`;
+    rec.refusal = `launch on ${from} ${why}`;
     this.hooks.log(`[${rec.row.label}] ${rec.refusal}`);
-    rec.left.add(from);
+    rec.left.set(from, why);
     if (rec.resumed && (await this.pool.pick(rec.accountKey, rec.resolved.model, rec.left)) === null) return this.#restart(rec, 'exited');
     await this.#openTerminal(rec, { resumePrompt: MOVED_PROMPT, moved: { from, reason: rec.refusal } });
   }

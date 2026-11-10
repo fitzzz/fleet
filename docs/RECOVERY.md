@@ -243,7 +243,11 @@ empty turn. The real test has to cover that.
 - **A start that ends with a nonzero exit before the agent reports `working` or writes a row:** treated as refused by
   agent-accounts. The account is left for this attempt only, and the start moves on through the plan with none of the
   budget. If nothing is left and it was a resume, a fresh start gets its turn, sharing the budget, since the resume may be what
-  failed. Otherwise it declines with the refusal text. The real refusal has not been seen; this comes from the required
+  failed. The reason, logged as `[label] launch on <account> exited <code>: <reason>`, is whole lines of its screen: from
+  the last one naming an error to the end, else the last few, cut at the end to 200 characters, without hc's own
+  `[hc] ...` notes. When every account that can start ended its launch early, it fails at once with `could not start on
+  any account (<a>, <b>): exited <code>: <reason>` (each account's own reason when they differ), not the `no account
+  left` wording, which stays for accounts used up by a limit or a rejected login (D57). The real refusal has not been seen; this comes from the required
   mode in the command form above (inferred).
 - **Other running agents on that account** continue until they hit the limit themselves. New starts skip it.
 - **No account left:** Claude Code's rule. Wait with state `limit` for the earliest reset under 24 h among accounts that can
