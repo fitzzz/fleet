@@ -705,7 +705,10 @@ export default class Companion extends View {
           .child(this.glyph(t, a.state))
           .child(div().w(labelW).flex_none().truncate().text_color(t.foreground).when(blocked, (el) => el.font_bold()).child(a.label)))
       // "working" in the white of the label, so a working agent is easy to find (Fitz, 2026-11-10).
-      .child(div().w(col.word).flex_none().text_color(blocked ? t.blocked : a.state === "failed" ? t.ansi1 : a.state === "working" ? t.foreground : t.dim).child(word))
+      // Hover on "done" says when it finished, as the run's own line does (Fitz, 2026-11-10).
+      .child(div().id(`word-${id}-${a.index}`).w(col.word).flex_none().text_color(blocked ? t.blocked : a.state === "failed" ? t.ansi1 : a.state === "working" ? t.foreground : t.dim)
+        .when(ENDED_ROW.has(a.state) && Boolean(a.endedAt), (el) => el.tooltip(endedText(a.endedAt)))
+        .child(word))
       .child(this.runner(t, a, col.model))
       // The word sits closer to its bars than the row's 10 px gap (Fitz, 2026-11-09).
       .child(h_flex().flex_none().gap(5).items_center().child(this.effort(t, a)).child(this.effortWord(t, a, col.effortWord)))

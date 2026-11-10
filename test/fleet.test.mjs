@@ -551,6 +551,16 @@ test('a stored result that matches the call\'s schema is used', async () => {
   assert.equal(fleet.recs[0].row.state, 'cached');
 });
 
+// A cached row ended when its result was journaled, so the panel's "done" hover gives that time, not the resume's.
+test('a stored result keeps the time it was journaled as the row\'s end', async () => {
+  const { fleet } = harness();
+  const key = agentKey('', 'p', canonicalOpts({}, resolveProfile({}, fleet.config)));
+  fleet.folded = fold([{ type: 'starting', key, index: 0, attempt: 1, at: 1000 }, { type: 'result', key, index: 0, attempt: 1, value: 'x', at: 5000 }]);
+  await fleet.call('p', {}, false);
+  assert.equal(fleet.recs[0].row.state, 'cached');
+  assert.equal(fleet.recs[0].row.endedAt, 5000);
+});
+
 // An agent's process can end between the look at its children and the listing of its threads.
 test('looking for work under a process that is ending never throws', async () => {
   for (let n = 0; n < 60; n++) {

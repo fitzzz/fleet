@@ -934,6 +934,25 @@ test('companion: a finished run says when it ended: "Done in 1h 40m 33s · Tuesd
   assert.ok(all.includes(`Done in 1h 40m 33s · ${day}, Nov 10th at 9:15am · 12 agents`), all);
 });
 
+// Hover on an agent's "done" says when it finished, as the run's line does (Fitz, 2026-11-10).
+test('companion: an agent\'s "done" has a hover with when it finished: "Tuesday, Nov 10th at 3:15pm"', async () => {
+  const year = new Date().getFullYear();
+  const endedAt = new Date(year, 10, 10, 15, 15).getTime();
+  const day = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date(endedAt).getDay()];
+  const row = (over) => ({ phase: 'Build', runner: 'claude', runnerKind: 'claude', model: 'claude-opus-5-5', effort: 'medium', depth: 1, ...over });
+  const status = runStatus({ status: 'running', endedAt: null, counts: { running: 1, done: 2 }, phases: [{ title: 'Build', state: 'running' }],
+    agents: [row({ index: 0, label: 'd', state: 'done', endedAt }), row({ index: 1, label: 'c', state: 'cached', endedAt }), row({ index: 2, label: 'w', state: 'working', terminal: 't9', startedAt: 1000 })] });
+  const { pane, cx, settle } = companionFor({ exec: statusExec(() => status) });
+  await settle();
+  click(pane.render(), 'head-r1', cx);
+  click(pane.render(), 'head-r1', cx);
+  const tree = pane.render();
+  const want = `${day}, Nov 10th at 3:15pm`;
+  assert.equal(byId(tree, 'word-r1-0')?.tip, want);
+  assert.equal(byId(tree, 'word-r1-1')?.tip, want);
+  assert.equal(byId(tree, 'word-r1-2')?.tip, null);
+});
+
 // The label column is 200 px, and as wide as a run's longest label when that is longer (Fitz, 2026-11-10).
 test('companion: an agent label column fits the run\'s longest label, and is never under 200 px', async () => {
   const row = (over) => ({ phase: 'Build', state: 'done', runner: 'claude', runnerKind: 'claude', model: 'claude-opus-5-5', effort: 'medium', depth: 1, ...over });

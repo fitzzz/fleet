@@ -795,13 +795,13 @@ export class Fleet {
     return rec;
   }
 
-  // A result the journal already holds: no terminal is started.
+  // A result the journal already holds: no terminal is started. It ended when the journal took its result, not now.
   #fromJournal(rec, stored) {
     const kept = stored.worktree && existsSync(stored.worktree);
     rec.attempt = stored.attempt ?? 1;
     rec.lastTerminal = stored.terminal ?? null;
     this.#update(rec, {
-      state: 'cached', attempt: rec.attempt, endedAt: Date.now(), ...resultFields(stored.value),
+      state: 'cached', attempt: rec.attempt, endedAt: stored.at ?? Date.now(), ...resultFields(stored.value),
       // The row was journaled before cleanup, so a clean worktree still appears in it.
       worktree: kept ? stored.worktree : null, branch: kept ? stored.branch : null, error: stored.flagged ?? null,
       ranModel: stored.ranModel ?? null, ranEffort: stored.ranEffort ?? null, tokens: stored.tokens ?? null,
