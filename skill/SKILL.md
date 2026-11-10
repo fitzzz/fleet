@@ -54,7 +54,12 @@ lead gets its own model, all at `medium` effort. An agent of the other vendor ge
 `gpt-6.1-sol` at medium. With no lead model known, an agent gets `claude-opus-5-5`, or `gpt-6.1-sol` if it names
 `runner: 'codex'`, at medium. Override per agent
 with `model`, `effort`, `runner` or `profile`. The map is `stepDown` in `~/.config/swarm/config.json`;
-`swarm profiles` prints it, and `swarm run` reports what it detected and applied.
+`swarm profiles` prints it, and `swarm run` reports what it detected and applied. `tier` is for Codex only: a
+Claude agent given one runs without it, and the run logs that once.
+
+**Commands.** `swarm --help` lists every command; `swarm <command> --help` gives one command's options.
+`swarm resume` takes only `--script`, `--wait` and `--json`: the first launch's `--request`, `--args`, `--cwd`,
+`--concurrency`, `--keep-agents` and `--accounts` stay.
 
 **Browser work at `medium` or lower.** Any agent that drives a browser (agent-browser, Playwright, end-to-end or
 manual checks) runs at `effort: 'medium'` or lower, on every model. A `high`/`xhigh`/`max` step that needs browser

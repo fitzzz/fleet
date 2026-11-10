@@ -111,12 +111,13 @@ swarm skip <id> <index>       # that agent() returns null
 swarm retry <id> <index>      # restart that agent with the same key
 swarm approve <id> <index>    # answer Yes, once, to the permission prompt it waits on
 swarm deny <id> <index> [reason]  # answer No; the reason goes to the agent, which does it another way
-swarm resume <id> [--script path]
+swarm resume <id> [--script path] [--wait] [--json]   # keeps the first launch's --request, --args, --cwd, --concurrency, --keep-agents, --accounts
 swarm rerun <id>              # the panel's Re-run: types /swarm or $swarm <request> into the lead again
 swarm check <path>            # meta and determinism scan, runs nothing
 swarm save <id> [--name N] [--user|--project]
 swarm saved                   # what can be run by name
 swarm profiles
+swarm <command> --help        # that command's options; also swarm help <command>
 ```
 
 An agent in state `blocked` needs a person or you. You get one `<swarm:attention>` per blocked spell, if
@@ -464,7 +465,7 @@ from another attempt of the agent (a terminal kept by `--keep-agents`) is passed
 
 `swarm resume <id>` re-runs the script from line 1 with the same run id. Each `agent()` call has a key
 made from its place in the script, its raw prompt, and its schema, isolation, sandbox, cwd and resolved
-runner, model, effort and tier, plus `permissions: 'bypass'` and `readOnly: true` when set. `label`,
+runner, model, effort and tier (none for a Claude agent), plus `permissions: 'bypass'` and `readOnly: true` when set. `label`,
 `phase`, `stallMs`, `toolStallMs`, `accounts` and `helpers` are not part of it. A call whose key has a result
 gets that result without starting a terminal.
 
@@ -674,6 +675,9 @@ Claude takes `low medium high xhigh max`, Codex `minimal low medium high xhigh m
 `fast` or `ultrafast`. Which tiers a model offers depends on the account's plan. Ultrafast on `gpt-6.1-sol`
 needs a `promax` account here, and a `pro` account drops it with only a startup warning. So each row has
 `tierApplied`, what the agent actually got, and the log flags a difference. Plan accounts accordingly.
+Tier is for Codex only. Claude Code has no tier flag, so a Claude agent given one, by its call or its profile,
+runs without it. The run logs it once, as `<label>: tier fast has no effect on Claude agents; ignored`, and
+the agent's row, the `Models:` line and its cache key hold no tier.
 
 A Codex agent runs `--sandbox workspace-write` and keeps the approval policy in its config. Its
 `developer_instructions` are replaced for that session, because a workflow agent's turn is its whole life:
