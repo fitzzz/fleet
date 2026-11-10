@@ -415,8 +415,10 @@ Two optional paths go under `pool`, as absolute paths: `statusCommand`, the pool
 Codex agents may write git metadata in (default `$HOME/Bahamut/experiences/cliproxy/codex-worktree-roots.json`).
 
 - **Named accounts are ignored, never refused.** `--accounts`, a plan in the config and `agent(prompt, { accounts })`
-  each give one `flagged:` log line, since the proxy cannot pin an account. A plan you named is kept in `run.json`,
-  so a resume back on agent-accounts uses it again.
+  each give one `flagged:` log line, since the proxy cannot pin an account.
+- **Only new runs.** A run keeps the route it began on for its whole life, resumes included, whatever `config.json`
+  says later. A run begun on agent-accounts (any `run.json` with no `accountSource`) stays on agent-accounts after
+  the switch, and one begun on the pool stays on it (Fitz, 2026-11-10).
 - **What shows.** The launch notice says `Accounts: claude and codex on the pool, which picks the account for each
   request`. The panel's account column is blank (not `native`), and `state.json` has `accountSource: "pool"`.
 - **A usage limit.** Each provider's pool counts as one account. On a limit, swarm runs the status command once

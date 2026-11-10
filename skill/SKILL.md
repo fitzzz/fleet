@@ -49,7 +49,8 @@ enabled ones, so a usage limit moves an agent on by itself. `--accounts` overrid
 its own list, primary first, which it starts and moves within. With `"accounts": "pool"` in
 `~/.config/swarm/config.json`, a local proxy picks the account per request instead: agent-accounts is never called,
 named accounts are ignored with a `flagged:` log line (do not treat that as an error), and an agent at a usage
-limit waits for the pool's reset and carries on (see Accounts in `swarm --skill`).
+limit waits for the pool's reset and carries on (see Accounts in `swarm --skill`). The key applies to new runs only:
+a run, and every resume of it, stays on the route it began on.
 
 **Models.** An `agent()` with no `model` or `profile` gets a default that swarm enforces. A
 `claude-fable-5-2` lead gets `claude-opus-5-5` agents, a `gpt-6-astra` lead gets `gpt-6.1-sol`, any other

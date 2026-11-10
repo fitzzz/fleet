@@ -98,7 +98,8 @@ tool in flight is restarted, and so is one whose tool has done nothing for `tool
 up to 6 attempts. With `--accounts`, one
 that hits a usage limit is resumed on the next account in the plan, without the script seeing it. With
 `{"accounts": "pool"}` in `config.json`, agents skip agent-accounts and run on a local proxy's pool of accounts
-(CLIProxyAPI), and one at a limit waits for the pool's reset (D66).
+(CLIProxyAPI), and one at a limit waits for the pool's reset (D66). Only new runs take it: a run and its resumes keep the
+route it began on.
 [docs/RECOVERY.md](docs/RECOVERY.md) has the rules.
 
 Run `swarm --help` for every command, `swarm <command> --help` for one command's options, and [docs/AUTHORING.md](docs/AUTHORING.md) for the script API,
