@@ -1616,6 +1616,63 @@ test('findCodexRollout: a rollout begun before this start is not the agent\'s, h
   }
 });
 
+// Rows as Codex 0.167 writes them (rollouts of wf_d51cd27221f7's agent 1 and wf_74b4ff9f1957's agent 2): session_meta
+// names the folder, and the first turn_context, after some 100 to 300 KB of instructions, the sandbox's writable roots.
+function fakeRollout(dir, { id, at, cwd, roots, sandbox = 'workspace-write', turn = true }) {
+  const path = join(dir, `rollout-${at.slice(0, 19).replace(/:/g, '-')}-${id}.jsonl`);
+  const row = (type, payload) => `${JSON.stringify({ timestamp: at, type, payload })}\n`;
+  let text = row('session_meta', { session_id: id, id, timestamp: at, cwd, runtime_workspace_roots: [cwd], originator: 'codex-tui', cli_version: '0.167.0' });
+  text += row('response_item', { type: 'message', role: 'developer', content: [{ type: 'input_text', text: 'x'.repeat(200 * 1024) }] });
+  if (turn) text += row('turn_context', { turn_id: id, cwd, sandbox_policy: roots ? { type: sandbox, writable_roots: roots, network_access: false } : { type: sandbox }, model: 'gpt-6.1-terra', effort: 'max' });
+  writeFileSync(path, text);
+  return path;
+}
+
+test('findCodexRollout: another session\'s rollout open in the agent\'s process is not its own, whatever its start (D64)', () => {
+  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'rollouts-'));
+  const since = Date.parse('2026-11-10T00:52:58.000Z');
+  const cwd = '/home/p/.herdr/worktrees/portal-v2/l2-33-practice';
+  const agentDir = '/home/p/.local/state/swarm/runs/wf_74b4ff9f1957/agents/2';
+  const self = { since, cwd, agentDir };
+  // Begun 10 s before this start, within D58's 60 s, and its name sorts first: today it is taken.
+  const otherCwd = fakeRollout(dir, { id: '01a1c2ef-8515-7ec2-b1dc-3dff0001edb7', at: '2026-11-10T00:52:48.000Z', cwd: '/home/p/.herdr/worktrees/portal-v2/read-gap-obs-design', roots: ['/home/p/.local/state/swarm/runs/wf_d51cd27221f7/agents/1'] });
+  // Same folder (two agents in one repository), another agent's run folder.
+  const otherRoots = fakeRollout(dir, { id: '01a1c2f0-0000-7000-8000-000000000000', at: '2026-11-10T00:52:50.000Z', cwd, roots: ['/home/p/.local/state/swarm/runs/wf_d51cd27221f7/agents/3'] });
+  const own = fakeRollout(dir, { id: '01a1c2f1-a7c2-7313-b6a2-134d8e4a0b2f', at: '2026-11-10T00:52:59.466Z', cwd, roots: [agentDir, '/home/p/.cache/ccache'] });
+  const fds = [openSync(otherCwd, 'r'), openSync(otherRoots, 'r')];
+  try {
+    const rejected = [];
+    assert.equal(findCodexRollout(process.pid, { ...self, rejected }), null);
+    assert.deepEqual(rejected.sort(), [otherCwd, otherRoots].sort());
+    fds.push(openSync(own, 'r'));
+    assert.equal(findCodexRollout(process.pid, self), own);
+    // A resume's thread still has to be its own.
+    assert.equal(findCodexRollout(process.pid, { ...self, thread: '01a1c2ef-8515-7ec2-b1dc-3dff0001edb7' }), null);
+    assert.equal(findCodexRollout(process.pid, { ...self, since: null, thread: '01a1c2f1-a7c2-7313-b6a2-134d8e4a0b2f' }), own);
+    // With no options (the lead's own lookup) the earliest is taken, as before.
+    assert.equal(findCodexRollout(process.pid), otherCwd);
+  } finally {
+    for (const fd of fds) closeSync(fd);
+  }
+});
+
+test('findCodexRollout: no turn begun yet is not shown to be its own; a sandbox with no writable roots is judged by its folder (D64)', () => {
+  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'rollouts-'));
+  const since = Date.parse('2026-11-10T00:52:58.000Z');
+  const cwd = '/home/p/repo';
+  const agentDir = '/home/p/.local/state/swarm/runs/wf_x/agents/0';
+  const early = fakeRollout(dir, { id: '01a1c2f1-0000-7000-8000-000000000001', at: '2026-11-10T00:52:59.000Z', cwd, turn: false });
+  const fds = [openSync(early, 'r')];
+  try {
+    assert.equal(findCodexRollout(process.pid, { since, cwd, agentDir }), null);
+    appendFileSync(early, `${JSON.stringify({ type: 'turn_context', payload: { cwd, sandbox_policy: { type: 'danger-full-access' } } })}\n`);
+    assert.equal(findCodexRollout(process.pid, { since, cwd, agentDir }), early);
+    assert.equal(findCodexRollout(process.pid, { since, cwd: '/home/p/elsewhere', agentDir }), null);
+  } finally {
+    for (const fd of fds) closeSync(fd);
+  }
+});
+
 test('TranscriptWatch: a file bigger than one read is read over several looks, never as one string', () => {
   const { path, add } = transcriptFile();
   const filler = `${JSON.stringify({ type: 'event_msg', payload: { type: 'agent_message', message: 'x'.repeat(1000) } })}\n`;

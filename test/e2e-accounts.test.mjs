@@ -482,7 +482,38 @@ test('an agent running below the tier it asked for is flagged, and its row says 
   const { state } = await finished(launched);
   assert.equal(state.agents[0].tier, 'ultrafast');
   assert.equal(state.agents[0].tierApplied, 'standard');
-  assert.ok(state.logs.some((l) => /asked for tier ultrafast, running at standard/.test(l.message)));
+  // Only what the transcript says, not a cause swarm never checked (D64).
+  assert.ok(logged(state, /flagged: asked for tier ultrafast on codex:native; its transcript \S+\/rollout-\S+\.jsonl reports service_tier=default$/), JSON.stringify(state.logs));
+  assert.ok(!logged(state, /plan may not offer/));
+});
+
+test('a tier flag whose transcript also names another model and effort says the transcript may not be this agent\'s', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const foreign = JSON.stringify({ timestamp: new Date().toISOString(), type: 'turn_context', payload: { model: 'gpt-6.1-terra', effort: 'max' } });
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(returns('x', { rawRow: foreign }, { appliedTier: 'default' }, { sleep: 2500 })))}, { profile: 'cx', model: 'gpt-6.1-sol', effort: 'high', tier: 'ultrafast' });`);
+  const { state } = await finished(launched);
+  assert.ok(logged(state, /asked for tier ultrafast on codex:native; its transcript \S+ reports service_tier=default, and model gpt-6\.1-terra where it asked for gpt-6\.1-sol and effort max where it asked for high, so the transcript may not be this agent's$/), JSON.stringify(state.logs));
+});
+
+test('a Codex agent whose process also holds another session\'s rollout reads its own (D64)', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const steps = { otherRollout: true, fresh: returns('mine', { say: 'working on it', tokens: 40 }, { sleep: 2500 }) };
+  const { result, state } = await finished(await launch(p, `${META()}return await agent(${lit(promptFor(steps))}, { profile: 'cx', model: 'gpt-6.1-sol', effort: 'high' });`));
+  assert.equal(result.value, 'mine');
+  assert.equal(state.agents[0].ranModel, 'gpt-6.1-sol');
+  assert.equal(state.agents[0].ranEffort, 'high');
+  assert.ok(state.agents[0].tokens > 0);
+  assert.ok(!logged(state, /no Codex rollout of its own/));
+});
+
+test('a Codex agent with no rollout of its own is flagged once and still delivers (D64)', TIMEOUT, async () => {
+  const p = project({ vendors: true, recovery: { rolloutFlagMs: 1000 } });
+  const steps = { otherRollout: true, rolloutCwd: '/elsewhere/too', fresh: returns('delivered anyway', { sleep: 3000 }) };
+  const { result, state } = await finished(await launch(p, `${META()}return await agent(${lit(promptFor(steps))}, { profile: 'cx', model: 'gpt-6.1-sol', stallMs: 30000 });`));
+  assert.equal(result.value, 'delivered anyway');
+  const flags = state.logs.filter((l) => /flagged: no Codex rollout of its own found \d+s after its start; open in its process but not its own: \S+rollout-\S+\.jsonl, \S+rollout-\S+\.jsonl\. Its tokens, model and tier are not read until one is$/.test(l.message));
+  assert.equal(flags.length, 1, JSON.stringify(state.logs));
+  assert.equal(state.agents[0].ranModel, null);
 });
 
 test('an agent can name its own accounts: it starts on them and moves within them; the others keep the run plan', TIMEOUT, async () => {

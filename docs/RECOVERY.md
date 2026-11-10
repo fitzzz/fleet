@@ -303,7 +303,9 @@ from requests" and carries on. `admin@go.nexus` (`promax`) and the other account
 
 The launcher and flag spelling are not at fault. swarm reads `thread_settings_applied` from the rollout, sets `tierApplied`
 on the row, and flags a difference. A move from a `promax` account to a `pro` one drops the tier the same way, and is
-flagged the same way. Nothing holds an agent back for it.
+flagged the same way. Nothing holds an agent back for it. The flag names the transcript and the tier it reports, not a cause, and says the transcript may
+not be the agent's when its model or effort differs from what was asked too (D64): in wf_74b4ff9f1957 the tier was read from
+another agent's rollout.
 
 ## Tests required
 

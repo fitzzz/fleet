@@ -148,7 +148,7 @@ const BUILTIN_CONFIG = {
   // permissionWaitMs: how long a permission prompt waits for the lead's swarm approve or deny before swarm refuses it (D56).
   // backgroundGraceMs: once the background commands an idle agent waits on have all ended, how long Claude Code has to
   // start its own new turn before swarm takes the turn end as one without a return (D59).
-  recovery: { throttleSleepMs: 45000, errorGraceMs: 30000, limitMarginMs: 30000, listLimitMs: CONTROL_LIMIT_MS, listMemoMs: 30000, helperStartMs: 500, helperWaitMs: 30000, summaryWaitMs: 600000, permissionWaitMs: 300000, backgroundGraceMs: 10000 },
+  recovery: { throttleSleepMs: 45000, errorGraceMs: 30000, limitMarginMs: 30000, listLimitMs: CONTROL_LIMIT_MS, listMemoMs: 30000, helperStartMs: 500, helperWaitMs: 30000, rolloutFlagMs: 120000, summaryWaitMs: 600000, permissionWaitMs: 300000, backgroundGraceMs: 10000 },
   // How many agent() calls, and how many helpers, one run may start. Tests shrink these; nothing else should need to.
   limits: { calls: MAX_CALLS, helpers: MAX_HELPERS },
   transcripts: {},
@@ -1431,7 +1431,8 @@ export class Fleet {
   }
 
   // Codex drops a tier its catalog does not list for this account, with only a startup warning, so
-  // the row says what the agent actually got. A move can change it, since plans differ.
+  // the row says what the agent actually got. A move can change it, since plans differ. The flag says
+  // only what the transcript says, not why (D64): a transcript that is not this agent's says the same.
   #noteTier(rec) {
     const applied = rec.watch.serviceTier;
     if (!applied) return;
@@ -1440,7 +1441,12 @@ export class Fleet {
     rec.row.tierApplied = word;
     this.#update(rec, {});
     if (rec.resolved.tier && rec.resolved.tier !== word) {
-      this.hooks.log(`${rec.row.label}: flagged: asked for tier ${rec.resolved.tier}, running at ${word}${rec.accountId ? ` on ${rec.accountId}` : ''}. The account's plan may not offer it`);
+      const { model, effort } = rec.watch;
+      const differs = [
+        model && rec.resolved.model && model !== rec.resolved.model ? `model ${model} where it asked for ${rec.resolved.model}` : null,
+        effort && rec.resolved.effort && effort !== rec.resolved.effort ? `effort ${effort} where it asked for ${rec.resolved.effort}` : null,
+      ].filter(Boolean);
+      this.hooks.log(`${rec.row.label}: flagged: asked for tier ${rec.resolved.tier}${rec.accountId ? ` on ${rec.accountId}` : ''}; its transcript ${rec.watch.path} reports service_tier=${applied}${differs.length ? `, and ${differs.join(' and ')}, so the transcript may not be this agent's` : ''}`);
     }
   }
 
@@ -1459,9 +1465,17 @@ export class Fleet {
       const { terminal, watch } = rec;
       rec.locating = hcJson(['get', terminal], { limitMs: CONTROL_LIMIT_MS }).then((record) => {
         // Core fills in foreground a moment after the start, and it can be a child later on.
-        const mine = { thread: rec.spawnThread ?? null, since: rec.spawnedAt ?? null };
+        const rejected = [];
+        const mine = { thread: rec.spawnThread ?? null, since: rec.spawnedAt ?? null, cwd: rec.spawnCwd ?? null, agentDir: this.#dir(rec), rejected };
         const path = findCodexRollout(record.foreground?.pid, mine) ?? findCodexRollout(record.pid, mine);
-        if (!path || rec.terminal !== terminal || !codexThreadId(path)) return;
+        if (rec.terminal !== terminal) return;
+        // Not found, or none open is its own: looked for again. Said once a start, never holding the agent back (D64).
+        if (!path && rec.spawnedAt && rec.rolloutFlagged !== rec.spawnedAt && Date.now() - rec.spawnedAt >= this.config.recovery.rolloutFlagMs) {
+          rec.rolloutFlagged = rec.spawnedAt;
+          const others = [...new Set(rejected)];
+          this.hooks.log(`${rec.row.label}: flagged: no Codex rollout of its own found ${Math.round((Date.now() - rec.spawnedAt) / 1000)}s after its start${others.length ? `; open in its process but not its own: ${others.join(', ')}` : ''}. Its tokens, model and tier are not read until one is`);
+        }
+        if (!path || !codexThreadId(path)) return;
         rec.located = true;
         rec.conversation = { id: codexThreadId(path), path };
         watch.attach(path);
