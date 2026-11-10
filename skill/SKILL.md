@@ -14,7 +14,7 @@ A user who invoked this skill with a task has asked for a workflow: write the sc
 
 **Codex leads.** This section overrides any instruction of yours to use `codex-job` for long work. Codex's sandbox
 blocks what swarm needs (the socket to Herdr's core, the run folders), so run `swarm run`, `resume`, `summary`,
-`stop`, `skip`, `retry` and `rerun` each as a command of its own, with `sandbox_permissions: "require_escalated"` from the
+`stop`, `skip`, `retry`, `rerun`, `approve` and `deny` each as a command of its own, with `sandbox_permissions: "require_escalated"` from the
 first try. `swarm check`, `status` and `result` work in the sandbox. `swarm run` is not long-running: it returns at
 once. If its output says `"notify":true`, do not start `codex-job`, `swarm watch`, `sleep` or any polling: swarm
 types `<swarm:end>` into your terminal when the run ends, and that starts your next turn. Tell the user it started
@@ -37,6 +37,12 @@ for runs with no lead.
 **Re-run.** The panel's Re-run button (`swarm rerun <id>`) types the same `/swarm <request>` or `$swarm <request>`
 into your terminal again. Treat it as the request arriving afresh: look at where things stand now, write and run a
 new workflow with `--request`, and follow it up as before. Do not `swarm resume` the old run for it.
+
+**Permission prompts.** A `<swarm:attention state="permission">` says an agent waits on its vendor's own permission
+prompt, with the command and the reason. Judge it, and answer it yourself when it is fine, or ask the user:
+`swarm approve <id> <index>` (Yes, once) or `swarm deny <id> <index> "<what to do instead>"` (No; the agent gets your
+words and carries on). Do not type into its terminal for these. Unanswered, it is refused for you: by Claude Code
+after about 2 minutes, by swarm after 5; a `state="permission-ended"` notice then needs nothing from you.
 
 **Accounts.** Agents run on agent-accounts by default: its default account per provider, then its other
 enabled ones, so a usage limit moves an agent on by itself. `--accounts` overrides that per provider, and `agent(prompt, { accounts: ['a@x.com', ...] })` gives one agent

@@ -203,8 +203,84 @@ async function callReturn(step) {
   if (step.logTo) appendFileSync(step.logTo, `${JSON.stringify(outcome)}\n`);
 }
 
+// A permission prompt drawn and answered as Claude Code 2.1.321 and Codex 0.167.0 do (measured, see src/permissions.mjs).
+// Claude: 1 is Yes; 2 or Esc interrupts the turn; the arrows move, Tab on No opens a box whose text is the answer,
+// and the agent stays in its turn. With autoBlockMs it refuses by itself, as Claude Code does when nobody answers.
+// Codex: y or 1 is Yes; 3 or Esc ends the turn, and the next line typed is the person's answer. Each outcome is a
+// line in logTo. step.permission: { vendor, command, reason, autoBlockMs, logTo }.
+async function permissionPrompt({ vendor = as ?? 'claude', command = 'rm -f "$OUT"/*', reason = 'Dangerous rm operation on possibly-empty variable path', autoBlockMs = null, logTo = null }) {
+  const outcome = (what, extra = {}) => {
+    if (logTo) appendFileSync(logTo, `${JSON.stringify({ outcome: what, command, ...extra })}\n`);
+    process.stdout.write(`\x1b[2J\x1b[H${what}\r\n`);
+  };
+  let from = allInput.length;
+  const next = async () => {
+    while (allInput.length <= from) await sleep(20);
+    const chunk = allInput.slice(from);
+    from = allInput.length;
+    return chunk;
+  };
+  const started = Date.now();
+  if (vendor === 'codex') {
+    process.stdout.write(`\x1b[2J\x1b[H• Running ${command}\r\n  Would you like to run the following command?\r\n  Environment: local\r\n  Reason: ${reason}\r\n  $ ${command}\r\n› 1. Yes, proceed (y)\r\n  2. Yes, and don't ask again for commands that start with \`${command}\` (p)\r\n  3. No, and tell Codex what to do differently (esc)\r\n  Press enter to confirm or esc to cancel\r\n`);
+    status('blocked', { kind: 'permission' });
+    for (;;) {
+      const keys = await next();
+      if (keys.includes('y') || keys.includes('1')) return outcome('approved'), status('working');
+      if (keys.includes('3') || keys === '\x1b') {
+        process.stdout.write('\x1b[2J\x1b[H■ Conversation interrupted\r\n› Ask Codex to do anything\r\n');
+        status('done');
+        let said = '';
+        while (!/\r/.test(said)) said += await next();
+        status('working');
+        return outcome('denied', { text: said.replace(/\x1b\[20[01]~/g, '').replace(/\r[\s\S]*$/, '') });
+      }
+    }
+  }
+  let selected = 1;
+  let amending = false;
+  let typed = '';
+  const draw = () => {
+    const left = autoBlockMs === null ? 0 : Math.max(0, Math.ceil((autoBlockMs - (Date.now() - started)) / 1000));
+    const block = autoBlockMs !== null && !amending && selected === 1 ? ` ⚠ Claude Code will automatically block this request in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}, to avoid holding up an unattended session\r\n` : '';
+    const no = amending ? 'No, and tell Claude what to do differently' : 'No';
+    process.stdout.write(`\x1b[2J\x1b[H● Bash(${command})\r\n  ⎿  Waiting…\r\n${'─'.repeat(40)}\r\n Bash command\r\n Run it\r\n${'╌'.repeat(40)}\r\n ${command}\r\n${'╌'.repeat(40)}\r\n ${reason}\r\n${block} Do you want to proceed?\r\n ${selected === 1 ? '❯' : ' '} 1. Yes\r\n ${selected === 2 ? '❯' : ' '} 2. ${no}\r\n Esc to cancel · Tab to amend\r\n`);
+  };
+  draw();
+  status('blocked', { kind: 'permission', msg: `approve Bash: ${command}` });
+  let timer = autoBlockMs === null ? null : setTimeout(() => {
+    timer = 'fired';
+  }, autoBlockMs);
+  for (;;) {
+    while (allInput.length <= from && timer !== 'fired') await sleep(20);
+    if (timer === 'fired' && allInput.length <= from) return outcome('auto-blocked'), status('working');
+    const keys = await next();
+    if (amending) {
+      typed += keys;
+      if (/\r/.test(typed)) {
+        clearTimeout(timer);
+        return outcome('denied', { text: typed.replace(/\x1b\[20[01]~/g, '').replace(/\r[\s\S]*$/, '') }), status('working');
+      }
+      continue;
+    }
+    // Touching the dialog stops Claude Code's own countdown (measured: the warning line goes).
+    if (timer && timer !== 'fired') {
+      clearTimeout(timer);
+      timer = null;
+      autoBlockMs = null;
+    }
+    if (keys === '1') return outcome('approved'), status('working');
+    if (keys === '2' || keys === '\x1b') return outcome('interrupted'), status('done');
+    if (keys === '\x1b[B') selected = 2;
+    else if (keys === '\x1b[A') selected = 1;
+    else if (keys === '\t' && selected === 2) amending = true;
+    draw();
+  }
+}
+
 async function run(step) {
   if ('status' in step) status(step.status, step);
+  else if ('permission' in step) await permissionPrompt(step.permission);
   else if ('sleep' in step) await sleep(step.sleep);
   else if ('return' in step || 'raw' in step) await callReturn(step);
   else if ('print' in step) process.stdout.write(`${step.print}\r\n`);

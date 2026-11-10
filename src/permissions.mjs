@@ -1,0 +1,146 @@
+// A permission prompt an agent stops at (D53): what it asks, why, and the keys that answer it. Only a screen
+// positively recognised as Claude Code's or Codex's own prompt is answered; anything else is left as it was.
+//
+// Claude Code 2.1.321, as `hc read` shows it (measured):
+//   ────────────────
+//    Bash command
+//    Create probe-out directory and clear its contents
+//   ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+//    OUT="$PWD/probe-out" && mkdir -p "$OUT" && rm -f "$OUT"/*
+//   ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+//    mkdir path argument is runtime-determined
+//    ⚠ Claude Code will automatically block this request in 1:59, to avoid holding up an unattended session
+//    Do you want to proceed?
+//    ❯ 1. Yes
+//      2. No
+//    Esc to cancel · Tab to amend
+// "2" or Esc ends the agent's turn ("Interrupted · What should Claude do instead?"). Tab on No opens "No, and tell
+// Claude what to do differently", and the text typed there reaches the agent, which carries on in the same turn.
+//
+// Codex 0.167.0, with approvals going to a person (approvals_reviewer="user"; measured):
+//   Would you like to run the following command?
+//   Environment: local
+//   Reason: <the agent's own reason>
+//   $ mkdir -p "$HOME/.cache/x" && touch "$HOME/.cache/x/y"
+//   › 1. Yes, proceed (y)
+//     2. Yes, and don't ask again for commands that start with `...` (p)
+//     3. No, and tell Codex what to do differently (esc)
+//   Press enter to confirm or esc to cancel
+
+const OPTION = /^\s*([❯›>])?\s*(\d+)\.\s+(.+?)\s*$/;
+const CLAUDE_QUESTION = /^\s*Do you want to .+\?\s*$/;
+const CODEX_QUESTION = /^\s*Would you like to .+\?\s*$/;
+const DASHES = /^\s*╌{8,}\s*$/;
+const RULE = /^\s*─{8,}\s*$/;
+const AUTO_BLOCK = /automatically block this request in (?:(\d+):(\d\d)|about (\d+) (minute|second)s?)/;
+const CUT = 2000;
+
+const cut = (text) => (text.length > CUT ? `${text.slice(0, CUT)}…` : text);
+
+function options(lines, from) {
+  const found = [];
+  for (let i = from; i < lines.length; i++) {
+    const m = OPTION.exec(lines[i]);
+    if (m) found.push({ n: Number(m[2]), label: m[3], selected: Boolean(m[1]) });
+    else if (found.length) break;
+  }
+  return found;
+}
+
+// The command and tool from Claude Code's own status line, "approve Bash: <command>" (OSC 7501 msg).
+function fromStatus(msg) {
+  const m = /^approve ([\w.-]+): ([\s\S]+)$/.exec(msg ?? '');
+  return m ? { tool: m[1], command: m[2] } : null;
+}
+
+function readClaude(lines, statusMsg) {
+  let q = -1;
+  for (let i = lines.length - 1; i >= 0; i--) if (CLAUDE_QUESTION.test(lines[i])) { q = i; break; }
+  if (q < 0) return null;
+  const opts = options(lines, q + 1);
+  const yes = opts.find((o) => o.label === 'Yes');
+  const no = opts.find((o) => /^No\b/.test(o.label));
+  const after = lines.slice(q + 1 + opts.length).join('\n');
+  if (!yes || !no || yes.n !== 1 || !/Esc to cancel/.test(after)) return null;
+  // Up from the question: the reason, then the command between two dashed rules, then the tool's title under a rule.
+  const dashes = [];
+  for (let i = q - 1; i >= 0 && dashes.length < 2; i--) {
+    if (RULE.test(lines[i])) break;
+    if (DASHES.test(lines[i])) dashes.push(i);
+  }
+  let rule = -1;
+  for (let i = (dashes[1] ?? q) - 1; i >= 0; i--) if (RULE.test(lines[i])) { rule = i; break; }
+  const title = rule >= 0 ? lines.slice(rule + 1).find((l) => l.trim())?.trim() ?? null : null;
+  const reasonLines = lines.slice((dashes[0] ?? q - 1) + 1, q).map((l) => l.trim()).filter(Boolean);
+  const block = reasonLines.find((l) => AUTO_BLOCK.test(l));
+  const m = block ? AUTO_BLOCK.exec(block) : null;
+  const blocksInMs = !m ? null : m[1] !== undefined ? (Number(m[1]) * 60 + Number(m[2])) * 1000 : Number(m[3]) * (m[4] === 'minute' ? 60000 : 1000);
+  const shown = dashes.length === 2 ? lines.slice(dashes[1] + 1, dashes[0]).map((l) => l.replace(/^ /, '').trimEnd()).join('\n').trim() : null;
+  const status = fromStatus(statusMsg);
+  return {
+    vendor: 'claude',
+    tool: status?.tool ?? (title ? title.replace(/ command$/, '') : null),
+    command: cut(status?.command ?? shown ?? title ?? ''),
+    reason: cut(reasonLines.filter((l) => l !== block).join(' ')) || null,
+    question: lines[q].trim(),
+    options: opts,
+    blocksInMs,
+  };
+}
+
+function readCodex(lines) {
+  let q = -1;
+  for (let i = lines.length - 1; i >= 0; i--) if (CODEX_QUESTION.test(lines[i])) { q = i; break; }
+  if (q < 0) return null;
+  let o = q + 1;
+  while (o < lines.length && !OPTION.test(lines[o])) o++;
+  const opts = options(lines, o);
+  const yes = opts.find((x) => /^Yes, proceed\b/.test(x.label));
+  const no = opts.find((x) => /^No, and tell Codex what to do differently\b/.test(x.label));
+  if (!yes || !no || !/esc to cancel/i.test(lines.slice(o + opts.length).join('\n'))) return null;
+  const body = lines.slice(q + 1, o).map((l) => l.trim()).filter(Boolean);
+  const reason = body.find((l) => l.startsWith('Reason: '))?.slice(8) ?? null;
+  const start = body.findIndex((l) => l.startsWith('$ '));
+  const command = start >= 0 ? body.slice(start).join('\n').slice(2) : '';
+  return { vendor: 'codex', tool: 'shell', command: cut(command), reason: reason && cut(reason), question: lines[q].trim(), options: opts, blocksInMs: null };
+}
+
+// The prompt on this screen, or null when it is not one swarm knows. vendor: 'claude' or 'codex'.
+export function readPermissionPrompt(screen, vendor, statusMsg = '') {
+  const lines = String(screen ?? '').split('\n').filter((l) => !/^\[hc\] /.test(l));
+  if (vendor === 'claude') return readClaude(lines, statusMsg);
+  if (vendor === 'codex') return readCodex(lines);
+  return null;
+}
+
+// The same prompt as before: a screen that now asks about something else is not answered on the earlier one's behalf.
+export const samePrompt = (a, b) => Boolean(a && b && a.vendor === b.vendor && a.question === b.question && a.command === b.command);
+
+// The keys that pick Yes, once. Claude: its digit. Codex: its letter (y). Never an "always allow" option.
+export function approveKeys(prompt) {
+  if (prompt.vendor === 'claude') return [String(prompt.options.find((o) => o.label === 'Yes').n)];
+  const yes = prompt.options.find((o) => /^Yes, proceed\b/.test(o.label));
+  return [/\((\w)\)$/.exec(yes.label)?.[1] ?? String(yes.n)];
+}
+
+// Claude: the arrows from the selected option to No, then Tab, which opens its text box ("No, and tell Claude what to
+// do differently"); the reason is pasted there and submitted, and the agent carries on in the same turn.
+export function claudeDenyMoves(prompt) {
+  const no = prompt.options.find((o) => /^No\b/.test(o.label));
+  const at = prompt.options.find((o) => o.selected) ?? prompt.options[0];
+  const step = no.n - at.n;
+  return Array(Math.abs(step)).fill(step > 0 ? 'down' : 'up');
+}
+
+// Claude's prompt with No picked and its text box open.
+export const claudeAmending = (screen) => /^\s*❯\s*\d+\.\s+No, and tell Claude what to do differently/m.test(String(screen ?? ''));
+export const claudeOnNo = (screen) => {
+  const p = readPermissionPrompt(screen, 'claude');
+  return Boolean(p && /^No\b/.test(p.options.find((o) => o.selected)?.label ?? ''));
+};
+
+// Codex: "No, and tell Codex what to do differently" by its digit. Codex ends the turn there and waits for the
+// person's words, so the reason goes as the next message.
+export function codexDenyKeys(prompt) {
+  return [String(prompt.options.find((o) => /^No, and tell Codex/.test(o.label)).n)];
+}
