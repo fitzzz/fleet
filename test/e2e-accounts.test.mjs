@@ -516,6 +516,28 @@ test('a Codex agent with no rollout of its own is flagged once and still deliver
   assert.equal(state.agents[0].ranModel, null);
 });
 
+// D63: Claude Code has no tier flag. The agents run; the run says so once; nothing claims a tier they did not get.
+test('a tier on Claude agents is said once and ignored: rows, the Models line and the cache key hold none', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const body = (first, second) => `${META()}return await parallel([
+    () => agent(${lit(promptFor(returns('a')))}, { label: 'first', profile: 'cl'${first} }),
+    () => agent(${lit(promptFor(returns('b')))}, { label: 'second', profile: 'cl'${second} }),
+  ]);`;
+  const launched = await launch(p, body(", tier: 'fast'", ", tier: 'ultrafast'"));
+  const { result, state } = await finished(launched);
+  assert.deepEqual(result.value, ['a', 'b']);
+  const said = state.logs.filter((l) => /has no effect on Claude agents/.test(l.message)).map((l) => l.message);
+  assert.deepEqual(said, ['first: tier fast has no effect on Claude agents; ignored. Said once per run']);
+  assert.deepEqual(state.agents.map((a) => [a.tier, a.tierApplied]), [[null, null], [null, null]]);
+  const models = readFileSync(join(launched.runDir, 'end.txt'), 'utf8').split('\n').find((l) => l.startsWith('Models:'));
+  assert.ok(models && !/fast|tier/.test(models), models);
+  // Dropping the tier changes no key, so a resume reuses both results.
+  const out = await p.run(['resume', launched.runId, '--script', p.script('no-tier.js', body('', ''))]);
+  assert.equal(out.code, 0, out.stderr);
+  const again = await finished(JSON.parse(out.stdout));
+  assert.deepEqual(again.state.agents.map((a) => a.state), ['cached', 'cached']);
+});
+
 test('an agent can name its own accounts: it starts on them and moves within them; the others keep the run plan', TIMEOUT, async () => {
   const Z = 'codex:z@example.com';
   const { p, fake, env } = setup([{ id: A }, { id: B }, { id: X }, { id: Y }, { id: Z }]);

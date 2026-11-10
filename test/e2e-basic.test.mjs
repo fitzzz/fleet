@@ -398,6 +398,40 @@ test('a launch says what started and how to stop it, in its output and in run.js
   assert.equal(JSON.parse(status.stdout).notice, run.notice);
 });
 
+test('every command takes --help, -h and swarm help <command>, from the options it parses; swarm --help lists them all', TIMEOUT, async () => {
+  const p = project();
+  const top = await p.run(['--help']);
+  assert.equal(top.code, 0);
+  const commands = [...top.stdout.matchAll(/^ {2}swarm ([a-z]+)\b/gm)].map((m) => m[1]);
+  assert.equal(commands.length, 20, commands.join(' '));
+  for (const name of commands) {
+    // Switched off, as in a sandbox, help still answers: it runs before the command does.
+    const help = await p.run([name, '--help'], { env: { SWARM_DISABLE: '1' } });
+    assert.equal(help.code, 0, `${name}: ${help.stderr}`);
+    const usage = help.stdout.split('\n')[0];
+    assert.match(usage, new RegExp(`^usage: swarm ${name}\\b`));
+    assert.ok(top.stdout.includes(`  ${usage.slice('usage: '.length)}`), `swarm --help shows ${name}'s whole synopsis`);
+    for (const [, flag] of usage.matchAll(/\[--([a-z-]+)/g)) assert.match(help.stdout, new RegExp(`^ {2}--${flag}\\b`, 'm'), `${name} --${flag} has a line`);
+    assert.equal((await p.run([name, '-h'])).stdout, help.stdout);
+    assert.equal((await p.run(['help', name])).stdout, help.stdout);
+    const wrong = await p.run([name, '--no-such-option']);
+    assert.equal(wrong.code, 1);
+    assert.match(wrong.stderr, new RegExp(`Unknown option '--no-such-option'.*\\(see: swarm ${name} --help\\)`));
+  }
+  // The gaps the old text had.
+  assert.match(top.stdout, /swarm resume <runId> \[--script path\] \[--wait\] \[--json\]/);
+  for (const name of ['summary', 'stop', 'approve', 'deny']) assert.match(top.stdout, new RegExp(`swarm ${name} .*\\[--json\\]`));
+  assert.match(top.stdout, /swarm --version/);
+  const resume = (await p.run(['resume', '--help'])).stdout;
+  assert.match(resume, /keeps what the first launch was given: --request, --args, --cwd, --concurrency, --keep-agents and the accounts named with --accounts/);
+  // -h after -- is an argument, not a request for help.
+  const path = await p.run(['check', '--', '-h']);
+  assert.equal(path.code, 1);
+  assert.match(path.stderr, /no such script: .*-h/);
+  assert.equal((await p.run(['help', 'nope'])).code, 1);
+  assert.equal((await p.run(['help', 'run', 'resume'])).code, 1);
+});
+
 test('SWARM_DISABLE makes run and resume refuse, and leaves everything else working', TIMEOUT, async () => {
   const p = project();
   const path = p.script('off.js', `${META('off-run')}return await agent(${lit(promptFor(returns('x')))});`);

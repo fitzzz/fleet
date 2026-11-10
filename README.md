@@ -99,7 +99,7 @@ up to 6 attempts. With `--accounts`, one
 that hits a usage limit is resumed on the next account in the plan, without the script seeing it.
 [docs/RECOVERY.md](docs/RECOVERY.md) has the rules.
 
-Run `swarm --help` for every command and [docs/AUTHORING.md](docs/AUTHORING.md) for the script API,
+Run `swarm --help` for every command, `swarm <command> --help` for one command's options, and [docs/AUTHORING.md](docs/AUTHORING.md) for the script API,
 outcomes and patterns. `workflows/review-changes.js` is a complete built-in example:
 `swarm run review-changes`.
 

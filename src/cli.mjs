@@ -26,16 +26,96 @@ const fail = (message) => {
 const printJson = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
-const args = (argv, options = {}, positionals = 0) => {
+// Every command's arguments and options. args() parses these, and the help prints them, so the two cannot differ.
+// positionals: a count, or [least, most]. value: the word the help shows for an option's value.
+const JSON_OUT = { type: 'boolean', about: 'print the outcome as JSON' };
+const SPECS = {
+  run: {
+    args: '<name|path|->', positionals: 1, about: 'start a workflow: a saved name, a script path, or - for stdin',
+    options: {
+      request: { type: 'string', value: 'TEXT', about: "the person's request, verbatim, for the summary at the end and swarm rerun" },
+      args: { type: 'string', value: 'JSON', about: "the script's args" },
+      cwd: { type: 'string', value: 'D', about: 'the folder the run works in (default: this one)' },
+      concurrency: { type: 'string', value: 'N', about: 'agents at once, 1 to 256 (default: the config, else min(16, max(2, cpus-2)))' },
+      'keep-agents': { type: 'boolean', about: "leave each agent's terminal open after it returns" },
+      accounts: { type: 'string', multiple: true, value: 'P=ID,ID', about: 'the accounts provider P runs on, primary first; once per provider' },
+      wait: { type: 'boolean', about: 'block until the run ends and print its result' },
+      json: { type: 'boolean', about: 'with --wait, print result.json (without --wait the output is JSON anyway)' },
+    },
+  },
+  resume: {
+    args: '<runId>', positionals: 1, about: 'carry on a run from its cached results, with the same run id',
+    options: {
+      script: { type: 'string', value: 'path', about: 'run this script instead; a changed call and what follows it run again' },
+      wait: { type: 'boolean', about: 'block until the run ends and print its result' },
+      json: { type: 'boolean', about: 'with --wait, print result.json (without --wait the output is JSON anyway)' },
+    },
+    notes: 'A resume keeps what the first launch was given: --request, --args, --cwd, --concurrency, --keep-agents and the accounts named with --accounts or in the config. It takes none of them. The accounts agent-accounts chose are read again.',
+  },
+  ls: { about: 'runs started in this project', options: { all: { type: 'boolean', about: 'runs from every project' }, json: JSON_OUT } },
+  status: { args: '<runId>', positionals: 1, about: 'phases, agents, logs, and whether the end message arrived', options: { json: JSON_OUT } },
+  watch: { args: '<runId>', positionals: 1, about: 'live text view, for a plain terminal' },
+  result: { args: '<runId>', positionals: 1, about: "the run's value" },
+  summary: {
+    args: '<runId> <text>', positionals: 2, about: "the lead's plain answer to the request, shown in the panel",
+    options: { launch: { type: 'string', value: 'T', about: 'the launch it answers, as the end message names it; refused once the run was resumed after it' }, json: JSON_OUT },
+  },
+  stop: { args: '<runId>', positionals: 1, about: 'end every agent; the run is killed and can be resumed', options: { json: JSON_OUT } },
+  rerun: { args: '<runId>', positionals: 1, about: "type the run's request into its lead again (/swarm or $swarm)", options: { json: JSON_OUT } },
+  skip: { args: '<runId> <index>', positionals: 2, about: 'that agent() returns null' },
+  retry: { args: '<runId> <index>', positionals: 2, about: 'restart that agent, with the same key' },
+  approve: { args: '<runId> <index>', positionals: 2, about: 'answer Yes, once, to the permission prompt that agent waits on', options: { json: JSON_OUT } },
+  deny: { args: '<runId> <index> [reason]', positionals: [2, Infinity], about: 'answer No; the reason goes to the agent, which does it another way', options: { json: JSON_OUT } },
+  return: { about: 'only from a workflow agent: deliver the result, on stdin', options: { json: { type: 'boolean', about: 'the result is a JSON object (an agent with a schema must use it)' } } },
+  helper: {
+    about: 'only from a workflow agent given helpers: question on stdin, answer on stdout',
+    options: { effort: { type: 'string', value: 'E', about: `the helper's effort: ${EFFORTS.claude.join(', ')} (default: the script's, else medium)` } },
+  },
+  save: {
+    args: '<runId>', positionals: 1, about: "keep the run's script as a workflow you can run by name",
+    options: {
+      name: { type: 'string', value: 'N', about: "the name (default: the script's meta.name)" },
+      user: { type: 'boolean', about: 'for every project (the default)' },
+      project: { type: 'boolean', about: "for this project only, in .herdr/workflows" },
+      force: { type: 'boolean', about: 'overwrite a workflow of that name' },
+    },
+  },
+  saved: { about: 'what can be run by name', options: { json: JSON_OUT } },
+  check: { args: '<path>', positionals: 1, about: 'meta and determinism scan; runs nothing' },
+  profiles: { about: 'profiles, the step-down map, the fallbacks and the effort default', options: { json: JSON_OUT } },
+  paths: { about: 'where runs and the config live', options: { json: JSON_OUT } },
+};
+
+const args = (argv, name) => {
+  const { options = {}, positionals = 0 } = SPECS[name];
+  const see = ` (see: swarm ${name} --help)`;
   let parsed;
   try {
     parsed = parseArgs({ args: argv, options, allowPositionals: true, strict: true });
   } catch (e) {
-    fail(e.message);
+    fail(`${e.message}${see}`);
   }
-  if (parsed.positionals.length !== positionals) fail(`expected ${positionals} argument(s), got ${parsed.positionals.length}`);
+  const [least, most] = Array.isArray(positionals) ? positionals : [positionals, positionals];
+  const got = parsed.positionals.length;
+  if (got < least || got > most) fail(`expected ${most === Infinity ? `at least ${least}` : least} argument(s), got ${got}${see}`);
   return { ...parsed.values, _: parsed.positionals };
 };
+
+// --help or -h where args() would read an option, so not after -- and not as an option's value.
+const wantsHelp = (name, argv) => parseArgs({ args: argv, options: { ...SPECS[name].options, help: { type: 'boolean', short: 'h' } }, allowPositionals: true, strict: false }).values.help === true;
+
+const synopsis = (name) => {
+  const { args: positional, options = {} } = SPECS[name];
+  const flags = Object.entries(options).map(([flag, o]) => `[--${flag}${o.value ? ` ${o.value}` : ''}]${o.multiple ? '...' : ''}`);
+  return ['swarm', name, positional, ...flags].filter(Boolean).join(' ');
+};
+
+function commandHelp(name) {
+  const { about, options = {}, notes } = SPECS[name];
+  const rows = [...Object.entries(options).map(([flag, o]) => [`--${flag}${o.value ? ` ${o.value}` : ''}`, o.about]), ['-h, --help', 'show this help']];
+  const width = Math.max(...rows.map(([left]) => left.length));
+  return [`usage: ${synopsis(name)}`, about, '', 'Options:', ...rows.map(([left, text]) => `  ${left.padEnd(width)}  ${text}`), ...(notes ? ['', notes] : []), ''].join('\n');
+}
 
 function findProgram(name, override) {
   if (override) return override;
@@ -298,11 +378,7 @@ function engineLost(runDir) {
 }
 
 async function cmdRun(argv) {
-  const o = args(argv, {
-    args: { type: 'string' }, cwd: { type: 'string' }, concurrency: { type: 'string' },
-    'keep-agents': { type: 'boolean' }, wait: { type: 'boolean' }, json: { type: 'boolean' },
-    accounts: { type: 'string', multiple: true }, request: { type: 'string' },
-  }, 1);
+  const o = args(argv, 'run');
   refuseIfDisabled();
   await settleLead(`swarm run ${o._[0] === '-' ? '' : o._[0]}`);
   await refuseFromWorker();
@@ -368,7 +444,7 @@ async function cmdRun(argv) {
 }
 
 async function cmdResume(argv) {
-  const o = args(argv, { script: { type: 'string' }, wait: { type: 'boolean' }, json: { type: 'boolean' } }, 1);
+  const o = args(argv, 'resume');
   refuseIfDisabled();
   await settleLead(`swarm resume ${o._[0]}`);
   await refuseFromWorker();
@@ -585,7 +661,7 @@ const SUMMARY_SOFT = 400;
 // The end message names its launch (--launch, its engine's terminal): a lead still answering the end of
 // an earlier launch after a resume would otherwise put that launch's answer on the resumed run.
 async function cmdSummary(argv) {
-  const o = args(argv, { json: { type: 'boolean' }, launch: { type: 'string' } }, 2);
+  const o = args(argv, 'summary');
   const runDir = runDirOf(o._[0]);
   const text = o._[1].trim();
   if (!text) fail('swarm summary: the summary is empty');
@@ -601,7 +677,7 @@ async function cmdSummary(argv) {
 }
 
 function cmdStatus(argv) {
-  const o = args(argv, { json: { type: 'boolean' } }, 1);
+  const o = args(argv, 'status');
   const view = describe(runDirOf(o._[0]));
   if (o.json) printJson(view);
   else process.stdout.write(`${renderRun(view)}\n`);
@@ -616,7 +692,7 @@ function projectRoot(cwd) {
 }
 
 function cmdLs(argv) {
-  const o = args(argv, { all: { type: 'boolean' }, json: { type: 'boolean' } });
+  const o = args(argv, 'ls');
   const root = projectRoot(process.cwd());
   const runs = existsSync(runsRoot()) ? readdirSync(runsRoot()) : [];
   const rows = [];
@@ -636,7 +712,7 @@ function cmdLs(argv) {
 }
 
 async function cmdWatch(argv) {
-  const o = args(argv, {}, 1);
+  const o = args(argv, 'watch');
   const runDir = runDirOf(o._[0]);
   let last = '';
   for (;;) {
@@ -652,7 +728,7 @@ async function cmdWatch(argv) {
 }
 
 function cmdResult(argv) {
-  const o = args(argv, {}, 1);
+  const o = args(argv, 'result');
   const runDir = runDirOf(o._[0]);
   undoLostResume(runDir);
   const result = readJson(join(runDir, 'result.json'));
@@ -667,7 +743,7 @@ function cmdResult(argv) {
 const appendControl = (runDir, op) => appendFileSync(join(runDir, 'control.jsonl'), `${JSON.stringify(op)}\n`);
 
 async function cmdStop(argv) {
-  const o = args(argv, { json: { type: 'boolean' } }, 1);
+  const o = args(argv, 'stop');
   const runDir = runDirOf(o._[0]);
   // Once the outcome is written there is nothing left to stop: the engine is only telling the lead, and
   // killing it then can make the watcher type the same end message again.
@@ -699,7 +775,7 @@ async function cmdStop(argv) {
 // `$swarm <request>` to a Codex one, submitted. The lead writes and runs a fresh workflow; the old script
 // is not run again. Nothing is typed into a terminal that may be a shell (notTypable).
 async function cmdRerun(argv) {
-  const o = args(argv, { json: { type: 'boolean' } }, 1);
+  const o = args(argv, 'rerun');
   const id = o._[0];
   const run = readJson(join(runDirOf(id), 'run.json'));
   const refuse = (why) => fail(`cannot re-run ${id}: ${why}`);
@@ -745,7 +821,7 @@ async function cmdRerun(argv) {
 }
 
 function cmdAgentOp(op, argv) {
-  const o = args(argv, {}, 2);
+  const o = args(argv, op);
   const runDir = runDirOf(o._[0]);
   const index = Number(o._[1]);
   if (!Number.isInteger(index) || index < 0) fail(`not an agent index: ${o._[1]}`);
@@ -766,14 +842,8 @@ function cmdAgentOp(op, argv) {
 // person may allow these two commands by rule.
 const ANSWER_WAIT_MS = 30000;
 async function cmdAnswer(op, argv) {
-  let parsed;
-  try {
-    parsed = parseArgs({ args: argv, options: { json: { type: 'boolean' } }, allowPositionals: true, strict: true });
-  } catch (e) {
-    fail(e.message);
-  }
-  const [id, given, ...words] = parsed.positionals;
-  if (!id || given === undefined || (op === 'approve' && words.length)) fail(op === 'approve' ? 'usage: swarm approve <runId> <index>' : 'usage: swarm deny <runId> <index> [reason]');
+  const o = args(argv, op);
+  const [id, given, ...words] = o._;
   const runDir = runDirOf(id);
   const index = Number(given);
   if (!Number.isInteger(index) || index < 0) fail(`not an agent index: ${given}`);
@@ -798,7 +868,7 @@ async function cmdAnswer(op, argv) {
     if (answer) {
       rmSync(file, { force: true });
       if (!answer.ok) fail(answer.error);
-      if (parsed.values.json) printJson({ runId: id, index, op, command: pending.command });
+      if (o.json) printJson({ runId: id, index, op, command: pending.command });
       else process.stdout.write(`${answer.message}\n`);
       return;
     }
@@ -810,7 +880,7 @@ async function cmdAnswer(op, argv) {
 
 // Worker side: deliver the result. Everything it prints is read by the agent that called it.
 function cmdReturn(argv) {
-  const o = args(argv, { json: { type: 'boolean' } });
+  const o = args(argv, 'return');
   const { SWARM_RUN_DIR: runDir, SWARM_CALL: call, SWARM_ATTEMPT: attempt } = process.env;
   if (!runDir || !call || !attempt) fail('swarm return works only from inside a workflow agent (SWARM_RUN_DIR, SWARM_CALL and SWARM_ATTEMPT are not set)');
   const dir = join(runDir, 'agents', call);
@@ -853,7 +923,7 @@ function cmdReturn(argv) {
 // decides whether a helper may start, and writes the answer beside the request. Asking the same question
 // again finds the same helper, so a command cut off by a shell's time limit loses nothing.
 async function cmdHelper(argv) {
-  const o = args(argv, { effort: { type: 'string' } });
+  const o = args(argv, 'helper');
   const { SWARM_RUN_DIR: runDir, SWARM_CALL: call, SWARM_ATTEMPT: attempt } = process.env;
   if (!runDir || !call || !attempt) fail('swarm helper works only from inside a workflow agent (SWARM_RUN_DIR, SWARM_CALL and SWARM_ATTEMPT are not set)');
   if (o.effort !== undefined && !EFFORTS.claude.includes(o.effort)) fail(`unknown effort "${o.effort}". Use one of ${EFFORTS.claude.join(', ')}, or leave it out.`);
@@ -886,7 +956,7 @@ async function cmdHelper(argv) {
 }
 
 function cmdSave(argv) {
-  const o = args(argv, { name: { type: 'string' }, user: { type: 'boolean' }, project: { type: 'boolean' }, force: { type: 'boolean' } }, 1);
+  const o = args(argv, 'save');
   if (o.user && o.project) fail('pass --user or --project, not both');
   const runDir = runDirOf(o._[0]);
   const saved = saveWorkflow(readFileSync(join(runDir, 'script.js'), 'utf8'), {
@@ -899,7 +969,7 @@ function cmdSave(argv) {
 }
 
 function cmdSaved(argv) {
-  const o = args(argv, { json: { type: 'boolean' } });
+  const o = args(argv, 'saved');
   const listing = listSaved(process.cwd());
   if (o.json) return printJson(listing);
   for (const w of listing.workflows) {
@@ -910,7 +980,7 @@ function cmdSaved(argv) {
 }
 
 function cmdCheck(argv) {
-  const o = args(argv, {}, 1);
+  const o = args(argv, 'check');
   const path = resolve(o._[0]);
   if (!existsSync(path)) fail(`no such script: ${path}`);
   const meta = checkScript(readFileSync(path, 'utf8'));
@@ -919,14 +989,14 @@ function cmdCheck(argv) {
 
 // Where swarm keeps things, so a UI never has to guess XDG_STATE_HOME or the config path.
 function cmdPaths(argv) {
-  const o = args(argv, { json: { type: 'boolean' } });
+  const o = args(argv, 'paths');
   const paths = { runs: runsRoot(), config: configPath(), version: VERSION };
   if (o.json) return printJson(paths);
   process.stdout.write(`runs    ${paths.runs}\nconfig  ${paths.config}\n`);
 }
 
 function cmdProfiles(argv) {
-  const o = args(argv, { json: { type: 'boolean' } });
+  const o = args(argv, 'profiles');
   const config = loadConfig();
   const { profiles, runners } = config;
   const stepDown = { ...BUILTIN_STEP_DOWN, ...config.stepDown };
@@ -942,30 +1012,17 @@ function cmdProfiles(argv) {
   process.stdout.write(`Any effort left unset is ${DEFAULT_EFFORT}. Change the step-down map with "stepDown" in ${configPath()}.\n`);
 }
 
-const USAGE = `swarm ${VERSION}: dynamic workflows for herdr-core, any agent
-
-  swarm run <name|path|-> [--request TEXT] [--args JSON] [--cwd D] [--concurrency N] [--keep-agents] [--accounts P=ID,ID]... [--wait] [--json]
-  swarm resume <runId> [--script path]
-  swarm ls [--all] [--json]
-  swarm status <runId> [--json]
-  swarm watch <runId>
-  swarm result <runId>
-  swarm summary <runId> [--launch T] <text>   the lead's plain answer to the request, shown in the panel
-  swarm stop <runId>
-  swarm rerun <runId> [--json]        send the run's request to its lead again (/swarm or $swarm)
-  swarm skip <runId> <index>
-  swarm retry <runId> <index>
-  swarm approve <runId> <index>       answer Yes, once, to the permission prompt that agent waits on
-  swarm deny <runId> <index> [reason] answer No; the reason goes to the agent, which does it another way
-  swarm return [--json]               only from a workflow agent; payload on stdin
-  swarm helper [--effort E]           only from a workflow agent given helpers; question on stdin, answer on stdout
-  swarm save <runId> [--name N] [--user|--project] [--force]
-  swarm saved [--json]
-  swarm check <path>
-  swarm profiles [--json]
-  swarm paths [--json]                where runs and the config live
-  swarm --skill                       authoring reference for agents
-`;
+// Each command on one line, its summary beside it, or under it when the line is long.
+const USAGE = [
+  `swarm ${VERSION}: dynamic workflows for herdr-core, any agent`,
+  '',
+  ...[...Object.keys(SPECS).map((name) => [synopsis(name), SPECS[name].about]), ['swarm --skill', 'authoring reference for agents'], ['swarm --version', "swarm's version"]]
+    .map(([line, about]) => (line.length < 40 ? `  ${line.padEnd(40)}${about}` : `  ${line}\n  ${' '.repeat(40)}${about}`)),
+  '',
+  "swarm <command> --help, or swarm help <command>: that command's options.",
+  SPECS.resume.notes,
+  '',
+].join('\n');
 
 // Codex's sandbox lets none of this work: no socket to the core, the run folders read-only. Said first and
 // plainly, because the raw error (ENOENT on a mkdir, "cannot start core") tells a lead nothing.
@@ -1014,7 +1071,13 @@ const [command, ...rest] = process.argv.slice(2);
 try {
   if (command === '--skill') process.stdout.write(readFileSync(join(PKG_ROOT, 'docs', 'AUTHORING.md'), 'utf8'));
   else if (command === '--version' || command === '-V') process.stdout.write(`${VERSION}\n`);
-  else if (!command || command === '--help' || command === '-h' || command === 'help') process.stdout.write(USAGE);
+  else if (!command || command === '--help' || command === '-h' || (command === 'help' && !rest.length)) process.stdout.write(USAGE);
+  else if (command === 'help') {
+    if (rest.length > 1 || !SPECS[rest[0]]) fail(`${rest.length > 1 ? 'usage: swarm help <command>' : `unknown command "${rest[0]}"`}\n\n${USAGE}`);
+    process.stdout.write(commandHelp(rest[0]));
+  }
+  // Before the command runs, so help works in Codex's sandbox and with swarm switched off.
+  else if (COMMANDS[command] && wantsHelp(command, rest)) process.stdout.write(commandHelp(command));
   else if (COMMANDS[command]) await COMMANDS[command](rest);
   else fail(`unknown command "${command}"\n\n${USAGE}`);
 } catch (e) {

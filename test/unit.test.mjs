@@ -110,6 +110,26 @@ test('unknown effort, tier, profile and runner reject; aliases select claude', (
   assert.equal(resolveProfile({ profile: 'sol', effort: 'low' }, config).effort, 'low');
 });
 
+// D63: Claude Code has no tier flag, so a Claude agent runs without one, and neither its argv nor its key holds it.
+test('a tier on a Claude agent is set aside, not refused: no argv, no key, no row; a Codex agent keeps it', () => {
+  const asked = resolveProfile({ runner: 'claude', tier: 'fast' }, config);
+  assert.equal(asked.tier, undefined);
+  assert.equal(asked.ignoredTier, 'fast');
+  const fromProfile = resolveProfile({ profile: 'opus' }, { ...config, profiles: { opus: { runner: 'claude', model: 'claude-opus-5-5', tier: 'ultrafast' } } });
+  assert.equal(fromProfile.ignoredTier, 'ultrafast');
+  const plain = resolveProfile({ runner: 'claude' }, config);
+  assert.equal(plain.ignoredTier, undefined);
+  const argv = buildRunnerArgv(asked, {}, config, { swarm: '/x', runDir: '/r', prompt: 'p' });
+  assert.deepEqual(argv, buildRunnerArgv(plain, {}, config, { swarm: '/x', runDir: '/r', prompt: 'p' }));
+  assert.equal(canonicalOpts({ tier: 'fast' }, asked), canonicalOpts({}, plain));
+  // A misspelt tier is still an error, whatever the vendor.
+  assert.throws(() => resolveProfile({ runner: 'claude', tier: 'gold' }, config), /unknown tier "gold"/);
+  const codex = resolveProfile({ runner: 'codex', tier: 'fast' }, config);
+  assert.equal(codex.tier, 'fast');
+  assert.equal(codex.ignoredTier, undefined);
+  assert.notEqual(canonicalOpts({}, codex), canonicalOpts({}, resolveProfile({ runner: 'codex' }, config)));
+});
+
 // D19, stated by Fitz on 2026-11-06.
 test('unnamed agents: the lead default, else Opus, or Sol for codex, all at medium; a custom runner keeps its effort unset', () => {
   const none = config;
