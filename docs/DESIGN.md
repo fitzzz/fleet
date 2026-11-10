@@ -75,6 +75,7 @@ from it; only behaviour is reproduced.
 | D60 | An agent's label column in the panel is 200 px, up from 140 (asked for by Fitz on 2026-11-10: agent names were cut "so early... should get a little more space than that"). Inferred: the width. 140 px held about 19 characters at the 12 px text and cut 25% of the 779 labels in this machine's runs; 200 px holds about 28 and cuts 3%. Helper rows use the same width (`LABEL_W`), so the columns after it stay in line; the hover still shows the whole label. Then (Fitz, 2026-11-10): "it should extend as long as its longest one, otherwise the current size is fine": a run's column is as wide as its longest label, never under 200 px. Inferred: per run, worked out from the run as read; a character is 0.6 of the text size (JetBrains Mono's advance; other fonts are not measured); a helper's label counts its `└─` branch and gap | stated, width inferred |
 | D61 | **The panel draws, and looks at, only what can have changed.** Stated by Fitz on 2026-11-10, of a tab of hundreds of runs that rendered slowly: "we need a cache strategy perhaps every row caches for 5 sec or something? not sure i dont want it too out of date, and i dont want it to be too short that it still lags"; and of the panel running `swarm status` for finished runs: "if theyre finished, why does it check them? ... i dont want finished runs removed from the panel but it shouldnt check them constantly". Inferred, the rest. **Drawing.** No timer: a cache that expires is either out of date or still slow, and he wanted neither. herdr-app keeps a view's description until the view is notified (gpui-kit 0.7.1: `render` "runs when the view is invalidated — by cx.notify(), a reload, or a theme change"), so each run below the top one is a retained view of its own, a Card (`cx.new`, made when the run is first read), which the panel's render mounts as the Card last drew itself. Two other ways were ruled out from the docs: reusing a run's elements (an element belongs to the render that built it, and using one again throws), and a lazy list (`list`, `uniform_list`: no handler inside a row, and a header has several buttons). After every change, in place of `cx.notify()`, `redraw()` compares each Card's look (the run as last read and its result, a command's word, what is opened or folded by hand, who started it and where its lead's pane is, the theme and the text size, each compared with `===`) with the look it last drew, and notifies the Cards that differ. A live run's Card, and one with no end time, is notified on every redraw, for its clock, as when every render drew every run. Each second the timer reads the host and compares the looks again, without the clock, for what changes outside the pane (the lead's pane moving, the registry, the theme, the text size). The top run, whose header stays put above the scroll area, is drawn by the panel itself on every render. A dismissed run keeps its Card, unmounted, rather than releasing a handle the last description may still hold. Measured in herdr-app 0.1.14's own engine (`herdr-app check`, the portal-v2 registry, fabricated statuses; probes in the agent-work folder swarm-panel-render): one render took 15.0 ms for 107 runs, 40.9 ms for 300, and was interrupted (over 50 ms) for 1000; it now takes 1.2, 2.2 and 11 ms, most of the 11 being the registry read (`shared()` alone 2.2 ms for 1000 entries); a redraw's look check 0.35, 1.1 and 4.1 ms; one folded finished Card's own render 0.11 ms, a live one's 0.44 ms. A Card's props keep the panel object itself (measured), and `cx.new`, `set_props` and `cx.notify(entity)` throw during a render (measured). `herdr-app check` does not run nested views' renders, so a Card on screen and its clicks are seen only in a live install. **Looking.** The panel ran `swarm status` for every finished run in its tab every 9 s (`FINISHED_LOOK_S`), to see a resume from elsewhere: for the portal-v2 tab's 107 runs, about 19 CPU-seconds each time (12.7 s user, 6.3 s system). What a finished run shows can change only when (1) it is resumed, from this pane or anywhere: a new launch, whose startedAt swarm-bar puts in the registry as `launch`, from `swarm ls`, on this computer and every machine with a space in the window (it equalled `swarm status`'s startedAt for all 105 readable portal-v2 runs). So a finished run is looked at, on the next 3 s tick, when the registry shows a launch its last look did not begin on, and again on the one after if that look failed. (2) Its result.json is not read yet, or could not be read: read again on the next 3 s look. One that is missing (`readTextFile` gives null: the engine was lost before it wrote one, and only a new launch writes another) is not looked for again, where D33 read it again every 3 s for good. (3) Its lead's summary (D33): every 3 s for up to 30 minutes after the end until one comes, and for 5 minutes after the end once one has, as before. The end message's delivery and the engine's liveness, which `swarm status` also reports, are not shown by the panel. Otherwise a finished run is never looked at again, and every finished run stays in the panel. A run not read yet is still looked at every second | stated in part, inferred |
 | D62 | A finished run's status line in the panel says when it ended: "Done in 1h 40m 33s · Tuesday, Nov 10th at 9:15am · 12 agents" (asked for by Fitz on 2026-11-10, with that example). Inferred: this computer's time zone; the year only when it is not the current one ("Wednesday, Dec 31st 2025 at 6:30pm"); the same for a failed or stopped run ("Failed after ... · <when> · ..."); nothing when the run has no end time | stated, details inferred |
+| D63 | **A tier on a Claude agent, and help for every command** (asked for by Fitz on 2026-11-10, after documenting swarm found three bugs). Stated: a tier on a Claude agent is never refused or held back; the run says so instead (G48). Measured: `claude --help` in Claude Code 2.1.322 has no tier, speed or service-tier flag. Its binary has a `fastMode` setting: on or off, for some models and organisations, and turning it on can switch the model. swarm does not set it, since it is not Codex's three tiers and could change the model the agent was asked to run. Inferred: `resolveProfile` still rejects a misspelt tier, then moves a Claude agent's tier to `ignoredTier`. The run logs `<label>: tier T has no effect on Claude agents; ignored. Said once per run` for the first such agent. The row's `tier` is null, so the panel shows no tier for it; the `Models:` line never named a tier. The tier is left out of the cache key: the agent runs the same with or without it, so adding or dropping one on a Claude agent keeps its result on resume. A run made before this with a tier on a Claude agent gets new keys for those agents on its next resume, so they and what follows them in their lane run once more. The launch notice is unchanged: it is written before any `agent()` call, and no default sets a tier (D19). Help, stated: `--help` and `-h` on every command print its usage and options and exit 0, built from what `args()` parses; `swarm help <command>` too. Inferred: the table is `SPECS` in `src/cli.mjs`. An unknown option or a wrong number of arguments names `swarm <command> --help`. `swarm --help` now lists `resume --wait --json`, `--json` on `summary`, `stop`, `approve` and `deny`, and `--version`. It says what a resume keeps, as the code does: `--request`, `--args`, `--cwd`, `--concurrency`, `--keep-agents` and the accounts named with `--accounts` or in the config; agent-accounts' own choice is read again | stated in part, inferred |
 
 ## Verified facts this design relies on
 
@@ -139,16 +140,18 @@ Node 22+, ESM. Dependencies: `ajv`, `acorn`. Tests: `node --test`.
 ```
 swarm run <name|path|-> [--request TEXT] [--args JSON] [--cwd D] [--concurrency N] [--keep-agents]
           [--accounts P=ID,ID]... [--wait] [--json]
-swarm resume <runId> [--script path]
+swarm resume <runId> [--script path] [--wait] [--json]   keeps the first launch's other options
 swarm ls [--all] [--json]              runs for this project (--all: every project)
 swarm status <runId> [--json]
 swarm watch <runId>                    live text view for a plain terminal
 swarm result <runId>
-swarm summary <runId> [--launch T] <text>   the lead's plain answer to the request, shown in the panel
-swarm stop <runId>
+swarm summary <runId> <text> [--launch T] [--json]   the lead's plain answer to the request, shown in the panel
+swarm stop <runId> [--json]
 swarm rerun <runId> [--json]           the run's request typed into its lead again (D43)
 swarm skip <runId> <index>             that agent() returns null
 swarm retry <runId> <index>            restart that agent, same key
+swarm approve <runId> <index> [--json] answer Yes, once, to its permission prompt (D56)
+swarm deny <runId> <index> [reason] [--json]   answer No, with the reason for the agent (D56)
 swarm return [--json]                  ONLY from a worker: payload on stdin
 swarm helper [--effort E]              ONLY from a worker given helpers: question on stdin, answer on stdout (D51)
 swarm save <runId> [--name N] [--user|--project] [--force]
@@ -157,7 +160,13 @@ swarm check <path>                     meta and determinism scan
 swarm profiles [--json]                profiles, the step-down map, the fallbacks and the effort default
 swarm paths [--json]                   where runs and the config live, for UIs
 swarm --skill                          authoring reference for agents
+swarm --version
+swarm <command> --help | -h, swarm help <command>   that command's usage and options (D63)
 ```
+
+One table in `src/cli.mjs`, `SPECS`, holds every command's arguments and options. `args()` parses with it,
+and `swarm --help` and each command's help print it, so the help cannot leave an option out. Help is
+answered before the command runs: inside Codex's sandbox and with `SWARM_DISABLE` set, it still works.
 
 `--request` is the person's own words, kept in `run.json` for the summary the lead writes at the end and for
 `swarm rerun`. `--accounts` names the accounts per provider (D30).
@@ -286,7 +295,7 @@ Resolution: `opts.profile`, else the agent default below. `opts.model`, `effort`
 Claude Code aliases `opus`, `sonnet`, `haiku` as `opts.model` work for the claude runner and select
 that runner when `opts.runner` is absent. Unknown effort or tier rejects:
 claude `low medium high xhigh max`, codex `minimal low medium high xhigh max ultra`, tier `standard fast ultrafast`
-(Codex's `default`, `priority`, `ultrafast`).
+(Codex's `default`, `priority`, `ultrafast`). A tier on a Claude agent is set aside, not refused (D63).
 A `runners.<name>` with `"kind":"custom"` is used as given (tests' fake agent).
 
 ### Agent defaults (D19)
@@ -450,7 +459,7 @@ because any such call would start a core that was stopped on purpose.
 ### Keys and resume
 
 `key = "h1:" + sha256(prevInLane \0 prompt \0 canonical(opts))`. Canonical opts, sorted: `schema,
-isolation, sandbox, cwd`, the resolved `runner, model, effort, tier`, `permissions` only when it is
+isolation, sandbox, cwd`, the resolved `runner, model, effort, tier` (no tier for a Claude agent, D63), `permissions` only when it is
 `bypass`, and `readOnly` only when it is `true`, so keys made before those options existed stay the same.
 An option that is absent or undefined is left out. Not `label`, `phase`, `stallMs` or `toolStallMs`.
 Prompt is the raw script string before framing.

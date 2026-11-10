@@ -246,6 +246,8 @@ export function resolveProfile(opts, config) {
   if (kind !== 'claude' && CLAUDE_ALIASES.includes(resolved.model)) {
     throw new Error(`model alias "${resolved.model}" only works with a claude runner, not "${base.runner}"`);
   }
+  // Claude Code has no tier flag (D63). The agent still runs: its row, key and argv carry no tier, and the run says so.
+  if (kind === 'claude' && resolved.tier !== undefined) return { ...resolved, tier: undefined, ignoredTier: resolved.tier };
   return resolved;
 }
 
@@ -708,6 +710,10 @@ export class Fleet {
 
     const index = this.recs.length;
     const label = rawOpts.label ?? `agent-${index}`;
+    if (resolved.ignoredTier && !this.#loggedOnce.has('ignored tier')) {
+      this.#loggedOnce.add('ignored tier');
+      this.hooks.log(`${label}: tier ${resolved.ignoredTier} has no effect on Claude agents; ignored. Said once per run`);
+    }
     const phase = rawOpts.phase ?? this.hooks.currentPhase() ?? null;
     if (rawOpts.phase) this.hooks.touchPhase(rawOpts.phase);
     if (ownAccounts) this.pool.own(accountKey, ownAccounts);
