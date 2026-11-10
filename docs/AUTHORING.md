@@ -427,7 +427,8 @@ from another attempt of the agent (a terminal kept by `--keep-agents`) is passed
   Neither vendor's own subagents are used: Claude agents have no `Agent` tool, and Codex agents run with
   its `multi_agent` features off. One route is left open: a Claude skill with `context: fork` may still start
   an in-process subagent, since the `Skill` tool stays allowed. It would run outside swarm's rows, caps and
-  token counts. This is read in Claude Code's code and has not been exercised (D51).
+  token counts. This is read in Claude Code's code and has not been exercised. Closing it would take every
+  skill away from Claude agents, so it stays open by Fitz's decision (D51).
 - **Depth.** Two levels: the script's agents, then their helpers. A helper cannot ask for one; the request is
   refused at once, judged by which agent's folder it came from.
 - **Slots.** Helpers take the run's slots and go ahead of the script's queued agents. They have their own cap,
