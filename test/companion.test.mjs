@@ -950,3 +950,18 @@ test('companion: an agent label column fits the run\'s longest label, and is nev
     assert.ok(widths.length >= 1 && widths.every((w) => w === want), `${labels.length} labels: ${widths.join(',')} want ${want}`);
   }
 });
+
+// "working" is in the label's white, so a working agent is easy to find; "done" stays dim (Fitz, 2026-11-10).
+test('companion: an agent\'s "working" is drawn in the foreground colour, its "done" dim', async () => {
+  const row = (over) => ({ phase: 'Build', runner: 'claude', runnerKind: 'claude', model: 'claude-opus-5-5', effort: 'medium', depth: 1, terminal: 't9', ...over });
+  const status = runStatus({ status: 'running', endedAt: null, counts: { running: 1, done: 1 }, phases: [{ title: 'Build', state: 'running' }],
+    agents: [row({ index: 0, label: 'w', state: 'working' }), row({ index: 1, label: 'd', state: 'done', terminal: null })] });
+  const colours = { foreground: '#fff', dim: '#777' };
+  const { pane, settle } = companionFor({ exec: statusExec(() => status), theme: () => new Proxy(colours, { get: (o, k) => o[k] ?? '#123' }) });
+  await settle();
+  const found = {};
+  const walk = (n) => { for (const k of n?.kids ?? []) { if (k === 'working' || k === 'done') found[k] = n.textColor; walk(k); } };
+  walk(pane.render());
+  assert.equal(found.working, '#fff');
+  assert.equal(found.done, '#777');
+});
