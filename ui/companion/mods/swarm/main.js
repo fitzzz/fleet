@@ -206,25 +206,31 @@ export default class Companion extends View {
     });
   }
 
+  // The tab's runs, newest first. A tab can hold hundreds of runs and herdr-app interrupts a render after
+  // 50 ms (measured, herdr-app 0.1.14), so the registry is read here, once per render, sync, resize or command,
+  // and never per run: shared() and props() are host calls, each handing back its whole value. machine() uses this one.
   ids() {
-    const reg = shared("swarm.runs") ?? {};
+    const reg = (this.reg = shared("swarm.runs") ?? {});
+    const tab = bare(props()?.tab);
     return Object.keys(reg)
-      .filter((id) => bare(reg[id].tab) === bare(props()?.tab) && !reg[id].dismissed)
+      .filter((id) => bare(reg[id].tab) === tab && !reg[id].dismissed)
       .sort((a, b) => (reg[b].startedAt ?? 0) - (reg[a].startedAt ?? 0));
   }
 
+  // A key's machine never changes, so the registry as ids() last read it will do.
   machine(key) {
-    return shared("swarm.runs")?.[key]?.machine ?? null;
+    return this.reg?.[key]?.machine ?? null;
   }
 
   // An agent's terminal, as this window can reach it.
   // Where a run's lead lives, as Fitz reads it (2026-11-09): "<space> > <tab>", the tab only when its
   // space has more than one, and an unnamed tab as "tab 2" (inferred). The terminal's own id when no
   // pane on this screen shows it (inferred).
-  place(key, terminal) {
+  // screen: panes() and spaces(), read once by render for every header.
+  place(key, terminal, screen) {
     const address = this.address(key, terminal);
-    const pane = panes().find((p) => p.terminal === address);
-    const space = pane && spaces().find((sp) => sp.tabs.some((tab) => tab.id === pane.tab));
+    const pane = screen.panes.find((p) => p.terminal === address);
+    const space = pane && screen.spaces.find((sp) => sp.tabs.some((tab) => tab.id === pane.tab));
     if (!space) return terminal;
     const tab = space.tabs.find((tb) => tb.id === pane.tab);
     return space.tabs.length > 1 ? `${space.name} > ${tab.named ? tab.name : `tab ${tab.index}`}` : space.name;
@@ -369,7 +375,8 @@ export default class Companion extends View {
     const at = c.indexOf(":");
     const verb = at < 0 ? c : c.slice(0, at);
     const label = at < 0 ? "" : c.slice(at + 1);
-    const id = this.ids().find((i) => !FINAL.has(this.runs[i]?.status)) ?? this.ids()[0];
+    const ids = this.ids();
+    const id = ids.find((i) => !FINAL.has(this.runs[i]?.status)) ?? ids[0];
     const s = this.runs[id];
     if (!s) return;
     const row = s.agents.find((a) => a.label === label);
@@ -394,9 +401,9 @@ export default class Companion extends View {
     return Boolean(this.noticeOpen[id]);
   }
 
-  // The newest run this pane has read: the one at the top.
+  // The newest run this pane has read: the one at the top, as the last render drew it.
   isNewest(id) {
-    return this.ids().find((i) => this.runs[i]) === id;
+    return this.newest === id;
   }
 
   // What is under a run's header row, which a click on the row shows or hides: open for the newest run
@@ -423,7 +430,8 @@ export default class Companion extends View {
     this.contentHeight = height;
     if (this.closing) return;
     const px = Math.min(MAX_PX, Math.ceil(height / (settings().zoom ?? 1)) + 34);
-    const live = this.ids().some((id) => !FINAL.has(this.runs[id]?.status));
+    const ids = this.ids();
+    const live = ids.some((id) => !FINAL.has(this.runs[id]?.status));
     if (live) this.shrunk = false;
     let grow;
     let shrink;
@@ -432,7 +440,7 @@ export default class Companion extends View {
       // (measured; swarm-bar's OPEN_PX resize finds no pane yet), a reloaded copy at what it had. It waits
       // for the pane's own height (the content can report first; the pane's report calls this again) and
       // for every run to be read, so it is not sized to "Reading the run…".
-      if (this.paneHeight === null || !this.ids().every((id) => this.runs[id])) return;
+      if (this.paneHeight === null || !ids.every((id) => this.runs[id])) return;
       grow = px >= this.paneHeight + MIN_STEP;
       shrink = px <= this.paneHeight - MIN_STEP;
     } else {
@@ -700,7 +708,7 @@ export default class Companion extends View {
   }
 
   // The run's header row. A click anywhere on it, except on its buttons, shows or hides the run's contents.
-  header(t, id, s, reg) {
+  header(t, id, s, reg, screen) {
     const final = FINAL.has(s.status);
     const busy = this.busy[id]?.word;
     const open = this.runOpen(id);
@@ -710,7 +718,7 @@ export default class Companion extends View {
     const elapsed = ago((s.priorMs ?? 0) + (s.endedAt ?? Date.now()) - (s.startedAt ?? Date.now()));
     const word = { running: "running", completed: "completed", failed: "failed", killed: "stopped" }[s.status] ?? s.status;
     const color = { running: t.working, completed: t.done, failed: t.ansi1, killed: t.dim }[s.status] ?? t.dim;
-    const lead = s.lead && this.place(id, s.lead);
+    const lead = s.lead && this.place(id, s.lead, screen);
     const who = reg?.by === "you" ? `started by you${lead ? `, reports to ${lead}` : ""}` : lead ? `started by ${lead}` : "started outside Herdr";
     const tally = [
       c.running ? `${c.running} working` : null,
@@ -838,13 +846,16 @@ export default class Companion extends View {
 
   // A run below its header: the launch notice (Diagnostics shows it, even while the run is folded), then, while the
   // run is open, the agents (right under the header, so opening them shows them at once) and the outcome.
-  // A finished run's agents fold behind Agents ▸/▾; its outcome stays.
+  // A finished run's agents fold behind Agents ▸/▾; its outcome stays. A folded run with its notice closed
+  // has nothing below its header (null), so it costs only its header.
   body(t, id, s) {
     const final = FINAL.has(s.status);
     const open = this.runOpen(id);
+    const notice = Boolean(s.notice) && this.noticeShown(id);
+    if (!open && !notice) return null;
     const lastLog = s.logs.at(-1);
     return v_flex()
-      .when(Boolean(s.notice) && this.noticeShown(id), (el) => el.child(this.notice(t, s)))
+      .when(notice, (el) => el.child(this.notice(t, s)))
       .when(open && !(final && this.agentsFolded(id)), (el) => el.child(v_flex().py(4).children(this.tree(t, id, s))))
       .when(open && final, (el) => el.child(this.result(t, id, s)))
       .when(open && Boolean(lastLog) && !final, (el) => el.child(h_flex().h(20 * this.k).px(10).gap(MARK_GAP).items_center().text_color(t.dim)
@@ -853,13 +864,18 @@ export default class Companion extends View {
 
   render() {
     const t = theme();
-    const reg = shared("swarm.runs") ?? {};
-    const ids = this.ids().filter((id) => this.runs[id]);
+    // Everything a run's rows ask of the registry and the screen, read once here (see ids()).
+    const all = this.ids();
+    const reg = this.reg;
+    const screen = { panes: panes(), spaces: spaces() };
+    const ids = all.filter((id) => this.runs[id]);
+    this.newest = ids[0];
     const fontPx = settings().font_size ?? DESIGN_PX;
     this.k = fontPx / DESIGN_PX;
     // The top run's header stays put above the scrolling area; gpui-kit has no sticky positioning, so a
     // later run's header scrolls with its run.
     const [top, ...rest] = ids;
+    const topBody = top && this.body(t, top, this.runs[top]);
     return v_flex()
       .id("swarm-root")
       .size_full()
@@ -872,7 +888,7 @@ export default class Companion extends View {
       .font_family(settings().font_family ?? "JetBrains Mono")
       .text_size(fontPx)
       .text_color(t.foreground)
-      .when(Boolean(top), (el) => el.child(div().flex_none().border_b(1).border_color(t.border).child(this.header(t, top, this.runs[top], reg[top]))))
+      .when(Boolean(top), (el) => el.child(div().flex_none().border_b(1).border_color(t.border).child(this.header(t, top, this.runs[top], reg[top], screen))))
       .child(
         v_flex()
           .id("swarm-scroll")
@@ -884,11 +900,14 @@ export default class Companion extends View {
               .id("swarm-content")
               .flex_none()
               .on_size_change((size, cx) => this.fit(size.height + (top ? HEADER_H * this.k + 1 : 0), cx))
-              .when(ids.length === 0, (el) => el.child(div().p(12).text_color(t.dim).child(this.ids().length ? "Reading the run…" : "No workflow runs belong to this tab any more.")))
-              .when(Boolean(top), (el) => el.child(v_flex().border_b(1).border_color(t.border).child(this.body(t, top, this.runs[top]))))
-              .children(rest.map((id) => v_flex().border_b(1).border_color(t.border)
-                .child(div().border_b(1).border_color(t.border).child(this.header(t, id, this.runs[id], reg[id])))
-                .child(this.body(t, id, this.runs[id])))),
+              .when(ids.length === 0, (el) => el.child(div().p(12).text_color(t.dim).child(all.length ? "Reading the run…" : "No workflow runs belong to this tab any more.")))
+              .when(Boolean(top), (el) => el.child(v_flex().border_b(1).border_color(t.border).when(Boolean(topBody), (b) => b.child(topBody))))
+              .children(rest.map((id) => {
+                const body = this.body(t, id, this.runs[id]);
+                return v_flex().border_b(1).border_color(t.border)
+                  .child(div().border_b(1).border_color(t.border).child(this.header(t, id, this.runs[id], reg[id], screen)))
+                  .when(Boolean(body), (el) => el.child(body));
+              })),
           ),
       );
   }
