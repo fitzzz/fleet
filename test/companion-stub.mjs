@@ -64,7 +64,7 @@ export function retained(Class, props, cx) {
 
 function element(tag) {
   made.elements++;
-  const node = { tag, kids: [], elementId: null, onClick: null, textSize: null, textColor: null };
+  const node = { tag, kids: [], elementId: null, onClick: null, textSize: null, textColor: null, width: null };
   const proxy = new Proxy(node, {
     get(target, key) {
       if (key in target) return target[key];
@@ -76,6 +76,7 @@ function element(tag) {
       if (key === 'on_click') return (f) => { target.onClick = f; return proxy; };
       if (key === 'text_size') return (px) => { target.textSize = px; return proxy; };
       if (key === 'text_color') return (color) => { target.textColor = color; return proxy; };
+      if (key === 'w') return (px) => { target.width = px; return proxy; };
       return () => proxy;
     },
   });

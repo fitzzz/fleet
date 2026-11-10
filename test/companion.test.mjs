@@ -933,3 +933,20 @@ test('companion: a finished run says when it ended: "Done in 1h 40m 33s · Tuesd
   const all = texts(pane.render()).join(' ');
   assert.ok(all.includes(`Done in 1h 40m 33s · ${day}, Nov 10th at 9:15am · 12 agents`), all);
 });
+
+// The label column is 200 px, and as wide as a run's longest label when that is longer (Fitz, 2026-11-10).
+test('companion: an agent label column fits the run\'s longest label, and is never under 200 px', async () => {
+  const row = (over) => ({ phase: 'Build', state: 'done', runner: 'claude', runnerKind: 'claude', model: 'claude-opus-5-5', effort: 'medium', depth: 1, ...over });
+  const long = 'build:deal-reopen-after-late-funding-and-refund-retry';
+  const status = (labels) => runStatus({ counts: { done: labels.length }, phases: [{ title: 'Build', state: 'done' }], agents: labels.map((label, index) => row({ index, label })) });
+  for (const [labels, want] of [[['a', 'b'], 200], [['a', long], Math.ceil(long.length * 0.6 * 12) + 2]]) {
+    const { pane, cx, settle } = companionFor({ exec: statusExec(() => status(labels)) });
+    await settle();
+    click(pane.render(), 'head-r1', cx);
+    click(pane.render(), 'head-r1', cx);
+    const widths = [];
+    const walk = (n) => { if (n?.kids?.some((k) => k === long || k === 'a')) widths.push(n.width); (n?.kids ?? []).forEach(walk); };
+    walk(pane.render());
+    assert.ok(widths.length >= 1 && widths.every((w) => w === want), `${labels.length} labels: ${widths.join(',')} want ${want}`);
+  }
+});

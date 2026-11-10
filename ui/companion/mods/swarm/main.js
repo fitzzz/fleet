@@ -70,6 +70,20 @@ const MARK_W = 12;
 // An agent's label column. 140 px cut a quarter of real labels (Fitz, 2026-11-10: "should get a little more
 // space"); 200 px holds 28 characters at 12 px, 97% of the 779 labels in this machine's runs (width inferred).
 const LABEL_W = 200;
+// Wider when a run has a longer label: the column fits its longest one (Fitz, 2026-11-10). The font is monospaced, so a
+// character is 0.6 of the text size (JetBrains Mono's advance; inferred for other fonts). A helper's label shares its
+// column with its "└─" branch and the gap after it. Kept per run as read, so it is worked out once per change.
+const CHAR_EM = 0.6;
+const labelWidths = new WeakMap();
+const labelWidth = (s, fontPx) => {
+  const known = labelWidths.get(s);
+  if (known?.fontPx === fontPx) return known.w;
+  const ch = CHAR_EM * fontPx;
+  const need = Math.max(0, ...s.agents.map((a) => (a.parent != null ? (a.label.length - a.label.lastIndexOf("/") - 1 + 2) * ch + MARK_GAP : a.label.length * ch)));
+  const w = Math.max(LABEL_W, Math.ceil(need) + 2);
+  labelWidths.set(s, { fontPx, w });
+  return w;
+};
 const MARK_GAP = 5;
 // The text ✓ a tad bigger than the row's text, to match the spinner, centred in the mark's box (Fitz, 2026-11-09).
 const TICK_PX = 14;
@@ -622,6 +636,7 @@ export default class Companion extends View {
   // trunk shows or not. Its own branch and mark share the label's column, which keeps every other column in line.
   agentRow(t, id, s, a, last, showTier, { helpers = [], under = null } = {}) {
     const nested = under !== null;
+    const labelW = labelWidth(s, this.fontPx);
     const live = LIVE_ROW.has(a.state) && a.terminal && !FINAL.has(s.status);
     const blocked = a.state === "blocked";
     const flag = s.logs.filter((l) => l.message.startsWith(`${a.label}: flagged:`)).at(-1);
@@ -660,13 +675,13 @@ export default class Companion extends View {
       .when(Boolean(live), (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)).on_click(() => run("terminal.peek", { terminal: this.address(id, a.terminal) })))
       .child(nested ? outer() : div().flex_none().text_color(t.border).child(last ? "└─" : "├─"))
       .child(nested
-        ? h_flex().id(`name-${id}-${a.index}`).w(MARK_W + MARK_GAP + LABEL_W).flex_none().gap(MARK_GAP).items_center().tooltip(a.label)
+        ? h_flex().id(`name-${id}-${a.index}`).w(MARK_W + MARK_GAP + labelW).flex_none().gap(MARK_GAP).items_center().tooltip(a.label)
           .child(div().flex_none().text_color(t.border).child(last ? "└─" : "├─"))
           .child(this.glyph(t, a.state))
           .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).when(blocked, (el) => el.font_bold()).child(a.label.slice(a.label.lastIndexOf("/") + 1)))
         : h_flex().flex_none().gap(MARK_GAP).items_center()
           .child(this.glyph(t, a.state))
-          .child(div().w(LABEL_W).flex_none().truncate().text_color(t.foreground).when(blocked, (el) => el.font_bold()).child(a.label)))
+          .child(div().w(labelW).flex_none().truncate().text_color(t.foreground).when(blocked, (el) => el.font_bold()).child(a.label)))
       .child(div().w(80).flex_none().text_color(blocked ? t.blocked : a.state === "failed" ? t.ansi1 : t.dim).child(word))
       .child(this.runner(t, a))
       // The word sits closer to its bars than the row's 10 px gap (Fitz, 2026-11-09).
