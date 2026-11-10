@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import Ajv from 'ajv';
 import Ajv2019 from 'ajv/dist/2019.js';
 import Ajv2020 from 'ajv/dist/2020.js';
-import { PlanError, accountArgv, checkPlan, qualify, accountEnv, writerLockClear } from './accounts.mjs';
+import { PlanError, accountArgv, checkPlan, poolReset, qualify, accountEnv, writerLockClear } from './accounts.mjs';
 import { CONTROL_LIMIT_MS, HcError, hc, hcJson } from './hc.mjs';
 import { agentKey, canonicalOpts, helperKey } from './keys.mjs';
 import { TranscriptWatch, claudeProjectsDir, codexSqliteHome, codexThreadId, findClaudeTranscript, findCodexRollout, processesUnder, secondsSinceBoot, toolWorked } from './progress.mjs';
@@ -123,6 +123,53 @@ export function claudeFolderServers(cwd) {
   return [...names].sort().map((name) => ({ name }));
 }
 
+// On the pool (D66), what agent-accounts gave a Codex agent in a linked worktree of an allowed repository: that
+// worktree's own git metadata folder, <common dir>/worktrees/<name>, which Codex otherwise mounts read-only, so the
+// agent can commit (Fitz allowed two repositories on 2026-11-09; the list is the roots file's). Only when the
+// folder's common dir is exactly a listed one and its git dir sits directly under it, as agent-accounts checks.
+export async function codexWorktreeGrant(cwd, commonDirs) {
+  if (!commonDirs.length) return null;
+  const env = { ...process.env, GIT_OPTIONAL_LOCKS: '0' };
+  for (const name of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR']) delete env[name];
+  const out = await new Promise((done) => {
+    execFile('git', ['-C', cwd, 'rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir'], { env, timeout: CONTROL_LIMIT_MS, killSignal: 'SIGKILL' }, (err, stdout) => done(err ? '' : stdout));
+  });
+  const real = (path) => {
+    try {
+      return realpathSync(path);
+    } catch {
+      return null;
+    }
+  };
+  const paths = out.split('\n').filter(Boolean).map(real);
+  if (paths.length !== 2 || paths.includes(null)) return null;
+  const [gitDir, common] = paths;
+  if (!commonDirs.map(real).includes(common) || dirname(gitDir) !== join(common, 'worktrees')) return null;
+  return gitDir;
+}
+
+// The roots file's scope leaves out a start whose permissions someone chose: a profile or permissions on the runner's
+// own command line, or default_permissions in a Codex config file that applies here (the person's, or a folder's
+// .codex/config.toml at or above the agent's). A line naming it anywhere in a file counts, the safe side.
+export function codexPermissionsChosen(def, cwd) {
+  const argv = [...def.command, ...(def.args ?? [])];
+  const chosen = argv.some((arg, i) => /^(-p|--profile|-P|--permission-profile|--dangerously-bypass-approvals-and-sandbox)(=|$)/.test(arg) || /^-[pP]./.test(arg)
+    || (['-c', '--config'].includes(argv[i - 1]) && /^\s*(default_permissions|permissions)\b/.test(arg)) || /^--config=\s*(default_permissions|permissions)\b/.test(arg));
+  if (chosen) return true;
+  const files = [join(process.env.CODEX_HOME ?? join(homedir(), '.codex'), 'config.toml')];
+  for (let dir = resolve(cwd); ; dir = dirname(dir)) {
+    files.push(join(dir, '.codex', 'config.toml'));
+    if (dirname(dir) === dir) break;
+  }
+  return files.some((file) => {
+    try {
+      return /^\s*default_permissions\s*=/m.test(readFileSync(file, 'utf8'));
+    } catch {
+      return false;
+    }
+  });
+}
+
 export const CODEX_AGENT_INSTRUCTIONS = 'You are an agent in a workflow, and nobody is watching this session. Run long commands in the foreground and wait for them. If one may outlast your tool\'s time limit, background it and check on it within this same turn. Do not use a job runner that reports back later, such as codex-job, and do not end your turn to wait for a notification: ending your turn ends your work.';
 
 export const EFFORTS = {
@@ -138,9 +185,17 @@ const KNOWN_OPTS = ['label', 'phase', 'schema', 'isolation', 'profile', 'runner'
 // Accepted so Claude Code workflow scripts run unchanged; they have no effect here.
 const IGNORED_OPTS = ['agentType', 'disallowedTools', 'bashCommandClamp'];
 
+// "pool": every agent runs on the proxy's pool, as the vendor's program run bare (D66). Its status command and the
+// file naming the repositories whose linked worktrees a Codex agent may write git metadata in.
+export const ACCOUNT_SOURCES = ['agent-accounts', 'pool'];
 const BUILTIN_CONFIG = {
   concurrency: null,
+  // A plan ({claude: [ids], codex: [ids]}) or null for agent-accounts' own choice, or one of ACCOUNT_SOURCES.
   accounts: null,
+  pool: {
+    statusCommand: join(homedir(), 'Bahamut', 'bin', 'cliproxy-pool-status'),
+    codexWorktreeRoots: join(homedir(), 'Bahamut', 'experiences', 'cliproxy', 'codex-worktree-roots.json'),
+  },
   // How long the recovery paths sit still. Tests shrink these; nothing else should need to.
   // helperStartMs: an agent's own helpers have started by this long after its first transcript row, and its first
   // command has not. Measured: helpers up to 0.04 s after it, the first command from about 1 s (a row at 1.4 s, less the 0.4 s it can trail).
@@ -176,9 +231,14 @@ export function loadConfig(path = configPath()) {
       throw new ConfigError(`${path} is not valid JSON: ${e.message}`);
     }
   }
+  // A misspelt source would quietly run agents through agent-accounts, which refuses once the CLIs point at the proxy.
+  if (typeof user.accounts === 'string' && !ACCOUNT_SOURCES.includes(user.accounts)) {
+    throw new ConfigError(`${path}: accounts is "${user.accounts}"; use ${ACCOUNT_SOURCES.map((a) => `"${a}"`).join(' or ')}, or a plan such as {"claude": ["<id>"]}`);
+  }
   return {
     ...BUILTIN_CONFIG,
     ...user,
+    pool: { ...BUILTIN_CONFIG.pool, ...user.pool },
     profiles: { ...BUILTIN_CONFIG.profiles, ...user.profiles },
     runners: { ...BUILTIN_CONFIG.runners, ...user.runners },
     recovery: { ...BUILTIN_CONFIG.recovery, ...user.recovery },
@@ -252,8 +312,8 @@ export function resolveProfile(opts, config) {
 }
 
 // sessionId names a new Claude conversation. resumeId is the conversation to carry on with; every
-// other flag stays as it was.
-export function buildRunnerArgv(resolved, opts, config, { swarm = SWARM_BIN, runDir, agentDir = runDir, cwd = null, mcpServers = [], prompt, sessionId = null, resumeId = null, helpers = false }) {
+// other flag stays as it was. gitGrant: a Codex agent's linked worktree metadata it may write (D66).
+export function buildRunnerArgv(resolved, opts, config, { swarm = SWARM_BIN, runDir, agentDir = runDir, cwd = null, mcpServers = [], prompt, sessionId = null, resumeId = null, helpers = false, gitGrant = null }) {
   const def = config.runners[resolved.runner];
   const start = [...def.command, ...(def.args ?? [])];
   const kind = runnerKind(resolved.runner, def);
@@ -296,6 +356,7 @@ export function buildRunnerArgv(resolved, opts, config, { swarm = SWARM_BIN, run
         '--sandbox', opts.sandbox ?? 'workspace-write',
         // Its own folder only: the rest of the run folder holds its siblings' results, the journal and the controls.
         '--add-dir', agentDir,
+        ...(gitGrant ? ['--add-dir', gitGrant] : []),
       ]),
       ...codexThread,
       prompt,
@@ -461,6 +522,8 @@ const canHelp = (rec) => (rec.depth < MAX_DEPTH ? rec.helpers : null);
 const unsettled = (rec) => rec.row.state === 'queued' || LIVE_STATES.includes(rec.row.state);
 const EXIT_PROMPT = 'Your terminal closed before you delivered your result. Continue where you left off, and deliver your result with the same command.';
 const MOVED_PROMPT = 'Your session moved to another account because of a usage limit. Continue where you left off, and deliver your result with the same command.';
+// On the pool there is no other account to move to: the same one carries on once the pool can serve it (D66).
+const POOL_PROMPT = 'Your session stopped at a usage limit and waited for it to reset. Continue where you left off, and deliver your result with the same command.';
 
 // Why agent() gave up, in the words of the attempts' reasons.
 function abandonedMessage(reasons, { stallMs, toolStallMs }, lastError) {
@@ -691,7 +754,10 @@ export class Fleet {
     // agent-accounts starts the vendor's program, which is not a custom runner's own.
     let accountKey = runnerKind(resolved.runner, runner) === 'custom' ? `custom ${resolved.runner}` : provider;
     let ownAccounts = null;
-    if (rawOpts.accounts) {
+    // The proxy cannot be told which account to use, so named ones are dropped and said, never refused (G48, D66).
+    if (rawOpts.accounts && this.run.accountSource === 'pool') {
+      this.#logOnce(`agent(): flagged: accounts ${rawOpts.accounts.join(', ')} ignored; on the pool the proxy picks the account for each request and cannot pin one`);
+    } else if (rawOpts.accounts) {
       if (!provider || accountKey !== provider) throw new TypeError(`agent(): accounts needs a claude or codex runner; ${resolved.runner} runs on its own login`);
       if (!this.run.accountList) throw new TypeError(`agent(): accounts needs agent-accounts, and this run could not read it${this.run.accountsNote ? ` (${this.run.accountsNote})` : ''}`);
       ownAccounts = rawOpts.accounts.map((id) => qualify(provider, id));
@@ -717,7 +783,7 @@ export class Fleet {
     const phase = rawOpts.phase ?? this.hooks.currentPhase() ?? null;
     if (rawOpts.phase) this.hooks.touchPhase(rawOpts.phase);
     if (ownAccounts) this.pool.own(accountKey, ownAccounts);
-    if (provider && runnerKind(resolved.runner, runner) === 'custom' && (this.run.namedAccounts ?? this.run.accounts)?.[provider]) {
+    if (provider && runnerKind(resolved.runner, runner) === 'custom' && this.run.accountSource !== 'pool' && (this.run.namedAccounts ?? this.run.accounts)?.[provider]) {
       this.#logOnce(`runner ${resolved.runner} is custom, so it runs on its own login and not on the plan for ${provider}`);
     }
     const rec = this.#newRec({ key, prompt, opts: rawOpts, resolved, validate, provider, accountKey, label, phase, depth: 1, helpers });
@@ -1110,7 +1176,7 @@ export class Fleet {
     if (op === 'retry' && known) return this.#restart(rec, 'user-retry');
     if (account === undefined) return this.#openTerminal(rec, start);
     const offset = known && existsSync(known.path) ? statSync(known.path).size : 0;
-    rec.watch = rec.provider ? new TranscriptWatch(rec.provider, known?.path ?? null, offset) : null;
+    rec.watch = rec.provider ? new TranscriptWatch(rec.provider, known?.path ?? null, offset, { pool: this.run.accountSource === 'pool' }) : null;
     this.#closeAsk(rec, 'its terminal ended before an answer');
     this.#update(rec, { state: 'starting', startedAt: Date.now(), terminal: null, statusMsg: '', blockedKind: null, error: null, account: planned ? account : null });
     // Before hc run, since the agent can return before hc run answers: a resume then still finds the
@@ -1192,10 +1258,13 @@ export class Fleet {
     const wait = this.pool.waitFor(rec.accountKey, rec.resolved.model);
     if (wait.declined) return this.#close(rec, () => this.#endFailed(rec, `${rec.refusal ?? 'usage limit'}: ${wait.declined}`));
     const at = new Date(wait.until).toISOString();
-    this.#update(rec, { state: 'limit', statusMsg: `no ${rec.accountKey} account left; waiting until ${at}`, terminal: null, blockedKind: null });
-    this.hooks.log(`[${rec.row.label}] no ${rec.accountKey} account left; waiting until ${at}`);
+    const pooled = this.run.accountSource === 'pool';
+    const none = pooled ? `the ${rec.accountKey} pool is at a usage limit` : `no ${rec.accountKey} account left`;
+    this.#update(rec, { state: 'limit', statusMsg: `${none}; waiting until ${at}`, terminal: null, blockedKind: null });
+    this.hooks.log(`[${rec.row.label}] ${none}; waiting until ${at}`);
     if (wait.first) {
-      this.hooks.tellLead(`<swarm:attention run="${this.run.id}" state="limit" provider="${rec.accountKey}">\nNo ${rec.accountKey} account is left in this run, so its agents wait until ${at} and then carry on. Agent "${escapeNotice(rec.row.label)}" was the first. To drop one: swarm skip ${this.run.id} <index>.\n</swarm:attention>`, () => this.recs.some((r) => r.row.state === 'limit'));
+      const told = pooled ? `The ${rec.accountKey} pool is at a usage limit` : `No ${rec.accountKey} account is left in this run`;
+      this.hooks.tellLead(`<swarm:attention run="${this.run.id}" state="limit" provider="${rec.accountKey}">\n${told}, so its agents wait until ${at} and then carry on. Agent "${escapeNotice(rec.row.label)}" was the first. To drop one: swarm skip ${this.run.id} <index>.\n</swarm:attention>`, () => this.recs.some((r) => r.row.state === 'limit'));
     }
     const woke = await this.#pause(rec, wait.until - Date.now());
     if (!woke) return;
@@ -1552,14 +1621,63 @@ export class Fleet {
     return this.#close(rec, async () => {
       const from = rec.accountId;
       const login = signal.kind === 'login';
-      const model = login ? null : await this.pool.limitScope(from, rec.resolved.model, signal.limitName);
-      this.pool.exhaust(from, login ? null : signal.resetAt ?? await this.pool.knownReset(from, rec.resolved.model, Boolean(model)), login, model);
+      const pooled = this.run.accountSource === 'pool';
+      if (pooled && !login) {
+        this.hooks.log(`[${rec.row.label}] usage limit on the ${rec.provider} pool: ${signal.reason}`);
+        const { until, model } = await this.#poolReset(rec, signal);
+        this.pool.exhaust(from, until, false, model);
+      } else {
+        const model = login ? null : await this.pool.limitScope(from, rec.resolved.model, signal.limitName);
+        this.pool.exhaust(from, login ? null : signal.resetAt ?? await this.pool.knownReset(from, rec.resolved.model, Boolean(model)), login, model);
+        this.hooks.log(`[${rec.row.label}] ${login ? 'login rejected' : 'usage limit'} on ${from}: ${signal.reason}`);
+      }
       rec.left.set(from, null);
       rec.refusal = null;
-      this.hooks.log(`[${rec.row.label}] ${login ? 'login rejected' : 'usage limit'} on ${from}: ${signal.reason}`);
       if (await this.#endForRestart(rec, { confirm: true })) return;
-      await this.#openTerminal(rec, { resumePrompt: MOVED_PROMPT, moved: { from, reason: signal.reason } });
+      await this.#openTerminal(rec, { resumePrompt: pooled ? POOL_PROMPT : MOVED_PROMPT, moved: { from, reason: signal.reason } });
     });
+  }
+
+  // The pool is one account per provider (D66): its status says until when it, or only this agent's model, is used
+  // up. With no time there, the reset the transcript gave; with none either, nothing is known and the agent ends as
+  // one on its native login does. A status that says an account can serve is waited on briefly, as a reset just
+  // ahead, so a limit that keeps coming back uses up the run's waits instead of turning over without end. One that is
+  // not live (proxy unreachable, or quota readings stale) says nothing is used up: the transcript's reset, else its
+  // retry hint, counted like any wait. Each limit is logged once, with the reason, before its one wait.
+  async #poolReset(rec, signal) {
+    const { label } = rec.row;
+    // Marks are kept under the model asked for, which pick() and waitFor() look up. The status names models by their
+    // full ids, so it is read under the one the transcript says ran, when it says: "haiku" is not a key there.
+    const asked = rec.resolved.model ?? null;
+    const ran = rec.watch?.model ?? asked;
+    let read;
+    try {
+      read = poolReset(await this.pool.poolStatus(), rec.provider, ran);
+    } catch (e) {
+      read = { why: `could not read the pool status: ${e.message}` };
+    }
+    if (read.until !== undefined) {
+      this.hooks.log(`[${label}] the pool status says its ${rec.provider} accounts${read.model ? ` for ${read.model}` : ''} are used up until ${new Date(read.until).toISOString()}`);
+      return { until: read.until, model: read.model ? asked : null };
+    }
+    const scope = await this.pool.limitScope(rec.accountId, asked, signal.limitName);
+    if (read.usable) {
+      const until = signal.resetAt ?? Date.now() + this.config.recovery.limitMarginMs;
+      this.hooks.log(`[${label}] ${read.why}; trying again at ${new Date(until).toISOString()}`);
+      return { until, model: asked };
+    }
+    if (signal.resetAt) {
+      this.hooks.log(`[${label}] ${read.why}; waiting for the reset its transcript gave, ${new Date(signal.resetAt).toISOString()}`);
+      return { until: signal.resetAt, model: scope };
+    }
+    // A status that is not live is no sign of a used-up pool: try again after its hint, a wait like any other.
+    if (read.retryMs) {
+      const until = Date.now() + read.retryMs;
+      this.hooks.log(`[${label}] ${read.why}, and its transcript gave no reset; trying again at ${new Date(until).toISOString()}`);
+      return { until, model: asked };
+    }
+    this.hooks.log(`[${label}] ${read.why}, and its transcript gave no reset`);
+    return { until: null, model: scope };
   }
 
   // Its start ended with an error before the agent did anything: in required mode, agent-accounts
@@ -1609,8 +1727,11 @@ export class Fleet {
     // readOnly Claude agents run no MCP servers at all (--strict-mcp-config).
     const mcpServers = kind === 'codex' ? await this.#codexMcpServers(rec, def, account, cwd)
       : kind === 'claude' && !rec.opts.readOnly ? claudeFolderServers(cwd) : [];
+    // The roots file's scope (D66): a workspace-write start or resume only, never readOnly, bypass or a chosen profile.
+    const writes = kind === 'codex' && !rec.opts.readOnly && rec.resolved.permissions !== 'bypass' && (rec.opts.sandbox ?? 'workspace-write') === 'workspace-write';
+    const gitGrant = writes && this.run.accountSource === 'pool' && !codexPermissionsChosen(def, cwd) ? await codexWorktreeGrant(cwd, this.#grantRoots()) : null;
     const native = buildRunnerArgv(rec.resolved, rec.opts, this.config, {
-      runDir: this.runDir, agentDir: dir, cwd, mcpServers, prompt, sessionId: known ? null : rec.sessionId, resumeId: known?.id ?? null, helpers: Boolean(canHelp(rec)),
+      runDir: this.runDir, agentDir: dir, cwd, mcpServers, prompt, sessionId: known ? null : rec.sessionId, resumeId: known?.id ?? null, helpers: Boolean(canHelp(rec)), gitGrant,
     });
     // Which Codex rollout is this start's own: the thread it resumes, or one begun from now on (see #locate).
     rec.spawnThread = known?.id ?? null;
@@ -1648,6 +1769,24 @@ export class Fleet {
         }
       }
     }
+  }
+
+  // The repositories whose linked worktrees a Codex agent on the pool may write git metadata in, read at each start
+  // so an edit to the file applies. Without a readable file of schema 1 there are none, said once.
+  #grantRoots() {
+    const path = this.config.pool.codexWorktreeRoots;
+    let doc;
+    try {
+      doc = JSON.parse(readFileSync(path, 'utf8'));
+    } catch (e) {
+      this.#logOnce(`pool: no Codex agent gets git metadata in its worktree: ${path} ${e.code === 'ENOENT' ? 'does not exist' : `could not be read: ${e.message}`}`);
+      return [];
+    }
+    if (doc?.schema_version !== 1 || !Array.isArray(doc.git_common_dirs)) {
+      this.#logOnce(`pool: no Codex agent gets git metadata in its worktree: ${path} is not schema_version 1 with git_common_dirs`);
+      return [];
+    }
+    return doc.git_common_dirs.filter((dir) => typeof dir === 'string');
   }
 
   // The MCP servers a Codex agent has to switch off, as that account's Codex lists them. A readOnly agent

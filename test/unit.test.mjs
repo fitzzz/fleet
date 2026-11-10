@@ -2,18 +2,18 @@ import assert from 'node:assert/strict';
 import { appendFileSync, chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { after, test } from 'node:test';
 import * as accounts from '../src/accounts.mjs';
-import { AccountPool, PlanError, accountArgv, accountEnv, checkPlan, defaultPlan, parsePlanFlags, readCatalog, writerLockHeld } from '../src/accounts.mjs';
-import { CODEX_AGENT_INSTRUCTIONS, buildHcRunArgv, launchExcerpt, buildRunnerArgv, claudeFolderServers, compileSchema, framePrompt, harvestResults, loadConfig, nameWithSuffix, resolveProfile, runnerProvider, shellWord, terminalName } from '../src/agents.mjs';
+import { AccountPool, PlanError, accountArgv, accountEnv, checkPlan, defaultPlan, parsePlanFlags, poolReset, readCatalog, readPoolStatus, writerLockHeld } from '../src/accounts.mjs';
+import { CODEX_AGENT_INSTRUCTIONS, ConfigError, buildHcRunArgv, launchExcerpt, buildRunnerArgv, claudeFolderServers, codexPermissionsChosen, codexWorktreeGrant, compileSchema, framePrompt, harvestResults, loadConfig, nameWithSuffix, resolveProfile, runnerProvider, shellWord, terminalName } from '../src/agents.mjs';
 import { hc, followEvents } from '../src/hc.mjs';
 import { Journal, fold, readRows } from '../src/journal.mjs';
 import { codexLeadMarks, leadDefault, pickCodexLead } from '../src/lead.mjs';
 import { Lanes, agentKey, canonicalJson, canonicalOpts } from '../src/keys.mjs';
 import { ScriptError, checkScript, parseScript, renameMeta, scanDeterminism } from '../src/meta.mjs';
 import { attentionSender, buildEnd, deliver, endStatus, modelsLine } from '../src/notify.mjs';
-import { TranscriptWatch, codexThreadId, findClaudeTranscript, findCodexRollout, parseResetText, processesUnder, toolWorked } from '../src/progress.mjs';
+import { TranscriptWatch, codexThreadId, findClaudeTranscript, findCodexRollout, parseResetText, parseRetryText, processesUnder, toolWorked } from '../src/progress.mjs';
 import { runInSandbox } from '../src/sandbox.mjs';
 import { serializeState } from '../src/state.mjs';
 
@@ -2090,4 +2090,216 @@ test('why a launch ended early is whole lines, from the error, cut at the end, w
   assert.equal(launchExcerpt(`${'a'.repeat(150)}\n${'b'.repeat(60)}\nlast\n`), `${'b'.repeat(60)} last`);
   assert.equal(launchExcerpt(`first\n${'c'.repeat(250)}\n`), `${'c'.repeat(199)}…`);
   assert.equal(launchExcerpt('[hc] incomplete: older output may be missing\n'), '');
+});
+
+// The proxy's pool (D66). Row shapes from the evidence in ~/.local/share/agent-work/bahamut-cliproxy-migration-plan-20261110/
+// swarm-evidence: the proxy's 429 bodies, a Claude session through a fixture proxy, and Codex's own rollouts.
+const COOLING = 'All credentials for model claude-fable-5-2 are cooling down (last error: {"type": "error", "error": {"type": "rate_limit_error", "message": "account B quota exhausted"}}) (reset after 2m8s)';
+const claudeRetryRow = (text, attempt = 1) => ({
+  type: 'system', subtype: 'api_error', level: 'error', retryInMs: 31000, retryAttempt: attempt, maxRetries: 10, source: 'request_retry',
+  error: { message: `429 {"type":"error","error":{"type":"rate_limit_error","message":${JSON.stringify(text)}}}`, status: 429, formatted: `429 ${text}`, connection: null, isNetworkDown: false, rateLimits: null, noResponse: null },
+});
+const codexTurnError = (message, info) => ({ type: 'event_msg', payload: { type: 'task_complete', turn_id: 't', last_agent_message: null, error: { message, codex_error_info: info } } });
+const CODEX_LIMIT_TEXT = 'You’ve hit your usage limit. Visit https://chatgpt.com/settings/usage to purchase more credits or try again at 2:07 PM.';
+
+test('retry text: the proxy\'s reset after a Go duration, and Codex\'s try again at, in this machine\'s time', () => {
+  const now = Date.parse('2026-11-10T19:06:26Z');
+  assert.equal(parseRetryText(COOLING, now), now + 128000);
+  assert.equal(parseRetryText('(reset after 1h2m3.5s)', now), now + 3723500);
+  assert.equal(parseRetryText('(reset after 500ms)', now), now + 500);
+  const local = (y, m, d, h, min) => new Date(y, m, d, h, min).getTime();
+  assert.equal(parseRetryText(CODEX_LIMIT_TEXT, local(2026, 10, 10, 14, 6)), local(2026, 10, 10, 14, 7));
+  assert.equal(parseRetryText('try again at Nov 4th, 2026 7:56 PM.', local(2026, 10, 4, 15, 0)), local(2026, 10, 4, 19, 56));
+  assert.equal(parseRetryText('API Error: 429 rate limited'), null);
+  assert.equal(parseRetryText(null), null);
+});
+
+test('pool transcript: Claude\'s 429 retries are work, not a limit; the row that ends them is one, with the reset they named', () => {
+  const { path, add } = transcriptFile();
+  const watch = new TranscriptWatch('claude', path, 0, { pool: true });
+  add(claudeRetryRow(COOLING, 1), claudeRetryRow(COOLING, 2));
+  assert.equal(watch.read(), true);
+  assert.equal(watch.signal, null);
+  assert.equal(watch.apiError, null);
+  const before = Date.now();
+  add(claudeErrorRow('rate_limit', 'API Error: Request rejected (429) · rate limited', 429));
+  watch.read();
+  assert.equal(watch.signal.kind, 'limit');
+  assert.ok(watch.signal.resetAt >= before + 128000 && watch.signal.resetAt <= Date.now() + 128000, 'the reset the retry rows named');
+});
+
+test('pool transcript: a Claude API error with status 429, or the proxy\'s own words, is a limit only on the pool', () => {
+  for (const [error, status, text] of [['unknown', 429, 'API Error: 429 something'], ['server_error', undefined, `API Error: ${COOLING}`]]) {
+    for (const pool of [true, false]) {
+      const { path, add } = transcriptFile();
+      const watch = new TranscriptWatch('claude', path, 0, { pool });
+      add(claudeErrorRow(error, text, status));
+      watch.read();
+      if (pool) {
+        assert.equal(watch.signal?.kind, 'limit', text);
+        assert.equal(watch.apiError, null);
+      } else {
+        assert.equal(watch.signal, null, text);
+        assert.equal(watch.apiError, text, 'unchanged off the pool');
+      }
+    }
+  }
+  // A subscriber's own limit row reads as it always has, its reset from its own words.
+  const { path, add } = transcriptFile();
+  const watch = new TranscriptWatch('claude', path, 0, { pool: true });
+  add(claudeErrorRow('rate_limit', "You've hit your weekly limit · resets Nov 5, 9am (America/New_York)", 429));
+  watch.read();
+  assert.equal(watch.signal.resetAt, parseResetText('resets Nov 5, 9am (America/New_York)'));
+});
+
+test('pool transcript: Codex ends a turn at a usage limit with the error in task_complete; off the pool that row is no signal', () => {
+  for (const pool of [true, false]) {
+    const { path, add } = transcriptFile();
+    const watch = new TranscriptWatch('codex', path, 0, { pool });
+    // Through the proxy every rate limit field is null (codex-normal.jsonl).
+    add(tokenCount({ limit_id: 'codex', limit_name: null, primary: null, secondary: null, credits: null, individual_limit: null, spend_control_reached: null, plan_type: null, rate_limit_reached_type: null }));
+    watch.read();
+    assert.equal(watch.stopSignal, null);
+    add(codexCall('function_call', 'c1'), codexTurnError(CODEX_LIMIT_TEXT, 'usage_limit_exceeded'));
+    watch.read();
+    assert.equal(watch.tools.size, 0);
+    if (pool) assert.deepEqual(watch.signal, { kind: 'limit', reason: CODEX_LIMIT_TEXT, resetAt: parseRetryText(CODEX_LIMIT_TEXT) });
+    else assert.equal(watch.signal, null);
+  }
+  // Not seen in a rollout yet: a 429 that is not a usage limit. Its code, or the proxy's words, still count.
+  for (const [message, info] of [['exceeded retry limit, last status: 429 Too Many Requests', 'other'], ['boom', { response_too_many_failed_attempts: { http_status_code: 429 } }], [COOLING, 'other']]) {
+    const { path, add } = transcriptFile();
+    const watch = new TranscriptWatch('codex', path, 0, { pool: true });
+    add(codexTurnError(message, info));
+    watch.read();
+    assert.equal(watch.signal?.kind, 'limit', message);
+  }
+  // Other turn errors are not limits.
+  const { path, add } = transcriptFile();
+  const watch = new TranscriptWatch('codex', path, 0, { pool: true });
+  add(codexTurnError('Selected model is at capacity. Please try a different model.', 'server_overloaded'));
+  watch.read();
+  assert.equal(watch.signal, null);
+});
+
+const poolDoc = (claude = {}, models = {}) => ({
+  schema_version: 1, generated_at: '2026-11-10T19:16:22+00:00', live: true,
+  providers: {
+    claude: { accounts_total: 4, accounts_usable: 0, exhausted: true, earliest_reset: '2026-11-11T05:00:00.490653+00:00', reason: 'quota', quota_observed_at: '2026-11-10T19:01:51+00:00', ...claude },
+    codex: { accounts_total: 3, accounts_usable: 3, exhausted: false, earliest_reset: '2026-11-11T08:43:33+00:00', reason: 'available', quota_observed_at: '2026-11-10T19:01:51+00:00' },
+  },
+  models,
+});
+
+test('pool status: the whole provider\'s reset, else the model\'s own, else whether an account can serve, else why not', () => {
+  assert.deepEqual(poolReset(poolDoc(), 'claude', 'claude-opus-5-5'), { until: Date.parse('2026-11-11T05:00:00.490653+00:00'), model: null });
+  const fable = { 'claude-fable-5-2': { model: 'claude-fable-5-2', providers: { claude: { accounts_total: 4, accounts_usable: 0, exhausted: true, earliest_reset: '2026-11-10T21:00:00+00:00', reason: 'quota' } } } };
+  const open = { accounts_usable: 4, exhausted: false, reason: 'available' };
+  assert.deepEqual(poolReset(poolDoc(open, fable), 'claude', 'claude-fable-5-2'), { until: Date.parse('2026-11-10T21:00:00+00:00'), model: 'claude-fable-5-2' });
+  assert.deepEqual(poolReset(poolDoc(open, fable), 'claude', 'claude-opus-5-5'), { usable: true, why: 'the pool status says 4 of 4 claude accounts can serve claude-opus-5-5' });
+  assert.match(poolReset(poolDoc({ earliest_reset: null }), 'claude', 'm').why, /used up and gives no reset/);
+  assert.match(poolReset(poolDoc({ exhausted: false, reason: 'unavailable', earliest_reset: null }), 'claude', 'm').why, /no claude account can serve m \(unavailable\)/);
+  assert.match(poolReset({ schema_version: 1, providers: {} }, 'codex', 'm').why, /lists no codex accounts/);
+});
+
+// The command's shapes as it printed them on 2026-11-10 (Bahamut db68bac, pool_status.py summarize and unavailable).
+test('pool status: not live, unreachable or stale, is never used up, only a hint for when to look again; live and used up is', () => {
+  const unknown = { accounts_total: null, accounts_usable: null, exhausted: false, earliest_reset: null, reason: 'unavailable', quota_observed_at: null };
+  const unreachable = { schema_version: 1, generated_at: '2026-11-10T19:40:00+00:00', live: false, management_reachable: false, error: 'pool_status_unavailable', retry_after_seconds: 60, providers: { claude: unknown, codex: unknown }, models: {} };
+  assert.deepEqual(poolReset(unreachable, 'claude', 'claude-opus-5-5'), { why: 'the pool status is not live (pool_status_unavailable)', retryMs: 60000 });
+  // Reachable, but the quota readings are older than its polling interval plus ten minutes: even a used-up provider is not taken as one.
+  const stale = { ...poolDoc(), live: false, management_reachable: true, retry_after_seconds: 60 };
+  assert.deepEqual(poolReset(stale, 'claude', 'claude-opus-5-5'), { why: 'the pool status is not live (stale)', retryMs: 60000 });
+  assert.equal(poolReset({ ...stale, retry_after_seconds: null }, 'claude', 'm').retryMs, null);
+  const live = { ...poolDoc(), live: true, management_reachable: true, retry_after_seconds: null };
+  assert.deepEqual(poolReset(live, 'claude', 'claude-opus-5-5'), { until: Date.parse('2026-11-11T05:00:00.490653+00:00'), model: null });
+});
+
+test('pool status: read with --json and no --model, schema 1 only, and a failure says why', async () => {
+  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'pool-'));
+  const script = (name, body) => {
+    const path = join(dir, name);
+    writeFileSync(path, `#!/bin/sh\necho "$@" >> ${dir}/args\n${body}\n`, { mode: 0o755 });
+    return path;
+  };
+  assert.deepEqual(await readPoolStatus(script('good', `echo '${JSON.stringify(poolDoc())}'`)), poolDoc());
+  assert.equal(readFileSync(join(dir, 'args'), 'utf8'), '--json\n');
+  await assert.rejects(readPoolStatus(script('old', `echo '{"schema_version": 2}'`)), /schema_version 2, expected 1/);
+  await assert.rejects(readPoolStatus(script('bad', 'echo nope')), /did not print JSON/);
+  await assert.rejects(readPoolStatus(script('fails', 'echo no proxy >&2; exit 3')), /failed: no proxy/);
+  await assert.rejects(readPoolStatus(script('slow', 'exec sleep 30'), { limitMs: 200 }), /did not answer within 200 ms/);
+  await assert.rejects(readPoolStatus(join(dir, 'missing')), /failed/);
+});
+
+test('config: accounts is a plan, "agent-accounts" or "pool"; anything else is refused; pool paths default under ~/Bahamut', () => {
+  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'cfg-'));
+  let n = 0;
+  const saved = (value) => {
+    const path = join(dir, `${n++}.json`);
+    writeFileSync(path, JSON.stringify(value));
+    return path;
+  };
+  assert.equal(config.accounts, null);
+  assert.match(config.pool.statusCommand, /\/Bahamut\/bin\/cliproxy-pool-status$/);
+  assert.match(config.pool.codexWorktreeRoots, /\/Bahamut\/experiences\/cliproxy\/codex-worktree-roots\.json$/);
+  assert.equal(loadConfig(saved({ accounts: 'pool' })).accounts, 'pool');
+  assert.equal(loadConfig(saved({ accounts: 'agent-accounts' })).accounts, 'agent-accounts');
+  assert.deepEqual(loadConfig(saved({ accounts: { claude: ['claude:a'] } })).accounts, { claude: ['claude:a'] });
+  const moved = loadConfig(saved({ pool: { statusCommand: '/x/status' } })).pool;
+  assert.equal(moved.statusCommand, '/x/status');
+  assert.equal(moved.codexWorktreeRoots, config.pool.codexWorktreeRoots);
+  assert.throws(() => loadConfig(saved({ accounts: 'pol' })), (e) => e instanceof ConfigError && /accounts is "pol"; use "agent-accounts" or "pool"/.test(e.message));
+});
+
+test('codex worktree grant: a linked worktree of a listed repository gets its own metadata folder, nothing else does', async () => {
+  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'grant-'));
+  const inRepo = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { stdio: 'ignore' });
+  const main = join(dir, 'main');
+  mkdirSync(main);
+  inRepo(main, 'init', '-q', '-b', 'main');
+  inRepo(main, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'first');
+  inRepo(main, 'worktree', 'add', '-q', '-b', 'side', join(dir, 'linked'));
+  mkdirSync(join(dir, 'linked', 'sub'));
+  const common = join(main, '.git');
+  assert.equal(await codexWorktreeGrant(join(dir, 'linked'), [common]), join(common, 'worktrees', 'linked'));
+  assert.equal(await codexWorktreeGrant(join(dir, 'linked', 'sub'), [`${common}/`]), join(common, 'worktrees', 'linked'), 'from a folder inside it, the list compared resolved');
+  assert.equal(await codexWorktreeGrant(join(dir, 'linked'), [join(dir, 'other', '.git')]), null, 'not listed');
+  assert.equal(await codexWorktreeGrant(main, [common]), null, 'the main checkout is not a linked worktree');
+  assert.equal(await codexWorktreeGrant(dir, [common]), null, 'not a repository');
+  assert.equal(await codexWorktreeGrant(join(dir, 'linked'), []), null);
+});
+
+test('codex worktree grant: none where a permissions profile was chosen, on the command line or in a config that applies', () => {
+  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'perm-'));
+  const home = join(dir, 'home');
+  mkdirSync(join(dir, 'repo', '.codex'), { recursive: true });
+  mkdirSync(home);
+  const before = process.env.CODEX_HOME;
+  process.env.CODEX_HOME = home;
+  try {
+    const def = (args) => ({ command: ['codex', '--no-daemon'], args });
+    assert.equal(codexPermissionsChosen(def([]), join(dir, 'repo')), false);
+    for (const args of [['-p', 'work'], ['--profile=work'], ['-pwork'], ['-P', 'x'], ['--permission-profile', 'x'], ['-c', 'default_permissions="x"'], ['--config', 'permissions.x.filesystem={}'], ['--config=default_permissions="x"']]) {
+      assert.equal(codexPermissionsChosen(def(args), join(dir, 'repo')), true, args.join(' '));
+    }
+    assert.equal(codexPermissionsChosen(def(['-c', 'model_reasoning_effort=low']), join(dir, 'repo')), false);
+    writeFileSync(join(dir, 'repo', '.codex', 'config.toml'), 'default_permissions = "locked"\n');
+    assert.equal(codexPermissionsChosen(def([]), join(dir, 'repo')), true, "the folder's own config");
+    rmSync(join(dir, 'repo', '.codex', 'config.toml'));
+    writeFileSync(join(home, 'config.toml'), 'model = "x"\n  default_permissions = "locked"\n');
+    assert.equal(codexPermissionsChosen(def([]), join(dir, 'repo')), true, "the person's config");
+  } finally {
+    if (before === undefined) delete process.env.CODEX_HOME;
+    else process.env.CODEX_HOME = before;
+  }
+});
+
+test('codex argv: the git grant is one more --add-dir after the agent\'s own folder, and only where it was given', () => {
+  const resolved = resolveProfile({ runner: 'codex', model: 'gpt-6.1-terra', effort: 'low' }, config);
+  const at = { runDir: '/r', agentDir: '/r/agents/0', cwd: '/w', prompt: 'p' };
+  const plain = buildRunnerArgv(resolved, {}, config, at);
+  const granted = buildRunnerArgv(resolved, {}, config, { ...at, gitGrant: '/repo/.git/worktrees/w' });
+  const own = plain.indexOf('/r/agents/0');
+  assert.deepEqual(granted, [...plain.slice(0, own + 1), '--add-dir', '/repo/.git/worktrees/w', ...plain.slice(own + 1)]);
+  assert.deepEqual(buildRunnerArgv(resolved, {}, config, { ...at, gitGrant: null }), plain);
 });

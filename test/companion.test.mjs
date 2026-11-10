@@ -1004,3 +1004,16 @@ test('companion: agent columns take the width their widest value needs; an unkno
   assert.equal(byId(pane.render(), 'model-0').width, Math.ceil('opus 5.5'.length * ch) + 2 + 13 + 6);
   assert.ok(!texts(byId(pane.render(), 'row-r1-1')).includes('–'), texts(byId(pane.render(), 'row-r1-1')).join('|'));
 });
+
+// On the proxy's pool swarm does not know an agent's account, so a started agent's column is blank, not "native" (D66).
+test('companion: a started agent with no account says "native", and nothing when the run is on the pool', async () => {
+  const row = (over) => ({ phase: 'Build', state: 'done', runner: 'claude', runnerKind: 'claude', model: 'claude-opus-5-5', effort: 'high', depth: 1, startedAt: 1000, endedAt: 2000, ...over });
+  for (const [accountSource, want] of [[undefined, ['native']], ['pool', []]]) {
+    const status = runStatus({ ...(accountSource ? { accountSource } : {}), counts: { done: 1 }, phases: [{ title: 'Build', state: 'done' }], agents: [row({ index: 0, label: 'a' })] });
+    const { pane, cx, settle } = companionFor({ exec: statusExec(() => status) });
+    await settle();
+    click(pane.render(), 'head-r1', cx);
+    click(pane.render(), 'head-r1', cx);
+    assert.deepEqual(texts(byId(pane.render(), 'acct-0')).filter(Boolean), want, String(accountSource));
+  }
+});

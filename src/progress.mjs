@@ -238,6 +238,25 @@ export function parseResetText(text, now = Date.now()) {
   }
 }
 
+// Through the proxy (D66), a reset in what the vendor's program writes. The proxy's own words for a pool cooling
+// down end "(reset after 2m8s)", a Go duration (seen in its 429 bodies); Codex turns a usage limit into "try again
+// at 2:07 PM." or "try again at Nov 4th, 2026 7:56 PM." in this machine's time (seen in its output and rollouts).
+const DURATION_UNITS = { h: 3600000, m: 60000, s: 1000, ms: 1, us: 0.001, 'µs': 0.001, ns: 0.000001 };
+export function parseRetryText(text, now = Date.now()) {
+  if (typeof text !== 'string') return null;
+  const after = /reset after\s+((?:\d+(?:\.\d+)?(?:h|ms|m|s|us|µs|ns))+)/i.exec(text);
+  if (after) {
+    const ms = [...after[1].matchAll(/(\d+(?:\.\d+)?)(h|ms|m|s|us|µs|ns)/gi)].reduce((sum, [, n, unit]) => sum + Number(n) * DURATION_UNITS[unit.toLowerCase()], 0);
+    return now + Math.ceil(ms);
+  }
+  const again = /try again at\s+(?:([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(?:\d{4},?\s+)?)?(\d{1,2}(?::\d{2})?)\s*([ap]m)\b/i.exec(text);
+  if (again) return parseResetText(`resets ${again[1] ? `${again[1]} ${again[2]}, ` : ''}${again[3]}${again[4]}`, now);
+  return null;
+}
+
+// The proxy's message when every account it has for a model is cooling down (its 429 bodies, both vendors).
+const POOL_COOLING = /All credentials for model \S+ are cooling down/;
+
 const CLAUDE_SIGNALS = { rate_limit: 'limit', authentication_failed: 'login' };
 const CODEX_CALLS = ['function_call', 'custom_tool_call', 'local_shell_call'];
 
@@ -287,12 +306,16 @@ export class TranscriptWatch {
   effort = null;
   #messageTokens = new Map();
   #pollCalls = new Set();
+  // Claude through the proxy: the reset its last 429 retry row named, should the row that ends the retries name none.
+  #retryReset = null;
   #seen;
   #parsed;
 
-  constructor(provider, path = null, offset = 0) {
+  // pool: the agent runs on the proxy's pool (D66), whose limits look different from the vendor's own.
+  constructor(provider, path = null, offset = 0, { pool = false } = {}) {
     this.provider = provider;
     this.path = path;
+    this.pool = pool;
     this.#seen = offset;
     this.#parsed = offset;
   }
@@ -369,9 +392,11 @@ export class TranscriptWatch {
     if (row.type === 'assistant') {
       if (row.isApiErrorMessage) {
         const text = messageText(message) || String(row.error ?? 'API error');
-        const kind = CLAUDE_SIGNALS[row.error];
+        // Every real limit row is a 429 with error rate_limit; through the proxy the status is the surer of the two (D66).
+        const kind = CLAUDE_SIGNALS[row.error] ?? (this.pool && (row.apiErrorStatus === 429 || POOL_COOLING.test(text)) ? 'limit' : undefined);
+        const resetAt = parseResetText(text) ?? (this.pool && kind === 'limit' ? parseRetryText(text) ?? this.#retryReset : null);
         // The limit's own name: "your weekly limit", "your Fable limit" (all seen in real rows).
-        if (kind) this.signal = { kind, reason: text, resetAt: parseResetText(text), limitName: /\byour\s+(.+?)\s+limit\b/i.exec(text)?.[1] ?? null };
+        if (kind) this.signal = { kind, reason: text, resetAt, limitName: /\byour\s+(.+?)\s+limit\b/i.exec(text)?.[1] ?? null };
         else this.apiError = text;
         return;
       }
@@ -403,6 +428,10 @@ export class TranscriptWatch {
       if (typeof result?.task_id === 'string') this.#taskEnded(result.task_id);
       this.#tasksEnded(messageText(message));
     } else if (row.type === 'queue-operation' && row.operation === 'enqueue') this.#tasksEnded(row.content);
+    // An API key gets Claude Code's retries on a 429, ten of them, each a row like this (seen through a fixture proxy).
+    else if (this.pool && row.type === 'system' && row.subtype === 'api_error' && row.error?.status === 429) {
+      this.#retryReset = parseRetryText(`${row.error.message ?? ''} ${row.error.formatted ?? ''}`) ?? this.#retryReset;
+    }
   }
 
   // Claude Code's notice that background tasks ended: a <status> (completed, failed, killed, stopped) and the ids it
@@ -446,7 +475,10 @@ export class TranscriptWatch {
       // A local_shell_call may be answered by a function_call_output: the call id is what pairs them.
       else if (payload.type?.endsWith('_output') && payload.call_id) this.tools.delete(payload.call_id);
     } else if (type === 'event_msg') {
-      if (payload.type === 'task_complete' || payload.type === 'turn_aborted') this.tools.clear();
+      if (payload.type === 'task_complete' || payload.type === 'turn_aborted') {
+        this.tools.clear();
+        if (this.pool && payload.error) this.#codexTurnError(payload.error);
+      }
       else if (payload.type === 'thread_settings_applied') this.serviceTier = payload.thread_settings?.service_tier ?? this.serviceTier;
       else if (payload.type === 'token_count') {
         const tokens = payload.info?.total_token_usage?.output_tokens;
@@ -472,6 +504,19 @@ export class TranscriptWatch {
     if (limits.rate_limit_reached_type) this.signal = { kind: 'limit', reason: limits.rate_limit_reached_type, resetAt };
     const canCarryOn = limits.credits?.has_credits || limits.credits?.unlimited;
     this.fullWindow = full.length && !canCarryOn ? { kind: 'limit', reason: `${limits.limit_id ?? 'codex'} window at 100%`, resetAt } : null;
+  }
+
+  // Codex ends a turn it could not finish with the error in task_complete: a usage limit is codex_error_info
+  // usage_limit_exceeded (real rollouts, with a token_count naming the limit before it). Through the proxy no
+  // token_count names one, as it sends no rate-limit headers, so this row is the limit (D66). A 429 that is not a
+  // usage limit, such as the proxy's model_cooldown, has not been seen in a rollout: its status code or the proxy's
+  // own words are looked for.
+  #codexTurnError(error) {
+    const text = typeof error.message === 'string' ? error.message : '';
+    const info = error.codex_error_info;
+    if (info === 'usage_limit_exceeded' || /"http_status_code":429\b/.test(JSON.stringify(info ?? null)) || POOL_COOLING.test(text) || /\b429 Too Many Requests\b/.test(text)) {
+      this.signal = { kind: 'limit', reason: text || String(info), resetAt: parseRetryText(text) };
+    }
   }
 
   // For an agent that stopped by itself: a turn end, a stall, an error or an exit.

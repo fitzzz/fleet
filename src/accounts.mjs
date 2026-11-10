@@ -1,5 +1,6 @@
 // The run's plan of agent-accounts accounts: checking it, choosing from it, and what is known
-// about which ones have hit a limit. swarm only calls the agent-accounts CLI.
+// about which ones have hit a limit. swarm only calls the agent-accounts CLI. On the proxy's pool (D66) there is
+// no plan: each provider's pool is its one account, and its status command says when it serves again.
 import { execFile } from 'node:child_process';
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { CONTROL_LIMIT_MS } from './hc.mjs';
@@ -78,6 +79,51 @@ export function checkPlan(plan, accounts) {
       if (known.provider !== provider) throw new PlanError(`accounts: ${id} is a ${known.provider} account, not ${provider}`);
     }
   }
+}
+
+// The proxy's own report on its accounts (D66), schema 1. It holds no key and chooses nothing. Read with no
+// --model: then `providers` holds only what stops a whole account and `models` each model with cooldowns of its
+// own, so one read tells a model's limit from the account's. With --model, `models` is empty (pool_status.py).
+export function readPoolStatus(command, { limitMs = CONTROL_LIMIT_MS, signal } = {}) {
+  return new Promise((resolve, reject) => {
+    execFile(command, ['--json'], { maxBuffer: 16 * 1024 * 1024, timeout: limitMs, killSignal: 'SIGKILL', signal }, (err, stdout, stderr) => {
+      if (err?.killed && !signal?.aborted) return reject(new Error(`${command} --json did not answer within ${limitMs} ms`));
+      if (err) return reject(new Error(`${command} --json failed: ${stderr.trim() || err.message}`));
+      let doc;
+      try {
+        doc = JSON.parse(stdout);
+      } catch (e) {
+        return reject(new Error(`${command} --json did not print JSON: ${e.message}`));
+      }
+      if (doc?.schema_version !== 1) return reject(new Error(`${command} --json has schema_version ${doc?.schema_version}, expected 1`));
+      resolve(doc);
+    });
+  });
+}
+
+// When the pool can serve this provider and model again, from one status read. `until` with `model` null is the
+// whole provider's, with a model that model's alone. `usable` when the status says an account can serve now,
+// though the agent was just refused. `why` when the status gives no time to wait for, with `retryMs` when it is
+// not live: the proxy could not be reached (error pool_status_unavailable) or its quota readings are stale. Then
+// nothing it says is taken as used up, only its hint for when to look again.
+export function poolReset(doc, provider, model) {
+  if (doc?.live === false) {
+    const reason = doc.error ?? (doc.management_reachable === false ? 'pool_status_unavailable' : 'stale');
+    const seconds = Number(doc.retry_after_seconds);
+    return { why: `the pool status is not live (${reason})`, retryMs: seconds > 0 ? seconds * 1000 : null };
+  }
+  const whole = doc?.providers?.[provider];
+  if (!whole) return { why: `the pool status lists no ${provider} accounts` };
+  const own = model ? doc.models?.[model]?.providers?.[provider] : null;
+  for (const [entry, scope] of [[whole, null], [own, model]]) {
+    if (!entry?.exhausted) continue;
+    const at = Date.parse(entry.earliest_reset);
+    if (Number.isFinite(at)) return { until: at, model: scope };
+    return { why: `the pool status says its ${provider} accounts are used up${scope ? ` for ${scope}` : ''} and gives no reset` };
+  }
+  const now = own ?? whole;
+  if (now.accounts_usable > 0) return { usable: true, why: `the pool status says ${now.accounts_usable} of ${now.accounts_total} ${provider} accounts can serve ${model ?? 'it'}` };
+  return { why: `the pool status says no ${provider} account can serve ${model ?? 'it'} (${now.reason ?? 'no reason given'}) and gives no reset` };
 }
 
 export const accountArgv = (bin, provider, id, nativeArgv) => [bin, 'run', provider, '--account', id, '--', ...nativeArgv.slice(1)];
@@ -173,8 +219,9 @@ export class AccountPool {
   #own = new Map();
 
   // list is what the launch read, so the first look needs no second chance at the CLI.
-  constructor({ plan = {}, bin = null, log = () => {}, marginMs = 30000, list = null, memoMs = CATALOG_MEMO_MS, limitMs = CONTROL_LIMIT_MS }) {
-    Object.assign(this, { plan, bin, log, marginMs, memoMs, limitMs });
+  // statusCommand: the pool's status command, on a run whose accounts are the proxy's pool (D66).
+  constructor({ plan = {}, bin = null, log = () => {}, marginMs = 30000, list = null, memoMs = CATALOG_MEMO_MS, limitMs = CONTROL_LIMIT_MS, statusCommand = null }) {
+    Object.assign(this, { plan, bin, log, marginMs, memoMs, limitMs, statusCommand });
     this.#catalog = list?.accounts ?? null;
     this.#readAt = list?.readAt ?? 0;
   }
@@ -182,6 +229,10 @@ export class AccountPool {
   // The run is ending: no read of the list stays behind it.
   stop() {
     this.#stopper.abort();
+  }
+
+  poolStatus() {
+    return readPoolStatus(this.statusCommand, { limitMs: this.limitMs, signal: this.#stopper.signal });
   }
 
   // key is a provider, or an agent's own list (see own()).

@@ -1,0 +1,205 @@
+// Accounts on the proxy's pool (D66): "accounts": "pool" in config.json. Through the fake agent and a fake status
+// command, never the real proxy or its status command, and a fake agent-accounts that records any call made to it.
+import assert from 'node:assert/strict';
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { META, claudeTranscript, finished, git, launch, project, promptFor, readLines, returns } from './harness.mjs';
+
+const TIMEOUT = { timeout: 180000 };
+const lit = (value) => JSON.stringify(value);
+const start = [{ status: 'idle' }, { status: 'working' }];
+const logged = (state, pattern) => state.logs.some((l) => pattern.test(l.message));
+const waited = 'Your session stopped at a usage limit and waited for it to reset. Continue where you left off, and deliver your result with the same command.';
+const COOLING = (model) => `All credentials for model ${model} are cooling down (last error: {"type": "error", "error": {"type": "rate_limit_error", "message": "account B quota exhausted"}})`;
+
+// A status command that prints what the test last wrote, or fails when it wrote nothing; it records each call. And an
+// agent-accounts that records any call at all, MCP listings included, and does nothing.
+function poolProject({ config = {}, ...options } = {}) {
+  const p = project({ vendors: true, ...options, config: { accounts: 'pool', ...config } });
+  const status = join(p.dir, 'pool-status');
+  writeFileSync(status, `#!/bin/sh\necho "$@" >> ${p.dir}/pool-status.calls\n[ -e ${p.dir}/pool-status.json ] || { echo "the proxy is not running" >&2; exit 3; }\nexec cat ${p.dir}/pool-status.json\n`);
+  chmodSync(status, 0o755);
+  const accounts = join(p.dir, 'agent-accounts');
+  writeFileSync(accounts, `#!/bin/sh\necho "$@" >> ${p.dir}/agent-accounts.calls\nexit 1\n`);
+  chmodSync(accounts, 0o755);
+  // The config the project wrote, with the status command and a roots file of this project's own.
+  const file = join(p.env.XDG_CONFIG_HOME, 'swarm', 'config.json');
+  const written = JSON.parse(readFileSync(file, 'utf8'));
+  written.pool = { statusCommand: status, codexWorktreeRoots: join(p.dir, 'roots.json'), ...config.pool };
+  writeFileSync(file, JSON.stringify(written));
+  return {
+    p,
+    accountsCalls: () => (existsSync(join(p.dir, 'agent-accounts.calls')) ? readFileSync(join(p.dir, 'agent-accounts.calls'), 'utf8') : ''),
+    env: { env: { SWARM_AGENT_ACCOUNTS: accounts } },
+    setStatus: (doc) => writeFileSync(join(p.dir, 'pool-status.json'), JSON.stringify(doc)),
+    statusCalls: () => (existsSync(join(p.dir, 'pool-status.calls')) ? readFileSync(join(p.dir, 'pool-status.calls'), 'utf8').trim().split('\n') : []),
+  };
+}
+
+const provider = (over = {}) => ({ accounts_total: 2, accounts_usable: 2, exhausted: false, earliest_reset: null, reason: 'available', quota_observed_at: new Date().toISOString(), ...over });
+const statusDoc = ({ claude = {}, codex = {}, models = {} } = {}) => ({ schema_version: 1, generated_at: new Date().toISOString(), live: true, providers: { claude: provider(claude), codex: provider(codex) }, models });
+const usedUp = (ms) => ({ accounts_usable: 0, exhausted: true, earliest_reset: new Date(Date.now() + ms).toISOString(), reason: 'quota' });
+
+test('pool: agent-accounts is never called, named accounts are flagged and ignored, and the argv is the bare vendor\'s', TIMEOUT, async () => {
+  const { p, accountsCalls, env } = poolProject();
+  const seen = p.scratch('account');
+  const script = `${META()}return await parallel([
+    () => agent(${lit(promptFor(returns('claude here', { account: seen })))}, { label: 'cl', model: 'haiku', effort: 'low', accounts: ['b@example.com'], stallMs: 10000 }),
+    () => agent(${lit(promptFor(returns('codex here')))}, { label: 'cx', profile: 'cx', model: 'gpt-6.1-terra', effort: 'low', stallMs: 10000 }),
+  ]);`;
+  const launched = await launch(p, script, ['--accounts', 'claude=a@example.com'], env);
+  const { result, state } = await finished(launched);
+  assert.deepEqual(result.value, ['claude here', 'codex here']);
+  assert.equal(accountsCalls(), '', 'no list read, no run, for agents or for Codex\'s MCP listing');
+  assert.equal(readFileSync(seen, 'utf8').trim(), 'null', 'no AGENT_ACCOUNTS_ID');
+  assert.deepEqual(state.agents.map((a) => a.account), [null, null]);
+  assert.equal(state.accountSource, 'pool');
+  assert.ok(logged(state, /^accounts: flagged: claude=claude:a@example\.com named for this run ignored; on the pool the proxy picks the account/), JSON.stringify(state.logs));
+  assert.ok(logged(state, /^agent\(\): flagged: accounts b@example\.com ignored; on the pool/), JSON.stringify(state.logs));
+  const run = JSON.parse(readFileSync(join(launched.runDir, 'run.json')));
+  assert.equal(run.accountSource, 'pool');
+  assert.deepEqual(run.accounts, {});
+  assert.deepEqual(run.namedAccounts, { claude: ['claude:a@example.com'] }, 'kept for a launch back on agent-accounts');
+  assert.match(run.notice, /Accounts: claude and codex on the pool, which picks the account for each request; the accounts named are ignored/);
+  const starts = readLines(join(p.dir, 'argv.jsonl'));
+  assert.ok(starts.every((s) => !s.argv.includes('--account')));
+  assert.equal(JSON.parse((await p.run(['status', launched.runId, '--json'])).stdout).accountSource, 'pool');
+});
+
+test('pool: a Claude limit waits for the pool\'s earliest reset, then the same conversation carries on', TIMEOUT, async () => {
+  const { p, env, setStatus, statusCalls } = poolProject();
+  setStatus(statusDoc({ claude: usedUp(3000) }));
+  const scenario = {
+    fresh: [...start, { say: 'remember PEBBLE' }, { poolLimit: { text: `${COOLING('claude-haiku-4-5')} (reset after 2m8s)` } }, { status: 'done' }, { status: 'idle' }],
+    resume: [{ status: 'working' }, { return: 'PEBBLE' }, { status: 'done' }],
+  };
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(scenario))}, { label: 'w', model: 'haiku', effort: 'low', stallMs: 10000 });`, [], env);
+  const { result, state, events, journal } = await finished(launched);
+  assert.equal(result.value, 'PEBBLE');
+  assert.ok(logged(state, /^\[w\] usage limit on the claude pool: API Error: 429/), JSON.stringify(state.logs));
+  assert.ok(logged(state, /^\[w\] the pool status says its claude accounts are used up until /), JSON.stringify(state.logs));
+  assert.ok(logged(state, /^\[w\] the claude pool is at a usage limit; waiting until /), JSON.stringify(state.logs));
+  assert.ok(events.some((e) => e.type === 'agent' && e.state === 'limit'));
+  assert.deepEqual(statusCalls(), ['--json']);
+  const row = state.agents[0];
+  assert.equal(row.attempt, 1, 'a limit costs no attempt');
+  assert.deepEqual(row.moves, []);
+  assert.equal(row.account, null);
+  const started = journal.filter((r) => r.type === 'started');
+  assert.equal(started.length, 2);
+  const [first, second] = readLines(join(p.dir, 'argv.jsonl')).filter((s) => s.as === 'claude');
+  const session = first.argv[first.argv.indexOf('--session-id') + 1];
+  assert.equal(second.argv[second.argv.indexOf('--resume') + 1], session);
+  assert.equal(second.argv.at(-1), waited);
+  assert.ok(claudeTranscript(p, session).includes(waited));
+});
+
+test('pool: a Codex limit that is one model\'s waits for that model\'s reset, and resumes its thread', TIMEOUT, async () => {
+  const { p, env, setStatus } = poolProject();
+  const terra = { 'gpt-6.1-terra': { model: 'gpt-6.1-terra', providers: { codex: usedUp(3000) } } };
+  setStatus(statusDoc({ models: terra }));
+  const text = 'You’ve hit your usage limit. Visit https://chatgpt.com/settings/usage to purchase more credits or try again at 2:07 PM.';
+  const scenario = { fresh: [...start, { poolLimit: { text } }, { status: 'done' }, { status: 'idle' }], resume: [{ status: 'working' }, { return: 'carried on' }, { status: 'done' }] };
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(scenario))}, { label: 'x', profile: 'cx', model: 'gpt-6.1-terra', effort: 'low', stallMs: 10000 });`, [], env);
+  const { result, state } = await finished(launched);
+  assert.equal(result.value, 'carried on');
+  assert.ok(logged(state, /^\[x\] usage limit on the codex pool: You’ve hit your usage limit/), JSON.stringify(state.logs));
+  assert.ok(logged(state, /^\[x\] the pool status says its codex accounts for gpt-6\.1-terra are used up until /), JSON.stringify(state.logs));
+  const [first, second] = readLines(join(p.dir, 'argv.jsonl')).filter((s) => s.as === 'codex' && !s.argv.includes('mcp'));
+  assert.equal(first.argv.includes('resume'), false);
+  assert.equal(second.argv[0], 'resume');
+  assert.equal(second.argv.at(-1), waited);
+});
+
+test('pool: with no status, the reset the transcript gave; with neither, the agent ends as on a native login, saying why', TIMEOUT, async () => {
+  const { p, env } = poolProject();
+  const steps = (text) => [...start, { poolLimit: { text, retries: 1 } }, { status: 'done' }, { status: 'idle' }];
+  const timed = { fresh: steps(`${COOLING('claude-haiku-4-5')} (reset after 1s)`), resume: [{ status: 'working' }, { return: 'after the reset' }, { status: 'done' }] };
+  const launched = await launch(p, `${META()}return await parallel([
+    () => agent(${lit(promptFor(timed))}, { label: 'timed', model: 'haiku', effort: 'low', stallMs: 10000 }),
+    () => agent(${lit(promptFor(steps(COOLING('claude-haiku-4-5')), 'untimed'))}, { label: 'untimed', model: 'haiku', effort: 'low', stallMs: 10000 }),
+  ]);`, [], env);
+  const { result, state } = await finished(launched);
+  assert.deepEqual(result.value, ['after the reset', null]);
+  assert.ok(logged(state, /^\[timed\] could not read the pool status: \S+ --json failed: the proxy is not running; waiting for the reset its transcript gave, /), JSON.stringify(state.logs));
+  assert.ok(logged(state, /^\[untimed\] could not read the pool status: .*, and its transcript gave no reset$/), JSON.stringify(state.logs));
+  assert.ok(logged(state, /^\[untimed\] failed: usage limit: no account left and no known reset$/), JSON.stringify(state.logs));
+});
+
+test('pool: a Codex agent in a linked worktree of a listed repository may write its metadata; readOnly and other folders get nothing', TIMEOUT, async () => {
+  const { p, env } = poolProject();
+  git(p.work, 'init', '-q', '-b', 'main');
+  git(p.work, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'first');
+  const linked = join(p.dir, 'linked');
+  git(p.work, 'worktree', 'add', '-q', '-b', 'side', linked);
+  const metadata = join(p.work, '.git', 'worktrees', 'linked');
+  const grants = () => readLines(join(p.dir, 'argv.jsonl')).filter((s) => s.as === 'codex' && !s.argv.includes('mcp')).map((s) => s.argv.flatMap((a, i, all) => (all[i - 1] === '--add-dir' && a.includes('.git') ? [a] : [])));
+  const run = async (opts) => {
+    const launched = await launch(p, `${META()}return await agent(${lit(promptFor(returns('ok')))}, ${lit({ profile: 'cx', model: 'gpt-6.1-terra', effort: 'low', stallMs: 10000, ...opts })});`, [], env);
+    const { result, state } = await finished(launched);
+    assert.equal(result.value, 'ok');
+    return state;
+  };
+  const missing = await run({ cwd: linked });
+  assert.ok(logged(missing, /^pool: no Codex agent gets git metadata in its worktree: \S+roots\.json does not exist$/), JSON.stringify(missing.logs));
+  writeFileSync(join(p.dir, 'roots.json'), JSON.stringify({ schema_version: 1, git_common_dirs: [join(p.work, '.git')], scope: 'test' }));
+  await run({ cwd: linked });
+  await run({ cwd: linked, readOnly: true });
+  await run({ cwd: p.work });
+  mkdirSync(join(p.dir, 'elsewhere'));
+  await run({ cwd: join(p.dir, 'elsewhere') });
+  assert.deepEqual(grants(), [[], [metadata], [], [], []]);
+});
+
+test('pool: a status that says an account can serve is waited on briefly, at most twice, so a limit that keeps coming back ends', TIMEOUT, async () => {
+  const { p, env, setStatus } = poolProject();
+  setStatus(statusDoc());
+  const limited = [...start, { poolLimit: { text: COOLING('claude-haiku-4-5'), retries: 0 } }, { status: 'done' }, { status: 'idle' }];
+  const launched = await launch(p, `${META()}return { v: await agent(${lit(promptFor({ fresh: limited, resume: limited }))}, { label: 'r', model: 'claude-haiku-4-5', effort: 'low', stallMs: 10000 }) };`, [], env);
+  const { result, state } = await finished(launched);
+  assert.deepEqual(result.value, { v: null });
+  assert.equal(state.logs.filter((l) => /^\[r\] the pool status says 2 of 2 claude accounts can serve claude-haiku-4-5; trying again at /.test(l.message)).length, 3, JSON.stringify(state.logs));
+  assert.ok(logged(state, /^\[r\] failed: usage limit: no account left and this run already waited for 2 resets$/), JSON.stringify(state.logs));
+  assert.equal(readLines(join(p.dir, 'argv.jsonl')).filter((s) => s.as === 'claude').length, 3);
+});
+
+test('pool: a status that is not live is not a used-up pool: with no reset in the transcript, its retry hint is waited, once a limit', TIMEOUT, async () => {
+  const { p, env, setStatus } = poolProject();
+  const unknown = { accounts_total: null, accounts_usable: null, exhausted: false, earliest_reset: null, reason: 'unavailable', quota_observed_at: null };
+  setStatus({ schema_version: 1, generated_at: new Date().toISOString(), live: false, management_reachable: false, error: 'pool_status_unavailable', retry_after_seconds: 1, providers: { claude: unknown, codex: unknown }, models: {} });
+  const scenario = { fresh: [...start, { poolLimit: { text: COOLING('claude-haiku-4-5'), retries: 1 } }, { status: 'done' }, { status: 'idle' }], resume: [{ status: 'working' }, { return: 'after the hint' }, { status: 'done' }] };
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(scenario))}, { label: 'h', model: 'haiku', effort: 'low', stallMs: 10000 });`, [], env);
+  const { result, state } = await finished(launched);
+  assert.equal(result.value, 'after the hint');
+  const told = state.logs.filter((l) => /^\[h\] the pool status is not live \(pool_status_unavailable\), and its transcript gave no reset; trying again at /.test(l.message));
+  assert.equal(told.length, 1, JSON.stringify(state.logs));
+  assert.ok(logged(state, /^\[h\] the claude pool is at a usage limit; waiting until /));
+});
+
+test('pool: a resume takes where accounts come from from the config as it is now, both ways', TIMEOUT, async () => {
+  const { p, env } = poolProject();
+  const file = join(p.env.XDG_CONFIG_HOME, 'swarm', 'config.json');
+  const setSource = (accounts) => writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), accounts }));
+  setSource(null);
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(returns('once')))}, { label: 'a', model: 'haiku', effort: 'low', stallMs: 10000 });`, [], env);
+  await finished(launched);
+  const runJson = () => JSON.parse(readFileSync(join(launched.runDir, 'run.json')));
+  assert.equal(runJson().accountSource, undefined);
+  assert.match(runJson().notice, /Accounts: claude native login; codex native login/);
+  const carryOn = async () => {
+    const out = await p.run(['resume', launched.runId], env);
+    assert.equal(out.code, 0, out.stderr);
+    return finished(JSON.parse(out.stdout));
+  };
+  setSource('pool');
+  const pooled = await carryOn();
+  assert.equal(runJson().accountSource, 'pool');
+  assert.match(runJson().notice, /^swarm resumed workflow[\s\S]*Accounts: claude and codex on the pool, which picks the account for each request$/m);
+  assert.equal(pooled.state.accountSource, 'pool');
+  assert.ok(logged(pooled.state, /^accounts: claude and codex on the pool; the proxy picks the account for each request$/));
+  setSource('agent-accounts');
+  const back = await carryOn();
+  assert.equal(runJson().accountSource, undefined);
+  assert.equal(back.state.accountSource, undefined);
+});

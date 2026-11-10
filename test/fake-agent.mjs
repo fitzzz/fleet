@@ -401,6 +401,19 @@ async function run(step) {
     if (as === 'claude') claudeError('rate_limit', 429, CLAUDE_LIMITS[step.limit](step.resets ?? '3:30pm (America/New_York)'));
     else if (step.limit === 'reached') codexLimits({ rate_limit_reached_type: 'workspace_owner_credits_depleted', limit_id: 'premium' });
     else codexLimits({ primary: { used_percent: 100, window_minutes: 10080, resets_at: step.resetsAt ?? null }, credits: { has_credits: step.credits ?? false, unlimited: false, balance: '0' } });
+  } else if ('poolLimit' in step) {
+    // A limit through the proxy's pool (D66). Claude: its 429 retries, each a system api_error row with the proxy's
+    // body, as seen through a fixture proxy, then the row that ends them. That row has not been seen through the
+    // proxy: here it is the native one's form with the proxy's words. Codex: the turn ends with its error, as
+    // Codex writes a usage limit, and no token_count names a limit, since the proxy sends no rate-limit headers.
+    const { text, error = 'rate_limit', code = 429, info = 'usage_limit_exceeded', retries = 2 } = step.poolLimit;
+    if (as === 'claude') {
+      const body = JSON.stringify({ type: 'error', error: { type: 'rate_limit_error', message: text } });
+      for (let attempt = 1; attempt <= retries; attempt++) {
+        write({ type: 'system', subtype: 'api_error', level: 'error', error: { message: `429 ${body}`, status: 429, formatted: `429 ${text}`, connection: null, isNetworkDown: false, rateLimits: null, noResponse: null }, retryInMs: 20, retryAttempt: attempt, maxRetries: 10, source: 'request_retry', sessionId: vendor.id });
+      }
+      claudeError(error, code, step.poolLimit.final ?? `API Error: 429 ${body}`);
+    } else codexEvent({ type: 'task_complete', last_agent_message: null, error: { message: text, codex_error_info: info } });
   } else if ('login' in step) claudeError('authentication_failed', null, CLAUDE_LOGINS[step.login]);
   else if ('apiError' in step) claudeError(step.apiError, null, step.text);
   else if ('holdWriterLock' in step) {

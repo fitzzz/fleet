@@ -90,7 +90,7 @@ const columns = (s, fontPx) => {
     word: widest(stateWord),
     model: widest((a) => (VENDOR_ICON[a.runnerKind ?? a.runner] ? shortModel(a.model ?? "") : `${a.runner} ${a.model ?? ""}`.trim())) + ICON_PX + 6,
     effortWord: widest((a) => (a.effort ? EFFORT_WORD[a.effort] ?? a.effort : "")),
-    account: widest(accountText),
+    account: widest((a) => accountText(a, s)),
     tier: widest(tierText),
     tokens: widest((a) => tokenText(a.tokens)),
     time: Math.ceil((longest >= 3600000 ? 11 : longest >= 60000 ? 7 : 3) * ch) + 2,
@@ -98,9 +98,10 @@ const columns = (s, fontPx) => {
   columnWidths.set(s, widths);
   return widths;
 };
-// What an agent's state, account and tier columns say. An account not known yet is left blank (Fitz, 2026-11-10).
+// What an agent's state, account and tier columns say. An account not known yet is left blank (Fitz, 2026-11-10),
+// and so is one on the proxy's pool, which picks the account for each request out of swarm's sight (D66).
 const stateWord = (a) => (a.state === "blocked" ? "needs you" : a.state === "returned" || a.state === "cached" ? "done" : a.state);
-const accountText = (a) => (a.account ? a.account : a.startedAt ? "native" : "");
+const accountText = (a, s) => (a.account ? a.account : a.startedAt && s.accountSource !== "pool" ? "native" : "");
 // Shown only when a tier was asked for, or Codex applied one other than its standard; null otherwise.
 const tierText = (a) => {
   if (!(a.tier || (a.tierApplied && a.tierApplied !== "standard"))) return null;
@@ -644,9 +645,9 @@ export default class Companion extends View {
   }
 
   // The account an agent runs on, the same way from start to end: agent-accounts' full id
-  // ("claude:fitimb@gmail.com", Fitz 2026-11-09), "native" for the vendor's own login, blank before it starts.
-  account(t, a, w) {
-    const text = accountText(a);
+  // ("claude:fitimb@gmail.com", Fitz 2026-11-09), "native" for the vendor's own login, blank before it starts and on the pool.
+  account(t, a, w, s) {
+    const text = accountText(a, s);
     return div().id(`acct-${a.index}`).w(w).flex_none().truncate()
       .text_color((a.moves ?? []).length ? t.working : a.account ? t.muted : t.dim)
       .when(Boolean(a.account), (el) => el.tooltip(a.account))
@@ -712,7 +713,7 @@ export default class Companion extends View {
       .child(this.runner(t, a, col.model))
       // The word sits closer to its bars than the row's 10 px gap (Fitz, 2026-11-09).
       .child(h_flex().flex_none().gap(5).items_center().child(this.effort(t, a)).child(this.effortWord(t, a, col.effortWord)))
-      .child(this.account(t, a, col.account))
+      .child(this.account(t, a, col.account, s))
       .when(showTier, (el) => el.child(this.tier(t, a, col.tier)))
       // Its own tokens and time, a helper's not included, in columns of their own (D51). Blank until known.
       .child(div().w(col.tokens).flex_none().truncate().text_color(t.dim).child(tokenText(a.tokens)))

@@ -146,6 +146,8 @@ const state = new StateWriter(file('state.json'), () => ({
   cwd: run.cwd,
   lead: run.lead ?? null,
   engineTerminal,
+  // On the proxy's pool an agent's account is not known to swarm, so the panel leaves it blank (D66).
+  ...(run.accountSource === 'pool' ? { accountSource: 'pool' } : {}),
   scriptPath: file('script.js'),
   error: scriptError,
   resultPreview,
@@ -176,6 +178,7 @@ const fleet = new Fleet({
   pool: new AccountPool({
     plan: run.accounts ?? {}, bin: run.agentAccountsPath ?? null, log, list: run.accountList,
     marginMs: config.recovery.limitMarginMs, memoMs: config.recovery.listMemoMs, limitMs: config.recovery.listLimitMs,
+    statusCommand: run.accountSource === 'pool' ? config.pool.statusCommand : null,
   }),
   hooks: {
     log,
