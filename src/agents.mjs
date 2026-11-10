@@ -780,6 +780,12 @@ export class Fleet {
       this.#loggedOnce.add('ignored tier');
       this.hooks.log(`${label}: tier ${resolved.ignoredTier} has no effect on Claude agents; ignored. Said once per run`);
     }
+    // On the pool a tier is asked for, not guaranteed (Fitz, 2026-11-10, D68): the proxy picks the account per request with no
+    // regard to its plan, and a pro account serves ultrafast as default. Codex's rollout then still names the tier asked.
+    if (resolved.tier && provider === 'codex' && this.run.accountSource === 'pool' && !this.#loggedOnce.has('pool tier')) {
+      this.#loggedOnce.add('pool tier');
+      this.hooks.log(`${label}: flagged: tier ${resolved.tier} asked, not guaranteed: on the pool the proxy picks the account for each request, and only a promax account serves ultrafast. Said once per run`);
+    }
     const phase = rawOpts.phase ?? this.hooks.currentPhase() ?? null;
     if (rawOpts.phase) this.hooks.touchPhase(rawOpts.phase);
     if (ownAccounts) this.pool.own(accountKey, ownAccounts);

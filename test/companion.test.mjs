@@ -953,6 +953,24 @@ test('companion: an agent\'s "done" has a hover with when it finished: "Tuesday,
   assert.equal(byId(tree, 'word-r1-2')?.tip, null);
 });
 
+// On the pool a tier asked for is not guaranteed, and a matching rollout proves nothing (Fitz, 2026-11-10, D68).
+test('companion: on the pool an asked tier reads "not guaranteed" unless the rollout names another; off the pool as before', async () => {
+  const row = (over) => ({ phase: 'Build', state: 'done', runner: 'codex', runnerKind: 'codex', model: 'gpt-6.1-sol', effort: 'medium', depth: 1, tier: 'ultrafast', ...over });
+  const agents = [row({ index: 0, label: 'a', tierApplied: 'ultrafast' }), row({ index: 1, label: 'b', tierApplied: null }), row({ index: 2, label: 'c', tierApplied: 'standard' })];
+  for (const [over, want] of [
+    [{ accountSource: 'pool' }, ['⚑ ultrafast, not guaranteed', '⚑ ultrafast, not guaranteed', '⚑ ultrafast → standard']],
+    [{}, ['ultrafast', 'ultrafast → ?', '⚑ ultrafast → standard']],
+  ]) {
+    const status = runStatus({ counts: { done: 3 }, phases: [{ title: 'Build', state: 'done' }], agents, ...over });
+    const { pane, cx, settle } = companionFor({ exec: statusExec(() => status) });
+    await settle();
+    click(pane.render(), 'head-r1', cx);
+    click(pane.render(), 'head-r1', cx);
+    const all = texts(pane.render());
+    for (const w of want) assert.ok(all.includes(w), `${JSON.stringify(over)}: no "${w}" in ${JSON.stringify(all.filter((t) => /ultrafast/.test(t)))}`);
+  }
+});
+
 // The label column is 200 px, and as wide as a run's longest label when that is longer (Fitz, 2026-11-10).
 test('companion: an agent label column fits the run\'s longest label, and is never under 200 px', async () => {
   const row = (over) => ({ phase: 'Build', state: 'done', runner: 'claude', runnerKind: 'claude', model: 'claude-opus-5-5', effort: 'medium', depth: 1, ...over });

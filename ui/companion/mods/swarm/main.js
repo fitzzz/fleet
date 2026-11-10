@@ -91,7 +91,7 @@ const columns = (s, fontPx) => {
     model: widest((a) => (VENDOR_ICON[a.runnerKind ?? a.runner] ? shortModel(a.model ?? "") : `${a.runner} ${a.model ?? ""}`.trim())) + ICON_PX + 6,
     effortWord: widest((a) => (a.effort ? EFFORT_WORD[a.effort] ?? a.effort : "")),
     account: widest((a) => accountText(a, s)),
-    tier: widest(tierText),
+    tier: widest((a) => tierText(a, s)),
     tokens: widest((a) => tokenText(a.tokens)),
     time: Math.ceil((longest >= 3600000 ? 11 : longest >= 60000 ? 7 : 3) * ch) + 2,
   };
@@ -103,7 +103,10 @@ const columns = (s, fontPx) => {
 const stateWord = (a) => (a.state === "blocked" ? "needs you" : a.state === "returned" || a.state === "cached" ? "done" : a.state);
 const accountText = (a, s) => (a.account ? a.account : a.startedAt && s.accountSource !== "pool" ? "native" : "");
 // Shown only when a tier was asked for, or Codex applied one other than its standard; null otherwise.
-const tierText = (a) => {
+// On the pool (D68) a tier asked for is not guaranteed, and Codex's rollout names the tier asked whatever was served, so a
+// matching rollout proves nothing: the row says so. A rollout naming another tier is still a mismatch.
+const tierText = (a, s) => {
+  if (s?.accountSource === "pool" && a.tier && (!a.tierApplied || a.tierApplied === a.tier)) return `⚑ ${a.tier}, not guaranteed`;
   if (!(a.tier || (a.tierApplied && a.tierApplied !== "standard"))) return null;
   const text = !a.tier ? `– → ${a.tierApplied}` : !a.tierApplied ? `${a.tier} → ?` : a.tier === a.tierApplied ? a.tier : `${a.tier} → ${a.tierApplied}`;
   return a.tier && a.tierApplied && a.tier !== a.tierApplied ? `⚑ ${text}` : text;
@@ -605,12 +608,12 @@ export default class Companion extends View {
     return g.text_color(t.dim).child("·");
   }
 
-  tierShown(a) {
-    return tierText(a) !== null;
+  tierShown(a, s) {
+    return tierText(a, s) !== null;
   }
 
-  tier(t, a, w) {
-    const text = tierText(a);
+  tier(t, a, w, s) {
+    const text = tierText(a, s);
     if (text === null) return div().w(w).flex_none();
     return div().w(w).flex_none().truncate().text_color(text.startsWith("⚑") ? t.working : a.tier ? t.muted : t.dim).child(text);
   }
@@ -714,7 +717,7 @@ export default class Companion extends View {
       // The word sits closer to its bars than the row's 10 px gap (Fitz, 2026-11-09).
       .child(h_flex().flex_none().gap(5).items_center().child(this.effort(t, a)).child(this.effortWord(t, a, col.effortWord)))
       .child(this.account(t, a, col.account, s))
-      .when(showTier, (el) => el.child(this.tier(t, a, col.tier)))
+      .when(showTier, (el) => el.child(this.tier(t, a, col.tier, s)))
       // Its own tokens and time, a helper's not included, in columns of their own (D51). Blank until known.
       .child(div().w(col.tokens).flex_none().truncate().text_color(t.dim).child(tokenText(a.tokens)))
       .child(div().w(col.time).flex_none().truncate().text_color(t.dim).child(a.startedAt ? ago(until - (a.firstStartedAt ?? a.startedAt)) : ""))
@@ -767,7 +770,7 @@ export default class Companion extends View {
 
   tree(t, id, s) {
     const groups = phaseTitles(s);
-    const showTier = s.agents.some((a) => this.tierShown(a));
+    const showTier = s.agents.some((a) => this.tierShown(a, s));
     // Helpers go under the agent that asked for them, not in their phase's list. One whose agent's row was trimmed stands alone.
     const shown = new Set(s.agents.map((a) => a.index));
     const helpersOf = (a) => s.agents.filter((h) => h.parent === a.index);

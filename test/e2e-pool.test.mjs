@@ -67,6 +67,18 @@ test('pool: agent-accounts is never called, named accounts are flagged and ignor
   assert.equal(JSON.parse((await p.run(['status', launched.runId, '--json'])).stdout).accountSource, 'pool');
 });
 
+// On the pool a tier is asked for, not guaranteed (Fitz, 2026-11-10, D68): said once per run, and the agents still run.
+test('pool: a Codex tier is flagged once as asked, not guaranteed, and its agents run', TIMEOUT, async () => {
+  const { p, env } = poolProject();
+  const script = `${META()}return await parallel([1, 2].map((n) => () =>
+    agent(${lit(promptFor(returns('fast')))} + n, { label: 'cx' + n, profile: 'cx', model: 'gpt-6.1-terra', effort: 'low', tier: 'ultrafast', stallMs: 10000 })));`;
+  const { result, state } = await finished(await launch(p, script, [], env));
+  assert.deepEqual(result.value, ['fast', 'fast']);
+  const said = state.logs.filter((l) => /^cx\d: flagged: tier ultrafast asked, not guaranteed: on the pool the proxy picks the account for each request/.test(l.message));
+  assert.equal(said.length, 1, JSON.stringify(state.logs));
+  assert.deepEqual(state.agents.map((a) => a.tier), ['ultrafast', 'ultrafast']);
+});
+
 test('pool: a Claude limit waits for the pool\'s earliest reset, then the same conversation carries on', TIMEOUT, async () => {
   const { p, env, setStatus, statusCalls } = poolProject();
   setStatus(statusDoc({ claude: usedUp(3000) }));

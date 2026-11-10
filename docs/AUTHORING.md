@@ -725,6 +725,11 @@ Claude takes `low medium high xhigh max`, Codex `minimal low medium high xhigh m
 `fast` or `ultrafast`. Which tiers a model offers depends on the account's plan. Ultrafast on `gpt-6.1-sol`
 needs a `promax` account here, and a `pro` account drops it with only a startup warning. So each row has
 `tierApplied`, what the agent actually got, and the log flags a difference. Plan accounts accordingly.
+On the proxy's pool (`"accounts": "pool"`) a tier is asked for, not guaranteed: the proxy picks the account for each
+request with no regard to its plan, so a `pro` account can serve an ultrafast request as default, and Codex's rollout
+still names the tier asked. The run logs it once (`<label>: flagged: tier ultrafast asked, not guaranteed: …`), the
+agents run as usual, and the panel's tier column reads `⚑ ultrafast, not guaranteed`, or `⚑ ultrafast → <tier>` when the
+rollout names another.
 Tier is for Codex only. Claude Code has no tier flag, so a Claude agent given one, by its call or its profile,
 runs without it. The run logs it once, as `<label>: tier fast has no effect on Claude agents; ignored`, and
 the agent's row, the `Models:` line and its cache key hold no tier.
