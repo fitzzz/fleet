@@ -50,7 +50,7 @@ const SPECS = {
       wait: { type: 'boolean', about: 'block until the run ends and print its result' },
       json: { type: 'boolean', about: 'with --wait, print result.json (without --wait the output is JSON anyway)' },
     },
-    notes: 'A resume keeps what the first launch was given: --request, --args, --cwd, --concurrency, --keep-agents and the accounts named with --accounts or in the config. It takes none of them. The accounts agent-accounts chose are read again, and so is where accounts come from: agent-accounts, or the proxy\'s pool with "accounts": "pool" in config.json.',
+    notes: 'A resume keeps what the first launch was given: --request, --args, --cwd, --concurrency, --keep-agents, the accounts named with --accounts or in the config, and where accounts come from (agent-accounts, or the proxy\'s pool), whatever config.json says now. It takes none of them. The accounts agent-accounts chose are read again.',
   },
   ls: { about: 'runs started in this project', options: { all: { type: 'boolean', about: 'runs from every project' }, json: JSON_OUT } },
   status: { args: '<runId>', positionals: 1, about: 'phases, agents, logs, and whether the end message arrived', options: { json: JSON_OUT } },
@@ -564,9 +564,9 @@ async function relaunch(runDir, o) {
     checkScript(readFileSync(scriptPath, 'utf8'));
   }
   const config = loadConfig(run.configPath);
-  // Where accounts come from is the config's now, so a run begun before a switch to the pool resumes on it (D66).
-  delete run.accountSource;
-  Object.assign(run, await checkedAccounts(run.namedAccounts ?? run.accounts ?? {}, run.agentAccountsPath, config));
+  // A resume keeps the route its run began on, whatever the config says now: runs begun on agent-accounts stay on
+  // it and only new runs take the pool (Fitz, 2026-11-10, D66). A run.json from before the pool has no source.
+  Object.assign(run, await checkedAccounts(run.namedAccounts ?? run.accounts ?? {}, run.agentAccountsPath, { ...config, accounts: run.accountSource ?? 'agent-accounts' }));
   run.stallMs = stallOption() ?? run.stallMs;
   run.toolStallMs = toolStallOption() ?? run.toolStallMs;
   run.lead = process.env.HC_TERMINAL_ID ?? run.lead;

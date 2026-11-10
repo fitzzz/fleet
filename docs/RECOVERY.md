@@ -299,6 +299,10 @@ and each provider's pool counts as one account (`<provider>:native` inside swarm
 `~/.local/share/agent-work/bahamut-cliproxy-migration-plan-20261110/swarm-evidence/` (real sessions through the
 proxy, and fixtures through an isolated proxy with two fake API-key upstreams, not live OAuth quota).
 
+Only new runs take the config's source. A run keeps the source it began on for its whole life, resumes included: one begun
+on agent-accounts (any run.json with no `accountSource`) resumes on agent-accounts after the switch, and one begun on the
+pool stays on it if the config goes back (Fitz, 2026-11-10).
+
 ### What a limit looks like through the proxy
 
 | Vendor | Seen | Not seen, so inferred or unknown |

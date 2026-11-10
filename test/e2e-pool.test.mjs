@@ -177,29 +177,33 @@ test('pool: a status that is not live is not a used-up pool: with no reset in th
   assert.ok(logged(state, /^\[h\] the claude pool is at a usage limit; waiting until /));
 });
 
-test('pool: a resume takes where accounts come from from the config as it is now, both ways', TIMEOUT, async () => {
+test('pool: a resume keeps where its run\'s accounts came from, whatever the config says now, both ways', TIMEOUT, async () => {
   const { p, env } = poolProject();
   const file = join(p.env.XDG_CONFIG_HOME, 'swarm', 'config.json');
   const setSource = (accounts) => writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), accounts }));
-  setSource(null);
-  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(returns('once')))}, { label: 'a', model: 'haiku', effort: 'low', stallMs: 10000 });`, [], env);
-  await finished(launched);
-  const runJson = () => JSON.parse(readFileSync(join(launched.runDir, 'run.json')));
-  assert.equal(runJson().accountSource, undefined);
-  assert.match(runJson().notice, /Accounts: claude native login; codex native login/);
-  const carryOn = async () => {
+  const carryOn = async (launched) => {
     const out = await p.run(['resume', launched.runId], env);
     assert.equal(out.code, 0, out.stderr);
     return finished(JSON.parse(out.stdout));
   };
+  const runJson = (launched) => JSON.parse(readFileSync(join(launched.runDir, 'run.json')));
+  // Begun before the switch: stays off the pool once the config names it.
+  setSource(null);
+  const old = await launch(p, `${META()}return await agent(${lit(promptFor(returns('once')))}, { label: 'a', model: 'haiku', effort: 'low', stallMs: 10000 });`, [], env);
+  await finished(old);
+  assert.equal(runJson(old).accountSource, undefined);
   setSource('pool');
-  const pooled = await carryOn();
-  assert.equal(runJson().accountSource, 'pool');
-  assert.match(runJson().notice, /^swarm resumed workflow[\s\S]*Accounts: claude and codex on the pool, which picks the account for each request$/m);
-  assert.equal(pooled.state.accountSource, 'pool');
-  assert.ok(logged(pooled.state, /^accounts: claude and codex on the pool; the proxy picks the account for each request$/));
+  const stayed = await carryOn(old);
+  assert.equal(runJson(old).accountSource, undefined);
+  assert.equal(stayed.state.accountSource, undefined);
+  assert.match(runJson(old).notice, /Accounts: claude native login; codex native login/);
+  // Begun on the pool: stays on it once the config goes back.
+  const fresh = await launch(p, `${META()}return await agent(${lit(promptFor(returns('twice')))}, { label: 'b', model: 'haiku', effort: 'low', stallMs: 10000 });`, [], env);
+  await finished(fresh);
+  assert.equal(runJson(fresh).accountSource, 'pool');
   setSource('agent-accounts');
-  const back = await carryOn();
-  assert.equal(runJson().accountSource, undefined);
-  assert.equal(back.state.accountSource, undefined);
+  const kept = await carryOn(fresh);
+  assert.equal(runJson(fresh).accountSource, 'pool');
+  assert.equal(kept.state.accountSource, 'pool');
+  assert.match(runJson(fresh).notice, /^swarm resumed workflow[\s\S]*Accounts: claude and codex on the pool, which picks the account for each request$/m);
 });
