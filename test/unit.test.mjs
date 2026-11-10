@@ -1806,3 +1806,90 @@ test('a Codex lead is the one pane showing the most of its prompt and command, a
   assert.deepEqual(codexLeadMarks('yes', null), []);
   assert.deepEqual(codexLeadMarks(null, 'swarm run '), []);
 });
+
+// Permission prompts (D56). The screens are cut from what real agents showed: Claude Code 2.1.321 (Haiku low, auto
+// mode) and Codex 0.167.0 (Terra low, approvals_reviewer="user"), in ~/.local/share/agent-work/swarm-permission-prompts/.
+const RULE = '─'.repeat(60);
+const DASH = '╌'.repeat(60);
+const CLAUDE_PROMPT = [
+  '● Bash(OUT="$PWD/probe-out" && mkdir -p "$OUT" && rm -f "$OUT"/*)',
+  '  ⎿  Waiting…',
+  RULE,
+  ' Bash command',
+  ' Create probe-out directory and clear its contents',
+  DASH,
+  ' OUT="$PWD/probe-out" && mkdir -p "$OUT" && rm -f "$OUT"/*',
+  DASH,
+  ' mkdir path argument is runtime-determined',
+  ' ⚠ Claude Code will automatically block this request in 1:59, to avoid holding up an unattended session',
+  ' Do you want to proceed?',
+  ' ❯ 1. Yes',
+  '   2. No',
+  ' Esc to cancel · Tab to amend',
+].join('\n');
+const CODEX_PROMPT = [
+  '• Running mkdir -p "$HOME/.cache/p" && touch "$HOME/.cache/p/x"',
+  '  Would you like to run the following command?',
+  '  Environment: local',
+  '  Reason: Allow the probe to create its cache directory outside the sandbox?',
+  '  $ mkdir -p "$HOME/.cache/p" && touch "$HOME/.cache/p/x"',
+  '› 1. Yes, proceed (y)',
+  '  2. Yes, and don\'t ask again for commands that start with `mkdir -p "$HOME/.cache/p"` (p)',
+  '  3. No, and tell Codex what to do differently (esc)',
+  '  Press enter to confirm or esc to cancel',
+  '[hc] only its screen: it is blocked; history is not scrolled in this state',
+].join('\n');
+
+test('a Claude Code permission prompt is read for its command, reason and own deadline, and answered by measured keys', async () => {
+  const { readPermissionPrompt, approveKeys, claudeDenyMoves, claudeOnNo, claudeAmending, samePrompt } = await import('../src/permissions.mjs');
+  const p = readPermissionPrompt(CLAUDE_PROMPT, 'claude', '');
+  assert.equal(p.tool, 'Bash');
+  assert.equal(p.command, 'OUT="$PWD/probe-out" && mkdir -p "$OUT" && rm -f "$OUT"/*');
+  assert.equal(p.reason, 'mkdir path argument is runtime-determined');
+  assert.equal(p.blocksInMs, 119000);
+  assert.deepEqual(approveKeys(p), ['1']);
+  assert.deepEqual(claudeDenyMoves(p), ['down']);
+  // The status line's own command wins over the screen's, which can wrap.
+  assert.equal(readPermissionPrompt(CLAUDE_PROMPT, 'claude', 'approve Bash: rm -f "$X"/*').command, 'rm -f "$X"/*');
+  const onNo = CLAUDE_PROMPT.replace(' ❯ 1. Yes', '   1. Yes').replace('   2. No', ' ❯ 2. No');
+  assert.ok(claudeOnNo(onNo) && !claudeOnNo(CLAUDE_PROMPT));
+  assert.deepEqual(claudeDenyMoves(readPermissionPrompt(onNo, 'claude')), []);
+  const amending = onNo.replace(' ❯ 2. No', ' ❯ 2. No, and tell Claude what to do differently');
+  assert.ok(claudeAmending(amending) && !claudeAmending(onNo));
+  assert.ok(samePrompt(p, readPermissionPrompt(onNo, 'claude')));
+  // Only Claude Code's own shape: no "Yes" first, no No, no Esc line, or another vendor's prompt, is not answered.
+  assert.equal(readPermissionPrompt(CLAUDE_PROMPT.replace('1. Yes', '1. Yes, try it'), 'claude'), null);
+  assert.equal(readPermissionPrompt(CLAUDE_PROMPT.replace('2. No', '2. Not now'), 'claude'), null);
+  assert.equal(readPermissionPrompt(CLAUDE_PROMPT.replace(' Esc to cancel · Tab to amend', ''), 'claude'), null);
+  assert.equal(readPermissionPrompt(CODEX_PROMPT, 'claude'), null);
+  assert.equal(readPermissionPrompt('Try the new fullscreen renderer?\n ❯ 1. Yes, try it\n   2. Not now\n Enter to confirm · Esc to cancel', 'claude'), null);
+  assert.equal(readPermissionPrompt(CLAUDE_PROMPT, 'custom'), null);
+});
+
+test('a Codex approval prompt is read and answered by its letter for Yes and its digit for No, never "don\'t ask again"', async () => {
+  const { readPermissionPrompt, approveKeys, codexDenyKeys } = await import('../src/permissions.mjs');
+  const p = readPermissionPrompt(CODEX_PROMPT, 'codex');
+  assert.equal(p.command, 'mkdir -p "$HOME/.cache/p" && touch "$HOME/.cache/p/x"');
+  assert.equal(p.reason, 'Allow the probe to create its cache directory outside the sandbox?');
+  assert.equal(p.blocksInMs, null);
+  assert.deepEqual(approveKeys(p), ['y']);
+  assert.deepEqual(codexDenyKeys(p), ['3']);
+  assert.equal(readPermissionPrompt(CODEX_PROMPT.replace('3. No, and tell Codex what to do differently (esc)', '3. Cancel'), 'codex'), null);
+  assert.equal(readPermissionPrompt(CLAUDE_PROMPT, 'codex'), null);
+});
+
+test('the brief steers agents away from commands that stop at a permission prompt', () => {
+  assert.match(framePrompt('x', {}), /"\$\{DIR:\?\}"\/\*/);
+  assert.match(framePrompt('x', { readOnly: true }), /If one is refused, do that part another way and carry on\./);
+  assert.equal(loadConfig('/nonexistent/config.json').recovery.permissionWaitMs, 300000);
+});
+
+test('Claude agents get no setting that turns its dangerous-removal prompt into a classifier decision', () => {
+  const resolved = resolveProfile({ profile: 'opus' }, config);
+  for (const readOnly of [false, true]) {
+    const argv = buildRunnerArgv(resolved, { readOnly }, config, { runDir: '/r', agentDir: '/r/agents/0', cwd: '/w', prompt: 'p' });
+    assert.ok(!argv.some((a) => /DANGEROUS_RM|bypassPermissions|dontAsk/.test(a)), argv.join(' '));
+    const hcArgv = buildHcRunArgv({ runId: 'wf_x', index: 0, attempt: 1, engineTerminal: 't1', cwd: '/w', runDir: '/r', runnerArgv: argv });
+    assert.ok(!hcArgv.some((a) => /DANGEROUS_RM/.test(a)));
+  }
+});

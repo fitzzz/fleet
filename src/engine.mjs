@@ -320,6 +320,8 @@ function readControl() {
     }
     if (op.op === 'stop') finish('killed', null, 'stopped', 'stopped');
     else if (op.op === 'skip' || op.op === 'retry') fleet.control(op);
+    // The lead's swarm approve or deny (D56); the command waits for its reply in answers/.
+    else if (op.op === 'approve' || op.op === 'deny') fleet.answer(op);
     else log(`control: unknown op ${op.op}`);
   }
 }

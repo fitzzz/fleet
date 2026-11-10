@@ -12,7 +12,8 @@ import { CONTROL_LIMIT_MS, HcError, hc, hcJson } from './hc.mjs';
 import { agentKey, canonicalOpts, helperKey } from './keys.mjs';
 import { TranscriptWatch, claudeProjectsDir, codexSqliteHome, codexThreadId, findClaudeTranscript, findCodexRollout, processesUnder, secondsSinceBoot, toolWorked } from './progress.mjs';
 import { DEFAULT_EFFORT, FALLBACK_MODELS } from './lead.mjs';
-import { configHome, readJson } from './state.mjs';
+import { approveKeys, claudeAmending, claudeDenyMoves, claudeOnNo, codexDenyKeys, readPermissionPrompt, samePrompt } from './permissions.mjs';
+import { configHome, readJson, writeJsonAtomic } from './state.mjs';
 
 export const PKG_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const SWARM_BIN = join(PKG_ROOT, 'bin', 'swarm');
@@ -144,7 +145,8 @@ const BUILTIN_CONFIG = {
   // helperStartMs: an agent's own helpers have started by this long after its first transcript row, and its first
   // command has not. Measured: helpers up to 0.04 s after it, the first command from about 1 s (a row at 1.4 s, less the 0.4 s it can trail).
   // summaryWaitMs: how long the end push waits for the lead's summary before it goes without one (D46).
-  recovery: { throttleSleepMs: 45000, errorGraceMs: 30000, limitMarginMs: 30000, listLimitMs: CONTROL_LIMIT_MS, listMemoMs: 30000, helperStartMs: 500, helperWaitMs: 30000, summaryWaitMs: 600000 },
+  // permissionWaitMs: how long a permission prompt waits for the lead's swarm approve or deny before swarm refuses it (D56).
+  recovery: { throttleSleepMs: 45000, errorGraceMs: 30000, limitMarginMs: 30000, listLimitMs: CONTROL_LIMIT_MS, listMemoMs: 30000, helperStartMs: 500, helperWaitMs: 30000, summaryWaitMs: 600000, permissionWaitMs: 300000 },
   // How many agent() calls, and how many helpers, one run may start. Tests shrink these; nothing else should need to.
   limits: { calls: MAX_CALLS, helpers: MAX_HELPERS },
   transcripts: {},
@@ -365,6 +367,8 @@ export function framePrompt(prompt, { schema, swarm: path = SWARM_BIN, readOnly 
     helpers ? '- Do the task. Do not start other agents or workflows, apart from the helpers below.' : '- Do the task. Do not start other agents or workflows.',
     ...(readOnly ? [`- You can read but not write: files, and network from the shell, are blocked here. Do not look for a way around it. ${helpers ? 'The commands below still work' : 'The command below still works'}.`] : []),
     ...help,
+    // Cheap odds, not a fix (D56): these are the shapes that made Claude Code's own safety check stop real agents.
+    '- A command that needs permission waits until someone answers it. Prefer commands that need none: guard a variable in a path (`"${DIR:?}"/*`, not `"$DIR"/*`), and do not remove by a variable glob. If one is refused, do that part another way and carry on.',
     '- Stay in this turn until you have delivered your result. There is no later turn: do not end it to wait for a background job or a notification. Wait for long commands here, or check on them here.',
     ...deliver,
     '- A nonzero exit prints why. Fix it and call the command again.',
@@ -489,6 +493,15 @@ export function harvestResults(runDir, rows, journal) {
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const escapeNotice = (text) => String(text).replace(/</g, '&lt;').replace(/"/g, '&quot;');
+// In a message's body only a tag can do harm, and a command the lead must judge reads as it is, quotes and all.
+const escapeBody = (text) => String(text).replace(/</g, '&lt;');
+// For the lead's messages about a permission prompt (D56): a command's first line, a local time, a length of time.
+const firstLine = (text) => {
+  const line = String(text).split('\n')[0];
+  return line.length > 160 ? `${line.slice(0, 160)}…` : String(text).includes('\n') ? `${line} …` : line;
+};
+const clock = (ms) => new Date(ms).toTimeString().slice(0, 8);
+const minutes = (ms) => (ms >= 90000 ? `${Math.round(ms / 60000)} min` : `${Math.max(1, Math.round(ms / 1000))} s`);
 
 // The prompt's own line, as far as it is known: the real prompt has not been captured, and this text
 // comes from the note on it. A phrase anywhere on the screen would also match a task or a resumed
@@ -738,6 +751,8 @@ export class Fleet {
       restarts: 0, reasons: [], throttled: false, left: new Set(), accountId: null, sessionId: null, conversation: null, refusal: null,
       watch: null, located: false, locating: null, grew: false, resumed: false, lastProgress: 0, lastGrowth: 0, lastPoll: 0, pollEvery: 0, pollTimer: null,
       errorTimer: null, blockedTold: false, wake: null, listing: null,
+      // A permission prompt on its screen that swarm recognised (D56), its timer, and whether swarm is answering it now.
+      ask: null, askTimer: null, answering: false, deniedTurn: false,
       // What it asked of helpers, by request id; how many it has asked for, how many run now, and the one in its slot.
       // askedKeys: the same, by helper key, so one question asked with and without its effort named gets one helper.
       asked: new Map(), askedKeys: new Map(), helperCount: 0, helpersRunning: 0, lentTo: null, lender: null,
@@ -751,6 +766,8 @@ export class Fleet {
         // startedAt is this attempt's; firstStartedAt this launch's first, which its time counts from. tokens is null until known.
         attempt: 0, queuedAt: now, startedAt: null, firstStartedAt: null, endedAt: null, lastChangeAt: now, statusMsg: '', tokens: before,
         blockedKind: null, worktree: null, branch: null, error: null, account: null, moves: [],
+        // permission: the prompt it waits on now, as the lead sees it (D56); lastPermission: how the last one ended.
+        permission: null, lastPermission: null,
         promptPreview: preview(prompt), resultPreview: null, resultKind: null,
       },
     };
@@ -1008,6 +1025,7 @@ export class Fleet {
     if (this.stopping) return;
     const dir = this.#dir(rec);
     const now = Date.now();
+    this.#closeAsk(rec, 'its terminal ended before an answer');
     this.#update(rec, { state: 'starting', attempt: rec.attempt, startedAt: now, firstStartedAt: rec.row.firstStartedAt ?? now, terminal: null, statusMsg: '', blockedKind: null, error: null });
     try {
       mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -1073,6 +1091,7 @@ export class Fleet {
     if (account === undefined) return this.#openTerminal(rec, start);
     const offset = known && existsSync(known.path) ? statSync(known.path).size : 0;
     rec.watch = rec.provider ? new TranscriptWatch(rec.provider, known?.path ?? null, offset) : null;
+    this.#closeAsk(rec, 'its terminal ended before an answer');
     this.#update(rec, { state: 'starting', startedAt: Date.now(), terminal: null, statusMsg: '', blockedKind: null, error: null, account: planned ? account : null });
     // Before hc run, since the agent can return before hc run answers: a resume then still finds the
     // attempt its result belongs to, and the worktree it was given.
@@ -1797,6 +1816,7 @@ export class Fleet {
 
   #settle(rec, state, patch, value, rejectWith = null) {
     if (rec.pendingOp) this.hooks.log(`control: ${rec.pendingOp} ignored, agent ${rec.index} ended first`);
+    this.#closeAsk(rec, `the agent ended (${state})`);
     this.#stopPolling(rec);
     rec.watcher?.close();
     rec.watcher = null;
@@ -1976,7 +1996,12 @@ export class Fleet {
     const word = status?.state;
     if (!word || rec.closing) return;
     const msg = status.msg ?? '';
-    if (word !== 'blocked') rec.blockedTold = false;
+    if (word !== 'blocked') {
+      rec.blockedTold = false;
+      // Off a prompt swarm did not answer: Claude Code's own refusal when nobody answers, or a person at its terminal.
+      if (rec.ask && !rec.answering) this.#askGone(rec);
+    }
+    if (word === 'working') rec.deniedTurn = false;
     if (word !== 'error') {
       clearTimeout(rec.errorTimer);
       rec.errorTimer = null;
@@ -1992,9 +2017,9 @@ export class Fleet {
     } else if (word === 'blocked') {
       rec.armed = rec.seenWorking;
       this.#update(rec, { state: 'blocked', blockedKind: status.kind ?? null, statusMsg: msg });
-      if (!rec.blockedTold) {
+      if (!rec.blockedTold && !rec.answering) {
         rec.blockedTold = true;
-        this.#tellBlocked(rec);
+        this.#seeBlocked(rec, status);
       }
     } else if (word === 'error') {
       rec.armed = rec.seenWorking;
@@ -2003,6 +2028,8 @@ export class Fleet {
     } else if ((word === 'done' || word === 'idle') && rec.armed) {
       // Startup idle at turn 0 never gets here: nothing armed it.
       rec.armed = false;
+      // Codex ends its turn at "No, and tell Codex what to do differently"; the reason swarm sends next carries it on.
+      if (rec.deniedTurn) return;
       this.#turnEnded(rec);
     } else if (word === 'done' || word === 'idle') {
       // Off a startup dialog or error, with no turn begun. It no longer waits on anyone, so the row
@@ -2011,14 +2038,181 @@ export class Fleet {
     }
   }
 
-  #tellBlocked(rec) {
+  #tellBlocked(rec, { terminal, blockedKind, statusMsg } = rec.row) {
     const label = escapeNotice(rec.row.label);
-    const { terminal, blockedKind, statusMsg } = rec.row;
     const why = [blockedKind, statusMsg].filter(Boolean).map(escapeNotice).join(': ');
     this.hooks.tellLead(`<swarm:attention run="${this.run.id}" agent="${label}" terminal="${terminal}" state="blocked">
 Agent "${label}" (index ${rec.index}) is blocked in terminal ${terminal}${why ? ` (${why})` : ''}. Its stall timer is off until it moves.
 Look at it: hc read ${terminal}. Answer it: hc send --force ${terminal} "<answer>", or hc keys ${terminal} <keys>. Drop it: swarm skip ${this.run.id} ${rec.index}.
 </swarm:attention>`, () => rec.row.state === 'blocked' && rec.terminal === terminal);
+  }
+
+  // A blocked agent: a permission prompt swarm recognises on its screen gets the lead's approve or deny, with a
+  // timer (D56). Anything else gets the plain attention message, as before. The screen can trail the status, so it is
+  // read a few times.
+  async #seeBlocked(rec, status) {
+    const vendor = rec.row.runnerKind;
+    const { terminal, attempt } = rec;
+    const seen = { terminal: rec.row.terminal, blockedKind: rec.row.blockedKind, statusMsg: rec.row.statusMsg };
+    const same = () => !rec.closing && !this.stopping && rec.terminal === terminal && rec.attempt === attempt;
+    const still = () => same() && rec.row.state === 'blocked';
+    let prompt = null;
+    if (status?.kind === 'permission' && (vendor === 'claude' || vendor === 'codex')) {
+      for (let i = 0; i < 5 && !prompt && still(); i++) {
+        if (i) await sleep(300);
+        const screen = await hc(['read', terminal], { limitMs: CONTROL_LIMIT_MS }).catch(() => null);
+        prompt = screen === null ? null : readPermissionPrompt(screen, vendor, status.msg ?? '');
+      }
+    }
+    // Not a prompt swarm knows: the plain message, as it was when the agent turned blocked. The sender drops it if
+    // the agent has moved on by the time the lead can take text; attention.txt keeps it either way.
+    if (!prompt) return same() && this.#tellBlocked(rec, seen);
+    if (!still() || rec.answering) return;
+    const now = Date.now();
+    const waitMs = this.config.recovery.permissionWaitMs;
+    const ask = { ...prompt, id: randomUUID().slice(0, 8), since: now, waitUntil: now + waitMs, blocksAt: prompt.blocksInMs === null ? null : now + prompt.blocksInMs };
+    rec.ask = ask;
+    clearTimeout(rec.askTimer);
+    rec.askTimer = setTimeout(() => this.#askTimedOut(rec, ask.id), waitMs);
+    // Never what keeps the engine alive once its run is over.
+    rec.askTimer.unref?.();
+    const { id, tool, command, reason, since, waitUntil, blocksAt } = ask;
+    this.#update(rec, { permission: { id, vendor, tool, command, reason, since, waitUntil, blocksAt } });
+    this.hooks.log(`${rec.row.label}: waiting for permission to run ${firstLine(command)}`);
+    const label = escapeNotice(rec.row.label);
+    const by = vendor === 'claude' ? 'Claude Code says' : 'Its reason';
+    const deadline = blocksAt !== null && blocksAt < waitUntil
+      ? `Claude Code refuses it by itself at about ${clock(blocksAt)} (in ${minutes(blocksAt - now)}) if nobody answers.`
+      : `With no answer by ${clock(waitUntil)} (${minutes(waitMs)}), swarm refuses it and the agent carries on without it.`;
+    this.hooks.tellLead(`<swarm:attention run="${this.run.id}" agent="${label}" terminal="${terminal}" state="permission">
+Agent "${label}" (index ${rec.index}) asks to run${tool ? ` (${escapeNotice(tool)})` : ''}:
+${escapeBody(command)}
+${reason ? `${by}: ${escapeBody(reason)}\n` : ''}Approve it: swarm approve ${this.run.id} ${rec.index}
+Refuse it: swarm deny ${this.run.id} ${rec.index} "<what to do instead>"
+${deadline} Its stall timer is off until then.
+</swarm:attention>`, () => rec.ask?.id === id);
+  }
+
+  // How a prompt ended, kept on the row so a late approve or deny can say what happened.
+  #closeAsk(rec, outcome) {
+    const ask = rec.ask;
+    if (!ask) return;
+    clearTimeout(rec.askTimer);
+    rec.askTimer = null;
+    rec.ask = null;
+    this.#update(rec, { permission: null, lastPermission: { id: ask.id, command: ask.command, outcome, at: Date.now() } });
+  }
+
+  // The prompt went without swarm: Claude Code refused it itself at its own deadline, or someone answered it there.
+  #askGone(rec) {
+    const ask = rec.ask;
+    const late = ask.blocksAt !== null && Date.now() >= ask.blocksAt - 3000;
+    const outcome = late ? `Claude Code refused it by itself after ${minutes(ask.blocksAt - ask.since)} with no answer` : 'it was answered in its terminal';
+    this.#closeAsk(rec, outcome);
+    this.hooks.log(`${rec.row.label}: permission prompt for ${firstLine(ask.command)}: ${outcome}`);
+    const label = escapeNotice(rec.row.label);
+    const text = late ? `"${label}": no answer in ${minutes(ask.blocksAt - ask.since)}, so Claude Code refused ${escapeBody(firstLine(ask.command))} itself; it carried on.`
+      : `"${label}": its prompt for ${escapeBody(firstLine(ask.command))} was answered in its terminal; it carried on.`;
+    this.hooks.tellLead(`<swarm:attention run="${this.run.id}" agent="${label}" terminal="${rec.terminal}" state="permission-ended">\n${text}\n</swarm:attention>`, () => true);
+  }
+
+  // Nobody answered in recovery.permissionWaitMs: swarm refuses it, never approves, and the agent carries on without it.
+  async #askTimedOut(rec, id) {
+    const ask = rec.ask;
+    if (ask?.id !== id || rec.answering || rec.closing || this.stopping) return;
+    const waited = minutes(this.config.recovery.permissionWaitMs);
+    this.hooks.log(`${rec.row.label}: flagged: no answer in ${waited} to the permission prompt for ${firstLine(ask.command)}; refusing it`);
+    const result = await this.#answerPrompt(rec, 'deny', `Nobody answered this permission prompt in ${waited}, so it was refused.`, `refused by swarm after ${waited} with no answer`);
+    const label = escapeNotice(rec.row.label);
+    if (result.ok) {
+      this.hooks.tellLead(`<swarm:attention run="${this.run.id}" agent="${label}" terminal="${rec.terminal}" state="permission-ended">\n"${label}": no answer in ${waited}, refused ${escapeBody(firstLine(ask.command))}; it carried on.\n</swarm:attention>`, () => true);
+    } else {
+      this.hooks.log(`${rec.row.label}: ${result.error}`);
+      if (rec.ask?.id === id) this.#tellBlocked(rec);
+    }
+  }
+
+  // The lead's swarm approve or deny, from the control file. The reply goes to the waiting command in answers/.
+  async answer({ op, index, id, reply, reason = null }) {
+    const write = (answer) => {
+      try {
+        writeJsonAtomic(join(this.runDir, 'answers', `${String(reply).replace(/[^\w-]/g, '')}.json`), answer);
+      } catch (e) {
+        this.hooks.log(`control: ${op} for agent ${index}: could not reply: ${e.message}`);
+      }
+    };
+    const rec = this.recs[index];
+    if (!rec) return write({ ok: false, error: `no agent ${index}` });
+    if (rec.ask?.id !== id || rec.closing) {
+      const last = rec.row.lastPermission;
+      return write({ ok: false, error: last?.id === id ? `agent ${index} is not waiting on that prompt any more: ${last.outcome}` : `agent ${index} is not waiting on that permission prompt any more` });
+    }
+    if (rec.answering) return write({ ok: false, error: `agent ${index}'s prompt is already being answered` });
+    const by = op === 'approve' ? 'approved by the lead' : 'refused by the lead';
+    const result = await this.#answerPrompt(rec, op, reason ? `Refused by the person running this workflow: ${reason}` : 'Refused by the person running this workflow.', by);
+    if (result.ok) this.hooks.log(`${rec.row.label}: permission prompt for ${firstLine(result.command)}: ${by}`);
+    write(result);
+  }
+
+  // Presses the keys measured for this vendor's prompt (see permissions.mjs), after checking the screen still shows
+  // that same prompt. Approve picks Yes once. Deny passes the reason on so the agent does it another way: Claude takes
+  // it in its "No, and tell Claude what to do differently" box and stays in its turn; Codex ends its turn at its No,
+  // so the reason goes as the next message.
+  async #answerPrompt(rec, op, reason, outcome) {
+    const ask = rec.ask;
+    const { terminal } = rec;
+    const what = firstLine(ask.command);
+    const read = () => hc(['read', terminal], { limitMs: CONTROL_LIMIT_MS }).catch(() => '');
+    const keys = (list) => hc(['keys', terminal, ...list], { limitMs: CONTROL_LIMIT_MS });
+    const seen = async (look, test, ms = 3000) => {
+      for (let waited = 0; ; waited += 150) {
+        if (test(await look())) return true;
+        if (waited >= ms || rec.closing || this.stopping) return false;
+        await sleep(150);
+      }
+    };
+    const fail = (error) => ({ ok: false, error });
+    const said = reason.trim().replace(/\s*\n\s*/g, ' ');
+    const text = `${said}${/[.!?]$/.test(said) ? '' : '.'} Do the task another way, without this command, and carry on.`;
+    // Sent as from no terminal: from the engine's, hc would wrap it in <hc from=...>, and Claude Code would take that tag
+    // as part of the reason (measured with hc 0.1.19, as in D43).
+    const { HC_TERMINAL_ID, ...untagged } = process.env;
+    const send = (args) => hc(['send', ...args], { limitMs: CONTROL_LIMIT_MS, env: untagged });
+    rec.answering = true;
+    try {
+      const shown = readPermissionPrompt(await read(), ask.vendor, rec.row.statusMsg);
+      if (!samePrompt(shown, ask)) return fail(`agent ${rec.index} no longer shows the permission prompt for ${what}, so nothing was pressed`);
+      if (op === 'approve') await keys(approveKeys(shown));
+      else if (ask.vendor === 'claude') {
+        const moves = claudeDenyMoves(shown);
+        if (moves.length) await keys(moves);
+        if (!(await seen(read, claudeOnNo))) return fail(`could not select No on agent ${rec.index}'s prompt, so nothing was answered. Look at it: hc read ${terminal}`);
+        await keys(['tab']);
+        if (!(await seen(read, claudeAmending))) return fail(`agent ${rec.index}'s prompt did not open its box for a reason, so nothing was answered. Look at it: hc read ${terminal}`);
+        // Pasted, then Enter: hc send --force, since a plain send refuses a blocked terminal.
+        await send(['--force', terminal, text]);
+      } else {
+        rec.deniedTurn = true;
+        await keys(codexDenyKeys(shown));
+      }
+      const status = async () => (await hcJson(['get', terminal], { limitMs: CONTROL_LIMIT_MS }).catch(() => null))?.status?.state ?? null;
+      if (!(await seen(status, (state) => state !== null && state !== 'blocked', 10000))) {
+        rec.deniedTurn = false;
+        return fail(`answered agent ${rec.index}'s prompt, but it still shows blocked. Look at it: hc read ${terminal}`);
+      }
+      if (op === 'deny' && ask.vendor === 'codex') {
+        // Codex is back at its input box once the turn has ended.
+        await seen(status, (state) => state === 'done' || state === 'idle', 10000);
+        await send([terminal, text]).catch((e) => this.hooks.log(`${rec.row.label}: could not send the refusal's reason: ${e.message}`));
+      }
+      this.#closeAsk(rec, outcome);
+      return { ok: true, command: ask.command, message: `agent ${rec.index} (${rec.row.label}): ${op === 'approve' ? 'approved' : 'refused, and told why'}; it carries on (${what})` };
+    } catch (e) {
+      rec.deniedTurn = false;
+      return fail(`could not answer agent ${rec.index}'s prompt: ${e.message}`);
+    } finally {
+      rec.answering = false;
+    }
   }
 
   // Status error that stayed for the whole grace period. The transcript says what kind it was.

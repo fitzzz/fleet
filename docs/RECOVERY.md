@@ -62,10 +62,31 @@ stream timeouts, which is where Claude Code handles it too.
 | Usage limit, or login rejected | See Account failover below | Move to the next account. Only when none is left: wait for a reset under 24 h, as Claude Code does, otherwise decline | value, waits, or `null` |
 | `swarm retry` | Control file | Shares the budget of 5 | as above |
 | `swarm skip` | Control file | Kill terminal | `null` |
-| Blocked | Status `blocked` | Timer off. Tell the lead which agent and how to answer | waits |
+| Blocked on a permission prompt | Status `blocked`, kind `permission`, and a screen swarm recognises as Claude Code's or Codex's own prompt | Timer off. Tell the lead the command and the reason, and the two commands that answer it: `swarm approve` (Yes, once) and `swarm deny` (No, and the lead's words go to the agent). With no answer, Claude Code refuses its own prompt at about 2 minutes; swarm refuses any other at `recovery.permissionWaitMs` (5 minutes) and never approves. The agent carries on without the command, and the lead gets a plain notice. See "Permission prompts" | waits, then value |
+| Blocked, anything else | Status `blocked` | Timer off. Tell the lead which agent and how to answer | waits |
 
 Options: `agent(prompt, {stallMs})`, `SWARM_STALL_MS`, default 600000, 0 disables. Not part of the key. Each attempt's
 screen and transcript path are kept in `agents/<i>/attempt-<n>/`. A tool in flight has a window of its own: see "A tool that hangs".
+
+### Permission prompts (D56)
+
+Stated by Fitz on 2026-11-09: agents should be able to finish their work, and the lead (the agent that invoked
+swarm) should be able to intervene when it sees the command is not a problem. A prompt nobody answers waits 5
+minutes, in case the lead does not intervene. Inferred (the lead's reading of what he meant): at the end of that
+wait swarm refuses, never approves, tells the agent to do the job without that command and carry on, logs it, and
+the lead gets a plain notice. In Claude Code the lead's window is shorter: its own refusal at about 2 minutes cannot
+be moved (D56 has why), so swarm's wait decides only where Claude Code's does not, such as Codex's prompts.
+
+| Vendor | Prompt (measured) | `swarm approve` presses | `swarm deny` presses | Then |
+|---|---|---|---|---|
+| Claude Code 2.1.321 | "Do you want to proceed? 1. Yes 2. No", its reason above, "Esc to cancel · Tab to amend" | `1` | the arrows to No, Tab, then pastes the reason into "No, and tell Claude what to do differently" and presses Enter | the agent carries on in the same turn |
+| Codex 0.167.0 (approvals to a person) | "Would you like to run the following command?", "Reason: ...", "$ <command>", "1. Yes, proceed (y) ... 3. No, and tell Codex what to do differently (esc)" | `y` | `3`, which ends the turn, then the reason as the next message | the agent carries on in a new turn, with no nudge |
+
+`2` or Esc at Claude Code's prompt ends the turn ("Interrupted · What should Claude do instead?"), so swarm never
+uses them. Before any key swarm reads the screen again and answers only the same prompt it told the lead about; after
+the keys it checks that the agent is no longer blocked. Each step's failure is reported to the lead's command with
+nothing more pressed. A prompt that ends without swarm (Claude Code's own refusal, a person at the terminal) ends
+it on the row as well, so a later `swarm approve` or `swarm deny` fails saying what happened.
 
 ### Added, because swarm agents are separate processes (inferred)
 

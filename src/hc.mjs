@@ -20,9 +20,9 @@ export const CONTROL_LIMIT_MS = 30000;
 const QUIET_LIMIT_MS = 45000;
 
 // Run hc and return its stdout. hc's errors are `{error:{kind,message,hint}}` on stderr.
-export function hc(args, { limitMs = 0, signal } = {}) {
+export function hc(args, { limitMs = 0, signal, env } = {}) {
   return new Promise((resolve, reject) => {
-    execFile(bin(), args, { maxBuffer: 256 * 1024 * 1024, timeout: limitMs, killSignal: 'SIGKILL', signal }, (err, stdout, stderr) => {
+    execFile(bin(), args, { maxBuffer: 256 * 1024 * 1024, timeout: limitMs, killSignal: 'SIGKILL', signal, ...(env ? { env } : {}) }, (err, stdout, stderr) => {
       if (!err) return resolve(stdout);
       if (err.killed) return reject(new HcError(`hc ${args[0]} did not answer within ${limitMs} ms`, 'timeout', err.code));
       let kind = 'unknown';

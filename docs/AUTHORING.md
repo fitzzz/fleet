@@ -109,6 +109,8 @@ swarm summary <id> "<text>"   # your plain answer to the request, shown in the p
 swarm stop <id>               # ends all agents, status killed, resumable
 swarm skip <id> <index>       # that agent() returns null
 swarm retry <id> <index>      # restart that agent with the same key
+swarm approve <id> <index>    # answer Yes, once, to the permission prompt it waits on
+swarm deny <id> <index> [reason]  # answer No; the reason goes to the agent, which does it another way
 swarm resume <id> [--script path]
 swarm rerun <id>              # the panel's Re-run: types /swarm or $swarm <request> into the lead again
 swarm check <path>            # meta and determinism scan, runs nothing
@@ -118,9 +120,27 @@ swarm profiles
 ```
 
 An agent in state `blocked` needs a person or you. You get one `<swarm:attention>` per blocked spell, if
-the run types into you, naming the agent and its terminal: read its screen with `hc read
-<terminal>`, then answer it or ask the user. A blocked agent has no stall timer, so it waits for you.
-A quiet one does not; see Recovery below. A worker cannot start a nested workflow; `swarm run` refuses
+the run types into you, naming the agent and its terminal. A blocked agent has no stall timer, so it waits for you.
+A quiet one does not; see Recovery below.
+
+**Permission prompts.** When the agent waits on Claude Code's or Codex's own permission prompt, the message is
+`state="permission"` and says what it asks to run, and why (Claude Code's reason, such as "Dangerous rm operation
+on possibly-empty variable path", or the Codex agent's own); `swarm status <id>` shows the same under the agent's
+row. Judge it, and when it is fine, answer it yourself, or ask the user:
+
+- `swarm approve <id> <index>` answers Yes, once. Never "always allow".
+- `swarm deny <id> <index> "<what to do instead>"` answers No. Your words reach the agent, which does that part
+  another way and carries on in its work; without words it is told only that the command was refused.
+
+Each prints what it did, or fails saying why, and changes nothing then: the agent is not waiting on that prompt
+any more (you answered it, swarm or Claude Code refused it, someone answered it in the terminal, the agent ended),
+or what it waits on is not a prompt swarm recognises, which you answer by hand as below. Nobody answering is
+covered: Claude Code refuses its own prompt after about 2 minutes (it says when, and swarm cannot change that), and
+swarm refuses any other after `recovery.permissionWaitMs`, 5 minutes by default. Swarm never approves. Either
+way the agent carries on without that command, and you get a plain notice (`state="permission-ended"`: "worker: no
+answer in 5 min, refused rm -f …; it carried on"), with nothing to do. Anything else blocked: read its screen with
+`hc read <terminal>`, then answer it with `hc send --force <terminal> "<answer>"` or `hc keys <terminal> <keys>`,
+or ask the user. A worker cannot start a nested workflow; `swarm run` refuses
 from inside one.
 
 ## Script shape
@@ -309,7 +329,8 @@ concurrency slot. Each attempt's screen and transcript path are kept in `agents/
 | `hc run` could not start it | Tries again |
 | `swarm retry` | Starts over. Its helpers are skipped, and what they did not deliver is forgotten, so the new conversation can ask again |
 | Status `error` | Waits 30 s for it to clear, then reads the transcript for the reason |
-| Status `blocked` | Timer off, you are told, it waits. Answer with `hc send --force`, since a plain send refuses a blocked terminal |
+| Status `blocked` on a permission prompt swarm recognises | Timer off. You are told the command and the reason; answer with `swarm approve` or `swarm deny`. With no answer, Claude Code refuses its own after about 2 minutes, and swarm refuses any other after `recovery.permissionWaitMs` (5 minutes); the agent carries on without the command |
+| Status `blocked`, anything else | Timer off, you are told, it waits. Answer with `hc send --force`, since a plain send refuses a blocked terminal |
 | Waiting on its own helper: a helper it asked for has not ended and its `swarm helper` is still waiting (touched in the last 30 s) | Both timers off. A command that was cut off, or killed, stops pausing them within 30 s, so an agent that then hangs is restarted as usual |
 | `swarm skip` or `swarm retry` while it is between terminals | Honoured before anything new starts |
 
@@ -651,7 +672,9 @@ A Codex agent runs `--sandbox workspace-write` and keeps the approval policy in 
 `developer_instructions` are replaced for that session, because a workflow agent's turn is its whole life:
 ending it to wait for a job runner such as `codex-job` would end its work. A Claude agent
 keeps the permission mode in its settings, and it cannot use `AskUserQuestion`, because nobody is watching
-it. Either may stop as `blocked` if its settings send approvals to a person. `permissions: 'bypass'` on a profile or an `agent()` call turns all of those checks off: Claude gets
+it. Either may stop as `blocked` if its settings send approvals to a person; see Permission prompts above for
+how you answer. Claude Code asks about some commands whatever the mode, such as an `rm` on a variable that may be
+empty, so agents are told to write `"${DIR:?}"/*`, not `"$DIR"/*`. `permissions: 'bypass'` on a profile or an `agent()` call turns all of those checks off: Claude gets
 `--permission-mode bypassPermissions`, Codex gets `--dangerously-bypass-approvals-and-sandbox`, and the log
 flags it. Use it only when the person asked for it. `permissions: 'default'` overrides a profile's bypass.
 

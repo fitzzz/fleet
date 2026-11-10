@@ -560,9 +560,16 @@ function renderRun(view) {
   for (const p of view.phases) lines.push(`phase ${p.state.padEnd(7)} ${p.title}`);
   for (const a of nested(view.agents)) {
     const moves = a.moves?.length ? `moved ${a.moves.length}x: ${a.moves.map((m) => m.from).join(', ')}` : null;
-    const extra = [a.account, moves, a.blockedKind && `blocked:${a.blockedKind}`, a.statusMsg, a.worktree, a.error].filter(Boolean).join('  ');
+    const extra = [a.account, moves, a.blockedKind && `blocked:${a.blockedKind}`, a.permission ? null : a.statusMsg, a.worktree, a.error].filter(Boolean).join('  ');
     const indent = '  '.repeat(Math.max(0, (a.depth ?? 1) - 1));
     lines.push(`${String(a.index).padStart(4)} ${indent}${a.state.padEnd(9)} ${a.runner.padEnd(7)} #${a.attempt} ${a.label}${extra ? `  ${extra}` : ''}`);
+    // A permission prompt it waits on (D56): what it asks to run and why, so the lead can judge without its screen.
+    if (a.permission) {
+      const p = a.permission;
+      lines.push(`     ${indent}  asks to run${p.tool ? ` (${p.tool})` : ''}: ${p.command.split('\n').join('\n     ' + indent + '    ')}`);
+      if (p.reason) lines.push(`     ${indent}  reason: ${p.reason}`);
+      lines.push(`     ${indent}  answer: swarm approve ${view.runId} ${a.index}  |  swarm deny ${view.runId} ${a.index} "<what to do instead>"`);
+    }
   }
   for (const l of view.logs.slice(-10)) lines.push(`log: ${l.message}`);
   if (view.resultPreview) lines.push(`result: ${view.resultPreview}`);
@@ -752,6 +759,55 @@ function cmdAgentOp(op, argv) {
   printJson({ runId: o._[0], index, op });
 }
 
+// The lead's answer to a permission prompt an agent is waiting on (D56): `swarm approve <run> <index>` picks Yes
+// once, `swarm deny <run> <index> [reason]` picks No and passes the reason to the agent, which carries on. Only a
+// prompt swarm recognised on that agent's screen is answered; the engine checks again that it is still the same
+// prompt before any key, and says what happened when it is not. Names and arguments are kept stable, since a
+// person may allow these two commands by rule.
+const ANSWER_WAIT_MS = 30000;
+async function cmdAnswer(op, argv) {
+  let parsed;
+  try {
+    parsed = parseArgs({ args: argv, options: { json: { type: 'boolean' } }, allowPositionals: true, strict: true });
+  } catch (e) {
+    fail(e.message);
+  }
+  const [id, given, ...words] = parsed.positionals;
+  if (!id || given === undefined || (op === 'approve' && words.length)) fail(op === 'approve' ? 'usage: swarm approve <runId> <index>' : 'usage: swarm deny <runId> <index> [reason]');
+  const runDir = runDirOf(id);
+  const index = Number(given);
+  if (!Number.isInteger(index) || index < 0) fail(`not an agent index: ${given}`);
+  const view = describe(runDir);
+  if (!view.engineAlive) fail(`run ${id} is not running, so nothing was ${op === 'approve' ? 'approved' : 'refused'}`);
+  const row = view.agents.find((a) => a.index === index);
+  if (!row) fail(`run ${id} has no agent ${index}`);
+  const pending = row.permission;
+  if (!pending) {
+    const last = row.lastPermission;
+    fail(last ? `agent ${index} is not waiting on a permission prompt any more: ${last.outcome} (${last.command.split('\n')[0].slice(0, 120)})`
+      : row.state === 'blocked' ? `agent ${index} is blocked on something swarm does not recognise as a permission prompt, so it answers nothing there. Look at it: hc read ${row.terminal}`
+        : `agent ${index} is not waiting on a permission prompt (it is ${row.state})`);
+  }
+  const reply = randomBytes(8).toString('hex');
+  const answers = join(runDir, 'answers');
+  mkdirSync(answers, { recursive: true });
+  appendControl(runDir, { op, index, id: pending.id, reply, ...(op === 'deny' ? { reason: words.join(' ').trim() || null } : {}) });
+  const file = join(answers, `${reply}.json`);
+  for (let waited = 0; waited < ANSWER_WAIT_MS; waited += 100) {
+    const answer = readJson(file);
+    if (answer) {
+      rmSync(file, { force: true });
+      if (!answer.ok) fail(answer.error);
+      if (parsed.values.json) printJson({ runId: id, index, op, command: pending.command });
+      else process.stdout.write(`${answer.message}\n`);
+      return;
+    }
+    if (!engineHeld(runDir)) fail(`run ${id} ended before it answered; nothing was ${op === 'approve' ? 'approved' : 'refused'}`);
+    await sleep(100);
+  }
+  fail(`the engine of run ${id} has not answered in ${ANSWER_WAIT_MS / 1000} s; see swarm status ${id}`);
+}
+
 // Worker side: deliver the result. Everything it prints is read by the agent that called it.
 function cmdReturn(argv) {
   const o = args(argv, { json: { type: 'boolean' } });
@@ -899,6 +955,8 @@ const USAGE = `swarm ${VERSION}: dynamic workflows for herdr-core, any agent
   swarm rerun <runId> [--json]        send the run's request to its lead again (/swarm or $swarm)
   swarm skip <runId> <index>
   swarm retry <runId> <index>
+  swarm approve <runId> <index>       answer Yes, once, to the permission prompt that agent waits on
+  swarm deny <runId> <index> [reason] answer No; the reason goes to the agent, which does it another way
   swarm return [--json]               only from a workflow agent; payload on stdin
   swarm helper [--effort E]           only from a workflow agent given helpers; question on stdin, answer on stdout
   swarm save <runId> [--name N] [--user|--project] [--force]
@@ -938,6 +996,8 @@ const COMMANDS = {
   rerun: outsideSandbox('rerun', cmdRerun),
   skip: outsideSandbox('skip', (argv) => cmdAgentOp('skip', argv)),
   retry: outsideSandbox('retry', (argv) => cmdAgentOp('retry', argv)),
+  approve: outsideSandbox('approve', (argv) => cmdAnswer('approve', argv)),
+  deny: outsideSandbox('deny', (argv) => cmdAnswer('deny', argv)),
   return: cmdReturn,
   helper: cmdHelper,
   save: cmdSave,
