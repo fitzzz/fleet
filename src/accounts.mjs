@@ -280,6 +280,11 @@ export class AccountPool {
     else if (standing <= Date.now()) this.#exhausted.set(key, Infinity);
   }
 
+  // By the list last read: an account that has gone from it, or that it says cannot start, cannot.
+  canStart(id) {
+    return !this.#catalog || !whyNotStartable(this.#catalog.find((a) => a.id === id));
+  }
+
   // Claude Code's rule for when none is left: the earliest known reset under 24 h, at most two
   // waits for resets ahead and two for resets already past. Waiters of a provider and model share one wait.
   // With peek, only when that would be: nothing is counted or shared (a helper never waits, D54).
@@ -290,8 +295,7 @@ export class AccountPool {
     if (shared.until > now) return { until: shared.until, first: false };
     // An account that can no longer start is not worth waiting for. A reset already past is: an
     // agent that left that account can go back to it.
-    const canStart = (id) => !this.#catalog || !whyNotStartable(this.#catalog.find((a) => a.id === id));
-    const ids = this.planned(provider).length ? this.planned(provider).filter(canStart) : [`${provider}:native`];
+    const ids = this.planned(provider).length ? this.planned(provider).filter((id) => this.canStart(id)) : [`${provider}:native`];
     const at = Math.min(...ids.map((id) => this.#markedUntil(id, model) ?? Infinity));
     if (at === Infinity) return { declined: 'no account left and no known reset' };
     if (at - now > DAY_MS) return { declined: `no account left and the earliest reset, ${new Date(at).toISOString()}, is over 24 h away` };

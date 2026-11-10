@@ -414,7 +414,35 @@ test('every account refusing declines with the refusal text', TIMEOUT, async () 
   assert.deepEqual(result.value, { v: null });
   assert.equal(state.agents[0].state, 'failed');
   assert.deepEqual(attemptsOf(journal), [1, 1]);
-  assert.ok(logged(state, /\[x\] failed: .*second refusal/), JSON.stringify(state.logs));
+  const failed = state.logs.find((l) => l.message.startsWith('[x] failed: ')).message;
+  assert.equal(failed, `[x] failed: could not start on any account: ${A} exited 78: refused: first refusal; ${B} exited 78: refused: second refusal`);
+});
+
+// Run wf_a2696d1c3b43: Codex refused a flag agent-accounts passed, on every account alike.
+test('a launch that exits early on every account says it could not start, with the error line whole', TIMEOUT, async () => {
+  const { p, fake, env } = setup([{ id: X }, { id: Y }]);
+  const line = 'Error adding directories: Ignoring --add-dir (/home/programmer/Work/Repos/portal-build-service/.git/worktrees/r4-wave0) because the effective permissions do not allow additional writable roots. Switch to workspace-write or danger-full-access to allow them.';
+  const steps = [{ print: 'starting up' }, { print: line }, { print: '[hc] incomplete: older output may be missing' }, { exit: 1 }];
+  const { result, state, journal } = await finished(await launch(p, nullable(steps, { label: 'x', profile: 'cx', stallMs: 10000 }), ['--accounts', `codex=${X},${Y}`], env), QUICK);
+  assert.deepEqual(result.value, { v: null });
+  assert.equal(state.agents[0].state, 'failed');
+  assert.deepEqual(attemptsOf(journal), [1, 1], 'none of the budget');
+  assert.deepEqual(fake.runs().map((r) => r.account), [X, Y], 'it still moves on, as a refusal looks the same');
+  const excerpt = `exited 1: ${line.slice(0, 199)}…`;
+  assert.equal(state.agents[0].moves[0].reason, `launch on ${X} ${excerpt}`.slice(0, 200));
+  assert.ok(logged(state, new RegExp(`^\\[x\\] launch on ${Y} exited 1: Error adding directories: `)), JSON.stringify(state.logs));
+  const failed = state.logs.find((l) => l.message.startsWith('[x] failed: ')).message;
+  assert.equal(failed, `[x] failed: could not start on any account (${X}, ${Y}): ${excerpt}`);
+  assert.doesNotMatch(JSON.stringify(state.logs), /\[hc\] incomplete|no account left/);
+});
+
+test('accounts used up by a limit keep the limit wording, though the last one refused its launch', TIMEOUT, async () => {
+  const { p, fake, env } = setup([{ id: A }, { id: B }]);
+  fake.refuse(B, 'no');
+  const scenario = { byAccount: { [A]: [...start, { say: 'x' }, { limit: 'model' }] } };
+  const { result, state } = await finished(await launch(p, nullable(scenario, { label: 'x', stallMs: 10000 }), ['--accounts', `claude=${A},${B}`], env), QUICK);
+  assert.deepEqual(result.value, { v: null });
+  assert.ok(logged(state, new RegExp(`^\\[x\\] failed: launch on ${B} exited 78: refused: no: no account left and no known reset$`)), JSON.stringify(state.logs));
 });
 
 test('a resume that fails on the only account left falls back to a fresh start there', TIMEOUT, async () => {

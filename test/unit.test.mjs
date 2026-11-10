@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { after, test } from 'node:test';
 import * as accounts from '../src/accounts.mjs';
 import { AccountPool, PlanError, accountArgv, accountEnv, checkPlan, defaultPlan, parsePlanFlags, readCatalog, writerLockHeld } from '../src/accounts.mjs';
-import { CODEX_AGENT_INSTRUCTIONS, buildHcRunArgv, buildRunnerArgv, claudeFolderServers, compileSchema, framePrompt, harvestResults, loadConfig, nameWithSuffix, resolveProfile, runnerProvider, shellWord, terminalName } from '../src/agents.mjs';
+import { CODEX_AGENT_INSTRUCTIONS, buildHcRunArgv, launchExcerpt, buildRunnerArgv, claudeFolderServers, compileSchema, framePrompt, harvestResults, loadConfig, nameWithSuffix, resolveProfile, runnerProvider, shellWord, terminalName } from '../src/agents.mjs';
 import { hc, followEvents } from '../src/hc.mjs';
 import { Journal, fold, readRows } from '../src/journal.mjs';
 import { codexLeadMarks, leadDefault, pickCodexLead } from '../src/lead.mjs';
@@ -1923,4 +1923,18 @@ test('Claude agents get no setting that turns its dangerous-removal prompt into 
     const hcArgv = buildHcRunArgv({ runId: 'wf_x', index: 0, attempt: 1, engineTerminal: 't1', cwd: '/w', runDir: '/r', runnerArgv: argv });
     assert.ok(!hcArgv.some((a) => /DANGEROUS_RM/.test(a)));
   }
+});
+
+// Run wf_a2696d1c3b43's screen, as saved: the reason began mid-word and carried hc's own note.
+test('why a launch ended early is whole lines, from the error, cut at the end, without hc\'s notes', () => {
+  const line = 'Error adding directories: Ignoring --add-dir (/home/programmer/Work/Repos/portal-build-service/.git/worktrees/r4-wave0) because the effective permissions do not allow additional writable roots. Switch to workspace-write or danger-full-access to allow them.';
+  assert.equal(launchExcerpt(`${line}\n[hc] incomplete: older output may be missing\n`), `${line.slice(0, 199)}…`);
+  assert.equal(launchExcerpt(`some banner\n  ${line}\n\n`), `${line.slice(0, 199)}…`);
+  // The line naming the error and what follows it, not the lines before.
+  assert.equal(launchExcerpt('loading\nerror: unknown flag --x\n  usage: codex [options]\n'), 'error: unknown flag --x usage: codex [options]');
+  // No error named: the last lines that fit, each whole.
+  assert.equal(launchExcerpt('one\ntwo\nthree\nfour\n'), 'two three four');
+  assert.equal(launchExcerpt(`${'a'.repeat(150)}\n${'b'.repeat(60)}\nlast\n`), `${'b'.repeat(60)} last`);
+  assert.equal(launchExcerpt(`first\n${'c'.repeat(250)}\n`), `${'c'.repeat(199)}…`);
+  assert.equal(launchExcerpt('[hc] incomplete: older output may be missing\n'), '');
 });
