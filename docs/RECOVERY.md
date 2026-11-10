@@ -113,6 +113,16 @@ Claude Code's agents cannot die on their own, so these have no original.
 - **Tools:** only a `tool_result` or a turn end closes a tool. A plain user row does not: real transcripts have task
   notifications and typed messages with a tool still running. A valid return alongside a tool that never ends finishes
   once the transcript has been silent for the window.
+- **Background commands (D59):** a Claude agent's turn end while its own background commands still run is not a turn
+  end without a return, since Claude Code starts a new turn when one ends. A background command is a Bash call with
+  `run_in_background` or a Monitor; it runs from its call's answer until a task notification with a `<status>` names
+  it, its Monitor expires, or a TaskStop stops it (which sends no notification). A Monitor's other events do not end
+  it. Until then there is no nudge and no failure: the row stays
+  `working`, "waiting on its background command", and the next working status takes it on as usual. Timers treat it as
+  the same command in the foreground: the stall timer is off and the tool timer runs, watching the processes under
+  the agent. When they have all ended and no turn has begun within `recovery.backgroundGraceMs` (10 s), the turn end
+  is handled as any other: the nudge, or the outcome after it. A new attempt or a move starts with none. Codex has no
+  such tasks: it never starts a turn when a command ends.
 - **Unexpected throw in a closing path:** the agent fails and `agent()` rejects with the error, so its slot is freed. This has
   no original.
 - **Trouble in one agent's transcript** (unreadable file, a row that is not an object) is no growth or a skipped row. It does

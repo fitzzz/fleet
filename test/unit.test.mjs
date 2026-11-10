@@ -982,6 +982,82 @@ test('transcript: claude tools are in flight until their results or a turn end; 
   assert.equal(watch.tools.size, 0);
 });
 
+// Rows of a real Claude Code 2.1.321 transcript (run wf_bc26971308cf, agent 68), cut to what matters.
+const claudeBackground = (task, use) => ({
+  type: 'user', message: { role: 'user', content: [{ tool_use_id: use, type: 'tool_result', content: `Command running in background with ID: ${task}. Output is being written to: /tmp/tasks/${task}.output.`, is_error: false }] },
+  toolUseResult: { stdout: '', stderr: '', interrupted: false, isImage: false, noOutputExpected: false, backgroundTaskId: task, backgroundCwdHint: 'Session cwd remains /w' },
+});
+const claudeMonitor = (task, use) => ({
+  type: 'user', message: { role: 'user', content: [{ tool_use_id: use, type: 'tool_result', content: `Monitor started (task ${task}, expires in 30m unless the source ends first; you get one notice at expiry — re-arm if you still need the watch).` }] },
+  toolUseResult: { taskId: task, timeoutMs: 1800000, persistent: false },
+});
+const taskNotice = (task, status, summary) => `<task-notification>\n<task-id>${task}</task-id>\n<tool-use-id>toolu_${task}</tool-use-id>\n<output-file>/tmp/tasks/${task}.output</output-file>\n<status>${status}</status>\n<summary>${summary}</summary>\n</task-notification>`;
+const queued = (content) => ({ type: 'queue-operation', operation: 'enqueue', timestamp: '2026-11-10T01:34:49.784Z', sessionId: 's', content });
+
+test('transcript: claude background tasks are pending from their start until a notice with a status names them, across turn ends', () => {
+  const { path, add } = transcriptFile();
+  const watch = new TranscriptWatch('claude', path);
+  add(claudeTool('toolu_01B8rczJpwrwaxTpUnz3WJUw'), claudeBackground('bz1yc1r26', 'toolu_01B8rczJpwrwaxTpUnz3WJUw'));
+  watch.read();
+  assert.equal(watch.tools.size, 0, 'the call itself has answered');
+  assert.deepEqual([...watch.background], ['bz1yc1r26']);
+  add(claudeTool('toolu_01AQNZDqfBNjXQHg8yrtmtqT'), claudeMonitor('b11cdl3kl', 'toolu_01AQNZDqfBNjXQHg8yrtmtqT'));
+  watch.read();
+  watch.turnEnded();
+  assert.deepEqual([...watch.background], ['bz1yc1r26', 'b11cdl3kl'], 'a turn end leaves them running');
+  // A Monitor's event has no status, and ends nothing.
+  add(queued('<task-notification>\n<task-id>b11cdl3kl</task-id>\n<summary>Monitor event: "fund-offers scoped test run finishing"</summary>\n<event>Tests: 432 passed</event>\n</task-notification>'));
+  watch.read();
+  assert.deepEqual([...watch.background], ['bz1yc1r26', 'b11cdl3kl']);
+  add(queued(taskNotice('b11cdl3kl', 'killed', 'Monitor "fund-offers scoped test run finishing" stopped')));
+  watch.read();
+  assert.deepEqual([...watch.background], ['bz1yc1r26']);
+  // The notice again as the message of the turn it starts, as a plain string.
+  add({ type: 'user', message: { role: 'user', content: taskNotice('bz1yc1r26', 'completed', 'Background command "php artisan test" completed (exit code 0)') } });
+  watch.read();
+  assert.equal(watch.background.size, 0);
+});
+
+test('transcript: one notice can end several tasks, an end seen first is kept, and only a notice ends a task', () => {
+  const { path, add } = transcriptFile();
+  const watch = new TranscriptWatch('claude', path);
+  add(claudeBackground('a1', 'ua'), claudeBackground('b2', 'ub'), claudeMonitor('c3', 'uc'));
+  watch.read();
+  // A notice quoted in a typed message, a failed call (toolUseResult a string) and a text block do not end one.
+  add(
+    { type: 'user', message: { role: 'user', content: `look at this: ${taskNotice('a1', 'completed', 'x')}` } },
+    { type: 'user', message: { role: 'user', content: [{ tool_use_id: 'ux', type: 'tool_result', content: 'Error: Exit code 2', is_error: true }] }, toolUseResult: 'Error: Exit code 2' },
+    { type: 'queue-operation', operation: 'dequeue', sessionId: 's' },
+  );
+  watch.read();
+  assert.deepEqual([...watch.background], ['a1', 'b2', 'c3']);
+  // Seen in a resumed session: one notice, status stopped, naming both tasks and a marker that is not a task.
+  add(queued('<task-notification>\n<task-id>a1</task-id>\n<task-id>c3</task-id>\n<task-id>__orphan_summary__:shell</task-id>\n<status>stopped</status>\n<summary>2 background shell command tasks didn\'t finish before the previous session ended. Task ids: a1, c3.</summary>\n</task-notification>'));
+  watch.read();
+  assert.deepEqual([...watch.background], ['b2']);
+  // A user message as a text block, with two notices in it.
+  add({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: `${taskNotice('b2', 'failed', 'Background command "x" failed with exit code 1')}\n${taskNotice('z9', 'completed', 'y')}` }] } });
+  watch.read();
+  assert.equal(watch.background.size, 0);
+  // z9 ended before its start row was read: that start does not make it pending.
+  add(claudeBackground('z9', 'uz'));
+  watch.read();
+  assert.equal(watch.background.size, 0);
+  // A Monitor's expiry is an event with no status, and it ends the Monitor. TaskStop sends no notice: its answer ends the task.
+  add(claudeMonitor('m1', 'um'), claudeBackground('k1', 'uk'), claudeMonitor('m2', 'un'));
+  watch.read();
+  add(
+    queued('<task-notification>\n<task-id>m1</task-id>\n<summary>Monitor event: "T-66 local test program results"</summary>\n<event>[Monitor expired after 30m with 4 events delivered. Re-arm it if you still need the watch.]</event>\n</task-notification>'),
+    { type: 'user', message: { role: 'user', content: [{ tool_use_id: 'us', type: 'tool_result', content: '{"message":"Successfully stopped task: k1 (sleep 1000)"}' }] }, toolUseResult: { message: 'Successfully stopped task: k1 (sleep 1000)', task_id: 'k1', task_type: 'local_bash', command: 'sleep 1000' } },
+  );
+  watch.read();
+  assert.deepEqual([...watch.background], ['m2']);
+  // Codex has no such tasks: the same rows count for nothing there.
+  const codex = new TranscriptWatch('codex', transcriptFile([claudeBackground('a1', 'ua')]).path);
+  codex.read();
+  assert.equal(codex.background.size, 0);
+});
+
 test('transcript: appended bytes only, a torn last line waits for its end, and a broken line is skipped', () => {
   const { path } = transcriptFile([claudeTool('old')]);
   const watch = new TranscriptWatch('claude', path, readFileSync(path).length);
