@@ -274,12 +274,13 @@ test('SWARM_STALL_MS on swarm resume replaces the window', TIMEOUT, async () => 
 });
 
 // Two agents hitting different rows on one account
+// A limit is seen at a poll, a tenth of stallMs apart: 200 ms here, so the first agent's is seen before the second's, 400 ms later.
 test('a limit row with no reset does not throw away a reset another agent is waiting for', TIMEOUT, async () => {
   const { p, fake } = setup([{ id: A, windows: [{ kind: 'weekly', label: '7d Opus', used_percent: 100, resets_at: soon(3000), model_label: 'Opus' }] }]);
   const scenario = (tag, delay) => promptFor({ fresh: [...start, { sleep: delay }, { limit: 'model' }], resume: [{ status: 'working' }, { return: `after ${tag}` }, { status: 'done' }] }, tag);
   const launched = await launch(p, `${META()}return await parallel([
-    () => agent(${lit(scenario('known', 0))}, { model: 'claude-opus-5-5', stallMs: 20000 }),
-    () => agent(${lit(scenario('unknown', 400))}, { model: 'claude-fable-5', stallMs: 20000 }),
+    () => agent(${lit(scenario('known', 0))}, { model: 'claude-opus-5-5', stallMs: 2000 }),
+    () => agent(${lit(scenario('unknown', 400))}, { model: 'claude-fable-5', stallMs: 2000 }),
   ]);`, ['--accounts', `claude=${A}`], { env: fake.env });
   const { result, state } = await finished(launched, QUICK);
   assert.deepEqual(result.value, ['after known', 'after unknown'], JSON.stringify(state.logs));

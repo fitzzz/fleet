@@ -168,7 +168,7 @@ says on stderr how to follow the run.
 |---|---|---|
 | `run.json` | launcher, engine | id, name, description, phases, cwd, lead terminal, engine terminal, script sha256, swarm version, args, `ntfy` (the push URL or null) and `launch` (this launch's id, D46) |
 | `script.js` | launcher | exact script run, mode 0600 |
-| `journal.jsonl` | engine | `launched`, `starting` (just before `hc run`), `started`, `result`, `failed`, `resumed`, `tokens` (an agent's count, D55), `ended` (the outcome was written) |
+| `journal.jsonl` | engine | `launched`, `starting` (just before `hc run`), `started`, `result`, `failed`, `resumed`, `tokens` (an agent's count, D55), `ended` (the outcome was written; `ms` is what the launch took) |
 | `events.jsonl` | engine | append-only progress: `phase`, `log`, `agent` |
 | `state.json` | engine | compact snapshot for UIs, atomic rename, batched at most every 150 ms, always under 1 MiB (mods' `readTextFile` limit) |
 | `control.jsonl` | CLI, mods | `{"op":"skip"|"retry"|"stop","index":n}` |

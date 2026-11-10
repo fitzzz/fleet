@@ -53,8 +53,12 @@ let priorMs = 0;
 for (const [i, row] of priorRows.entries()) {
   if (row.type !== 'launched' && row.type !== 'resumed') continue;
   const next = priorRows.findIndex((r, j) => j > i && (r.type === 'launched' || r.type === 'resumed'));
-  const last = priorRows[(next === -1 ? priorRows.length : next) - 1];
-  if (row.at && last.at) priorMs += last.at - row.at;
+  const rows = priorRows.slice(i, next === -1 ? priorRows.length : next);
+  // A launch that wrote its end says what it took, the figure its own usage gave; one that died is its rows' span.
+  const ended = rows.find((r) => r.type === 'ended' && Number.isFinite(r.ms));
+  const last = rows.at(-1);
+  if (ended) priorMs += ended.ms;
+  else if (row.at && last.at) priorMs += last.at - row.at;
 }
 journal.append({ type: launched ? 'resumed' : 'launched', scriptSha256: run.scriptSha256, version: run.version });
 harvestResults(runDir, priorRows, journal);
@@ -207,7 +211,7 @@ function writeOutcome(finalStatus, value, error) {
   resultPreview = value === null || value === undefined ? null : (typeof value === 'string' ? value : JSON.stringify(value)).slice(0, 200);
   closePhases();
   // The end of this launch's span in the run's time (D55).
-  if (lockHeld) journal.append({ type: 'ended', status });
+  if (lockHeld) journal.append({ type: 'ended', status, ms: endedAt - startedAt });
   const counts = countRows();
   const usage = {
     agents: fleet.recs.length,
