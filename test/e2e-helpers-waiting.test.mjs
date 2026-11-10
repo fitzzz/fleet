@@ -99,7 +99,8 @@ test('an asker being skipped starts none of its queued helpers, though a running
   const slow = p.scratch('slow-kill');
   // The asker's terminal takes 3 s to die, so its first helper ends while the asker still holds its slot.
   const wrapper = hcWrapper(p, `if [ "$1" = kill ] && [ -e ${slow} ] && [ "$2" = "$(cat ${slow})" ]; then touch ${slow}.dying; sleep 3; fi`);
-  const asks = ask(asking(returns('a', { waitFile: go }), { tag: 'a' }), question('b', 'b'));
+  // Both wait: the two requests can arrive in either order, and whichever is helper-1 has to still be running.
+  const asks = ask(asking(returns('a', { waitFile: go }), { tag: 'a' }), asking(returns('b', { waitFile: go }), { tag: 'b' }));
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor(turn(asks)))}, { label: 'asker', helpers: 1 });`, [], { env: { SWARM_HC: wrapper } });
   await helperAt(launched, 'asker/helper-1', 'working');
   writeFileSync(slow, readState(launched.runDir).agents[0].terminal);
