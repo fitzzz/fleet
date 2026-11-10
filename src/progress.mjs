@@ -212,6 +212,10 @@ const messageText = (message) => {
 // so rows of the earlier terminal, an unanswered tool call among them, do not count.
 export class TranscriptWatch {
   tools = new Set();
+  // Claude: the agent's own background tasks that have not ended, by task id: a command run in the background, or a
+  // Monitor. Claude Code starts a new turn when one ends, so a turn end leaves them running (D59).
+  background = new Set();
+  #endedTasks = new Set();
   // When this agent's first row was written, which is about when its MCP servers start. No tool can start
   // until a model has answered. A tool's own row is no use for this: real Claude started one before it (0.4 s).
   firstRowAt = null;
@@ -303,7 +307,7 @@ export class TranscriptWatch {
     return true;
   }
 
-  // A turn that ended leaves nothing running, even if a call never got its answer.
+  // A turn that ended leaves nothing running, even if a call never got its answer. Background tasks run on.
   turnEnded() {
     this.tools.clear();
     this.polling = false;
@@ -340,7 +344,31 @@ export class TranscriptWatch {
       if (Array.isArray(content)) {
         for (const block of content) if (block?.type === 'tool_result') this.tools.delete(block.tool_use_id);
       }
+      // Bash in the background answers with backgroundTaskId (also when Claude Code moved it there at its time
+      // limit), a Monitor with taskId. TaskStop answers with task_id, and the task it stops sends no notice.
+      const result = row.toolUseResult;
+      const task = result?.backgroundTaskId ?? result?.taskId;
+      if (typeof task === 'string' && !this.#endedTasks.has(task)) this.background.add(task);
+      if (typeof result?.task_id === 'string') this.#taskEnded(result.task_id);
+      this.#tasksEnded(messageText(message));
+    } else if (row.type === 'queue-operation' && row.operation === 'enqueue') this.#tasksEnded(row.content);
+  }
+
+  // Claude Code's notice that background tasks ended: a <status> (completed, failed, killed, stopped) and the ids it
+  // names, which can be several. A Monitor's events have no <status> and end nothing, except the one it sends when it
+  // expires. Queued first, then the message of the turn it starts.
+  #tasksEnded(text) {
+    if (typeof text !== 'string' || !text.trimStart().startsWith('<task-notification>')) return;
+    for (const [, notice] of text.matchAll(/<task-notification>([\s\S]*?)<\/task-notification>/g)) {
+      if (!/<status>[^<]+<\/status>|<event>\[Monitor expired after /.test(notice)) continue;
+      for (const [, id] of notice.matchAll(/<task-id>([^<]+)<\/task-id>/g)) this.#taskEnded(id);
     }
+  }
+
+  // An end seen before its start is kept, so the start does not count.
+  #taskEnded(id) {
+    this.background.delete(id);
+    this.#endedTasks.add(id);
   }
 
   #codexWork({ type, payload }) {

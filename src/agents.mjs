@@ -146,7 +146,9 @@ const BUILTIN_CONFIG = {
   // command has not. Measured: helpers up to 0.04 s after it, the first command from about 1 s (a row at 1.4 s, less the 0.4 s it can trail).
   // summaryWaitMs: how long the end push waits for the lead's summary before it goes without one (D46).
   // permissionWaitMs: how long a permission prompt waits for the lead's swarm approve or deny before swarm refuses it (D56).
-  recovery: { throttleSleepMs: 45000, errorGraceMs: 30000, limitMarginMs: 30000, listLimitMs: CONTROL_LIMIT_MS, listMemoMs: 30000, helperStartMs: 500, helperWaitMs: 30000, summaryWaitMs: 600000, permissionWaitMs: 300000 },
+  // backgroundGraceMs: once the background commands an idle agent waits on have all ended, how long Claude Code has to
+  // start its own new turn before swarm takes the turn end as one without a return (D59).
+  recovery: { throttleSleepMs: 45000, errorGraceMs: 30000, limitMarginMs: 30000, listLimitMs: CONTROL_LIMIT_MS, listMemoMs: 30000, helperStartMs: 500, helperWaitMs: 30000, summaryWaitMs: 600000, permissionWaitMs: 300000, backgroundGraceMs: 10000 },
   // How many agent() calls, and how many helpers, one run may start. Tests shrink these; nothing else should need to.
   limits: { calls: MAX_CALLS, helpers: MAX_HELPERS },
   transcripts: {},
@@ -1066,7 +1068,7 @@ export class Fleet {
 
   // One terminal for the current attempt, on the first account the plan allows.
   async #openTerminal(rec, start = {}) {
-    Object.assign(rec, { armed: false, seenWorking: false, working: false, nudged: false, closing: false, lastTurn: 0, blockedTold: false, located: false, grew: false });
+    Object.assign(rec, { armed: false, seenWorking: false, working: false, nudged: false, closing: false, lastTurn: 0, blockedTold: false, located: false, grew: false, waitingOnTasks: null });
     if (this.stopping) return;
     const dir = this.#dir(rec);
     let account = null;
@@ -1295,7 +1297,16 @@ export class Fleet {
     const now = performance.now();
     const frozen = now - rec.lastPoll >= rec.pollEvery * FROZEN_POLLS;
     rec.lastPoll = now;
-    const inTool = rec.watch.tools.size > 0;
+    // An idle agent waiting on its own background commands (D59): a new turn ends the wait. Once they have all
+    // ended with no turn begun, Claude Code's own wake-up is given a moment, then it is the turn end it was.
+    const waiting = rec.waitingOnTasks;
+    if (waiting && (rec.armed || rec.lastTurn !== waiting.turn)) rec.waitingOnTasks = null;
+    else if (waiting && !rec.watch.background.size && now - (waiting.endedAt ??= now) >= this.config.recovery.backgroundGraceMs) {
+      rec.waitingOnTasks = null;
+      return this.#turnEnded(rec);
+    }
+    // A background command counts as the same command in the foreground would.
+    const inTool = rec.watch.tools.size > 0 || rec.watch.background.size > 0;
     // The timer is off in a tool, so nothing else would notice a return alongside one that never ends.
     if (inTool && rec.stallMs > 0 && now - rec.lastGrowth >= rec.stallMs) {
       const returned = this.#readResult(rec);
@@ -1956,6 +1967,13 @@ export class Fleet {
     if (rec.watch?.apiError) {
       const reason = rec.watch.apiError;
       return this.#close(rec, () => this.#endFailed(rec, reason));
+    }
+    // Its own background commands are still running, and Claude Code starts a new turn when one ends: the agent is
+    // neither idle nor done, as with the same command in the foreground. No nudge, and no failure (D59).
+    if (rec.watch?.background.size) {
+      rec.waitingOnTasks = { turn: rec.lastTurn, endedAt: null };
+      this.#update(rec, { state: 'working', statusMsg: 'waiting on its background command', blockedKind: null });
+      return;
     }
     // The first attempt only, once. A low turn after any restart gets the nudge below.
     if (rec.restarts === 0 && !rec.throttled && !rec.nudged && !rec.resumed && rec.watch?.outputTokens !== null && rec.watch?.outputTokens < THROTTLED_UNDER_TOKENS) {

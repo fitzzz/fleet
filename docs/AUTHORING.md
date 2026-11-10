@@ -313,6 +313,8 @@ and the like, or check the value in the script.
 
 Agents deliver results with a command that swarm names in their prompt. The final message of an agent
 is not read. An agent that ends a turn without delivering gets one nudge, then the outcome above.
+A Claude agent that ends its turn while its own background command or Monitor still runs is not nudged: Claude Code
+starts a new turn when that command ends, so swarm waits for it.
 
 ## Recovery
 

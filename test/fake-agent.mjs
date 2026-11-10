@@ -363,6 +363,22 @@ async function run(step) {
       codexItem({ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'The command is still running.' }] });
     }
   } else if ('child' in step) spawn('sh', ['-c', step.child], { stdio: 'ignore' });
+  // A task Claude Code runs on after its call has answered, in the rows of a real 2.1.321 transcript: Bash with
+  // run_in_background, or with monitor a Monitor. taskEnded queues its notification, as Claude Code does when it ends.
+  else if ('background' in step) {
+    const id = step.background;
+    const use = `toolu_${id}`;
+    const input = step.monitor ? { description: 'the run finishing', timeout_ms: 1800000, command: 'tail -f run.log' } : { command: 'sleep 1000', run_in_background: true };
+    claudeAssistant([{ type: 'tool_use', id: use, name: step.monitor ? 'Monitor' : 'Bash', input }], 60, { message: { stop_reason: 'tool_use' } });
+    write({
+      type: 'user', uuid: randomUUID(), sessionId: vendor.id, cwd: process.cwd(), version: '2.1.321',
+      message: { role: 'user', content: [{ tool_use_id: use, type: 'tool_result', content: `Command running in background with ID: ${id}.`, is_error: false }] },
+      toolUseResult: step.monitor ? { taskId: id, timeoutMs: 1800000, persistent: false } : { stdout: '', stderr: '', interrupted: false, isImage: false, noOutputExpected: false, backgroundTaskId: id },
+    });
+  } else if ('taskEnded' in step) {
+    const content = `<task-notification>\n<task-id>${step.taskEnded}</task-id>\n<tool-use-id>toolu_${step.taskEnded}</tool-use-id>\n<status>${step.status ?? 'completed'}</status>\n<summary>Background command "sleep 1000" completed (exit code 0)</summary>\n</task-notification>`;
+    write({ type: 'queue-operation', operation: 'enqueue', sessionId: vendor.id, content });
+  }
   else if ('toolOpen' in step) toolOpen(step.toolOpen, step.kind ?? 'custom_tool_call');
   else if ('toolClose' in step) toolClose(step.toolClose);
   else if ('appliedTier' in step) codexEvent({ type: 'thread_settings_applied', thread_settings: { service_tier: step.appliedTier } });
