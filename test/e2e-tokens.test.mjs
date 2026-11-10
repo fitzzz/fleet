@@ -52,7 +52,7 @@ test('a row with no transcript has no tokens, and the run none either: blank, ne
 });
 
 test('an asker that returns while its helper runs: the helper is skipped, and the run\'s tallies count the script\'s agents only', TIMEOUT, async () => {
-  const p = project();
+  const p = project({ vendors: true });
   const gate = p.scratch('gate');
   const stuck = { steps: [{ status: 'idle' }, { status: 'working' }, { freeze: true }] };
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor(turn({ askHelpers: [stuck], noWait: true }, { waitFile: gate }, { return: 'back' })))}, { label: 'asker', helpers: true });`);

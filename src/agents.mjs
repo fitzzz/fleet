@@ -1369,7 +1369,12 @@ export class Fleet {
   // The last look at the transcript before an agent's result is journaled. A Codex rollout is found through
   // hc get, so an agent that returned before the first lookup answered waits for it, within the control limit.
   async #finalRead(rec) {
-    if (rec.watch && !rec.located) await this.#locate(rec);
+    if (rec.watch && !rec.located) {
+      const pending = rec.locating;
+      await this.#locate(rec);
+      // One already on its way may have asked before core knew the agent's process: asked once more.
+      if (pending && !rec.located) await this.#locate(rec);
+    }
     this.#readTranscript(rec);
   }
 

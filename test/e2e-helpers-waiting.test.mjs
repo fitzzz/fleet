@@ -78,7 +78,7 @@ test('retrying an asker skips its helpers and forgets what did not deliver: the 
 });
 
 test('a helper in its asker\'s slot moves to the first slot that frees; a queued agent keeps waiting', TIMEOUT, async () => {
-  const p = project();
+  const p = project({ vendors: true });
   const helping = p.scratch('helping');
   const launched = await launch(p, `${META()}
 return await parallel([
@@ -94,7 +94,7 @@ return await parallel([
 });
 
 test('an asker being skipped starts none of its queued helpers, though a running one ends in the meantime', TIMEOUT, async () => {
-  const p = project();
+  const p = project({ vendors: true });
   const go = p.scratch('go');
   const slow = p.scratch('slow-kill');
   // The asker's terminal takes 3 s to die, so its first helper ends while the asker still holds its slot.
@@ -125,7 +125,7 @@ test('a retry reads the transcript once more: tokens written since the last poll
 });
 
 test('swarm helper cut off and run again while its helper still runs gets that helper\'s answer', TIMEOUT, async () => {
-  const p = project();
+  const p = project({ vendors: true });
   const q = asking(returns('late', { sleep: 1500 }));
   const { result, state } = await finished(await launch(p, `${META()}return await agent(${lit(promptFor(turn({ askHelpers: [{ ...q, killAfter: 300 }] }, ask(q))))}, { label: 'asker', helpers: true });`));
   assert.equal(result.value, 'late');
@@ -192,7 +192,7 @@ test('a helper that hits a usage limit moves to the next Claude account and answ
 });
 
 test('a worktree asker\'s helper works in that worktree', TIMEOUT, async () => {
-  const p = project();
+  const p = project({ vendors: true });
   git(p.work, 'init', '-q', '-b', 'main');
   writeFileSync(join(p.work, 'file.txt'), 'hello\n');
   git(p.work, 'add', 'file.txt');

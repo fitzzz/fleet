@@ -62,7 +62,7 @@ return { a, b };`;
 test('a phase push counts the script\'s agents, as the panel does: one agent and its two helpers read 1/1', TIMEOUT, async (t) => {
   const stub = await ntfyStub();
   t.after(stub.close);
-  const p = project();
+  const p = project({ vendors: true });
   const helper = (answer, tag) => ({ steps: returns(answer), tag });
   const launched = await launch(p, `${META('helped')}
 phase('One');
