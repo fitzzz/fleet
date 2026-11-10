@@ -738,3 +738,50 @@ test('companion: a killed run\'s rows and header keep the same time as the clock
     Date.now = realNow;
   }
 });
+
+// The portal-v2 tab (2026-11-10): 107 runs, and herdr-app interrupted the panel's render (its deadline is 50 ms,
+// measured with herdr-app check). Every header and body asked ids() again, and each ids() read the whole registry
+// and called props() once per entry: a render made 2 x runs + 1 registry reads, so a tab of N runs cost O(N^2). A
+// render now reads the registry, props, panes and spaces once and scans the registry once, however many runs the
+// tab has, and an older finished run that is folded draws its header and nothing else. Counted, not timed, so a
+// loaded test machine cannot fail it; herdr-app's own times for such a tab are in the commit that added this.
+test('companion: one render reads the registry once and scans it once, for 10 runs as for 300', async () => {
+  const look = async (n) => {
+    const ids = Array.from({ length: n }, (_, i) => `wf_${String(i).padStart(4, '0')}`);
+    // Another tab's runs are in the registry too, as in the real one.
+    const base = Object.fromEntries([...ids.map((id, i) => [id, { tab: 't1', startedAt: 1e6 - i, by: 'lead' }]),
+      ...Array.from({ length: 20 }, (_, i) => [`wf_other${i}`, { tab: 't2', startedAt: 1e6 + i }])]);
+    const calls = { shared: 0, props: 0, panes: 0, spaces: 0, tab: 0 };
+    // Each call a fresh copy, as the host gives it. Reading an entry's tab is looking at that run in a scan.
+    const shared = () => {
+      calls.shared++;
+      return Object.fromEntries(Object.entries(base).map(([k, e]) => [k, new Proxy({ ...e }, { get: (o, p) => { if (p === 'tab') calls.tab++; return o[p]; } })]));
+    };
+    const agents = [0, 1, 2].map((index) => ({ index, label: `impl-${index}`, phase: 'Build', state: 'returned', runner: 'claude', runnerKind: 'claude', model: 'claude-opus-5-5', effort: 'high', startedAt: 1, endedAt: 2 }));
+    const status = (id) => runStatus({ runId: id, name: id, lead: 't81', request: 'go', startedAt: base[id].startedAt, endedAt: base[id].startedAt + 60000,
+      runDir: `/runs/${id}`, counts: { done: 3 }, phases: [{ title: 'Build', state: 'done' }], agents });
+    const settle = stubHerdr({
+      shared,
+      props: () => { calls.props++; return { tab: 't1' }; },
+      panes: () => { calls.panes++; return [{ pane: 'p1', tab: 'tab1', terminal: 't81' }]; },
+      spaces: () => { calls.spaces++; return [{ name: 'portal-v2', tabs: [{ id: 'tab1', index: 1 }] }]; },
+      exec: async (cmd, args) => (cmd === 'swarm' && args[0] === 'status' ? { code: 0, stdout: JSON.stringify(status(args[1])) } : { code: 1, stdout: '', stderr: '' }),
+      readTextFile: async () => JSON.stringify({ status: 'completed', value: 'v', report: 'Done.', failures: [], usage: { agents: 3 } }),
+    });
+    const pane = new Companion();
+    pane.init({}, fakeCx());
+    await settle();
+    assert.equal(Object.keys(pane.runs).length, n);
+    for (const k of Object.keys(calls)) calls[k] = 0;
+    const root = pane.render();
+    const older = byId(root, 'swarm-content').kids.find((block) => byId(block, `head-${ids[1]}`));
+    return { calls, entries: Object.keys(base).length, olderBlock: older.kids.length, headers: ids.filter((id) => byId(root, `head-${id}`)).length };
+  };
+  for (const n of [10, 300]) {
+    const { calls, entries, olderBlock, headers } = await look(n);
+    assert.equal(headers, n, `${n} runs: every run is drawn`);
+    assert.deepEqual({ shared: calls.shared, props: calls.props, panes: calls.panes, spaces: calls.spaces }, { shared: 1, props: 1, panes: 1, spaces: 1 }, `${n} runs: host reads in one render`);
+    assert.equal(calls.tab, entries, `${n} runs: the registry is scanned once`);
+    assert.equal(olderBlock, 1, `${n} runs: a folded finished run is its header only`);
+  }
+});
