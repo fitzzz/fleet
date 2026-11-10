@@ -3,7 +3,8 @@
 // kept by the swarm-bar mod), newest first, as a tree of phases and agents.
 // Click a run's header row to show or hide what is under it. Click an agent to peek at its live
 // terminal. Data: `swarm status <id> --json`, on the run's own machine, refreshed when the run's
-// folder changes, plus result.json once a run ends.
+// folder changes, plus result.json once a run ends. A finished run is looked at again only when it can
+// have changed (sync()), and each run below the top one is a Card, drawn again only when its look() changes (D61).
 // A run's key in the registry is its id here, <machine>/<id> for another machine's run.
 // Key commands (keys.json "swarm.<command>", or `herdr-app do swarm.<command>`):
 // stop, resume, rerun (send the run's request to its lead again), close, notice, agents (fold or unfold a finished
@@ -85,8 +86,6 @@ const HEADER_H = 32;
 const FULL_LINES = 400;
 const SUMMARY_WAIT_MS = 30 * 60000;
 const SUMMARY_AGAIN_MS = 5 * 60000;
-// A finished run is still looked at this often: `swarm resume` from anywhere makes it run again.
-const FINISHED_LOOK_S = 9;
 // readTextFile stops at 1 MiB and result.json has no bound. A bigger one is read on the run's machine by
 // this program, which prints it with its strings and lists cut until it fits in RESULT_FIT bytes.
 const RESULT_FIT = 512 * 1024;
@@ -163,8 +162,34 @@ function phaseTitles(s) {
 // " · " between the parts of a row, each in its own color.
 const dotted = (t, parts) => parts.filter(Boolean).flatMap((p, i) => (i ? [div().flex_none().text_color(t.dim).child("·"), p] : [p]));
 
+// A run's clock moves while it is live, and while it has no end to stop at.
+const ticking = (s) => !FINAL.has(s.status) || s.endedAt == null;
+
+// A run below the top one, as a retained view of its own (D61). herdr-app runs a view's render only when it is
+// notified, so the panel's own render mounts each Card as it last drew itself, and a tab of hundreds of finished
+// runs costs a render the runs that changed, not all of them. The panel notifies a Card in redraw().
+class Card extends View {
+  init(props) {
+    this.pane = props.pane;
+    this.id = props.id;
+  }
+
+  render() {
+    return this.pane.card(this.id);
+  }
+}
+
 export default class Companion extends View {
   init(_props, cx) {
+    // The panel's own context, kept for redraw(): it creates and notifies the Cards from tasks and handlers alike.
+    this.cx = cx;
+    // The Card of each run that has one, and the look() each Card last drew.
+    this.cards = {};
+    this.drawn = {};
+    // The registry's launch (swarm-bar's copy of the engine's startedAt) as each run's latest look began.
+    this.launchRead = {};
+    // Finished runs whose result.json could not be read (not one that is missing): read again on the next look.
+    this.unread = new Set();
     this.runs = {};
     this.results = {};
     this.watching = new Set();
@@ -192,24 +217,27 @@ export default class Companion extends View {
     // The pane's own height as laid out, in fit()'s terms, until this copy has asked for one.
     this.paneHeight = null;
     // New runs for this tab show within a second; live ones are followed by watch() and re-read every 3 s.
+    // Each second also draws again a Card whose look changed outside this pane (redraw()).
     this.ticks = 0;
-    // Finished runs are looked at every FINISHED_LOOK_S, to see one resumed from somewhere else.
     cx.timer.every(1000, (cx) => {
-      const tick = this.ticks++;
-      this.sync(cx, tick % 3 === 0, tick % FINISHED_LOOK_S === 0);
+      this.read();
+      this.sync(cx, this.ticks++ % 3 === 0);
+      this.redraw(false);
     });
+    this.read();
     this.sync(cx, true);
     cx.spawn(async (cx) => {
       for (;;) {
         this.command(await nextCommand(), cx);
-        cx.notify();
+        this.redraw();
       }
     });
   }
 
   // The tab's runs, newest first. A tab can hold hundreds of runs and herdr-app interrupts a render after
-  // 50 ms (measured, herdr-app 0.1.14), so the registry is read here, once per render, sync, resize or command,
-  // and never per run: shared() and props() are host calls, each handing back its whole value. machine() uses this one.
+  // 50 ms (measured, herdr-app 0.1.14), so the registry is read here, once per render, tick of the timer, resize or
+  // command, and never per run: shared() and props() are host calls, each handing back its whole value. machine(),
+  // look() and a Card's render use this one.
   ids() {
     const reg = (this.reg = shared("swarm.runs") ?? {});
     const tab = bare(props()?.tab);
@@ -242,32 +270,45 @@ export default class Companion extends View {
     return machine ? `${machine}/${terminal}` : terminal;
   }
 
-  sync(cx, all, finished) {
-    for (const id of this.ids()) {
-      if (!this.runs[id] || (all && (!FINAL.has(this.runs[id].status) || finished || this.awaiting(id)))) this.fetch(id, cx);
+  // A run not read yet is looked at every second. Every third second (all), so is a live run, and a finished
+  // run only while it can still change (Fitz, 2026-11-10: "it shouldnt check them constantly"): one that the
+  // registry shows on a launch its last look did not begin on, since a resume from anywhere is a new launch
+  // whose startedAt swarm-bar puts there (from `swarm ls`, on this computer and every machine with a space
+  // in the window), and one still awaiting() its result or its lead's summary.
+  sync(cx, all) {
+    for (const id of this.all) {
+      const s = this.runs[id];
+      if (!s || (all && (!FINAL.has(s.status) || this.reg[id].launch !== this.launchRead[id] || this.awaiting(id)))) this.fetch(id, cx);
     }
   }
 
   // A finished run is looked at again until its result is read and, when it has a lead, the lead's
-  // summary arrives: for up to SUMMARY_WAIT_MS after it ended.
+  // summary arrives: for up to SUMMARY_WAIT_MS after it ended. A result.json that is missing is not looked
+  // for again: the run's engine was lost before it wrote one, and only a new launch writes another.
   awaiting(id) {
     const s = this.runs[id];
-    if (!this.results[id]) return true;
+    if (this.results[id] === undefined || this.unread.has(id)) return true;
     // A lead may write it again: followed for the first 5 minutes even after one arrived.
     const since = Date.now() - (s.endedAt ?? 0);
     return Boolean(s.lead) && since < SUMMARY_WAIT_MS && (!s.summary || since < SUMMARY_AGAIN_MS);
   }
 
   fetch(id, cx) {
+    // The launch the registry showed as this look began. A look that fails is due again (sync()).
+    this.launchRead[id] = this.reg?.[id]?.launch;
     cx.spawn(async (cx) => {
       const r = await exec("swarm", ["status", bare(id), "--json"], { on: this.machine(id) }).catch(() => null);
-      if (r?.code !== 0) return;
+      if (r?.code !== 0) {
+        delete this.launchRead[id];
+        return;
+      }
       const s = JSON.parse(r.stdout);
       if (!this.store(id, s)) return;
-      if (FINAL.has(s.status) && !this.results[id]) {
+      this.cards[id] ??= this.cx.new(Card, { pane: this, id });
+      if (FINAL.has(s.status) && (this.results[id] === undefined || this.unread.has(id))) {
         const on = this.machine(id);
         const path = `${s.runDir}/result.json`;
-        // undefined: there is a file, but readTextFile could not give all of it.
+        // null: there is no file. undefined: there is one, but readTextFile could not give all of it.
         let parsed;
         try {
           const text = await readTextFile(path, { on });
@@ -277,21 +318,21 @@ export default class Companion extends View {
         if (parsed === undefined) {
           const small = await exec("node", ["-e", SHRINK, path], { on }).catch(() => null);
           try {
-            parsed = small?.code === 0 ? JSON.parse(small.stdout) : null;
-          } catch {
-            parsed = null;
-          }
+            if (small?.code === 0) parsed = JSON.parse(small.stdout);
+          } catch {}
         }
         // A resume reuses the run folder: a read that took long enough for a newer look to store the next
         // launch read the last one's file, and is dropped.
         if (this.runs[id]?.startedAt !== s.startedAt) return;
-        // An unreadable result is read again on the next look, never kept as null.
-        this.results[id] = parsed;
+        // A result that could not be read shows as not available yet and is read again on the next look.
+        this.results[id] = parsed ?? null;
+        if (parsed === undefined) this.unread.add(id);
+        else this.unread.delete(id);
       }
       // Stopping ends when the run ends; resuming when it runs again.
       if (this.busy[id] && s.status !== this.busy[id].from) delete this.busy[id];
       if (!this.watching.has(id) && !FINAL.has(s.status)) this.watch(id, s.runDir, cx);
-      cx.notify();
+      this.redraw();
     });
   }
 
@@ -325,7 +366,7 @@ export default class Companion extends View {
         }
         const r = await exec("swarm", ["status", bare(id), "--json"], { on }).catch(() => null);
         if (r?.code === 0) this.store(id, JSON.parse(r.stdout));
-        cx.notify();
+        this.redraw();
       }
       this.watching.delete(id);
       this.fetch(id, cx);
@@ -340,7 +381,7 @@ export default class Companion extends View {
     if (word) {
       if (this.busy[id]) return;
       this.busy[id] = { word, from: this.runs[id]?.status };
-      cx.notify();
+      this.redraw();
     }
     cx.spawn(async (cx) => {
       const r = await exec("swarm", args, { on: this.machine(id) }).catch((e) => ({ code: 1, stderr: String(e) }));
@@ -629,7 +670,7 @@ export default class Companion extends View {
           if (!shown === waiting.length > 0) delete open[a.index];
           else open[a.index] = !shown;
           this.helpersOpen[id] = open;
-          cx.notify();
+          this.redraw();
         })
         .child(div().flex_none().text_color(t.dim).child(`+${helpers.length} helper${helpers.length === 1 ? "" : "s"}`))
         .children(shown ? [] : waiting.flatMap((w) => [div().flex_none().text_color(t.dim).child("·"), div().flex_none().text_color(w.color).child(`${w.n} ${w.word}`)]))
@@ -690,9 +731,9 @@ export default class Companion extends View {
           .px(10)
           .gap(8)
           .items_center()
-          .when(rows.length > 0, (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)).on_click((_e, cx) => {
+          .when(rows.length > 0, (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)).on_click(() => {
             this.phaseOpen[id] = { ...this.phaseOpen[id], [title]: !open };
-            cx.notify();
+            this.redraw();
           }))
           .child(h_flex().flex_none().gap(MARK_GAP).items_center()
             .child(div().w(MARK_W).flex_none().flex().justify_center().items_center().text_color(state === "done" ? t.done : state === "running" ? t.working : t.dim)
@@ -744,7 +785,7 @@ export default class Companion extends View {
       .items_center()
       .cursor_pointer()
       .hover((st) => st.bg(t.hover))
-      .on_click((_e, cx) => {
+      .on_click(() => {
         this.opened[id] = !open;
         // A finished run opens with everything showing (Fitz, 2026-11-09): its agents and every phase,
         // each of which a click on its row still folds. A live run's settled phases keep folding by themselves.
@@ -752,17 +793,17 @@ export default class Companion extends View {
           this.folded[id] = false;
           this.phaseOpen[id] = Object.fromEntries(phaseTitles(s).map((title) => [title, true]));
         }
-        cx.notify();
+        this.redraw();
       })
       .child(h_flex().flex_1().min_w(0).gap(MARK_GAP).items_center()
         .child(div().w(MARK_W).flex_none().flex().justify_center().items_center().text_color(color).child(s.status === "running" ? spinner(color, 11) : s.status === "completed" ? this.tick() : s.status === "failed" ? "✗" : "■"))
         .child(h_flex().flex_1().min_w(0).gap(6).items_center().overflow_hidden().children(dotted(t, parts))))
       .when(c.blocked > 0, (el) => el.child(div().flex_none().px(8).h(20 * this.k).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(11.5 * this.k).font_semibold().text_color(t.blocked).child(`${c.blocked} needs you`)))
-      .when(Boolean(s.notice), (el) => el.child(this.button(t, `notice-${id}`, this.noticeShown(id) ? "Hide Diagnostics" : "Diagnostics", null, (cx) => { this.noticeOpen[id] = !this.noticeShown(id); cx.notify(); })))
+      .when(Boolean(s.notice), (el) => el.child(this.button(t, `notice-${id}`, this.noticeShown(id) ? "Hide Diagnostics" : "Diagnostics", null, () => { this.noticeOpen[id] = !this.noticeShown(id); this.redraw(); })))
       .when(!final && !busy, (el) => el.child(this.button(t, `stop-${id}`, "■ Stop", ROYAL_RED, (cx) => this.swarm(id, ["stop", bare(id)], "stopping", cx))))
       // A failed run resumes as a stopped one does: from its cached agents, with the failed ones run again.
       .when((s.status === "killed" || s.status === "failed") && !busy, (el) => el.child(this.button(t, `resume-${id}`, "▶ Resume", t.foreground, (cx) => this.swarm(id, ["resume", bare(id)], "resuming", cx))))
-      .when(final, (el) => el.child(this.button(t, `agents-${id}`, agentsShown ? "Agents ▾" : "Agents ▸", null, (cx) => { this.toggleAgents(id); cx.notify(); })))
+      .when(final, (el) => el.child(this.button(t, `agents-${id}`, agentsShown ? "Agents ▾" : "Agents ▸", null, () => { this.toggleAgents(id); this.redraw(); })))
       // The person's request typed into the lead again, /swarm or $swarm as the lead's CLI takes it, for the lead
       // to write and run a fresh workflow (Fitz, 2026-11-09). `swarm rerun` refuses a lead back at a shell.
       .when(final && !busy && Boolean(s.request) && Boolean(s.lead), (el) => el.child(this.button(t, `rerun-${id}`, "Re-run", null, (cx) => this.swarm(id, ["rerun", bare(id)], "re-running", cx))))
@@ -787,7 +828,7 @@ export default class Companion extends View {
       .bg(t.surface)
       .child(h_flex().items_center().gap(8)
         .child(div().flex_1().min_w(0).text_color(t.dim).child(this.statusLine(s, r)))
-        .when(r?.value !== null && r?.value !== undefined, (el) => el.child(this.button(t, `view-${id}`, open ? "JSON ▾" : "JSON ▸", null, (cx) => { this.viewing[id] = !open; cx.notify(); }))))
+        .when(r?.value !== null && r?.value !== undefined, (el) => el.child(this.button(t, `view-${id}`, open ? "JSON ▾" : "JSON ▸", null, () => { this.viewing[id] = !open; this.redraw(); }))))
       .children(this.prose(id, s, r).map((text) => div().text_color(t.foreground).child(text)));
     if (!open || r?.value === null || r?.value === undefined) return card;
     const full = (typeof r.value === "string" ? r.value : JSON.stringify(r.value, null, 2)) ?? "null";
@@ -863,16 +904,58 @@ export default class Companion extends View {
         .child(div().w(MARK_W).flex_none().child("»")).child(div().flex_1().min_w(0).truncate().child(lastLog.message))));
   }
 
+  // Everything a run's rows ask of the host, read once for a render or a tick of the timer (see ids()): the tab's
+  // runs (all) and those read so far (order), the screen for place(), the theme and the text size. A Card's render
+  // and redraw() use these as last read.
+  read() {
+    this.all = this.ids();
+    this.order = this.all.filter((id) => this.runs[id]);
+    this.newest = this.order[0];
+    this.screen = { panes: panes(), spaces: spaces() };
+    this.t = theme();
+    this.themeKey = JSON.stringify(this.t);
+    this.fontPx = settings().font_size ?? DESIGN_PX;
+    this.k = this.fontPx / DESIGN_PX;
+  }
+
+  // Everything a Card shows, as values compared with ===: the run as last read and its result, a command's word,
+  // what was opened or folded by hand (each replaced, never changed in place, when it changes), who started it
+  // and where its lead is now, the theme and the text size. Its clock is not here: see ticking().
+  look(id) {
+    const s = this.runs[id];
+    return [s, this.results[id], this.busy[id], this.opened[id], this.folded[id], this.phaseOpen[id], this.helpersOpen[id],
+      this.viewing[id], this.noticeOpen[id], this.reg[id]?.by, s.lead && this.place(id, s.lead, this.screen), this.themeKey, this.k];
+  }
+
+  // In place of cx.notify(), after anything a run shows may have changed (D61): each Card whose look() differs
+  // from the one it last drew is drawn again, as is a ticking run's on every redraw (its clock, as when every
+  // render drew every run), then the panel, which reads the host afresh. The 1 s timer, after its read(), passes
+  // panel false: then only Cards whose look changed outside this pane, such as the lead's pane moving to another
+  // tab, the registry, the theme or the text size. fetch() makes a run's Card when it first reads the run; the
+  // top run's goes unused while it is the top one (the panel draws that run, so its header stays put), and a
+  // dismissed run keeps its Card, unmounted, for a resume to bring back.
+  redraw(panel = true) {
+    for (const [id, card] of Object.entries(this.cards)) {
+      const was = this.drawn[id];
+      if ((panel && ticking(this.runs[id])) || !was || this.look(id).some((v, i) => v !== was[i])) this.cx.notify(card);
+    }
+    if (panel) this.cx.notify();
+  }
+
+  // A run below the top one, as its Card draws it: its header row and what is under it.
+  card(id) {
+    const t = this.t;
+    const s = this.runs[id];
+    this.drawn[id] = this.look(id);
+    const body = this.body(t, id, s);
+    return v_flex().border_b(1).border_color(t.border)
+      .child(div().border_b(1).border_color(t.border).child(this.header(t, id, s, this.reg[id], this.screen)))
+      .when(Boolean(body), (el) => el.child(body));
+  }
+
   render() {
-    const t = theme();
-    // Everything a run's rows ask of the registry and the screen, read once here (see ids()).
-    const all = this.ids();
-    const reg = this.reg;
-    const screen = { panes: panes(), spaces: spaces() };
-    const ids = all.filter((id) => this.runs[id]);
-    this.newest = ids[0];
-    const fontPx = settings().font_size ?? DESIGN_PX;
-    this.k = fontPx / DESIGN_PX;
+    this.read();
+    const { t, reg, screen, all, order: ids, fontPx } = this;
     // The top run's header stays put above the scrolling area; gpui-kit has no sticky positioning, so a
     // later run's header scrolls with its run.
     const [top, ...rest] = ids;
@@ -903,12 +986,7 @@ export default class Companion extends View {
               .on_size_change((size, cx) => this.fit(size.height + (top ? HEADER_H * this.k + 1 : 0), cx))
               .when(ids.length === 0, (el) => el.child(div().p(12).text_color(t.dim).child(all.length ? "Reading the run…" : "No workflow runs belong to this tab any more.")))
               .when(Boolean(top), (el) => el.child(v_flex().border_b(1).border_color(t.border).when(Boolean(topBody), (b) => b.child(topBody))))
-              .children(rest.map((id) => {
-                const body = this.body(t, id, this.runs[id]);
-                return v_flex().border_b(1).border_color(t.border)
-                  .child(div().border_b(1).border_color(t.border).child(this.header(t, id, this.runs[id], reg[id], screen)))
-                  .when(Boolean(body), (el) => el.child(body));
-              })),
+              .children(rest.map((id) => this.cards[id])),
           ),
       );
   }

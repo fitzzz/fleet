@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 register('./companion-hooks.mjs', import.meta.url);
-const { texts, byId, click } = await import('./companion-stub.mjs');
+const { texts, byId, click, retained, made } = await import('./companion-stub.mjs');
 const { default: Companion } = await import('../ui/companion/mods/swarm/main.js');
 const { default: SwarmBar } = await import('../ui/companion/mods/swarm-bar/main.js');
 
@@ -45,8 +45,13 @@ function stubHerdr(over) {
   };
 }
 
+// The app's cx: cx.new makes a retained view (companion-stub.mjs), and cx.notify(entity) has it build its
+// description again; cx.notify() alone is the next render, which a test calls itself.
 function fakeCx() {
-  const cx = { ticks: [], timer: { every: (_ms, f) => cx.ticks.push(f) }, spawn: (f) => f(cx), sleep: never, notify() {}, stop_propagation() {} };
+  const cx = {
+    ticks: [], timer: { every: (_ms, f) => cx.ticks.push(f) }, spawn: (f) => f(cx), sleep: never, stop_propagation() {},
+    new: (Class, props) => retained(Class, props, cx), notify: (entity) => entity?.invalidate(),
+  };
   cx.tick = (n) => { for (let i = 0; i < n; i++) for (const f of cx.ticks) f(cx); };
   return cx;
 }
@@ -56,12 +61,15 @@ const runStatus = (over) => ({
   runDir: '/runs/r1', counts: { done: 1 }, phases: [], agents: [], logs: [], ...over,
 });
 
+// reg is the registry, which a test changes as swarm-bar would: resumed(startedAt) is a resume seen by `swarm ls`.
 function companionFor(stub) {
-  const settle = stubHerdr({ shared: () => ({ r1: { tab: 't1', startedAt: 100 } }), props: () => ({ tab: 't1' }), ...stub });
+  const reg = { r1: { tab: 't1', startedAt: 100, launch: 100 } };
+  const settle = stubHerdr({ shared: () => reg, props: () => ({ tab: 't1' }), ...stub });
   const cx = fakeCx();
   const pane = new Companion();
   pane.init({}, cx);
-  return { pane, cx, settle, shown: () => texts(pane.render()).join('\n') };
+  const resumed = (startedAt) => { reg.r1 = { ...reg.r1, startedAt, launch: startedAt }; };
+  return { pane, cx, settle, reg, resumed, shown: () => texts(pane.render()).join('\n') };
 }
 
 const statusExec = (get) => async (cmd, args) => (cmd === 'swarm' && args[0] === 'status' ? { code: 0, stdout: JSON.stringify(get()) } : { code: 1, stdout: '', stderr: '' });
@@ -70,11 +78,12 @@ const statusExec = (get) => async (cmd, args) => (cmd === 'swarm' && args[0] ===
 test('companion: a run resumed elsewhere that ends between two looks shows its new outcome', async () => {
   let status = runStatus();
   let result = { status: 'completed', value: 'one', report: 'First launch report.', failures: [], usage: { agents: 1 } };
-  const { cx, settle, shown } = companionFor({ exec: statusExec(() => status), readTextFile: async () => JSON.stringify(result) });
+  const { cx, settle, shown, resumed } = companionFor({ exec: statusExec(() => status), readTextFile: async () => JSON.stringify(result) });
   await settle();
   assert.match(shown(), /First launch report\./);
   // `swarm resume r1` from a terminal: a new engine, a new startedAt, a new result.json.
   status = runStatus({ startedAt: 300, endedAt: 400 });
+  resumed(300);
   result = { ...result, value: 'two', report: 'Second launch report.' };
   for (let i = 0; i < 12; i++) {
     cx.tick(1);
@@ -87,9 +96,10 @@ test('companion: a run resumed elsewhere that ends between two looks shows its n
 test('companion: a run seen running again drops the old result and reads the new one when it ends', async () => {
   let status = runStatus();
   let result = { status: 'completed', value: 'one', report: 'First launch report.', failures: [], usage: { agents: 1 } };
-  const { pane, cx, settle, shown } = companionFor({ exec: statusExec(() => status), readTextFile: async () => JSON.stringify(result) });
+  const { pane, cx, settle, shown, resumed } = companionFor({ exec: statusExec(() => status), readTextFile: async () => JSON.stringify(result) });
   await settle();
   status = runStatus({ status: 'running', startedAt: 300, endedAt: null });
+  resumed(300);
   result = null;
   for (let i = 0; i < 12; i++) {
     cx.tick(1);
@@ -142,7 +152,7 @@ test('companion: a slow status of the last launch that answers after the resumed
   let release;
   let looks = 0;
   const result = { status: 'completed', value: 'one', report: 'Launch report.', failures: [], usage: { agents: 1 } };
-  const { cx, shown } = companionFor({
+  const { cx, shown, resumed } = companionFor({
     exec: async (cmd, args) => {
       if (cmd !== 'swarm' || args[0] !== 'status') return { code: 1, stdout: '', stderr: '' };
       // The second look hangs and then answers with what it saw: the first launch.
@@ -152,12 +162,14 @@ test('companion: a slow status of the last launch that answers after the resumed
     readTextFile: async () => JSON.stringify(result),
   });
   await pause();
-  // A finished run with no lead is looked at again only on the FINISHED_LOOK_S tick.
-  for (let i = 0; i < 9; i++) cx.tick(1);
+  // A finished run with no lead is looked at again only for a launch it has not read: two resumes in a row.
+  resumed(200);
+  for (let i = 0; i < 3; i++) cx.tick(1);
   await pause();
   assert.ok(release, 'the second look is hanging');
   status = runStatus({ startedAt: 300, endedAt: 1400 });
-  for (let i = 0; i < 9; i++) cx.tick(1);
+  resumed(300);
+  for (let i = 0; i < 3; i++) cx.tick(1);
   await pause();
   assert.match(shown(), /Done in 1s/);
   release();
@@ -774,8 +786,9 @@ test('companion: one render reads the registry once and scans it once, for 10 ru
     assert.equal(Object.keys(pane.runs).length, n);
     for (const k of Object.keys(calls)) calls[k] = 0;
     const root = pane.render();
+    // An older run is its Card (D61): the block is what the Card draws.
     const older = byId(root, 'swarm-content').kids.find((block) => byId(block, `head-${ids[1]}`));
-    return { calls, entries: Object.keys(base).length, olderBlock: older.kids.length, headers: ids.filter((id) => byId(root, `head-${id}`)).length };
+    return { calls, entries: Object.keys(base).length, olderBlock: (older.retained ? older.kids[0] : older).kids.length, headers: ids.filter((id) => byId(root, `head-${id}`)).length };
   };
   for (const n of [10, 300]) {
     const { calls, entries, olderBlock, headers } = await look(n);
@@ -784,4 +797,126 @@ test('companion: one render reads the registry once and scans it once, for 10 ru
     assert.equal(calls.tab, entries, `${n} runs: the registry is scanned once`);
     assert.equal(olderBlock, 1, `${n} runs: a folded finished run is its header only`);
   }
+});
+
+// Fitz, 2026-11-10, on a panel of hundreds of runs: "i dont want it too out of date, and i dont want it to be too short
+// that it still lags". Each run below the top one is a Card (D61), whose description herdr-app keeps until the panel
+// notifies it, and the panel notifies only a Card whose look changed. So after the live run moves, what is built (the
+// panel's render, and the Cards drawn again) is the same for 300 finished runs as for 10; a click on an older run
+// draws that run's Card again and no other. Counted, not timed. On the old panel every render built every run.
+test('companion: the work a render does for unchanged finished runs does not grow with them; a run that changes is drawn again', async () => {
+  const look = async (n) => {
+    const ids = ['wf_live', ...Array.from({ length: n }, (_, i) => `wf_${String(i).padStart(4, '0')}`)];
+    const reg = Object.fromEntries(ids.map((id, i) => [id, { tab: 't1', startedAt: 1e6 - i, launch: 1e6 - i, by: 'lead' }]));
+    let step = 0;
+    const agent = (state) => ({ index: 0, label: 'impl-0', phase: 'Build', state, runner: 'claude', runnerKind: 'claude', model: 'claude-opus-5-5', effort: 'high', startedAt: 1, endedAt: state === 'working' ? null : 2, terminal: 't5', statusMsg: `step ${step}` });
+    const status = (id) => (id === 'wf_live'
+      ? runStatus({ runId: id, name: id, status: 'running', startedAt: reg[id].startedAt, endedAt: null, runDir: `/runs/${id}`, counts: { running: 1 }, phases: [{ title: 'Build', state: 'running' }], agents: [agent('working')], logs: [{ message: `step ${step}` }] })
+      : runStatus({ runId: id, name: id, startedAt: reg[id].startedAt, endedAt: reg[id].startedAt + 60000, runDir: `/runs/${id}`, counts: { done: 1 }, phases: [{ title: 'Build', state: 'done' }], agents: [agent('returned')] }));
+    const settle = stubHerdr({
+      shared: () => reg, props: () => ({ tab: 't1' }),
+      exec: async (cmd, args) => (cmd === 'swarm' && args[0] === 'status' ? { code: 0, stdout: JSON.stringify(status(args[1])) } : { code: 1, stdout: '', stderr: '' }),
+      readTextFile: async () => JSON.stringify({ status: 'completed', value: 'v', report: 'Done.', failures: [], usage: { agents: 1 } }),
+    });
+    const cx = fakeCx();
+    const pane = new Companion();
+    pane.init({}, cx);
+    await settle();
+    // The first frame: every Card draws itself.
+    texts(pane.render());
+    const cardRenders = () => Object.values(pane.cards ?? {}).reduce((sum, c) => sum + c.renders, 0);
+    const from = { elements: made.elements, cards: cardRenders() };
+    // The live run's 3 s look sees it move.
+    step = 1;
+    cx.tick(3);
+    await settle();
+    const root = pane.render();
+    const shown = texts(root).join('\n');
+    const moved = { elements: made.elements - from.elements, cards: cardRenders() - from.cards };
+    const headers = ids.filter((id) => byId(root, `head-${id}`)).length;
+    // A click on the oldest run's header row opens it: its Card alone draws again.
+    const clickedFrom = cardRenders();
+    click(pane.render(), `head-${ids.at(-1)}`, cx);
+    const opened = texts(pane.render()).join('\n');
+    return { moved, headers, shown, clicked: cardRenders() - clickedFrom, opened };
+  };
+  const small = await look(10);
+  const big = await look(300);
+  assert.deepEqual(big.moved, small.moved, 'what the live run\'s move builds does not grow with finished runs');
+  for (const [n, r] of [[10, small], [300, big]]) {
+    assert.equal(r.headers, n + 1, `${n} finished runs: every run is drawn`);
+    assert.match(r.shown, /step 1/, `${n} finished runs: the live run shows its move`);
+    assert.equal(r.clicked, 1, `${n} finished runs: a click draws its own run's Card again, and no other`);
+    assert.match(r.opened, /Done\./, `${n} finished runs: the opened run shows its result`);
+  }
+  assert.equal(big.moved.cards, 0, 'no finished run\'s Card is drawn again');
+});
+
+// Fitz, 2026-11-10: "if theyre finished, why does it check them? ... i dont want finished runs removed from the panel but
+// it shouldnt check them constantly". The old panel ran `swarm status` for every finished run in the tab every 9 s, to see
+// a resume from elsewhere. A resume is a new launch, which swarm-bar puts in the registry (`launch`, from `swarm ls`), so
+// a finished run is looked at again for a launch its last look did not begin on, for a result not read yet, or for its
+// lead's summary while one is due; otherwise never. A missing result.json (an engine lost before it wrote one) is not
+// looked for again; one that could not be read is.
+test('companion: a finished run is not looked at again on later ticks, and is when the registry shows a new launch', async () => {
+  const reg = {
+    done: { tab: 't1', startedAt: 400, launch: 400 },
+    lost: { tab: 't1', startedAt: 300, launch: 300 },
+    summed: { tab: 't1', startedAt: 200, launch: 200 },
+    unread: { tab: 't1', startedAt: 100, launch: 100 },
+  };
+  const status = {
+    done: runStatus({ runId: 'done', name: 'done', startedAt: 400, endedAt: 500, runDir: '/runs/done' }),
+    lost: runStatus({ runId: 'lost', name: 'lost', status: 'killed', error: 'the engine died without writing an outcome', startedAt: 300, endedAt: 350, runDir: '/runs/lost' }),
+    // A lead's run whose summary came an hour ago.
+    summed: runStatus({ runId: 'summed', name: 'summed', lead: 't7', summary: 'All fixed.', startedAt: 200, endedAt: Date.now() - 3600000, runDir: '/runs/summed' }),
+    unread: runStatus({ runId: 'unread', name: 'unread', startedAt: 100, endedAt: 150, runDir: '/runs/unread' }),
+  };
+  const looks = { done: 0, lost: 0, summed: 0, unread: 0 };
+  let unreadable = true;
+  const settle = stubHerdr({
+    shared: () => reg, props: () => ({ tab: 't1' }),
+    exec: async (cmd, args) => {
+      if (cmd !== 'swarm' || args[0] !== 'status') return { code: 1, stdout: '', stderr: 'no node there' };
+      looks[args[1]]++;
+      return { code: 0, stdout: JSON.stringify(status[args[1]]) };
+    },
+    readTextFile: async (path) => {
+      if (path === '/runs/lost/result.json') return null;
+      if (path === '/runs/unread/result.json' && unreadable) throw new Error('the machine did not answer');
+      return JSON.stringify({ status: 'completed', value: 'v', report: `${path.split('/')[2]} report.`, failures: [], usage: { agents: 1 } });
+    },
+  });
+  const cx = fakeCx();
+  const pane = new Companion();
+  pane.init({}, cx);
+  await settle();
+  assert.deepEqual(looks, { done: 1, lost: 1, summed: 1, unread: 1 });
+  // A result that could not be read is read again on the next 3 s look, until it is read.
+  cx.tick(1);
+  await settle();
+  assert.equal(looks.unread, 2);
+  unreadable = false;
+  cx.tick(3);
+  await settle();
+  assert.equal(looks.unread, 3);
+  assert.equal(pane.results.unread.report, 'unread report.');
+  for (const k of Object.keys(looks)) looks[k] = 0;
+  for (let i = 0; i < 30; i++) {
+    cx.tick(1);
+    await settle();
+  }
+  assert.deepEqual(looks, { done: 0, lost: 0, summed: 0, unread: 0 }, 'no finished run is looked at again in 30 s');
+  // `swarm resume done` from a terminal: swarm-bar sees its new startedAt in `swarm ls` and puts it in the registry.
+  status.done = runStatus({ runId: 'done', name: 'done', startedAt: 900, endedAt: 950, runDir: '/runs/done' });
+  reg.done = { ...reg.done, startedAt: 900, launch: 900 };
+  for (let i = 0; i < 3; i++) {
+    cx.tick(1);
+    await settle();
+  }
+  assert.deepEqual(looks, { done: 1, lost: 0, summed: 0, unread: 0 }, 'the resumed run is looked at once, and no other');
+  const root = pane.render();
+  for (const id of Object.keys(reg)) assert.ok(byId(root, `head-${id}`), `${id} stays in the panel`);
+  click(root, 'head-lost', cx);
+  assert.match(texts(pane.render()).join('\n'), /This run stopped because its engine was lost/);
 });
