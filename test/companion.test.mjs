@@ -920,3 +920,16 @@ test('companion: a finished run is not looked at again on later ticks, and is wh
   click(root, 'head-lost', cx);
   assert.match(texts(pane.render()).join('\n'), /This run stopped because its engine was lost/);
 });
+
+// The finished run's status line says when it ended, in this computer's time (Fitz, 2026-11-10).
+test('companion: a finished run says when it ended: "Done in 1h 40m 33s · Tuesday, Nov 10th at 9:15am · 12 agents"', async () => {
+  const year = new Date().getFullYear();
+  const endedAt = new Date(year, 10, 10, 9, 15).getTime();
+  const day = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date(endedAt).getDay()];
+  const agents = Array.from({ length: 12 }, (_, i) => ({ index: i, label: `a${i}`, phase: 'Build', state: 'done', runner: 'claude', runnerKind: 'claude', model: 'claude-opus-5-5', effort: 'medium', depth: 1 }));
+  const status = runStatus({ startedAt: endedAt - 6033000, endedAt, counts: { done: 12 }, agents });
+  const { pane, settle } = companionFor({ exec: statusExec(() => status) });
+  await settle();
+  const all = texts(pane.render()).join(' ');
+  assert.ok(all.includes(`Done in 1h 40m 33s · ${day}, Nov 10th at 9:15am · 12 agents`), all);
+});

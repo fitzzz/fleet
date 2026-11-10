@@ -111,6 +111,18 @@ const ago = (ms) => {
   if (s < 3600) return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`;
   return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}m ${String(s % 60).padStart(2, "0")}s`;
 };
+// When a run ended, in this computer's time: "Tuesday, Nov 10th at 9:15am" (Fitz, 2026-11-10). The year only when it is
+// not this one (inferred).
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const endedText = (ms) => {
+  const d = new Date(ms);
+  const day = d.getDate();
+  const nth = day % 100 >= 11 && day % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][day % 10] ?? "th";
+  const year = d.getFullYear() === new Date().getFullYear() ? "" : ` ${d.getFullYear()}`;
+  const time = `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")}${d.getHours() < 12 ? "am" : "pm"}`;
+  return `${DAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${day}${nth}${year} at ${time}`;
+};
 // Tokens in short (D51): 940, 8.4k, 154k, 36.12M; millions always with two decimals (Fitz, 2026-11-10). Claude Code's
 // count: each agent's latest context plus its output.
 const short = (n, unit, size) => `${(n / size).toFixed(n < 10 * size ? 1 : 0).replace(/\.0$/, "")}${unit}`;
@@ -854,6 +866,7 @@ export default class Companion extends View {
     const some = (n, word) => (n ? `${n} ${word}` : null);
     return [
       lead,
+      s.endedAt ? endedText(s.endedAt) : null,
       `${agents} agent${agents === 1 ? "" : "s"}`,
       some(u.failed ?? c.failed, "failed"),
       some(u.skipped ?? c.skipped, "skipped"),
