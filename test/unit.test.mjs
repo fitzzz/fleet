@@ -1521,6 +1521,37 @@ test('findCodexRollout: of two rollouts open in one process, the earliest is the
   }
 });
 
+test('findCodexRollout: a rollout begun before this start is not the agent\'s, however early its name; a resume takes its own thread', () => {
+  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'rollouts-'));
+  const meta = (id, at) => `${JSON.stringify({ timestamp: at, type: 'session_meta', payload: { id, timestamp: at } })}\n`;
+  const oldPath = join(dir, 'rollout-2026-10-15T11-37-58-01a14036-8a8a-77f1-b648-521cab3316cc.jsonl');
+  const newPath = join(dir, 'rollout-2026-11-09T19-59-21-01a1c2f7-7b2f-7c11-8ae6-12e028c4f02d.jsonl');
+  writeFileSync(oldPath, meta('01a14036-8a8a-77f1-b648-521cab3316cc', '2026-10-15T16:37:58.000Z'));
+  writeFileSync(newPath, meta('01a1c2f7-7b2f-7c11-8ae6-12e028c4f02d', '2026-11-10T00:59:21.000Z'));
+  const fds = [openSync(oldPath, 'r'), openSync(newPath, 'r')];
+  try {
+    const since = Date.parse('2026-11-10T00:59:20.000Z');
+    assert.match(findCodexRollout(process.pid, { since }), /01a1c2f7/);
+    assert.equal(findCodexRollout(process.pid, { since: Date.parse('2026-11-10T02:00:00.000Z') }), null);
+    assert.match(findCodexRollout(process.pid, { thread: '01a14036-8a8a-77f1-b648-521cab3316cc', since }), /01a14036/);
+    assert.equal(findCodexRollout(process.pid, { thread: '01a1ffff-0000-0000-0000-000000000000' }), null);
+  } finally {
+    for (const fd of fds) closeSync(fd);
+  }
+});
+
+test('TranscriptWatch: a file bigger than one read is read over several looks, never as one string', () => {
+  const { path, add } = transcriptFile();
+  const filler = `${JSON.stringify({ type: 'event_msg', payload: { type: 'agent_message', message: 'x'.repeat(1000) } })}\n`;
+  writeFileSync(path, filler.repeat(Math.ceil((33 * 1024 * 1024) / filler.length)));
+  add({ type: 'event_msg', payload: { type: 'token_count', info: { total_token_usage: { output_tokens: 7 }, last_token_usage: { total_tokens: 9 } } } });
+  const watch = new TranscriptWatch('codex', path);
+  let looks = 0;
+  while (watch.read()) looks++;
+  assert.ok(looks >= 2, `read in ${looks} looks`);
+  assert.equal(watch.outputTokens, 7);
+});
+
 test('a Claude agent has no way to ask a person, since nobody is watching it', () => {
   const resolved = resolveProfile({ profile: 'opus' }, config);
   const argv = buildRunnerArgv(resolved, {}, config, { swarm: '/x', runDir: '/r', prompt: 'p' });

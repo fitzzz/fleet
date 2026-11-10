@@ -1426,7 +1426,8 @@ export class Fleet {
       const { terminal, watch } = rec;
       rec.locating = hcJson(['get', terminal], { limitMs: CONTROL_LIMIT_MS }).then((record) => {
         // Core fills in foreground a moment after the start, and it can be a child later on.
-        const path = findCodexRollout(record.foreground?.pid) ?? findCodexRollout(record.pid);
+        const mine = { thread: rec.spawnThread ?? null, since: rec.spawnedAt ?? null };
+        const path = findCodexRollout(record.foreground?.pid, mine) ?? findCodexRollout(record.pid, mine);
         if (!path || rec.terminal !== terminal || !codexThreadId(path)) return;
         rec.located = true;
         rec.conversation = { id: codexThreadId(path), path };
@@ -1557,6 +1558,9 @@ export class Fleet {
     const native = buildRunnerArgv(rec.resolved, rec.opts, this.config, {
       runDir: this.runDir, agentDir: dir, cwd, mcpServers, prompt, sessionId: known ? null : rec.sessionId, resumeId: known?.id ?? null, helpers: Boolean(canHelp(rec)),
     });
+    // Which Codex rollout is this start's own: the thread it resumes, or one begun from now on (see #locate).
+    rec.spawnThread = known?.id ?? null;
+    rec.spawnedAt = Date.now();
     const runnerArgv = account ? accountArgv(this.run.agentAccountsPath, rec.provider, account, native) : native;
     const base = terminalName(rec.row.label, `agent-${rec.index}`);
     let name = base;

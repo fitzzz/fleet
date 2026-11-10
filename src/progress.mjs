@@ -23,8 +23,31 @@ export function findClaudeTranscript(projectsDir, sessionId) {
   return null;
 }
 
-// Subagent threads share the process, and their rollouts start later, so the earliest name is the agent's own.
-export function findCodexRollout(pid) {
+// The rollout that is this agent's own conversation, among those its process has open. Codex can hold other
+// rollouts open too (seen: a 770 MB one from another conversation, 25 days old, read as the agent's and crashing
+// the run), so a resume names the thread it carries on, and a new conversation must have begun at this start or
+// after: its first row, session_meta, says when. Of those, the earliest, since subagent threads start later.
+const ROLLOUT_HEAD = 64 * 1024;
+const READ_CHUNK = 32 * 1024 * 1024;
+const START_SLACK_MS = 60000;
+function rolloutStart(path) {
+  try {
+    const fd = openSync(path, 'r');
+    try {
+      const head = Buffer.alloc(ROLLOUT_HEAD);
+      const n = readSync(fd, head, 0, head.length, 0);
+      const line = head.subarray(0, n).toString('utf8').split('\n')[0];
+      const row = JSON.parse(line);
+      return Date.parse(row?.payload?.timestamp ?? row?.timestamp) || null;
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    return null;
+  }
+}
+
+export function findCodexRollout(pid, { thread = null, since = null } = {}) {
   if (!pid) return null;
   let fds;
   try {
@@ -32,14 +55,16 @@ export function findCodexRollout(pid) {
   } catch {
     return null;
   }
-  const open = [];
+  const open = new Set();
   for (const fd of fds) {
     try {
       const target = readlinkSync(`/proc/${pid}/fd/${fd}`);
-      if (/\/rollout-[^/]*\.jsonl$/.test(target)) open.push(target);
+      if (/\/rollout-[^/]*\.jsonl$/.test(target)) open.add(target);
     } catch {}
   }
-  return open.sort()[0] ?? null;
+  if (thread) return [...open].find((path) => codexThreadId(path) === thread) ?? null;
+  const own = since === null ? [...open] : [...open].filter((path) => (rolloutStart(path) ?? -Infinity) >= since - START_SLACK_MS);
+  return own.sort()[0] ?? null;
 }
 
 export const codexThreadId = (path) => /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/.exec(path)?.[1] ?? null;
@@ -239,7 +264,8 @@ export class TranscriptWatch {
       this.#parsed = size;
       return true;
     }
-    const bytes = Buffer.alloc(size - this.#parsed);
+    // At most READ_CHUNK a look, so a huge file is read over several looks and never as one string.
+    const bytes = Buffer.alloc(Math.min(size - this.#parsed, READ_CHUNK));
     try {
       const fd = openSync(this.path, 'r');
       try {
@@ -251,9 +277,11 @@ export class TranscriptWatch {
       // Trouble with one agent's file is that agent's: it shows as no growth, and is tried again.
       return false;
     }
-    this.#seen = size;
-    const end = bytes.lastIndexOf(0x0a) + 1;
+    // A line longer than a whole chunk is skipped, not waited for.
+    const end = bytes.lastIndexOf(0x0a) + 1 || (bytes.length === READ_CHUNK ? READ_CHUNK : 0);
     this.#parsed += end;
+    // Not all read: the next look carries on at once, so the file counts as changed until it is done.
+    this.#seen = this.#parsed < size ? -1 : size;
     for (const line of bytes.subarray(0, end).toString('utf8').split('\n')) {
       if (!line) continue;
       let row;
