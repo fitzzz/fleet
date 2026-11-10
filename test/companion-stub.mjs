@@ -29,7 +29,41 @@ export const closeOverlay = h('closeOverlay');
 
 export class View {}
 
+// How many elements have been built, for tests that count a render's work.
+export const made = { elements: 0 };
+
+// A retained nested view, as gpui-kit's cx.new makes one: init runs once, and render runs again only after
+// cx.notify(entity) or set_props(). Every draw in between shows the description it last built. It is a node
+// whose one child is that description, so texts(), byId() and click() reach inside it; renders counts its renders.
+export function retained(Class, props, cx) {
+  const view = new Class(props);
+  view.init?.(props, cx);
+  let drawn = null;
+  let stale = true;
+  return {
+    retained: true,
+    renders: 0,
+    get kids() {
+      if (stale) {
+        drawn = view.render(cx);
+        stale = false;
+        this.renders++;
+      }
+      return [drawn];
+    },
+    invalidate() {
+      stale = true;
+    },
+    set_props(p) {
+      view.update?.(p);
+      stale = true;
+    },
+    release: () => true,
+  };
+}
+
 function element(tag) {
+  made.elements++;
   const node = { tag, kids: [], elementId: null, onClick: null, textSize: null, textColor: null };
   const proxy = new Proxy(node, {
     get(target, key) {
