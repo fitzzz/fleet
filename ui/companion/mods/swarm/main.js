@@ -107,11 +107,12 @@ const ago = (ms) => {
   const s = Math.max(0, Math.round(ms / 1000));
   if (s < 60) return `${s}s`;
   if (s < 3600) return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`;
-  return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
+  return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}m ${String(s % 60).padStart(2, "0")}s`;
 };
-// Tokens in short (D51): 940, 8.4k, 154k, 1.2M. Claude Code's count: each agent's latest context plus its output.
+// Tokens in short (D51): 940, 8.4k, 154k, 36.12M; millions always with two decimals (Fitz, 2026-11-10). Claude Code's
+// count: each agent's latest context plus its output.
 const short = (n, unit, size) => `${(n / size).toFixed(n < 10 * size ? 1 : 0).replace(/\.0$/, "")}${unit}`;
-const tokenText = (n) => (n === null || n === undefined ? "" : n < 1000 ? String(n) : n < 999500 ? short(n, "k", 1000) : short(n, "M", 1e6));
+const tokenText = (n) => (n === null || n === undefined ? "" : n < 1000 ? String(n) : n < 999500 ? short(n, "k", 1000) : `${(n / 1e6).toFixed(2)}M`);
 
 // For a run with neither a lead's summary nor a report(): at most two short plain excerpts of the
 // value, from summary, answer or fix fields at the shallowest depth that has any, each led by where it
@@ -609,8 +610,8 @@ export default class Companion extends View {
       .child(this.account(t, a))
       .when(showTier, (el) => el.child(this.tier(t, a)))
       // Its own tokens and time, a helper's not included, in columns of their own (D51). Blank until known.
-      .child(div().w(44).flex_none().truncate().text_color(t.dim).child(tokenText(a.tokens)))
-      .child(div().w(60).flex_none().truncate().text_color(t.dim).child(a.startedAt ? ago(until - (a.firstStartedAt ?? a.startedAt)) : ""))
+      .child(div().w(52).flex_none().truncate().text_color(t.dim).child(tokenText(a.tokens)))
+      .child(div().w(84).flex_none().truncate().text_color(t.dim).child(a.startedAt ? ago(until - (a.firstStartedAt ?? a.startedAt)) : ""))
       // Its helpers fold behind a count with the phases' chevron. Folded, the count says what waits on a person.
       .when(helpers.length > 0, (el) => el.child(h_flex().id(`helpers-${id}-${a.index}`).flex_none().gap(4).items_center().cursor_pointer()
         .on_click((_e, cx) => {
