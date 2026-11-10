@@ -66,6 +66,9 @@ const MAX_PX = 460;
 // A row's status mark (✓, spinner, ✗) and the text after it: half the old gap (Fitz, 2026-11-09), then a little
 // more so it does not hug the text (Fitz, 2026-11-09). The box fits the header spinner.
 const MARK_W = 12;
+// An agent's label column. 140 px cut a quarter of real labels (Fitz, 2026-11-10: "should get a little more
+// space"); 200 px holds 28 characters at 12 px, 97% of the 779 labels in this machine's runs (width inferred).
+const LABEL_W = 200;
 const MARK_GAP = 5;
 // The text ✓ a tad bigger than the row's text, to match the spinner, centred in the mark's box (Fitz, 2026-11-09).
 const TICK_PX = 14;
@@ -604,13 +607,13 @@ export default class Companion extends View {
       .when(Boolean(live), (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)).on_click(() => run("terminal.peek", { terminal: this.address(id, a.terminal) })))
       .child(nested ? outer() : div().flex_none().text_color(t.border).child(last ? "└─" : "├─"))
       .child(nested
-        ? h_flex().id(`name-${id}-${a.index}`).w(MARK_W + MARK_GAP + 140).flex_none().gap(MARK_GAP).items_center().tooltip(a.label)
+        ? h_flex().id(`name-${id}-${a.index}`).w(MARK_W + MARK_GAP + LABEL_W).flex_none().gap(MARK_GAP).items_center().tooltip(a.label)
           .child(div().flex_none().text_color(t.border).child(last ? "└─" : "├─"))
           .child(this.glyph(t, a.state))
           .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).when(blocked, (el) => el.font_bold()).child(a.label.slice(a.label.lastIndexOf("/") + 1)))
         : h_flex().flex_none().gap(MARK_GAP).items_center()
           .child(this.glyph(t, a.state))
-          .child(div().w(140).flex_none().truncate().text_color(t.foreground).when(blocked, (el) => el.font_bold()).child(a.label)))
+          .child(div().w(LABEL_W).flex_none().truncate().text_color(t.foreground).when(blocked, (el) => el.font_bold()).child(a.label)))
       .child(div().w(80).flex_none().text_color(blocked ? t.blocked : a.state === "failed" ? t.ansi1 : t.dim).child(word))
       .child(this.runner(t, a))
       // The word sits closer to its bars than the row's 10 px gap (Fitz, 2026-11-09).
