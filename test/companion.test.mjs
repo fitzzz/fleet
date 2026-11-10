@@ -852,6 +852,52 @@ test('companion: the work a render does for unchanged finished runs does not gro
   assert.equal(big.moved.cards, 0, 'no finished run\'s Card is drawn again');
 });
 
+// Fitz, 2026-11-10: the portal-v2 panel lagged with 145 runs, 7 of them live. Each look at one live run drew every live run
+// and the panel again (measured: about 60,000 elements a second). A look at a live run already on screen now waits for the
+// clock's tick, which draws each live run once a second; nothing else is drawn for it.
+test('companion: a look at one live run draws nothing at once; the clock draws each live run once a second, and no finished one', async () => {
+  const ids = ['wf_live0', 'wf_live1', 'wf_live2', 'wf_done0', 'wf_done1'];
+  const reg = Object.fromEntries(ids.map((id, i) => [id, { tab: 't1', startedAt: 1e6 - i, launch: 1e6 - i }]));
+  let step = 0;
+  const agent = (state) => ({ index: 0, label: 'impl-0', phase: 'Build', state, runner: 'claude', runnerKind: 'claude', model: 'claude-opus-5-5', effort: 'high', startedAt: 1, endedAt: state === 'working' ? null : 2, terminal: 't5', statusMsg: `step ${step}` });
+  const status = (id) => (id.startsWith('wf_live')
+    ? runStatus({ runId: id, name: id, status: 'running', startedAt: reg[id].startedAt, endedAt: null, runDir: `/runs/${id}`, counts: { running: 1 }, phases: [{ title: 'Build', state: 'running' }], agents: [agent('working')] })
+    : runStatus({ runId: id, name: id, startedAt: reg[id].startedAt, endedAt: reg[id].startedAt + 60000, runDir: `/runs/${id}`, counts: { done: 1 }, phases: [{ title: 'Build', state: 'done' }], agents: [agent('returned')] }));
+  const settle = stubHerdr({
+    shared: () => reg, props: () => ({ tab: 't1' }),
+    exec: async (cmd, args) => (cmd === 'swarm' && args[0] === 'status' ? { code: 0, stdout: JSON.stringify(status(args[1])) } : { code: 1, stdout: '', stderr: '' }),
+    readTextFile: async () => JSON.stringify({ status: 'completed', value: 'v', report: 'Done.', failures: [], usage: { agents: 1 } }),
+  });
+  const cx = fakeCx();
+  let panelDraws = 0;
+  const notify = cx.notify;
+  cx.notify = (entity) => (entity ? notify(entity) : panelDraws++);
+  const pane = new Companion();
+  pane.init({}, cx);
+  await settle();
+  const root = pane.render();
+  texts(root);
+  const renders = () => Object.fromEntries(Object.entries(pane.cards).map(([id, c]) => [id, c.renders]));
+  // Drawing the tree the host holds draws each Card that was told to draw again.
+  const drawn = (from) => { texts(root); const now = renders(); return Object.keys(now).filter((id) => now[id] !== from[id]).sort(); };
+
+  step = 1;
+  let from = renders();
+  let panels = panelDraws;
+  pane.fetch('wf_live1', cx);
+  await settle();
+  assert.deepEqual(drawn(from), [], 'a look at a live run draws no Card at once');
+  assert.equal(panelDraws, panels, 'nor the panel');
+
+  from = renders();
+  panels = panelDraws;
+  cx.tick(1);
+  await settle();
+  assert.deepEqual(drawn(from), ['wf_live1', 'wf_live2'], 'the clock draws each live run below the top once, and no finished run');
+  assert.ok(panelDraws > panels, 'and the panel, whose top run is live');
+  assert.match(texts(root).join('\n'), /step 1/, 'the live run shows its move');
+});
+
 // Fitz, 2026-11-10: "if theyre finished, why does it check them? ... i dont want finished runs removed from the panel but
 // it shouldnt check them constantly". The old panel ran `swarm status` for every finished run in the tab every 9 s, to see
 // a resume from elsewhere. A resume is a new launch, which swarm-bar puts in the registry (`launch`, from `swarm ls`), so

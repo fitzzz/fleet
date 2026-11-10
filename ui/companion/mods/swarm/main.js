@@ -273,19 +273,19 @@ export default class Companion extends View {
     // The pane's own height as laid out, in fit()'s terms, until this copy has asked for one.
     this.paneHeight = null;
     // New runs for this tab show within a second; live ones are followed by watch() and re-read every 3 s.
-    // Each second also draws again a Card whose look changed outside this pane (redraw()).
+    // Each second also moves the live runs' clocks and draws again a Card whose look changed outside this pane (redraw()).
     this.ticks = 0;
     cx.timer.every(1000, (cx) => {
       this.read();
       this.sync(cx, this.ticks++ % 3 === 0);
-      this.redraw(false);
+      this.redraw({ clock: true });
     });
     this.read();
     this.sync(cx, true);
     cx.spawn(async (cx) => {
       for (;;) {
         this.command(await nextCommand(), cx);
-        this.redraw();
+        this.redraw({ panel: true });
       }
     });
   }
@@ -388,8 +388,15 @@ export default class Companion extends View {
       // Stopping ends when the run ends; resuming when it runs again.
       if (this.busy[id] && s.status !== this.busy[id].from) delete this.busy[id];
       if (!this.watching.has(id) && !FINAL.has(s.status)) this.watch(id, s.runDir, cx);
-      this.redraw();
+      this.looked(id);
     });
+  }
+
+  // After a look at a run: drawn now, unless it is live and already on screen, when the clock's next tick draws it
+  // with every live run, within a second (redraw()). Live runs are looked at up to twice a second each.
+  looked(id) {
+    const onScreen = this.drawn[id] || this.panelDrawn?.[0].split(" ")[0] === id;
+    if (!this.runs[id] || !ticking(this.runs[id]) || !onScreen) this.redraw();
   }
 
   // A look at a run, from fetch() or watch(). Looks overlap: one that saw an earlier launch than a newer look
@@ -422,7 +429,7 @@ export default class Companion extends View {
         }
         const r = await exec("swarm", ["status", bare(id), "--json"], { on }).catch(() => null);
         if (r?.code === 0) this.store(id, JSON.parse(r.stdout));
-        this.redraw();
+        this.looked(id);
       }
       this.watching.delete(id);
       this.fetch(id, cx);
@@ -989,18 +996,28 @@ export default class Companion extends View {
   }
 
   // In place of cx.notify(), after anything a run shows may have changed (D61): each Card whose look() differs
-  // from the one it last drew is drawn again, as is a ticking run's on every redraw (its clock, as when every
-  // render drew every run), then the panel, which reads the host afresh. The 1 s timer, after its read(), passes
-  // panel false: then only Cards whose look changed outside this pane, such as the lead's pane moving to another
-  // tab, the registry, the theme or the text size. fetch() makes a run's Card when it first reads the run; the
-  // top run's goes unused while it is the top one (the panel draws that run, so its header stays put), and a
-  // dismissed run keeps its Card, unmounted, for a resume to bring back.
-  redraw(panel = true) {
+  // from the one it last drew is drawn again, and the panel when what it draws itself changed: the order of the runs,
+  // or the top run's look (panelLook()). A live run's clock moves once a second, on the timer (clock): then every
+  // ticking Card, and the panel when the top run ticks. A look at one live run used to draw every live run and the
+  // panel again, which with portal-v2's 145 runs and 7 live ones built about 60,000 elements a second (measured,
+  // 2026-11-10); now it draws that run's Card. panel: draw the panel whatever changed (a command). fetch() makes a
+  // run's Card when it first reads the run; the top run's goes unused while it is the top one (the panel draws that
+  // run, so its header stays put), and a dismissed run keeps its Card, unmounted, for a resume to bring back.
+  redraw({ clock = false, panel = false } = {}) {
     for (const [id, card] of Object.entries(this.cards)) {
       const was = this.drawn[id];
-      if ((panel && ticking(this.runs[id])) || !was || this.look(id).some((v, i) => v !== was[i])) this.cx.notify(card);
+      if ((clock && ticking(this.runs[id])) || !was || this.look(id).some((v, i) => v !== was[i])) this.cx.notify(card);
     }
-    if (panel) this.cx.notify();
+    const look = this.panelLook();
+    const was = this.panelDrawn;
+    const top = look[0].split(" ")[0];
+    if (panel || !was || (clock && top && ticking(this.runs[top])) || look.length !== was.length || look.some((v, i) => v !== was[i])) this.cx.notify();
+  }
+
+  // What the panel draws itself: the runs read so far, in order, and the top run, which it draws in full.
+  panelLook() {
+    const order = (this.all ?? []).filter((id) => this.runs[id]);
+    return [order.join(" "), this.all?.length ?? 0, ...(order.length ? this.look(order[0]) : [])];
   }
 
   // A run below the top one, as its Card draws it: its header row and what is under it.
@@ -1016,6 +1033,7 @@ export default class Companion extends View {
 
   render() {
     this.read();
+    this.panelDrawn = this.panelLook();
     const { t, reg, screen, all, order: ids, fontPx } = this;
     // The top run's header stays put above the scrolling area; gpui-kit has no sticky positioning, so a
     // later run's header scrolls with its run.
