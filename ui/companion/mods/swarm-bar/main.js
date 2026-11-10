@@ -3,11 +3,11 @@
 // swarm on it stays quiet. When a run starts it puts the companion pane (mods/swarm) under the
 // terminal that ran `swarm run`, in that terminal's tab, gives the keyboard back to wherever it
 // was, and, when the person is looking at another tab, posts a notification that goes there.
-// Here it shows each live run as a pill (click: go to its tab) and "Workflows" to start one.
+// Here it shows "Workflows" to start one. It lists no runs (Fitz, 2026-11-10).
 // Keeps shared "swarm.runs": { key: { machine, tab, pane, name, startedAt, launch, by, mounted, mountedAt, closed, seen, dismissed } }.
 // A key is the run's id here, and <machine>/<id> for another machine's run, so two machines cannot collide.
 
-import { View, div, svg } from "gpui-kit";
+import { View, div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { exec, readTextFile, watchFolder, panes, terminals, spaces, focused, run, theme, shared, setShared, notify, layout, settings, nextCommand } from "herdr";
 
@@ -60,7 +60,7 @@ export default class SwarmBar extends View {
     cx.timer.every(REMOTE_PROGRESS_MS, (cx) => {
       for (const src of this.here()) if (src.machine && src.list.some((r) => !FINAL.has(r.status))) this.readStates(src, cx);
     });
-    // "open": the newest run shown here, as a pill click would (the notification of a
+    // "open": the newest run shown here, as a click on its notification would (the notification of a
     // run with no tab here uses it); "start": the start popup; "refresh": look now.
     cx.spawn(async (cx) => {
       for (;;) {
@@ -227,7 +227,7 @@ export default class SwarmBar extends View {
     });
   }
 
-  // A pill's click: go to the run's tab, bringing its pane back if it was closed. A run
+  // Opening a run: go to the run's tab, bringing its pane back if it was closed. A run
   // with no home here (started outside Herdr, or its tab is gone) gets one in this tab.
   open(key) {
     const reg = { ...(shared("swarm.runs") ?? {}) };
@@ -247,36 +247,6 @@ export default class SwarmBar extends View {
     run("layout.resize", { id: "swarm-bar", px });
   }
 
-  pill(t, r, e) {
-    const st = r.src.states[r.runId];
-    const c = st?.counts ?? {};
-    const total = st?.agents?.length ?? r.agents ?? 0;
-    const done = (c.done ?? 0) + (c.cached ?? 0);
-    const final = FINAL.has(r.status);
-    const color = { completed: t.done, failed: t.ansi1, killed: t.dim }[r.status] ?? t.working;
-    const here = focused()?.tab === e?.tab;
-    return h_flex()
-      .id(`pill-${r.key}`)
-      .h(28)
-      .px(10)
-      .gap(7)
-      .flex_none()
-      .items_center()
-      .rounded(7)
-      .border(1)
-      .border_color(c.blocked ? t.blocked : here ? t.border : t.chrome)
-      .bg(here ? t.raised : t.chrome)
-      .text_size(12.5)
-      .cursor_pointer()
-      .hover((s) => s.bg(t.hover))
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .on_click(() => this.open(r.key))
-      .child(final ? div().text_color(color).child(r.status === "completed" ? "✓" : r.status === "failed" ? "✗" : "■") : svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(color).spin(900))
-      .child(div().text_color(t.foreground).child(r.name))
-      .child(div().text_color(t.dim).child(final ? { completed: "done", failed: "failed", killed: "stopped" }[r.status] : `${st?.phases?.filter((p) => p.state === "running").map((p) => p.title).join(" + ") || ""} ${done}/${total}`.trim()))
-      .when(c.blocked > 0 && !final, (el) => el.child(div().px(6).h(18).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(11).font_semibold().text_color(t.blocked).child(`${c.blocked} needs you`)));
-  }
-
   // Live runs, and ended ones until the person has looked at them in their tab; newest first.
   shownRuns() {
     const reg = shared("swarm.runs") ?? {};
@@ -285,8 +255,7 @@ export default class SwarmBar extends View {
 
   render(cx) {
     const t = theme();
-    const reg = shared("swarm.runs") ?? {};
-    const shown = this.shownRuns();
+    // No run pills: Fitz did not want the runs listed here (2026-11-10). The bar keeps its other work.
     return h_flex()
       .id("swarm-bar")
       .size_full()
@@ -304,7 +273,6 @@ export default class SwarmBar extends View {
           .pr(8)
           .items_center()
           .on_size_change((size) => this.fit(size.width))
-          .children(shown.map((r) => this.pill(t, r, reg[r.key])))
           .child(
             h_flex()
               .id("swarm-start")
