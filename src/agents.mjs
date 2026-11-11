@@ -852,6 +852,8 @@ export class Fleet {
   #stopper = new AbortController();
   // The script's own agent() calls, and the helpers, counted apart (D53).
   #calls = 0;
+  // The synchronous stretch of the script the current agent() call is in, ended by the next microtask (D79).
+  #burst = null;
   #helpers = 0;
   stopping = false;
 
@@ -905,11 +907,30 @@ export class Fleet {
     this.#calls++;
 
     const lane = this.lanes.current();
-    const key = agentKey(lane.prev, prompt, canonicalOpts(rawOpts, resolved));
+    const lanePrev = lane.prev;
+    const key = agentKey(lanePrev, prompt, canonicalOpts(rawOpts, resolved));
     lane.prev = key;
 
     const index = this.recs.length;
     const label = rawOpts.label ?? `agent-${index}`;
+    // Two async functions calling agent() on one lane (D79): calls made in one synchronous stretch of the script keep
+    // their order, but a call made later while an earlier call on the lane, from another stretch, has not settled takes
+    // its key from whichever came first. A flag, said once; the run goes on.
+    if (!this.#burst) {
+      const burst = {};
+      this.#burst = burst;
+      queueMicrotask(() => {
+        if (this.#burst === burst) this.#burst = null;
+      });
+    }
+    const burst = this.#burst;
+    lane.open ??= new Set();
+    const before = [...lane.open].find((entry) => entry.burst !== burst);
+    if (before && !this.#loggedOnce.has('lane interleave')) {
+      this.#loggedOnce.add('lane interleave');
+      this.hooks.log(`flagged: calls from concurrent async functions share one lane, so their keys depend on timing and a resume re-runs them; run each through parallel()/pipeline() ("${before.label}" was not settled when "${label}" was called)`);
+    }
+    const open = { label, burst };
     if (resolved.ignoredTier && !this.#loggedOnce.has('ignored tier')) {
       this.#loggedOnce.add('ignored tier');
       this.hooks.log(`${label}: tier ${resolved.ignoredTier} has no effect on ${runnerKind(resolved.runner, runner) === 'claude' ? 'Claude' : resolved.runner} agents; ignored. Said once per run`);
@@ -927,19 +948,30 @@ export class Fleet {
       this.#logOnce(`runner ${resolved.runner} is custom, so it runs on its own login and not on the plan for ${provider}`);
     }
     const rec = this.#newRec({ key, prompt, opts: rawOpts, resolved, validate, provider, accountKey, label, phase, depth: 1, helpers });
+    // The key this call's key was chained from, journaled with its start and shown on its row, so a resume that misses
+    // can be explained by comparing chains (D79).
+    rec.lanePrev = lanePrev;
+    rec.row.lanePrev = lanePrev;
     // What call() itself checks a stored result against, kept for this agent's helpers (D53): a lane changed upstream
     // means what they read may be gone.
     rec.laneAtCall = { diverged: this.lanes.isDiverged(lane), perturbedAt: this.lanes.perturbedAt(lane) };
 
     const known = this.folded.get(key);
     const promise = new Promise((resolve, reject) => {
-      rec.resolve = (value) => resolve(
-        detail
-          ? { result: value, terminal: rec.lastTerminal ?? null, worktree: rec.row.worktree, branch: rec.row.branch, attempt: rec.attempt }
-          : value,
-      );
-      rec.reject = reject;
+      rec.resolve = (value) => {
+        lane.open.delete(open);
+        resolve(
+          detail
+            ? { result: value, terminal: rec.lastTerminal ?? null, worktree: rec.row.worktree, branch: rec.row.branch, attempt: rec.attempt }
+            : value,
+        );
+      };
+      rec.reject = (error) => {
+        lane.open.delete(open);
+        reject(error);
+      };
     });
+    lane.open.add(open);
     // A stored value is held to the script's own schema, as a live return is.
     const fits = !known?.hasResult || !validate || validate(known.result.value);
     if (!fits) this.hooks.log(`${label}: its stored result does not match its schema, so it runs again`);
@@ -1328,6 +1360,7 @@ export class Fleet {
     this.journal.append({
       type: 'starting', key: rec.key, index: rec.index, attempt: rec.attempt, label: rec.row.label,
       worktree: rec.row.worktree, branch: rec.row.branch, baseCommit: rec.baseCommit, schema: rec.opts.schema ?? null,
+      ...(rec.lanePrev !== undefined ? { lanePrev: rec.lanePrev } : {}),
       // A helper names its asker's key, its effort and its question's start, for a resume that takes the asker from the cache.
       ...(rec.parent ? { parentKey: rec.parent.key, effort: rec.row.effort, promptPreview: rec.row.promptPreview } : {}),
     });

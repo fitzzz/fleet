@@ -549,6 +549,11 @@ await agent(b);
 await pending;
 ```
 
+swarm logs one `flagged:` line per run when it sees the first: a call on a lane while an earlier call on that lane,
+made in another synchronous stretch of the script, has not settled. It does not see the second. Each start's journal
+row has `lanePrev`, the key its own key was chained from, also on its row in `swarm status --json`, so a resume that
+re-ran an agent can be explained by comparing the chains of two launches (D79).
+
 ## Patterns
 
 Pick a shape by the task, compose them freely, and keep the size to what the user asked for: "find any
