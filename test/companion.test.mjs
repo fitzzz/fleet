@@ -1031,6 +1031,31 @@ test('companion: on the pool an asked tier reads "not guaranteed" unless the rol
   }
 });
 
+// Fitz, 2026-11-11, of a "flagged: asked for tier ultrafast ..." line under a row: "it already says the ultrafast -> stadnard on
+// the line above it thats enough". A tier flag is not repeated under its row; any other flag still is. agy's and muse's
+// models read short, as Claude's and GPT's do.
+test('companion: a tier flag is not repeated under its row, other flags are; agy and muse models read short', async () => {
+  const row = (over) => ({ phase: 'Build', state: 'done', runner: 'codex', runnerKind: 'codex', model: 'gpt-6.1-sol', effort: 'medium', depth: 1, ...over });
+  const status = runStatus({
+    counts: { done: 4 }, phases: [{ title: 'Build', state: 'done' }], accountSource: 'pool',
+    agents: [row({ index: 0, label: 'mis', tier: 'ultrafast', tierApplied: 'standard' }), row({ index: 1, label: 'pool', tier: 'ultrafast' }),
+      row({ index: 2, label: 'g', runner: 'agy', runnerKind: 'agy', model: 'gemini-4-carbon-medium' }), row({ index: 3, label: 'm', runner: 'muse', runnerKind: 'muse', model: 'muse-wonder-full-1.0' })],
+    logs: [{ message: 'mis: flagged: Codex asked to review hooks other than Herdr\'s; skipped' },
+      { message: 'mis: flagged: asked for tier ultrafast on codex:native; its transcript /x.jsonl reports service_tier=default' },
+      { message: 'pool: flagged: tier ultrafast asked, not guaranteed: on the pool the proxy picks the account for each request. Said once per run' }],
+  });
+  const { pane, cx, settle } = companionFor({ exec: statusExec(() => status) });
+  await settle();
+  click(pane.render(), 'head-r1', cx);
+  click(pane.render(), 'head-r1', cx);
+  const all = texts(pane.render()).join('\n');
+  assert.match(all, /⚑ ultrafast → standard/, 'the tier column still says it');
+  assert.doesNotMatch(all, /asked for tier|not guaranteed: on the pool/, 'no tier flag line');
+  assert.match(all, /⚑ flagged: Codex asked to review hooks/, 'another flag still shows');
+  assert.match(all, /carbon 4/);
+  assert.match(all, /wonder full 1\.0/);
+});
+
 // The label column is 200 px, and as wide as a run's longest label when that is longer (Fitz, 2026-11-10).
 test('companion: an agent label column fits the run\'s longest label, and is never under 200 px', async () => {
   const row = (over) => ({ phase: 'Build', state: 'done', runner: 'claude', runnerKind: 'claude', model: 'claude-opus-5-5', effort: 'medium', depth: 1, ...over });

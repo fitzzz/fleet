@@ -45,7 +45,7 @@ const UNLIT = "38"; // 0.22 opacity, as a hex alpha
 // OpenAI mark (Fitz, 2026-11-07), openai.svg here, from Simple Icons 15.22.0 (npm simple-icons,
 // icons/openai.svg, CC0-1.0; 16.0.0 removed it). It is one colour, so svg(), in the
 // theme's foreground: white on dark, as OpenAI draws it (Fitz, 2026-11-09), not the model's grey.
-const VENDOR_ICON = { claude: { image: "icons/claude.svg" }, codex: { mark: "mods/swarm/openai.svg" } };
+const VENDOR_ICON = { claude: { image: "icons/claude.svg" }, codex: { mark: "mods/swarm/openai.svg" }, agy: { image: "icons/antigravity.svg" }, muse: { image: "icons/muse.svg" } };
 const ICON_PX = 13;
 // A glyph drawn only to take up its width, so a helper's row lines up with its agent's.
 const CLEAR = "#00000000";
@@ -55,7 +55,12 @@ const shortModel = (model) => {
   const claude = /^claude-([a-z]+)-(\d+(?:-\d+)*)$/.exec(model);
   if (claude) return `${claude[1]} ${claude[2].replaceAll("-", ".")}`;
   const gpt = /^gpt-(\d+(?:\.\d+)*)-([a-z]+)$/.exec(model);
-  return gpt ? `${gpt[2]} ${gpt[1]}` : model;
+  if (gpt) return `${gpt[2]} ${gpt[1]}`;
+  // agy's effort is in its id and has its own column: gemini-4-carbon-medium is "carbon 4".
+  const gemini = /^gemini-(\d+(?:\.\d+)*)-([a-z]+)(?:-(?:minimal|low|medium|high|xhigh|max))?$/.exec(model);
+  if (gemini) return `${gemini[2]} ${gemini[1]}`;
+  const muse = /^muse-([a-z]+(?:-[a-z]+)*)-(\d+(?:\.\d+)*)$/.exec(model);
+  return muse ? `${muse[1].replaceAll("-", " ")} ${muse[2]}` : model;
 };
 // The effort bars' own column, so every row's bars line up (Fitz, 2026-11-07): five 2.5 px bars, 1.4 px apart.
 const EFFORT_W = 18;
@@ -228,6 +233,7 @@ function phaseTitles(s) {
 // filter every agent for each phase and every log line for each agent (measured in herdr-app's engine, a new look at
 // r5-release, 210 agents: tree() 2.7 ms, now 1.1; the whole plan 5.6 to 6.2 ms, now 4.2 to 4.4).
 const runIndexes = new WeakMap();
+const TIER_FLAG = /^flagged: (asked for tier |tier \S+ asked, not guaranteed)/;
 function runIndex(s) {
   let index = runIndexes.get(s);
   if (index) return index;
@@ -243,7 +249,9 @@ function runIndex(s) {
   for (const l of s.logs) {
     // A label can hold ": flagged:" itself (inferred to be rare): each place it could end is tried, as startsWith() did.
     for (let at = l.message.indexOf(": flagged:"); at > 0; at = l.message.indexOf(": flagged:", at + 1)) {
-      if (labels.has(l.message.slice(0, at))) index.flags.set(l.message.slice(0, at), l);
+      // The tier column already says what a tier flag says (⚑ ultrafast → standard, ⚑ ultrafast, not guaranteed), so
+      // its line is not repeated under the row (Fitz, 2026-11-11: "it already says the ultrafast -> stadnard on the line above").
+      if (labels.has(l.message.slice(0, at)) && !TIER_FLAG.test(l.message.slice(at + 2))) index.flags.set(l.message.slice(0, at), l);
     }
   }
   runIndexes.set(s, index);
