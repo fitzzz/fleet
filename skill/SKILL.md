@@ -20,6 +20,12 @@ once. If its output says `"notify":true`, do not start `codex-job`, `swarm watch
 types `<swarm:end>` into your terminal when the run ends, and that starts your next turn. Tell the user it started
 and end your turn. Only with `"notify":false` is nothing typed; then follow it with `codex-job` and `swarm watch <id>`.
 
+**agy and muse leads.** Your shell's sandbox hides swarm and Herdr's core: agy's cannot see `swarm` at all, and
+muse's cannot reach the core's socket. So run every `swarm` command outside it from the first try: from agy, with
+`BypassSandbox` set to true; from muse, with `sandbox_permissions: "require_escalated"`. Each asks the person once. As
+for Codex, `swarm run` returns at once; with `"notify":true` do not poll or wait: swarm types `<swarm:end>` into your
+terminal when the run ends, which starts your next turn. Tell the user it started and end your turn.
+
 **Names.** Make `meta.name` a few key words saying what the run is about, a shorthand for the experiment
 (`result-area-models`, not `review`): Herdr's sidebar names the run's terminal after it. Give each agent a
 short `label` such as `propose:opus`; its terminal is named after it.

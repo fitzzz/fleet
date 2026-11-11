@@ -32,14 +32,22 @@ export function readAgyLog(path) {
     return { conversation: null, model: null };
   }
   const conversation = /\] Created conversation ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/.exec(text)?.[1] ?? null;
+  return { conversation, model: agyLogModel(text) };
+}
+
+// The model in an agy log's text: the last one resolved and then sent to the backend. agy logs the id it was given
+// (gemini-3.8-flash-low), or the label of one picked in its /model menu ("Gemini 4 Carbon (Medium)"), which is read as
+// the id `agy models` lists beside it: gemini-4-carbon-medium (both seen in real logs).
+export function agyLogModel(text) {
+  const asId = (name) => (/^[a-z0-9.-]+$/.test(name) ? name : name.toLowerCase().replace(/\s*\((\w+)\)\s*$/, ' $1').trim().replace(/\s+/g, '-'));
   let resolving = null;
   let model = null;
   for (const line of text.split('\n')) {
-    const asked = /\] Resolving model (\S+)/.exec(line);
+    const asked = /\] Resolving model (.+?)\s*$/.exec(line);
     if (asked) resolving = asked[1];
-    else if (resolving && line.includes('] Propagating selected model override to backend')) model = resolving;
+    else if (resolving && line.includes('] Propagating selected model override to backend')) model = asId(resolving);
   }
-  return { conversation, model };
+  return model;
 }
 
 // muse (D71): its data home, where each session has a folder sessions/YYYY/MM/DD/<uuid7>/ with session.jsonl and a

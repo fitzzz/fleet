@@ -149,6 +149,10 @@ test('a muse approval prompt is read once its keys are live, approved by y and r
   assert.equal(readPermissionPrompt(MUSE_PROMPT.replace('Would you like to run the following command?', 'Approval request · keys active in a moment'), 'muse'), null);
   assert.equal(readPermissionPrompt(MUSE_PROMPT.replace('Change approval defaults in /permissions', ''), 'muse'), null);
   assert.equal(readPermissionPrompt(MUSE_PROMPT, 'codex'), null);
+  // A command it can be told to always allow has that option too, and its No moves to 3; always is never pressed.
+  const three = readPermissionPrompt(MUSE_PROMPT.replace('  2. No, and tell Muse Code', "  2. Always allow outside the sandbox in this workspace: /x/bin/swarm run ... (p)\n  3. No, and tell Muse Code"), 'muse');
+  assert.deepEqual(approveKeys(three), ['y']);
+  assert.deepEqual(codexDenyKeys(three), ['3']);
   // A long command's middle rows are left out on the screen; what shows is kept, the note is not.
   const long = MUSE_PROMPT.replace('  $ curl -sI https://example.com | head -1', '  $ echo one\n    echo two\n  … 5 command rows omitted\n    echo eight');
   assert.equal(readPermissionPrompt(long, 'muse').command, 'echo one\necho two\necho eight');

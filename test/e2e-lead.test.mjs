@@ -25,7 +25,7 @@ test('a Fable lead that runs swarm itself gets Opus agents at medium, Sol for a 
   const launched = JSON.parse(out.stdout);
   assert.equal(launched.defaults.leadModel.model, 'claude-fable-5-1');
   assert.equal(launched.defaults.leadModel.vendor, 'claude');
-  assert.match(launched.defaults.agents, /^claude claude-opus-5-5, effort medium \(the lead runs claude-fable-5-1; agents of the other vendor: codex gpt-6\.1-sol\)$/);
+  assert.match(launched.defaults.agents, /^claude claude-opus-5-5, effort medium \(the lead runs claude-fable-5-1; agents of another vendor: codex gpt-6\.1-sol, agy gemini-4-carbon-medium, muse muse-wonder-1\.0\)$/);
   assert.match(launched.notice, /Agents default to: claude claude-opus-5-5, effort medium/);
   assert.match(out.stderr, /Agents default to: claude claude-opus-5-5/);
   assert.deepEqual(runJson(launched).leadDefault, { runner: 'claude', model: 'claude-opus-5-5' });
@@ -36,6 +36,29 @@ test('a Fable lead that runs swarm itself gets Opus agents at medium, Sol for a 
   ]);
   await hc(['kill', lead]);
 });
+
+// D72: agy and muse leads. agy's model is in the log it holds open, a /model switch logged as its label; muse's in the
+// session it holds open. An agy lead's agents get its model's family at medium; muse's full model steps down.
+for (const [as, switched, agents] of [['agy', { model: 'x', label: 'Gemini 4 Carbon (High)' }, 'gemini-4-carbon-medium'], ['muse', { model: 'muse-wonder-full-1.0' }, 'muse-wonder-1.0']]) {
+  test(`an ${as} lead that runs swarm itself is found, its agents step down, and <swarm:end> is typed into it`, TIMEOUT, async () => {
+    const p = project({ vendors: true });
+    const log = p.scratch('lead.log');
+    const input = p.scratch('input.log');
+    const one = `${META()}return await agent(${lit(promptFor(returns('a')))});`;
+    const lead = await startVendorLead(p, as, [{ logInput: input }, { status: 'idle' }, { status: 'working' }, switched, { swarmRun: p.script('one.js', one), logTo: log }, { status: 'done' }]);
+    await until(() => existsSync(log), 'the lead to run swarm');
+    const out = JSON.parse(readFileSync(log, 'utf8'));
+    assert.equal(out.code, 0, out.stderr);
+    const launched = JSON.parse(out.stdout);
+    assert.equal(launched.defaults.leadModel.vendor, as);
+    assert.equal(launched.defaults.leadModel.model, as === 'agy' ? 'gemini-4-carbon-high' : 'muse-wonder-full-1.0');
+    assert.equal(launched.notify, true);
+    const { state } = await finished(launched);
+    assert.deepEqual(rowsOf(state), [{ runner: as, model: agents, effort: 'medium', tier: null }]);
+    await until(() => existsSync(input) && readFileSync(input, 'utf8').includes(`<swarm:end run="${launched.runId}"`), 'the end message in the lead');
+    await hc(['kill', lead]);
+  });
+}
 
 test('a lead started by a UI is found through its terminal, and its latest model wins over an earlier one', TIMEOUT, async () => {
   const p = project({ vendors: true });
@@ -262,7 +285,7 @@ test('swarm profiles shows the step-down map, the fallbacks and the medium effor
   const p = project({ config: { stepDown: { 'claude-x': 'claude-y' } } });
   const json = JSON.parse((await p.run(['profiles', '--json'])).stdout);
   assert.equal(json.defaults.effort, 'medium');
-  assert.deepEqual(json.defaults.stepDown, { 'claude-fable-5-2': 'claude-opus-5-5', 'claude-fable-5-1': 'claude-opus-5-5', 'gpt-6-astra': 'gpt-6.1-sol', 'claude-x': 'claude-y' });
+  assert.deepEqual(json.defaults.stepDown, { 'claude-fable-5-2': 'claude-opus-5-5', 'claude-fable-5-1': 'claude-opus-5-5', 'gpt-6-astra': 'gpt-6.1-sol', 'muse-wonder-full-1.0': 'muse-wonder-1.0', 'claude-x': 'claude-y' });
   assert.deepEqual(json.defaults.fallback, { claude: 'claude-opus-5-5', codex: 'gpt-6.1-sol', agy: 'gemini-4-carbon-medium', muse: 'muse-wonder-1.0' });
   assert.equal(json.profiles.opus.effort, 'medium');
   assert.ok(!('defaultProfile' in json));

@@ -93,7 +93,7 @@ if (as === 'claude') {
 } else if (as === 'muse') {
   // As muse 1.4.15: a session folder sessions/YYYY/MM/DD/<uuid7>/ under its data home, with session.jsonl and the
   // .session.lock naming this process. `muse resume <id>` carries on the same file (D71).
-  const sessions = join(root, '.muse-data', 'sessions');
+  const sessions = join(root, '.local', 'share', 'muse', 'sessions');
   const walk = (dir) => (existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? [join(dir, e.name), ...walk(join(dir, e.name))] : [])) : []);
   const resumeId = argv.includes('resume') ? argv[argv.indexOf('resume') + 1] : null;
   let folder;
@@ -121,8 +121,11 @@ if (as === 'claude') {
   vendor.id = resumeId ?? randomUUID();
   vendor.path = transcript(vendor.id);
   const model = flag('--model') ?? 'gemini-3.8-flash-medium';
-  const log = flag('--log-file');
+  // With no --log-file, as a lead is started, its log goes where agy's own does, and stays open (D72).
+  const log = flag('--log-file') ?? join(root, '.gemini', 'antigravity-cli', 'log', `cli-${process.pid}.log`);
+  vendor.log = log;
   if (log) {
+    mkdirSync(dirname(log), { recursive: true });
     writeFileSync(log, [
       `I1111 08:25:16.828972       1 model_resolver.go:107] Resolving model ${model}`,
       `I1111 08:25:17.595630     311 model_config_manager.go:375] Propagating selected model override to backend: label="${model}"`,
@@ -518,7 +521,10 @@ async function run(step) {
   else if ('appliedTier' in step) codexEvent({ type: 'thread_settings_applied', thread_settings: { service_tier: step.appliedTier } });
   // The model this session runs now: a reply from it, or Codex's settings row (a /model switch too).
   else if ('model' in step) {
-    if (as === 'claude') claudeAssistant([{ type: 'text', text: 'ok' }], 5, { message: { model: step.model } });
+    // agy: a /model switch, in its log as its label; muse: a reply from that model.
+    if (as === 'agy') appendFileSync(vendor.log, `I1111 09:00:00.000000     1 model_resolver.go:107] Resolving model ${step.label ?? step.model}\nI1111 09:00:00.000001     1 model_config_manager.go:375] Propagating selected model override to backend: label="${step.label ?? step.model}"\n`);
+    else if (as === 'muse') museWrite(museRun({ kind: 'model_completed', model: step.model, usage: { input_tokens: 9, output_tokens: 5 } }));
+    else if (as === 'claude') claudeAssistant([{ type: 'text', text: 'ok' }], 5, { message: { model: step.model } });
     else codexEvent({ type: 'thread_settings_applied', thread_settings: { model: step.model } });
   }
   else if ('limit' in step) {
@@ -579,6 +585,8 @@ if (parsed.hookReview) {
 // What a real agent starts around its first row: an MCP server, say.
 if (parsed.helper) spawn('sh', ['-c', parsed.helper], { stdio: 'ignore' });
 
+// agy keeps its log open for the life of the process, which is how an agy lead's model is found.
+if (as === 'agy') vendor.logFd = openSync(vendor.log, 'r');
 if (as) {
   mkdirSync(dirname(vendor.path), { recursive: true });
   // Kept open for the life of the process, which is how a real Codex is found.

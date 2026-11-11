@@ -81,7 +81,7 @@ export function project({ config = {}, runnerArgs = [], vendors = false, recover
       ...config.runners,
     },
     recovery: { throttleSleepMs: 100, errorGraceMs: 200, limitMarginMs: 50, helperStartMs: 50, ...recovery },
-    transcripts: { claudeProjects: join(dir, '.claude', 'projects'), codexHome: join(dir, '.codex'), agyHome: join(dir, '.gemini', 'antigravity-cli'), museHome: join(dir, '.muse-data') },
+    transcripts: { claudeProjects: join(dir, '.claude', 'projects'), codexHome: join(dir, '.codex'), agyHome: join(dir, '.gemini', 'antigravity-cli'), museHome: join(dir, '.local', 'share', 'muse') },
   };
   writeFileSync(join(cfg, 'swarm', 'config.json'), JSON.stringify(full));
   const env = { XDG_CONFIG_HOME: cfg, XDG_STATE_HOME: state };

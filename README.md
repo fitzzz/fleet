@@ -40,6 +40,7 @@ This is swarm's own setup. It creates three links and installs the Companion UI:
 | `~/.local/bin/swarm` | link to `bin/swarm` (`$SWARM_BIN_DIR` moves it) |
 | `~/.claude/skills/swarm` | link to `skill/`, so Claude Code has `/swarm` (`$CLAUDE_CONFIG_DIR` moves it) |
 | `~/.codex/skills/swarm` | link to `skill/`, so Codex has `$swarm` (`$CODEX_HOME` moves it) |
+| `~/.gemini/config/skills/swarm` | link to `skill/`, agy's global skills folder, so an agy lead has the swarm skill. muse needs none: it reads `~/.claude/skills` |
 | `~/.config/herdr-app/mods/swarm`, `swarm-bar`, `swarm-start` | the Companion mods, copied |
 | `~/.config/herdr-app/layouts/swarm.json` | the base layout (`--base`, default `main`) plus the tab-bar slot |
 | `~/.config/herdr-app/.swarm-companion.sha256` | its record of the Companion files it wrote, so it replaces and removes only those |

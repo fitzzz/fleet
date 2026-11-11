@@ -676,7 +676,7 @@ test('deliver never types into a program that is not Claude Code or Codex, such 
   await deliver(dir, 't1', { engine: 't9' });
   assert.equal(sends(), 0);
   assert.equal(status().state, 'undelivered');
-  assert.match(status().reason, /runs node, not Claude Code or Codex/);
+  assert.match(status().reason, /runs node, not Claude Code, Codex, agy or muse/);
 });
 
 // An agent label has no length limit, and a message over one send never fit a batch: the sender sent

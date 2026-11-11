@@ -150,7 +150,7 @@ const processExists = (pid) => {
 // shell would run each line, and backticks or $(...) in it, and a REPL, database client, remote shell or
 // editor would take it as its own input. A terminal stays `reported`, with its last status, after the
 // agent that reported has exited (D18), so what runs there now is told by the foreground program itself,
-// which must be Claude Code or Codex (terminalVendor, with the config that says where Claude Code keeps
+// which must be Claude Code, Codex, agy or muse (terminalVendor, with the config that says where Claude Code keeps
 // its records). hc notices a new foreground about half a second late (measured with hc 0.1.18), so one
 // that has exited counts as gone, where its pids can be seen from here at all.
 export function notTypable(record, config = {}) {
@@ -159,7 +159,7 @@ export function notTypable(record, config = {}) {
   const shell = [name, argv?.[0]].map((word) => word && basename(word).replace(/^-/, '')).find((word) => SHELLS.has(word));
   if (shell) return `the lead's terminal is back at a shell (${shell}), so nothing was typed into it`;
   if (pid && record.pid && processExists(record.pid) && !processExists(pid)) return 'the lead program has exited, so its terminal may be back at a shell: nothing was typed into it';
-  if (!terminalVendor(record, config)) return `the lead's terminal runs ${name ?? 'a program'}, not Claude Code or Codex, so nothing was typed into it`;
+  if (!terminalVendor(record, config)) return `the lead's terminal runs ${name ?? 'a program'}, not Claude Code, Codex, agy or muse, so nothing was typed into it`;
   return null;
 }
 

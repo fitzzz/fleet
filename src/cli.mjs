@@ -362,8 +362,8 @@ function describeDefaults(run) {
   const { model, reason } = run.leadModel ?? {};
   const lead = model ? `the lead ${reason ? `ran ${model} at launch, ${reason}` : `runs ${model}`}` : `lead model not detected: ${reason ?? 'no lead'}`;
   if (run.leadDefault) {
-    const other = run.leadDefault.runner === 'claude' ? `codex ${FALLBACK_MODELS.codex}` : `claude ${FALLBACK_MODELS.claude}`;
-    return `${run.leadDefault.runner} ${run.leadDefault.model}, effort ${DEFAULT_EFFORT} (${lead}; agents of the other vendor: ${other})`;
+    const other = Object.entries(FALLBACK_MODELS).filter(([vendor]) => vendor !== run.leadDefault.runner).map(([vendor, m]) => `${vendor} ${m}`).join(', ');
+    return `${run.leadDefault.runner} ${run.leadDefault.model}, effort ${DEFAULT_EFFORT} (${lead}; agents of another vendor: ${other})`;
   }
   return `claude ${FALLBACK_MODELS.claude}, or codex ${FALLBACK_MODELS.codex} for a codex runner, effort ${DEFAULT_EFFORT} (${lead})`;
 }
@@ -811,11 +811,13 @@ async function cmdRerun(argv) {
   const why = notTypable(record, config);
   if (why) refuse(why);
   const vendor = terminalVendor(record, config);
-  if (!vendor) refuse(`the lead terminal ${run.lead} runs ${record.foreground?.name ?? 'a program'}, not Claude Code or Codex, so nothing was typed into it`);
+  if (!vendor) refuse(`the lead terminal ${run.lead} runs ${record.foreground?.name ?? 'a program'}, not Claude Code, Codex, agy or muse, so nothing was typed into it`);
   const waiting = () => refuse(`its lead ${run.lead} is waiting for an answer. Answer it, then re-run`);
   // hc send refuses a blocked program, but hc keys does not, and a key could answer its dialog.
   if (record.status?.state === 'blocked') waiting();
-  const prefix = vendor === 'codex' ? '$swarm ' : '/swarm ';
+  // agy and muse (D72): no command, since agy's own built-in plugin is called swarm and muse's way of naming a skill is
+  // not measured; the skill is named in words, as its description asks.
+  const prefix = { codex: '$swarm ', claude: '/swarm ' }[vendor] ?? 'Use the swarm skill for this request (run `swarm --skill` for its reference): ';
   // Sent as from no terminal: run from another agent's terminal (one that reports status), hc wraps a send
   // in its <hc from=...> tag (measured, hc 0.1.19), and the lead would no longer see /swarm or $swarm first.
   delete process.env.HC_TERMINAL_ID;
@@ -838,7 +840,7 @@ async function cmdRerun(argv) {
   }
   const text = `${prefix}${run.request}`;
   if (o.json) printJson({ runId: id, lead: run.lead, vendor, text });
-  else process.stdout.write(`${id}: sent to ${run.lead} (${vendor === 'codex' ? 'Codex' : 'Claude Code'})\n`);
+  else process.stdout.write(`${id}: sent to ${run.lead} (${{ codex: 'Codex', claude: 'Claude Code' }[vendor] ?? vendor})\n`);
 }
 
 function cmdAgentOp(op, argv) {
@@ -1036,6 +1038,7 @@ function cmdProfiles(argv) {
   }
   process.stdout.write(`\nAn agent() with no profile or model runs the lead's model at effort ${DEFAULT_EFFORT}, stepped down:\n`);
   for (const [from, to] of Object.entries(stepDown)) process.stdout.write(`  lead ${from} -> agents ${to}\n`);
+  process.stdout.write('  an agy lead -> agents on its model at medium (gemini-4-carbon-high -> gemini-4-carbon-medium); on agy\'s Claude or GPT models, the fallback\n');
   process.stdout.write(`With no lead model known, or for an agent of another vendor: ${Object.entries(FALLBACK_MODELS).map(([vendor, model]) => `${vendor} ${model}`).join(', ')}, effort ${DEFAULT_EFFORT} (an agy model's effort is in its name); an agent that names no vendor is claude.\n`);
   process.stdout.write(`Any effort left unset is ${DEFAULT_EFFORT}. Change the step-down map with "stepDown" in ${configPath()}.\n`);
 }
@@ -1065,7 +1068,7 @@ const outsideSandbox = (name, command) => async (argv) => {
     }
   };
   const blocked = (await socketForbidden()) ? "the connection to Herdr's core" : writable() ? null : `writing to ${runsRoot()}`;
-  if (blocked) fail(`swarm ${name} cannot work inside this sandbox: it blocks ${blocked}. Nothing was changed. Run the same command again outside it: from Codex, with sandbox_permissions: "require_escalated". Do not wrap it in codex-job or systemd.`);
+  if (blocked) fail(`swarm ${name} cannot work inside this sandbox: it blocks ${blocked}. Nothing was changed. Run the same command again outside it: from Codex or muse, with sandbox_permissions: "require_escalated"; from agy, with BypassSandbox set to true. Do not wrap it in codex-job or systemd.`);
   return command(argv);
 };
 

@@ -109,7 +109,7 @@ test('a lead whose foreground program has exited is not typed into before hc not
     assert.equal(notTypable(record(claude.pid)), null);
     assert.match(notTypable(record(gone)), /has exited/);
     // A program with no children, standing in for a REPL or an editor.
-    assert.match(notTypable(record(other.pid)), /runs node-MainThread, not Claude Code or Codex/);
+    assert.match(notTypable(record(other.pid)), /runs node-MainThread, not Claude Code, Codex, agy or muse/);
   } finally {
     claude.kill();
     other.kill();
@@ -146,7 +146,7 @@ test('nothing is typed into a lead that has quit to another program, such as a R
   assert.equal(readFileSync(typed, 'utf8'), 'last line\n');
   const { end } = JSON.parse((await p.run(['status', launched.runId, '--json'])).stdout);
   assert.equal(end.state, 'undelivered');
-  assert.match(end.reason, /runs cat, not Claude Code or Codex/);
+  assert.match(end.reason, /runs cat, not Claude Code, Codex, agy or muse/);
   await hc(['kill', shell]);
 });
 

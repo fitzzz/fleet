@@ -21,7 +21,9 @@ An `agent()` call with no `profile` and no `model` gets a default that swarm enf
 
 - **Your own model, stepped down, at `medium`.** swarm reads which model you, the lead, are running when
   you call `swarm run`. A `claude-fable-5-2` lead gets `claude-opus-5-5` agents, a `gpt-6-astra` lead gets
-  `gpt-6.1-sol` agents, and any other lead gets its own model.
+  `gpt-6.1-sol` agents, a `muse-wonder-full-1.0` lead `muse-wonder-1.0` agents, an agy lead its own model's family at
+  medium (`gemini-4-carbon-high` gets `gemini-4-carbon-medium`), and any other lead gets its own model. An agy lead on
+  one of agy's Claude or GPT models gets the fallback below, since swarm does not run those on agy.
 - **An agent of another vendor** than yours (`runner: 'codex'` under a Claude lead, say) gets that
   vendor's fallback: `claude-opus-5-5`, `gpt-6.1-sol`, agy's `gemini-4-carbon-medium` or `muse-wonder-1.0`, at `medium`.
 - **No lead model known** (started from a shell, or not detected): an agent gets `claude-opus-5-5`, or
@@ -837,8 +839,14 @@ swarm check ./implement-and-review.js
 swarm run ./implement-and-review.js --args '{"task":"add rate limiting to /login"}'
 ```
 
-Then the lead keeps working and reads the `<swarm:end>` when it arrives. A Codex lead runs
-the same script with the same commands.
+Then the lead keeps working and reads the `<swarm:end>` when it arrives. A Codex, agy or muse lead runs
+the same script with the same commands. agy and muse leads run each `swarm` command outside their sandbox, which
+hides swarm (agy) or Herdr's core (muse): agy with `BypassSandbox` set to true, muse with
+`sandbox_permissions: "require_escalated"`. swarm reads an agy lead's model from the log it holds open, and a muse
+lead's from the session it holds open, and types `<swarm:end>` and `<swarm:attention>` into either as into Claude
+Code or Codex. `swarm rerun` types the request with the skill named in words, `Use the swarm skill for this request
+...`, since agy has a built-in plugin of its own called swarm. An agy lead gets the skill from
+`~/.gemini/config/skills/swarm` (install.sh links it); muse reads Claude Code's skills folder, so it has it already.
 
 ## Saved workflows
 

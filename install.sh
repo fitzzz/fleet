@@ -4,6 +4,7 @@
 #   ~/.local/bin/swarm             link to bin/swarm              ($SWARM_BIN_DIR overrides the folder)
 #   ~/.claude/skills/swarm         link to skill/, so /swarm      ($CLAUDE_CONFIG_DIR overrides ~/.claude)
 #   ~/.codex/skills/swarm          link to skill/, so $swarm      ($CODEX_HOME overrides ~/.codex)
+#   ~/.gemini/config/skills/swarm  link to skill/, for agy leads  (agy's global skills; muse reads ~/.claude/skills)
 #   the Companion UI in the Herdr app home                       ($HERDR_APP_HOME overrides ~/.config/herdr-app)
 # It changes nothing that is already there and is not its own, and nothing inside ~/Bahamut ($BAHAMUT):
 # it checks every path first and stops before writing if one is taken. --base and --key go to
@@ -36,6 +37,7 @@ LINKS=(
   "${SWARM_BIN_DIR:-$HOME/.local/bin}/swarm" "$REPO/bin/swarm"
   "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/swarm" "$REPO/skill"
   "${CODEX_HOME:-$HOME/.codex}/skills/swarm" "$REPO/skill"
+  "$HOME/.gemini/config/skills/swarm" "$REPO/skill"
 )
 say() { if [ $DRY = 1 ]; then echo "would $*"; else echo "$*"; fi; }
 inside_bahamut() { case $(realpath -m "$1") in "$BAHAMUT"|"$BAHAMUT"/*) return 0 ;; esac; return 1; }

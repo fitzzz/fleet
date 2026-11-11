@@ -3,10 +3,12 @@
 import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, readdirSync, readlinkSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { hc, hcJson } from './hc.mjs';
-import { claudeProjectsDir, codexSqliteHome, codexThreadId, findClaudeTranscript, findCodexRollout } from './progress.mjs';
+import { claudeProjectsDir, codexSqliteHome, codexThreadId, findClaudeTranscript, findCodexRollout, agyLogModel } from './progress.mjs';
 
 // Stated by Fitz: a lead on one of these hands agent work to the model it names.
-export const BUILTIN_STEP_DOWN = { 'claude-fable-5-2': 'claude-opus-5-5', 'claude-fable-5-1': 'claude-opus-5-5', 'gpt-6-astra': 'gpt-6.1-sol' };
+// muse-wonder-full-1.0 -> muse-wonder-1.0 is inferred (D72), from Fitz's choice of muse-wonder-1.0 for agents: muse's
+// "full" model hands agent work to the one it is the full form of. An agy lead's agents are stepped down by effort (leadDefault).
+export const BUILTIN_STEP_DOWN = { 'claude-fable-5-2': 'claude-opus-5-5', 'claude-fable-5-1': 'claude-opus-5-5', 'gpt-6-astra': 'gpt-6.1-sol', 'muse-wonder-full-1.0': 'muse-wonder-1.0' };
 // Stated by Fitz: what an agent of each vendor gets when no lead model is known, or the lead is another vendor's.
 export const FALLBACK_MODELS = { claude: 'claude-opus-5-5', codex: 'gpt-6.1-sol', agy: 'gemini-4-carbon-medium', muse: 'muse-wonder-1.0' };
 export const DEFAULT_EFFORT = 'medium';
@@ -193,12 +195,64 @@ export function codexRolloutById(threadId, codexHome) {
   return null;
 }
 
-// { vendor, model, pid, source } for the first Claude or Codex process found, or for the Codex thread
+// The files a process holds open.
+const openFiles = (pid) => {
+  try {
+    return readdirSync(`/proc/${pid}/fd`).map((fd) => {
+      try {
+        return readlinkSync(`/proc/${pid}/fd/${fd}`);
+      } catch {
+        return null;
+      }
+    }).filter(Boolean);
+  } catch {
+    return [];
+  }
+};
+
+// agy (D72): a running agy holds its log open, ~/.gemini/antigravity-cli/log/cli-<time>.log, which says each time it
+// resolves a model and sends it to its backend, a /model switch included (measured, agy 1.5.5). Its tail is read.
+const AGY_LOG_TAIL = 8 * 1024 * 1024;
+export function agyLeadModel(pid) {
+  const log = openFiles(pid).find((path) => /\/antigravity-cli\/log\/[^/]+\.log$/.test(path));
+  if (!log) return null;
+  let text = '';
+  try {
+    const fd = openSync(log, 'r');
+    try {
+      const size = fstatSync(fd).size;
+      const tail = Buffer.alloc(Math.min(size, AGY_LOG_TAIL));
+      text = tail.subarray(0, readSync(fd, tail, 0, tail.length, size - tail.length)).toString('utf8');
+    } finally {
+      closeSync(fd);
+    }
+  } catch {}
+  return { vendor: 'agy', pid, model: agyLogModel(text), source: log };
+}
+
+// muse (D72): a running muse holds its session's session.jsonl open; the latest model_completed says which model ran,
+// else the run's configured one (measured, muse 1.4.15). Records sit one to a line or in a frame's children.
+export function museLeadModel(pid) {
+  const path = openFiles(pid).find((p) => /\/muse\/sessions\/.+\/session\.jsonl$/.test(p));
+  if (!path) return null;
+  const records = (row) => (Array.isArray(row.children) ? row.children.map((c) => {
+    try {
+      return JSON.parse(c.record_json);
+    } catch {
+      return null;
+    }
+  }) : [row]).filter(Boolean);
+  const model = lastMatch(path, ['model_completed'], (row) => records(row).map((r) => (r.payload?.event?.kind === 'model_completed' ? r.payload.event.model : null)).filter(Boolean).at(-1))
+    ?? lastMatch(path, ['run.model.configured'], (row) => records(row).map((r) => r.payload?.record?.model_id).filter(Boolean).at(-1));
+  return { vendor: 'muse', pid, model: model ?? null, source: path };
+}
+
+// { vendor, model, pid, source } for the first Claude, Codex, agy or muse process found, or for the Codex thread
 // the environment names, or { vendor: null, model: null, reason } saying why not.
 export function detectLead({ selfPid = process.pid, terminalPids = [], config = {}, env = process.env }) {
   const claudeHome = dirname(claudeProjectsDir(config));
   for (const pid of candidatePids(selfPid, terminalPids)) {
-    const found = claudeModel(pid, claudeHome) ?? codexModel(pid, env.CODEX_THREAD_ID);
+    const found = claudeModel(pid, claudeHome) ?? codexModel(pid, env.CODEX_THREAD_ID) ?? agyLeadModel(pid) ?? museLeadModel(pid);
     if (found?.model) return found;
     if (found) return { ...found, reason: `no model in ${found.source} yet` };
   }
@@ -207,7 +261,7 @@ export function detectLead({ selfPid = process.pid, terminalPids = [], config = 
     const model = rolloutModel(rollout);
     return { vendor: 'codex', pid: null, model, source: rollout, ...(model ? {} : { reason: `no model in ${rollout} yet` }) };
   }
-  return { vendor: null, model: null, reason: terminalPids.length ? 'no Claude Code or Codex process found for the lead' : 'no lead terminal' };
+  return { vendor: null, model: null, reason: terminalPids.length ? 'no Claude Code, Codex, agy or muse process found for the lead' : 'no lead terminal' };
 }
 
 // How much of a prompt identifies a pane: long enough not to be chance, short enough to fit a narrow pane's
@@ -266,9 +320,9 @@ export async function codexLeadTerminal({ command, config = {}, env = process.en
   return pickCodexLead(panes, marks);
 }
 
-const VENDOR_PROGRAMS = new Set(['claude', 'codex']);
+const VENDOR_PROGRAMS = new Set(['claude', 'codex', 'agy', 'muse']);
 
-// The name a process runs under, as the kernel has it, or its argv[0]: `claude` or `codex` for the real CLIs.
+// The name a process runs under, as the kernel has it, or its argv[0]: `claude`, `codex`, `agy` or `muse` for the real CLIs.
 function vendorProgram(pid) {
   try {
     const comm = readFileSync(`/proc/${pid}/comm`, 'utf8').trim();
@@ -279,7 +333,7 @@ function vendorProgram(pid) {
   }
 }
 
-// Which CLI runs in a terminal now, 'claude' or 'codex', or null: what `swarm rerun` types depends on it.
+// Which CLI runs in a terminal now, 'claude', 'codex', 'agy' or 'muse', or null: what `swarm rerun` types depends on it.
 // Only the foreground program and its children count: what is typed goes to it, and swarm's own ancestors
 // may be another agent. Per process: the vendor's own record of it, as detectLead reads them, then its name,
 // which is all there is for a Claude Code whose home is not the one configured.
@@ -288,6 +342,8 @@ export function terminalVendor(record, config = {}) {
   for (const pid of terminalTree([record?.foreground?.pid ?? record?.pid])) {
     if (claudeSession(pid, claudeHome)) return 'claude';
     if (findCodexRollout(pid)) return 'codex';
+    if (agyLeadModel(pid)) return 'agy';
+    if (museLeadModel(pid)) return 'muse';
     const name = vendorProgram(pid);
     if (name) return name;
   }
@@ -296,8 +352,16 @@ export function terminalVendor(record, config = {}) {
 
 // What an agent() with no profile, runner or model gets: the lead's model, stepped down when the map
 // says so, at medium effort. Null when the lead's model is not known.
+// An agy lead (D72): its model's own family at medium, since the effort is in the name (gemini-4-carbon-high ->
+// gemini-4-carbon-medium); on one of agy's Claude or GPT models, none, as swarm does not run those on agy (stated by
+// Fitz, 2026-11-11), so its agents get the fallback.
 export function leadDefault(lead, config) {
   if (!lead?.vendor || !lead.model) return null;
   const map = { ...BUILTIN_STEP_DOWN, ...config.stepDown };
-  return { runner: lead.vendor, model: map[lead.model] ?? lead.model };
+  if (map[lead.model]) return { runner: lead.vendor, model: map[lead.model] };
+  if (lead.vendor === 'agy') {
+    if (/^(claude|gpt)-/.test(lead.model)) return null;
+    return { runner: 'agy', model: lead.model.replace(/-(low|medium|high|xhigh|max)$/, '-medium') };
+  }
+  return { runner: lead.vendor, model: lead.model };
 }

@@ -61,7 +61,7 @@ test('muse: an agent whose terminal ends is resumed with `muse resume <id>`, and
   assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-7/);
   assert.notEqual(second.argv.at(-1).slice(0, 4), 'Your');
   assert.equal(state.agents[0].tokens, 900 + 20);
-  const session = readLines(join(p.dir, '.muse-data', 'sessions', ...new Date().toISOString().slice(0, 10).split('-'), id, 'session.jsonl'));
+  const session = readLines(join(p.dir, '.local', 'share', 'muse', 'sessions', ...new Date().toISOString().slice(0, 10).split('-'), id, 'session.jsonl'));
   const prompts = session.filter((r) => r.payload?.event?.kind === 'started').map((r) => r.payload.event.prompt);
   assert.equal(prompts.length, 2);
   assert.match(prompts[1], /^Your terminal closed before you delivered your result/);
