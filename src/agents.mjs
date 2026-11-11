@@ -2848,6 +2848,10 @@ ${deadline} Its stall timer is off until then.
           worktree: rec.row.worktree, branch: rec.row.branch, ranModel: rec.row.ranModel, ranEffort: rec.row.ranEffort, tokens: rec.row.tokens,
         });
         this.#update(rec, { state: 'done', endedAt: Date.now(), blockedKind: null, ...resultFields(returned.value) });
+      } else if (rec.row.state === 'returned') {
+        // Its result is journaled and its terminal is being ended: it stands, and a resume reuses it, so it is done
+        // whether or not the engine outlives the teardown (run wf_a96b62d5bdb9 was left 'stopped').
+        this.#update(rec, { state: 'done', endedAt: Date.now(), blockedKind: null });
       } else {
         // A closing agent settles itself and overwrites this, unless the engine dies first.
         this.#update(rec, { state: 'stopped', endedAt: Date.now(), error: reason, blockedKind: null });

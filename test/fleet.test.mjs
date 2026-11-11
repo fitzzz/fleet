@@ -571,3 +571,25 @@ test('looking for work under a process that is ending never throws', async () =>
     await new Promise((done) => outer.on('exit', done));
   }
 });
+
+// Run wf_a96b62d5bdb9 (portal-v2): an agent journaled its result, and its row said 'returned' while its terminal was
+// being ended; a stop then came, the engine ended before that teardown did, and the row was left 'stopped'. Its result
+// stands and a resume reuses it, so it is done.
+test('a stop during a returned agent\'s teardown leaves it done, not stopped: its result is journaled', async () => {
+  const { dir, fleet, status, returned, started, write } = harness();
+  const hold = join(dir, 'kill-may-answer');
+  write({ ...BASE, kill: [{ out: {}, waitFile: hold }] });
+  const value = fleet.call('p', {}, false);
+  await started();
+  status('working');
+  returned('kept');
+  status('done');
+  await until(() => fleet.recs[0].row.state === 'returned', 'the agent to return');
+  assert.ok(readRows(join(dir, 'journal.jsonl')).some((r) => r.type === 'result' && r.value === 'kept'));
+  fleet.markStopped('stopped by the lead');
+  assert.equal(fleet.recs[0].row.state, 'done');
+  assert.equal(fleet.recs[0].row.error ?? null, null);
+  writeFileSync(hold, '');
+  assert.equal(await value, 'kept');
+  assert.equal(fleet.recs[0].row.state, 'done');
+});
