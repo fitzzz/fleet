@@ -104,7 +104,7 @@ test('agy: a model agy does not know runs its default; the row has the model tha
 });
 
 // As an agy agent with no network ended (live run wf_077f38cdbdbd): the error row, and the same words as its status.
-test('agy: an error row fails the agent with its words, and swarm status says them once', TIMEOUT, async () => {
+test('agy: an error row that every continue meets fails the agent with its words, and swarm status says them once', TIMEOUT, async () => {
   const p = project({ vendors: true });
   const words = 'failed to construct executor: plan model not specified; you must specify a valid model';
   const steps = [{ status: 'idle' }, { status: 'working' }, { apiError: 'agy', text: words }, { status: 'error', msg: words }];
@@ -112,7 +112,7 @@ test('agy: an error row fails the agent with its words, and swarm status says th
   const { result, state } = await finished(launched);
   assert.equal(result.value, null);
   assert.equal(state.agents[0].state, 'failed');
-  assert.equal(state.agents[0].error, words);
+  assert.equal(state.agents[0].error, `${words} (still failing after 5 continues in a row)`);
   const out = (await p.run(['status', launched.runId])).stdout;
   const row = out.split('\n').find((line) => line.startsWith('   0 '));
   assert.equal(row.split(words).length - 1, 1, out);
@@ -129,7 +129,7 @@ test('agy: busy servers wait a minute and the agent carries on its conversation,
   assert.equal(result.value, 'carried on');
   assert.equal(state.agents[0].state, 'done');
   const logs = state.logs.map((l) => l.message);
-  assert.ok(logs.includes(`[busy] servers busy: ${BUSY} Waiting 0s, then carrying on (wait 1 of 5 in a row)`), JSON.stringify(logs));
+  assert.ok(logs.includes(`[busy] servers busy: ${BUSY} Waiting 0s, then continuing (continue 1 of 5 in a row)`), JSON.stringify(logs));
   assert.ok(!logs.some((m) => m.startsWith('[busy]') && /usage limit|login rejected|failed/.test(m)), JSON.stringify(logs));
   const [, second] = starts(p);
   assert.ok(second.argv.includes('--conversation'));
@@ -143,7 +143,7 @@ test('agy: servers busy six times in a row fail the agent with their words; the 
   const { result, state } = await finished(launched);
   assert.equal(result.value, null);
   assert.equal(state.agents[0].state, 'failed');
-  assert.equal(state.agents[0].error, `${BUSY} (still busy after 5 waits in a row)`);
+  assert.equal(state.agents[0].error, `${BUSY} (still failing after 5 continues in a row)`);
   assert.equal(state.logs.filter((l) => l.message.startsWith('[jammed] servers busy:')).length, 5);
   assert.equal(starts(p).length, 6);
 });

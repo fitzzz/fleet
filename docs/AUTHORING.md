@@ -304,9 +304,9 @@ A new attempt (a restart or a retry) starts clean.
 |---|---|
 | It delivered with `swarm return` | the string, or the validated object (checked in the dialect the schema's `$schema` names: 2020-12, 2019-09, otherwise draft-07; `format` is not checked, see below) |
 | The same call has a result in the journal (resume) | the stored value, row state `cached` |
-| It stalled or exited and a restart then returned, or it moved account or waited out a usage limit | the value; you only see it in the log and the row |
+| It stalled or exited and a restart then returned, it moved account or waited out a usage limit, or it continued after an API error or busy servers | the value; you only see it in the log and the row |
 | Skipped | `null`, and the journal records it failed |
-| An API error it could not get past (status `error` for 30 s, or an error row at the end of a turn) | `null`, logged `[label] failed: <reason>` |
+| An API error it could not get past (status `error` for 30 s, or an error row at the end of a turn) through its continues: each waits (30 s, or on the pool while its status is not live, the `retry_after_seconds` it gives, at most 10 min) and carries on its conversation; 6 in a row with no reply between, 21 in all, or on the pool a model it does not serve said twice while live | `null`, logged `[label] failed: <reason> (still failing after 5 continues in a row)` and flagged |
 | A usage limit, rejected login or refused start with no account left and no known reset under 24 h | `null`, logged `[label] failed: <reason>` |
 | Its start ended with an error on every account that can start | `null` at once, logged `[label] failed: could not start on any account (<a>, <b>): exited <code>: <reason>` |
 | It stalled, got stuck in a tool, exited or could not start on all 6 attempts, or you ran `swarm retry` until the budget ran out | rejects, naming the reason, for example `agent stalled on all 6 attempts`; the journal records it failed |

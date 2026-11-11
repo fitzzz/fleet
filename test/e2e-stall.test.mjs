@@ -470,16 +470,18 @@ test('a turn with enough output and no return gets the nudge, not a throttle res
   assert.deepEqual(attemptsOf(journal), [1]);
 });
 
-test('status error that stays: failed with the reason from the transcript, journal failed, null', TIMEOUT, async () => {
+test('status error that stays through every continue: failed with the reason from the transcript, journal failed, null', TIMEOUT, async () => {
   const p = project({ vendors: true });
   const steps = [...start, { apiError: 'server_error', text: 'API Error: Connection lost mid-response.' }, { status: 'error', msg: 'it broke' }];
   const launched = await launch(p, `${META()}return { v: await agent(${lit(promptFor(steps))}, { stallMs: 5000, label: 'hurt' }) };`);
   const { result, state, journal } = await finished(launched);
   assert.deepEqual(result.value, { v: null });
   assert.equal(state.agents[0].state, 'failed');
-  assert.ok(logged(state, /\[hurt\] failed: API Error: Connection lost mid-response\./));
+  // Continued five times (D77), then failed with the transcript's words.
+  assert.ok(logged(state, /\[hurt\] failed: API Error: Connection lost mid-response\. \(still failing after 5 continues in a row\)/), JSON.stringify(state.logs));
   assert.equal(journal.filter((r) => r.type === 'failed').length, 1);
-  assert.deepEqual(attemptsOf(journal), [1]);
+  // Six starts, the first and its five continues, all one attempt.
+  assert.deepEqual(attemptsOf(journal), [1, 1, 1, 1, 1, 1]);
 });
 
 test('status error with nothing in the transcript fails with the status message', TIMEOUT, async () => {
@@ -508,7 +510,9 @@ const good = await agent(${lit(promptFor(recovered))}, { label: 'good' });
 return { bad, good };`);
   const { result, state } = await finished(launched);
   assert.deepEqual(result.value, { bad: null, good: 'fine' });
-  assert.ok(logged(state, /\[bad\] failed: API Error: flagged/));
+  // Each continue gets its reply and then the same error (D77): the count in a row starts again each time, so the
+  // cap in all ends it.
+  assert.ok(logged(state, /\[bad\] failed: API Error: flagged \(still failing after 20 continues\)/), JSON.stringify(state.logs));
 });
 
 test('retry shares the budget with exits', TIMEOUT, async () => {

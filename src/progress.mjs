@@ -385,6 +385,11 @@ export class TranscriptWatch {
   // included, plus its output. So about the conversation's size, not what it has spent. Null until a response.
   contextTokens = null;
   apiError = null;
+  // The vendor's own kind for that error, where it gives one (Codex's codex_error_info: model_not_found, D77).
+  apiErrorKind = null;
+  // A reply from the model since this watch began, so since this terminal's start: an API error after one is not one
+  // in a row with the errors before it (D77).
+  replied = false;
   signal = null;
   fullWindow = null;
   serviceTier = null;
@@ -508,6 +513,7 @@ export class TranscriptWatch {
         return;
       }
       this.apiError = null;
+      this.replied = true;
       if (message?.model && !message.model.startsWith('<')) this.model = message.model;
       // Every content block of one API message has its own row, each with that message's usage.
       const tokens = message?.usage?.output_tokens;
@@ -571,6 +577,7 @@ export class TranscriptWatch {
       this.#agyCalls = [];
     } else if (row.type === 'PLANNER_RESPONSE') {
       this.apiError = null;
+      this.replied = true;
       // A reply after busy servers: agy got through by itself.
       if (this.signal?.kind === 'busy') this.signal = null;
       const { input_tokens: input = 0, cache_read_tokens: read = 0, output_tokens: output } = row;
@@ -620,6 +627,7 @@ export class TranscriptWatch {
       if (event.kind === 'started') this.tools.clear();
       else if (event.kind === 'model_completed') {
         this.apiError = null;
+        this.replied = true;
         if (typeof event.model === 'string') this.model = event.model;
         const { input_tokens: input = 0, output_tokens: output } = event.usage ?? {};
         if (typeof output === 'number') {
@@ -666,13 +674,19 @@ export class TranscriptWatch {
       this.model = payload.model ?? this.model;
       this.effort = payload.effort ?? this.effort;
     } else if (type === 'response_item') {
+      // What the model sends back: a message, its reasoning, or a call.
+      if ((payload.type === 'message' && payload.role === 'assistant') || payload.type === 'reasoning' || CODEX_CALLS.includes(payload.type)) {
+        this.replied = true;
+        this.apiError = null;
+        this.apiErrorKind = null;
+      }
       if (CODEX_CALLS.includes(payload.type) && payload.call_id) this.tools.add(payload.call_id);
       // A local_shell_call may be answered by a function_call_output: the call id is what pairs them.
       else if (payload.type?.endsWith('_output') && payload.call_id) this.tools.delete(payload.call_id);
     } else if (type === 'event_msg') {
       if (payload.type === 'task_complete' || payload.type === 'turn_aborted') {
         this.tools.clear();
-        if (this.pool && payload.error) this.#codexTurnError(payload.error);
+        if (payload.error) this.#codexTurnError(payload.error);
       }
       else if (payload.type === 'thread_settings_applied') this.serviceTier = payload.thread_settings?.service_tier ?? this.serviceTier;
       else if (payload.type === 'token_count') {
@@ -706,11 +720,17 @@ export class TranscriptWatch {
   // token_count names one, as it sends no rate-limit headers, so this row is the limit (D66). A 429 that is not a
   // usage limit, such as the proxy's model_cooldown, has not been seen in a rollout: its status code or the proxy's
   // own words are looked for.
+  // Any other error ends the turn as an API error, on the pool or not (D77): a proxy restarting answered
+  // "unknown provider for model gpt-6.1-terra" with model_not_found (run wf_c27ca1d429f4). On its own login a usage
+  // limit is told by token_count's rate limits, so it is not taken for one here.
   #codexTurnError(error) {
     const text = typeof error.message === 'string' ? error.message : '';
     const info = error.codex_error_info;
-    if (info === 'usage_limit_exceeded' || /"http_status_code":429\b/.test(JSON.stringify(info ?? null)) || POOL_COOLING.test(text) || /\b429 Too Many Requests\b/.test(text)) {
+    if (this.pool && (info === 'usage_limit_exceeded' || /"http_status_code":429\b/.test(JSON.stringify(info ?? null)) || POOL_COOLING.test(text) || /\b429 Too Many Requests\b/.test(text))) {
       this.signal = { kind: 'limit', reason: text || String(info), resetAt: parseRetryText(text) };
+    } else if (info !== 'usage_limit_exceeded') {
+      this.apiError = text || (typeof info === 'string' ? info : 'Codex ended its turn with an error');
+      this.apiErrorKind = typeof info === 'string' ? info : null;
     }
   }
 

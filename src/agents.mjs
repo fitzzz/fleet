@@ -259,7 +259,7 @@ const BUILTIN_CONFIG = {
   // permissionWaitMs: how long a permission prompt waits for the lead's swarm approve or deny before swarm refuses it (D56).
   // backgroundGraceMs: once the background commands an idle agent waits on have all ended, how long Claude Code has to
   // start its own new turn before swarm takes the turn end as one without a return (D59).
-  recovery: { throttleSleepMs: 45000, busyWaitMs: 60000, errorGraceMs: 30000, limitMarginMs: 30000, listLimitMs: CONTROL_LIMIT_MS, listMemoMs: 30000, helperStartMs: 500, helperWaitMs: 30000, rolloutFlagMs: 120000, summaryWaitMs: 600000, permissionWaitMs: 300000, backgroundGraceMs: 10000 },
+  recovery: { throttleSleepMs: 45000, busyWaitMs: 60000, errorWaitMs: 30000, errorGraceMs: 30000, limitMarginMs: 30000, listLimitMs: CONTROL_LIMIT_MS, listMemoMs: 30000, helperStartMs: 500, helperWaitMs: 30000, rolloutFlagMs: 120000, summaryWaitMs: 600000, permissionWaitMs: 300000, backgroundGraceMs: 10000 },
   // How many agent() calls, and how many helpers, one run may start. Tests shrink these; nothing else should need to.
   limits: { calls: MAX_CALLS, helpers: MAX_HELPERS },
   transcripts: {},
@@ -649,8 +649,14 @@ const MOVED_PROMPT = 'Your session moved to another account because of a usage l
 const POOL_PROMPT = 'Your session stopped at a usage limit and waited for it to reset. Continue where you left off, and deliver your result with the same command.';
 // agy's servers said they were busy and to try again in a minute (D76).
 const BUSY_PROMPT = 'Your session stopped because the servers were busy, and waited a minute. Continue where you left off, and deliver your result with the same command.';
-// Busy servers in a row, with no reply between, that an agent waits out before it fails with their words (D76).
-const BUSY_WAITS = 5;
+// An API error that did not clear (D77).
+const ERROR_PROMPT = 'Your session stopped because of an API error, and waited for it to clear. Continue where you left off, and deliver your result with the same command.';
+// Continues in a row, with no reply from the model between, before an agent fails with the vendor's words (D76, D77);
+// and in all, for an agent whose every continue gets one reply and then the same error again.
+const CONTINUES = 5;
+const CONTINUES_IN_ALL = 20;
+// The longest a continue waits on the pool's retry_after_seconds (D77).
+const POOL_WAIT_CAP_MS = 10 * 60 * 1000;
 
 // Why agent() gave up, in the words of the attempts' reasons.
 function abandonedMessage(reasons, { stallMs, toolStallMs }, lastError) {
@@ -968,7 +974,7 @@ export class Fleet {
       stallMs: opts.stallMs ?? this.run.stallMs ?? DEFAULT_STALL_MS,
       toolStallMs: opts.toolStallMs ?? this.run.toolStallMs ?? DEFAULT_TOOL_STALL_MS,
       // left: the accounts this attempt has left, each with why its launch ended early, or null for a limit.
-      restarts: 0, reasons: [], throttled: false, busyWaits: 0, left: new Map(), accountId: null, sessionId: null, conversation: null, refusal: null,
+      restarts: 0, reasons: [], throttled: false, continues: 0, continuesInAll: 0, missingLive: false, left: new Map(), accountId: null, sessionId: null, conversation: null, refusal: null,
       watch: null, located: false, locating: null, grew: false, resumed: false, lastProgress: 0, lastGrowth: 0, lastPoll: 0, pollEvery: 0, pollTimer: null,
       errorTimer: null, blockedTold: false, wake: null, listing: null,
       // A permission prompt on its screen that swarm recognised (D56), its timer, and whether swarm is answering it now.
@@ -1816,7 +1822,7 @@ export class Fleet {
     if (rec.closing || this.stopping) return;
     const returned = this.#readResult(rec);
     if (returned) return this.#finishReturned(rec, returned);
-    if (signal.kind === 'busy') return this.#serversBusy(rec, signal);
+    if (signal.kind === 'busy') return this.#carryOn(rec, signal);
     return this.#close(rec, async () => {
       const from = rec.accountId;
       const login = signal.kind === 'login';
@@ -1839,20 +1845,47 @@ export class Fleet {
     });
   }
 
-  // The vendor's servers are busy and say to try again in a minute (agy, D76): the agent waits that long and carries
-  // on its conversation, or starts again if it had none. Not a limit: the login is not marked used up, and the wait
-  // is not one of its restarts. A reply since its last wait starts the count again; the sixth wait in a row without
-  // one fails the agent with the servers' words.
-  #serversBusy(rec, signal) {
-    if (rec.watch?.outputTokens) rec.busyWaits = 0;
-    rec.busyWaits = (rec.busyWaits ?? 0) + 1;
-    if (rec.busyWaits > BUSY_WAITS) return this.#close(rec, () => this.#endFailed(rec, `${signal.reason} (still busy after ${BUSY_WAITS} waits in a row)`));
+  // Continue instead of failing (D76, D77): the vendor's servers are busy (agy's "try again in a minute"), or an API
+  // error ended its turn or held its status past the grace. Its terminal ends, it waits, and a new one carries on its
+  // conversation, or starts again if it had none. Not a limit: the login is not marked used up, and the wait is not
+  // one of its restarts. The wait: a minute for busy servers; for an error on the pool while its status is not live,
+  // the retry_after_seconds it gives (a proxy restarting, D77), at most ten minutes; otherwise errorWaitMs (30 s). A
+  // reply since its last continue starts the count again; the sixth in a row without one fails the agent with the
+  // vendor's words, as does the twenty-first in all. A model the pool does not know, said twice in a row while its status was live both times, fails at
+  // the second: a proxy restarting is not live, and a typo would not clear.
+  #carryOn(rec, { kind, reason }) {
+    if (rec.closing || this.stopping) return;
+    const busy = kind === 'busy';
     return this.#close(rec, async () => {
-      const ms = this.config.recovery.busyWaitMs;
-      this.hooks.log(`[${rec.row.label}] servers busy: ${signal.reason} Waiting ${Math.round(ms / 1000)}s, then carrying on (wait ${rec.busyWaits} of ${BUSY_WAITS} in a row)`);
+      // A first start's transcript may not be found yet (Codex's is looked up): all of it is read before deciding.
+      await this.#finalRead(rec);
+      if (!busy && rec.watch?.apiError) reason = rec.watch.apiError;
+      if (rec.watch?.replied) rec.continues = 0;
+      rec.continues++;
+      rec.continuesInAll++;
+      const missing = !busy && rec.watch?.apiErrorKind === 'model_not_found' && this.#pooled(rec);
+      const giveUp = async (why) => {
+        this.hooks.log(`${rec.row.label}: flagged: gave up: ${why}`);
+        await this.#endFailed(rec, why);
+      };
+      if (rec.continues > CONTINUES) return giveUp(`${reason} (still failing after ${CONTINUES} continues in a row)`);
+      if (rec.continuesInAll > CONTINUES_IN_ALL) return giveUp(`${reason} (still failing after ${CONTINUES_IN_ALL} continues)`);
+      let ms = busy ? this.config.recovery.busyWaitMs : this.config.recovery.errorWaitMs;
+      if (!busy && this.#pooled(rec)) {
+        let status = null;
+        try {
+          status = await this.pool.poolStatus();
+        } catch {}
+        const seconds = Number(status?.retry_after_seconds);
+        if (status?.live === false && seconds > 0) ms = Math.min(seconds * 1000, POOL_WAIT_CAP_MS);
+        if (missing && status?.live === true && rec.missingLive) return giveUp(`${reason} (said twice in a row while the pool was live, so it is not a model the pool serves)`);
+        rec.missingLive = missing && status?.live === true;
+      }
+      const what = busy ? `servers busy: ${reason}` : `API error: ${reason}`;
+      this.hooks.log(`[${rec.row.label}] ${what}${/[.!?]$/.test(reason) ? '' : '.'} Waiting ${Math.round(ms / 1000)}s, then continuing (continue ${rec.continues} of ${CONTINUES} in a row)`);
       if ((await this.#endForRestart(rec)) || this.stopping) return;
-      this.#update(rec, { state: 'starting', statusMsg: 'servers busy; waiting to retry', terminal: null, blockedKind: null });
-      if (await this.#pause(rec, ms)) await this.#openTerminal(rec, { resumePrompt: BUSY_PROMPT });
+      this.#update(rec, { state: 'starting', statusMsg: busy ? 'servers busy; waiting to continue' : 'API error; waiting to continue', terminal: null, blockedKind: null });
+      if (await this.#pause(rec, ms)) await this.#openTerminal(rec, { resumePrompt: busy ? BUSY_PROMPT : ERROR_PROMPT });
     });
   }
 
@@ -2382,10 +2415,7 @@ export class Fleet {
     this.#readTranscript(rec);
     rec.watch?.turnEnded();
     if (rec.watch?.stopSignal) return this.#limitHit(rec, rec.watch.stopSignal);
-    if (rec.watch?.apiError) {
-      const reason = rec.watch.apiError;
-      return this.#close(rec, () => this.#endFailed(rec, reason));
-    }
+    if (rec.watch?.apiError) return this.#carryOn(rec, { kind: 'error', reason: rec.watch.apiError });
     // Its own background commands are still running, and Claude Code starts a new turn when one ends: the agent is
     // neither idle nor done, as with the same command in the foreground. No nudge, and no failure (D59).
     if (rec.watch?.background.size) {
@@ -2695,8 +2725,7 @@ ${deadline} Its stall timer is off until then.
     if (returned) return this.#finishReturned(rec, returned);
     this.#readTranscript(rec);
     if (rec.watch?.stopSignal) return this.#limitHit(rec, rec.watch.stopSignal);
-    const reason = rec.watch?.apiError ?? rec.row.statusMsg ?? 'status error';
-    return this.#close(rec, () => this.#endFailed(rec, reason || 'status error'));
+    return this.#carryOn(rec, { kind: 'error', reason: rec.watch?.apiError || rec.row.statusMsg || 'status error' });
   }
 
   #onTurn(rec, { turn, state }) {

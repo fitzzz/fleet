@@ -156,10 +156,18 @@ const defaultAt = argv.indexOf('--default');
 const parsed = JSON.parse(found ? found[1] : defaultAt >= 0 ? argv[defaultAt + 1] : '[]');
 if (vendor.resumed && parsed.refuseResume) refuse('this conversation cannot be resumed');
 
-// Steps can differ by attempt, by account, and by whether this start is a resume.
+// Steps can differ by attempt, by account, and by whether this start is a resume; `resumes` by which resume of this
+// conversation it is, the last one standing for any after it.
+function resumeCount() {
+  const file = join(root, `resumes-${vendor.id}`);
+  const n = (existsSync(file) ? Number(readFileSync(file, 'utf8')) : 0) + 1;
+  writeFileSync(file, String(n));
+  return n;
+}
 function choose(node) {
   if (Array.isArray(node)) return node;
   if (node.byAccount && account in node.byAccount) return choose(node.byAccount[account]);
+  if (vendor.resumed && node.resumes) return choose(node.resumes[Math.min(resumeCount(), node.resumes.length) - 1]);
   if (vendor.resumed && node.resume) return choose(node.resume);
   if (node.attempts) return choose(node.attempts[process.env.SWARM_ATTEMPT]);
   return choose(node.fresh ?? []);
@@ -553,6 +561,9 @@ async function run(step) {
     if (as === 'agy') agyRow('ERROR_MESSAGE', { content: 'You are not logged into Antigravity.' });
     else if (as === 'muse') museWrite(museRun({ kind: 'terminal', terminal: 'failed', reason: 'missing meta credentials' }));
     else claudeError('authentication_failed', null, CLAUDE_LOGINS[step.login]);
+  } else if ('turnError' in step) {
+    // Codex ends its turn with an error that is not a limit, as through a proxy restarting (run wf_c27ca1d429f4).
+    codexEvent({ type: 'task_complete', last_agent_message: null, error: { message: step.turnError, codex_error_info: step.info ?? null } });
   } else if ('apiError' in step) {
     if (as === 'agy') agyRow('ERROR_MESSAGE', { content: step.text });
     else if (as === 'muse') museWrite(museRun({ kind: 'terminal', terminal: 'failed', reason: step.text }));

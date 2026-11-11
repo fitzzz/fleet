@@ -227,3 +227,37 @@ test('pool: a resume keeps where its run\'s accounts came from, whatever the con
   assert.equal(kept.state.accountSource, 'pool');
   assert.match(runJson(fresh).notice, /^swarm resumed workflow[\s\S]*Accounts: claude and codex on the pool, which picks the account for each request$/m);
 });
+
+// D77: run wf_c27ca1d429f4, where the proxy restarted under three Codex agents. Each turn ended with Codex's error,
+// hc said status error, and the pool status said live=false with retry_after_seconds.
+const CONTINUE = 'Your session stopped because of an API error, and waited for it to clear. Continue where you left off, and deliver your result with the same command.';
+const UNKNOWN = 'unknown provider for model gpt-6.1-terra';
+const restarting = { schema_version: 1, generated_at: new Date().toISOString(), live: false, management_reachable: true, retry_after_seconds: 1, providers: { claude: provider(), codex: provider() }, models: {} };
+const unknownTurn = [...start, { turnError: UNKNOWN, info: 'model_not_found' }, { status: 'error', msg: UNKNOWN }];
+
+test('pool: a Codex turn ended by a restarting proxy waits the status\'s retry_after_seconds and continues its thread', TIMEOUT, async () => {
+  const { p, env, setStatus } = poolProject();
+  setStatus(restarting);
+  const scenario = { fresh: unknownTurn, resume: [{ status: 'working' }, { return: 'carried on' }, { status: 'done' }] };
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(scenario))}, { label: 'x', profile: 'cx', model: 'gpt-6.1-terra', effort: 'low', stallMs: 10000 });`, [], env);
+  const { result, state } = await finished(launched);
+  assert.equal(result.value, 'carried on');
+  assert.ok(logged(state, new RegExp(`^\\[x\\] API error: ${UNKNOWN}\\. Waiting 1s, then continuing \\(continue 1 of 5 in a row\\)$`)), JSON.stringify(state.logs));
+  const [first, second] = readLines(join(p.dir, 'argv.jsonl')).filter((s) => s.as === 'codex' && !s.argv.includes('mcp'));
+  assert.equal(first.argv.includes('resume'), false);
+  assert.equal(second.argv[0], 'resume');
+  assert.equal(second.argv.at(-1), CONTINUE);
+});
+
+test('pool: a model the pool does not know, said twice in a row while it is live, fails at the second, flagged', TIMEOUT, async () => {
+  const { p, env, setStatus } = poolProject();
+  setStatus(statusDoc());
+  const launched = await launch(p, `${META()}return { v: await agent(${lit(promptFor({ fresh: unknownTurn, resume: unknownTurn }))}, { label: 'typo', profile: 'cx', model: 'gpt-6.1-terra', effort: 'low', stallMs: 10000 }) };`, [], env);
+  const { result, state } = await finished(launched);
+  assert.deepEqual(result.value, { v: null });
+  const why = `${UNKNOWN} (said twice in a row while the pool was live, so it is not a model the pool serves)`;
+  assert.equal(state.agents[0].error, why);
+  assert.ok(logged(state, /^\[typo\] API error: .* \(continue 1 of 5 in a row\)$/), JSON.stringify(state.logs));
+  assert.ok(logged(state, new RegExp(`^typo: flagged: gave up: ${UNKNOWN}`)), JSON.stringify(state.logs));
+  assert.equal(readLines(join(p.dir, 'argv.jsonl')).filter((s) => s.as === 'codex' && !s.argv.includes('mcp')).length, 2, JSON.stringify(state.logs));
+});

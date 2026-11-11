@@ -657,7 +657,7 @@ function renderRun(view) {
   for (const a of nested(view.agents)) {
     const moves = a.moves?.length ? `moved ${a.moves.length}x: ${a.moves.map((m) => m.from).join(', ')}` : null;
     // The model that ran, else the one asked for, and its tokens as D51 counts them: as the panel shows them.
-    const extra = [a.ranModel ?? a.model, a.tokens != null && `${a.tokens} tokens`, a.account, moves, a.blockedKind && `blocked:${a.blockedKind}`, a.permission || a.statusMsg === a.error ? null : a.statusMsg, a.worktree, a.error].filter(Boolean).join('  ');
+    const extra = [a.ranModel ?? a.model, a.tokens != null && `${a.tokens} tokens`, a.account, moves, a.blockedKind && `blocked:${a.blockedKind}`, a.permission || (a.statusMsg && a.error?.startsWith(a.statusMsg)) ? null : a.statusMsg, a.worktree, a.error].filter(Boolean).join('  ');
     const indent = '  '.repeat(Math.max(0, (a.depth ?? 1) - 1));
     lines.push(`${String(a.index).padStart(4)} ${indent}${a.state.padEnd(9)} ${a.runner.padEnd(7)} #${a.attempt} ${a.label}${extra ? `  ${extra}` : ''}`);
     // A permission prompt it waits on (D56): what it asks to run and why, so the lead can judge without its screen.
