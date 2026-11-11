@@ -1,5 +1,5 @@
 // Permission prompts (D56): the lead answers with swarm approve or deny, swarm refuses one nobody answers, and a late
-// answer fails cleanly. The fake agent draws and answers the prompts as the real Claude Code and Codex do.
+// answer fails cleanly. The fake agent draws and answers the prompts as the real Claude Code, Codex and agy do.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,13 +15,13 @@ const REASON = 'Dangerous rm operation on possibly-empty variable path';
 function asking(p, vendor, extra = {}, after = []) {
   const log = p.scratch(`outcome-${vendor}.jsonl`);
   const steps = [{ status: 'idle' }, { status: 'working' }, { permission: { vendor, command: COMMAND, reason: REASON, logTo: log, ...extra } }, ...after, { return: 'carried on' }, { status: 'done' }];
-  const source = `${META()}return await agent(${lit(promptFor(steps))}, ${lit({ profile: vendor === 'claude' ? 'cl' : 'cx', label: 'asker' })});`;
+  const source = `${META()}return await agent(${lit(promptFor(steps))}, ${lit({ profile: { claude: 'cl', codex: 'cx', agy: 'ag' }[vendor], label: 'asker' })});`;
   return { log, source };
 }
 const pending = (launched) => until(() => readState(launched.runDir)?.agents[0]?.permission, 'the prompt to be recognised');
 const attention = (launched) => (existsSync(join(launched.runDir, 'attention.txt')) ? readFileSync(join(launched.runDir, 'attention.txt'), 'utf8') : '');
 
-for (const vendor of ['claude', 'codex']) {
+for (const vendor of ['claude', 'codex', 'agy']) {
   test(`${vendor}: the lead is told the command and the reason, and swarm approve answers Yes once`, TIMEOUT, async () => {
     const p = project({ vendors: true });
     const { log, source } = asking(p, vendor);

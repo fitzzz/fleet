@@ -2,7 +2,7 @@
 
 Dynamic workflows for herdr-core: a JavaScript script drives a fleet of real,
 live terminal agents through `hc`. Each `agent()` call is a separate process, so a Claude lead can
-steer Codex workers and the reverse, and a person can attach to any of them.
+steer Codex or agy (Google's Antigravity CLI) workers and the reverse, and a person can attach to any of them.
 
 Every run has one engine process in its own hc terminal; agents are its children and die with it, so
 `hc kill <engine>` stops the fleet.
@@ -19,7 +19,7 @@ What each machine needs depends on what runs there:
 
 | The machine | Install | Needs |
 |---|---|---|
-| runs leads (Claude Code or Codex sessions that start workflows) | `./install.sh --no-app` | Node 22 or later with npm, git, `hc` on PATH, `claude` and/or `codex`; `bubblewrap` and `socat` for read-only Claude agents; network once, for `npm ci` |
+| runs leads (Claude Code or Codex sessions that start workflows) | `./install.sh --no-app` | Node 22 or later with npm, git, `hc` on PATH, `claude` and/or `codex` (and `agy` for agy agents); `bubblewrap` and `socat` for read-only Claude agents; network once, for `npm ci` |
 | has a Herdr window whose spaces are on other machines | `./install.sh --app-only` | Node 22 or later, git, `herdr-app` started once on this home |
 | both | `./install.sh` | all of the above |
 
@@ -130,8 +130,8 @@ npm test
 ```
 
 This starts its own isolated `hc` core under a short temporary directory, runs `node --test` against
-it with a fake agent (`test/fake-agent.mjs`) that speaks OSC 7501 and can stand in for Claude and Codex
+it with a fake agent (`test/fake-agent.mjs`) that speaks OSC 7501 and can stand in for Claude, Codex and agy
 with their real command lines and transcript formats, plus a fake `agent-accounts`, and stops only that
-core. Nothing real is started, and nothing is written under `~/.claude` or `~/.codex`. The test harness
+core. Nothing real is started, and nothing is written under `~/.claude`, `~/.codex` or `~/.gemini`. The test harness
 refuses to run outside that environment, so do not call `node --test` directly. `npm test worktree` runs
 the test files whose name contains that word.

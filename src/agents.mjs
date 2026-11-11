@@ -10,7 +10,7 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import { PlanError, accountArgv, checkPlan, poolReset, qualify, accountEnv, writerLockClear } from './accounts.mjs';
 import { CONTROL_LIMIT_MS, HcError, hc, hcJson } from './hc.mjs';
 import { agentKey, canonicalOpts, helperKey } from './keys.mjs';
-import { TranscriptWatch, claudeProjectsDir, codexSqliteHome, codexThreadId, findClaudeTranscript, findCodexRollout, processesUnder, secondsSinceBoot, toolWorked } from './progress.mjs';
+import { TranscriptWatch, agyHome, agyTranscript, readAgyLog, claudeProjectsDir, codexSqliteHome, codexThreadId, findClaudeTranscript, findCodexRollout, processesUnder, secondsSinceBoot, toolWorked } from './progress.mjs';
 import { DEFAULT_EFFORT, FALLBACK_MODELS } from './lead.mjs';
 import { approveKeys, claudeAmending, claudeDenyMoves, claudeOnNo, codexDenyKeys, readPermissionPrompt, samePrompt } from './permissions.mjs';
 import { configHome, readJson, writeJsonAtomic } from './state.mjs';
@@ -176,10 +176,50 @@ export function codexPermissionsChosen(def, cwd) {
 
 export const CODEX_AGENT_INSTRUCTIONS = 'You are an agent in a workflow, and nobody is watching this session. Run long commands in the foreground and wait for them. If one may outlast your tool\'s time limit, background it and check on it within this same turn. Do not use a job runner that reports back later, such as codex-job, and do not end your turn to wait for a notification: ending your turn ends your work.';
 
+// agy, Google's Antigravity CLI (D70, all measured with agy 1.5.5 unless said). An agent runs as the custom agent below:
+// no subagents, no question tool, no MCP servers, hooks, skills or plugins of the person's or the folder's, and only
+// these tools (the CLI has no others: names it does not know are dropped without a word). agy finds the definition
+// in a folder given to --add-dir, so it is written into the agent's own folder. It is kept for a resumed
+// conversation, which ignores --agent. Its terminal sandbox is always on and hides the home folder, so swarm's own
+// package and node are mounted read-only for `swarm return`, the one command allowed without asking.
+export const AGY_AGENT = 'swarm-worker';
+const AGY_TOOLS = ['read_file', 'edit_file', 'write_file', 'run_command', 'manage_task', 'search_web'];
+const AGY_AGENT_DEFINITION = [
+  '---', `name: ${AGY_AGENT}`, 'description: An agent in a swarm workflow, which nobody is watching',
+  'mainAgent: true', 'subagent: false', 'inheritMcp: false', 'inheritCustomizations: false',
+  'tools:', ...AGY_TOOLS.map((tool) => `  - ${tool}`), 'skills: []', 'agents: []', 'plugins: []', 'hooks: []', '---',
+  CODEX_AGENT_INSTRUCTIONS, '',
+].join('\n');
+// The effort is part of an agy model's id (gemini-4-carbon-medium); --effort is only for a family's bare name.
+const AGY_LEVEL = /-(low|medium|high|xhigh|max)$/;
+// Stated by Fitz on 2026-11-11: agy's Claude and GPT models are not run, as they have runners of their own.
+const AGY_REFUSED = /^(claude|gpt)-/;
+// node's install folder (…/node/26.13.0), which the bin/swarm script needs inside agy's sandbox.
+const NODE_DIR = dirname(dirname(process.execPath));
+const agySettings = ({ cwd, agentDir, swarm, commands, readOnly }) => JSON.stringify({
+  // Each of these is a dialog that would wait for a person (the survey and tips from agy's settings list, not seen).
+  trustedWorkspaces: [cwd],
+  artifactReviewPolicy: 'always-proceed',
+  showFeedbackSurvey: false,
+  showTips: false,
+  permissions: {
+    allow: [
+      `read_file(${PKG_ROOT})`, `read_file(${NODE_DIR})`,
+      ...new Set(commands.flatMap((command) => [`command(${shellWord(swarm)} ${command})`, `command(${swarm} ${command})`])),
+      // readOnly (from the consultant's run, D70): a deny beats an allow, so the folder is read-only and its own takes writes.
+      ...(readOnly ? [`write_file(${agentDir})`] : []),
+    ],
+    ...(readOnly ? { deny: [`write_file(${cwd})`] } : {}),
+  },
+});
+
 export const EFFORTS = {
   claude: ['low', 'medium', 'high', 'xhigh', 'max'],
   codex: ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
+  agy: ['low', 'medium', 'high', 'xhigh', 'max'],
 };
+// The vendors that run on accounts, agent-accounts' or the proxy's pool (D66). The others run on their own login.
+const ACCOUNT_VENDORS = ['claude', 'codex'];
 // Our word for each tier, and Codex's. Which of them a model offers depends on the account's plan.
 const TIERS = { standard: 'default', fast: 'priority', ultrafast: 'ultrafast' };
 const CLAUDE_ALIASES = ['opus', 'sonnet', 'haiku'];
@@ -218,6 +258,7 @@ const BUILTIN_CONFIG = {
   runners: {
     claude: { command: ['claude'], args: [] },
     codex: { command: ['codex', '--no-daemon'], args: [] },
+    agy: { command: ['agy'], args: [] },
   },
 };
 
@@ -256,12 +297,13 @@ const runnerKind = (name, def) => def.kind ?? name;
 // runner has to say. With neither it gives no signal at all.
 export function runnerProvider(name, def) {
   const kind = runnerKind(name, def);
-  const provider = kind === 'custom' ? def.transcript ?? null : kind;
+  if (kind !== 'custom') return EFFORTS[kind] ? kind : null;
+  const provider = def.transcript ?? null;
   if (provider !== null && provider !== 'claude' && provider !== 'codex') throw new Error(`runner "${name}" declares unknown transcript "${provider}"; use claude or codex`);
   return provider;
 }
 
-const vendorOfModel = (model) => (CLAUDE_ALIASES.includes(model) || /^claude-/.test(model) ? 'claude' : /^gpt-/.test(model) ? 'codex' : null);
+const vendorOfModel = (model) => (CLAUDE_ALIASES.includes(model) || /^claude-/.test(model) ? 'claude' : /^gpt-/.test(model) ? 'codex' : /^gemini-/.test(model) ? 'agy' : null);
 
 // What a call that names no profile runs on (D19). The runner is the one it names, else its model's
 // vendor, else the lead's, else Claude; with no model given, the lead's (stepped-down) model when the
@@ -300,7 +342,17 @@ export function resolveProfile(opts, config) {
   }
   const kind = runnerKind(base.runner, def);
   if (kind === 'custom') return resolved;
-  if (!EFFORTS[kind]) throw new Error(`runner "${base.runner}" has unknown kind "${kind}"; use claude, codex or custom`);
+  if (!EFFORTS[kind]) throw new Error(`runner "${base.runner}" has unknown kind "${kind}"; use ${Object.keys(EFFORTS).join(', ')} or custom`);
+  if (kind === 'agy') {
+    if (AGY_REFUSED.test(resolved.model ?? '')) {
+      throw new Error(`model "${resolved.model}" is not run on agy: swarm runs Claude models on the claude runner and GPT models on the codex runner`);
+    }
+    // A model id with its level carries its own effort; another one asked for is an error agy itself would stop at.
+    const level = AGY_LEVEL.exec(resolved.model ?? '')?.[1];
+    const asked = opts.effort ?? base.effort;
+    if (level && asked !== undefined && asked !== level) throw new Error(`model "${resolved.model}" has effort ${level} in its name; effort "${asked}" cannot be asked of it. Name the model without its level to pick one`);
+    if (level) resolved.effort = level;
+  }
   if (resolved.effort !== undefined && !EFFORTS[kind].includes(resolved.effort)) {
     throw new Error(`unknown effort "${resolved.effort}" for ${kind}. Allowed: ${EFFORTS[kind].join(' ')}`);
   }
@@ -310,14 +362,16 @@ export function resolveProfile(opts, config) {
   if (kind !== 'claude' && CLAUDE_ALIASES.includes(resolved.model)) {
     throw new Error(`model alias "${resolved.model}" only works with a claude runner, not "${base.runner}"`);
   }
-  // Claude Code has no tier flag (D63). The agent still runs: its row, key and argv carry no tier, and the run says so.
-  if (kind === 'claude' && resolved.tier !== undefined) return { ...resolved, tier: undefined, ignoredTier: resolved.tier };
+  // Claude Code has no tier flag (D63), and agy none either. The agent still runs: its row, key and argv carry no tier,
+  // and the run says so.
+  if (kind !== 'codex' && resolved.tier !== undefined) return { ...resolved, tier: undefined, ignoredTier: resolved.tier };
   return resolved;
 }
 
 // sessionId names a new Claude conversation. resumeId is the conversation to carry on with; every
 // other flag stays as it was. gitGrant: a Codex agent's linked worktree metadata it may write (D66).
-export function buildRunnerArgv(resolved, opts, config, { swarm = SWARM_BIN, runDir, agentDir = runDir, cwd = null, mcpServers = [], prompt, sessionId = null, resumeId = null, helpers = false, gitGrant = null }) {
+// logFile: where an agy agent's log goes, which names its conversation (D70).
+export function buildRunnerArgv(resolved, opts, config, { swarm = SWARM_BIN, runDir, agentDir = runDir, cwd = null, mcpServers = [], prompt, sessionId = null, resumeId = null, helpers = false, gitGrant = null, logFile = null }) {
   const def = config.runners[resolved.runner];
   const start = [...def.command, ...(def.args ?? [])];
   const kind = runnerKind(resolved.runner, def);
@@ -365,6 +419,24 @@ export function buildRunnerArgv(resolved, opts, config, { swarm = SWARM_BIN, run
       ]),
       ...codexThread,
       prompt,
+    ];
+  }
+  if (kind === 'agy') {
+    return [
+      ...start,
+      ...(resolved.model ? ['--model', resolved.model] : []),
+      ...(resolved.effort && !AGY_LEVEL.test(resolved.model ?? '') ? ['--effort', resolved.effort] : []),
+      // Routine work runs by itself and the rest asks, which the lead answers (D56; stated by Fitz, 2026-11-11).
+      '--mode', 'auto',
+      ...(bypass ? ['--dangerously-skip-permissions'] : []),
+      // Its own folder is where the agent definition is, and where it writes its result.
+      '--add-dir', agentDir,
+      ...(gitGrant ? ['--add-dir', gitGrant] : []),
+      ...(logFile ? ['--log-file', logFile] : []),
+      '--agent', AGY_AGENT,
+      '--settings', agySettings({ cwd, agentDir, swarm, commands: helpers ? ['return', 'helper'] : ['return'], readOnly: opts.readOnly }),
+      ...(resumeId ? ['--conversation', resumeId] : []),
+      '-i', prompt,
     ];
   }
   if (def.transcript === 'claude') return [...start, ...claudeSession, prompt];
@@ -759,6 +831,7 @@ export class Fleet {
     // agent-accounts starts the vendor's program, which is not a custom runner's own.
     let accountKey = runnerKind(resolved.runner, runner) === 'custom' ? `custom ${resolved.runner}` : provider;
     let ownAccounts = null;
+    if (rawOpts.accounts && !ACCOUNT_VENDORS.includes(provider)) throw new TypeError(`agent(): accounts needs a claude or codex runner; ${resolved.runner} runs on its own login`);
     // The proxy cannot be told which account to use, so named ones are dropped and said, never refused (G48, D66).
     if (rawOpts.accounts && this.run.accountSource === 'pool') {
       this.#logOnce(`agent(): flagged: accounts ${rawOpts.accounts.join(', ')} ignored; on the pool the proxy picks the account for each request and cannot pin one`);
@@ -783,7 +856,7 @@ export class Fleet {
     const label = rawOpts.label ?? `agent-${index}`;
     if (resolved.ignoredTier && !this.#loggedOnce.has('ignored tier')) {
       this.#loggedOnce.add('ignored tier');
-      this.hooks.log(`${label}: tier ${resolved.ignoredTier} has no effect on Claude agents; ignored. Said once per run`);
+      this.hooks.log(`${label}: tier ${resolved.ignoredTier} has no effect on ${runnerKind(resolved.runner, runner) === 'claude' ? 'Claude' : resolved.runner} agents; ignored. Said once per run`);
     }
     // On the pool a tier is asked for, not guaranteed (Fitz, 2026-11-10, D68): the proxy picks the account per request with no
     // regard to its plan, and a pro account serves ultrafast as default. Codex's rollout then still names the tier asked.
@@ -1053,13 +1126,14 @@ export class Fleet {
   }
 
   // Throws what cannot hold at the call, where the script can see it, before any money is spent.
-  // what: the option the check is for, readOnly on claude, or an agent's helpers, which are readOnly on claude.
-  #checkReadOnly(opts, resolved, what = 'readOnly on claude') {
+  // what: the option the check is for, readOnly, or an agent's helpers, which are readOnly on claude.
+  #checkReadOnly(opts, resolved, what = `readOnly on ${resolved.runner}`) {
     if (resolved.permissions === 'bypass') throw new Error("agent(): readOnly cannot be combined with permissions: 'bypass'");
     if (opts.sandbox !== undefined && opts.sandbox !== 'read-only') throw new Error(`agent(): readOnly cannot be combined with sandbox: '${opts.sandbox}'`);
     const kind = runnerKind(resolved.runner, this.config.runners[resolved.runner]);
     if (kind === 'custom') this.#logOnce(`flagged: readOnly has no effect on custom runner ${resolved.runner}, so its agents can write`);
-    if (kind !== 'claude') return;
+    // Both deny writes to the working folder, and the deny beats the agent folder's allow.
+    if (kind !== 'claude' && kind !== 'agy') return;
     const cwd = resolve(this.run.cwd, opts.cwd ?? '.');
     if (opts.isolation !== 'worktree' && (this.runDir === cwd || this.runDir.startsWith(`${cwd}/`))) {
       const who = what === 'helpers' ? 'a helper' : 'the agent';
@@ -1187,7 +1261,7 @@ export class Fleet {
     if (op === 'retry' && known) return this.#restart(rec, 'user-retry');
     if (account === undefined) return this.#openTerminal(rec, start);
     const offset = known && existsSync(known.path) ? statSync(known.path).size : 0;
-    rec.watch = rec.provider ? new TranscriptWatch(rec.provider, known?.path ?? null, offset, { pool: this.run.accountSource === 'pool' }) : null;
+    rec.watch = rec.provider ? new TranscriptWatch(rec.provider, known?.path ?? null, offset, { pool: this.#pooled(rec) }) : null;
     this.#closeAsk(rec, 'its terminal ended before an answer');
     this.#update(rec, { state: 'starting', startedAt: Date.now(), terminal: null, statusMsg: '', blockedKind: null, error: null, account: planned ? account : null });
     // Before hc run, since the agent can return before hc run answers: a resume then still finds the
@@ -1269,12 +1343,13 @@ export class Fleet {
     const wait = this.pool.waitFor(rec.accountKey, rec.resolved.model);
     if (wait.declined) return this.#close(rec, () => this.#endFailed(rec, `${rec.refusal ?? 'usage limit'}: ${wait.declined}`));
     const at = new Date(wait.until).toISOString();
-    const pooled = this.run.accountSource === 'pool';
-    const none = pooled ? `the ${rec.accountKey} pool is at a usage limit` : `no ${rec.accountKey} account left`;
+    const pooled = this.#pooled(rec);
+    const own = !ACCOUNT_VENDORS.includes(rec.provider);
+    const none = own ? `${rec.accountKey}'s own login is at a usage limit` : pooled ? `the ${rec.accountKey} pool is at a usage limit` : `no ${rec.accountKey} account left`;
     this.#update(rec, { state: 'limit', statusMsg: `${none}; waiting until ${at}`, terminal: null, blockedKind: null });
     this.hooks.log(`[${rec.row.label}] ${none}; waiting until ${at}`);
     if (wait.first) {
-      const told = pooled ? `The ${rec.accountKey} pool is at a usage limit` : `No ${rec.accountKey} account is left in this run`;
+      const told = own ? `${rec.accountKey}'s own login is at a usage limit` : pooled ? `The ${rec.accountKey} pool is at a usage limit` : `No ${rec.accountKey} account is left in this run`;
       this.hooks.tellLead(`<swarm:attention run="${this.run.id}" state="limit" provider="${rec.accountKey}">\n${told}, so its agents wait until ${at} and then carry on. Agent "${escapeNotice(rec.row.label)}" was the first. To drop one: swarm skip ${this.run.id} <index>.\n</swarm:attention>`, () => this.recs.some((r) => r.row.state === 'limit'));
     }
     const woke = await this.#pause(rec, wait.until - Date.now());
@@ -1359,6 +1434,11 @@ export class Fleet {
     const windows = [rec.stallMs, rec.toolStallMs].filter((ms) => ms > 0);
     rec.pollEvery = windows.length ? Math.max(20, Math.min(Math.min(...windows) * 0.1, 1000)) : 1000;
     rec.pollTimer = setInterval(() => this.#poll(rec), rec.pollEvery);
+  }
+
+  // On the proxy's pool (D66): Claude and Codex agents of a pool run. agy runs on its own login whatever the run's source.
+  #pooled(rec) {
+    return this.run.accountSource === 'pool' && ACCOUNT_VENDORS.includes(rec.provider);
   }
 
   #logOnce(message) {
@@ -1479,6 +1559,11 @@ export class Fleet {
   #readTranscript(rec) {
     if (!rec.watch) return;
     if (!rec.located) this.#locate(rec);
+    // agy's transcript does not name the model; its log does, once its login has come through.
+    if (rec.provider === 'agy' && !rec.row.ranModel && rec.agyLog) {
+      const { model } = readAgyLog(rec.agyLog);
+      if (model) this.#update(rec, { ranModel: model });
+    }
     if (rec.watch.read()) {
       rec.grew = true;
       rec.lastProgress = performance.now();
@@ -1544,6 +1629,15 @@ export class Fleet {
       if (!path) return;
       rec.located = true;
       rec.conversation = { id: rec.conversation?.id ?? rec.sessionId, path };
+      rec.watch.attach(path);
+    } else if (rec.provider === 'agy') {
+      // A new conversation is the one its own log says it created; a resume carries on the one it names (D70).
+      const id = rec.conversation?.id ?? readAgyLog(rec.agyLog).conversation;
+      if (!id) return;
+      const path = agyTranscript(agyHome(this.config), id);
+      if (!existsSync(path)) return;
+      rec.located = true;
+      rec.conversation = { id, path };
       rec.watch.attach(path);
     } else if (rec.locating) {
       return rec.locating;
@@ -1632,20 +1726,22 @@ export class Fleet {
     return this.#close(rec, async () => {
       const from = rec.accountId;
       const login = signal.kind === 'login';
-      const pooled = this.run.accountSource === 'pool';
+      const pooled = this.#pooled(rec);
       if (pooled && !login) {
         this.hooks.log(`[${rec.row.label}] usage limit on the ${rec.provider} pool: ${signal.reason}`);
         const { until, model } = await this.#poolReset(rec, signal);
         this.pool.exhaust(from, until, false, model);
       } else {
         const model = login ? null : await this.pool.limitScope(from, rec.resolved.model, signal.limitName);
-        this.pool.exhaust(from, login ? null : signal.resetAt ?? await this.pool.knownReset(from, rec.resolved.model, Boolean(model)), login, model);
+        const resetAt = login ? null : signal.resetAt ?? await this.pool.knownReset(from, rec.resolved.model, Boolean(model)) ?? await this.#ownLoginReset(rec);
+        this.pool.exhaust(from, resetAt, login, model);
         this.hooks.log(`[${rec.row.label}] ${login ? 'login rejected' : 'usage limit'} on ${from}: ${signal.reason}`);
       }
       rec.left.set(from, null);
       rec.refusal = null;
       if (await this.#endForRestart(rec, { confirm: true })) return;
-      await this.#openTerminal(rec, { resumePrompt: pooled ? POOL_PROMPT : MOVED_PROMPT, moved: { from, reason: signal.reason } });
+      const sameLogin = pooled || !ACCOUNT_VENDORS.includes(rec.provider);
+      await this.#openTerminal(rec, { resumePrompt: sameLogin ? POOL_PROMPT : MOVED_PROMPT, moved: { from, reason: signal.reason } });
     });
   }
 
@@ -1689,6 +1785,31 @@ export class Fleet {
     }
     this.hooks.log(`[${label}] ${read.why}, and its transcript gave no reset`);
     return { until: null, model: scope };
+  }
+
+  // A vendor on its own login says when its limit resets in its usage command, read when the limit's row says
+  // nothing. agy (D70): `agy -p /usage --output-format json` costs no tokens and groups its windows, Gemini's apart
+  // from the Claude and GPT models' ("3p"); a window under 1% left holds the agent until its reset. Null when it
+  // cannot be read or no window is used up.
+  async #ownLoginReset(rec) {
+    if (rec.provider !== 'agy') return null;
+    const def = this.config.runners[rec.resolved.runner];
+    const [bin, ...args] = [...def.command, ...(def.args ?? []), '-p', '/usage', '--output-format', 'json'];
+    const out = await new Promise((done) => {
+      execFile(bin, args, { cwd: rec.spawnCwd ?? this.run.cwd, timeout: this.config.recovery.listLimitMs, killSignal: 'SIGKILL', maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => done(err ? null : stdout));
+    });
+    let groups;
+    try {
+      groups = JSON.parse(out).command.data.groups;
+    } catch {
+      this.hooks.log(`[${rec.row.label}] could not read agy's usage for its reset`);
+      return null;
+    }
+    const family = /^gemini-/.test(rec.watch?.model ?? rec.row.ranModel ?? rec.resolved.model ?? '') ? 'gemini-' : '3p-';
+    const resets = groups.flatMap((g) => g.buckets ?? [])
+      .filter((b) => String(b.id).startsWith(family) && b.remaining_fraction < 0.01)
+      .map((b) => Date.parse(b.reset_time)).filter(Number.isFinite);
+    return resets.length ? Math.max(...resets) : null;
   }
 
   // Its start ended with an error before the agent did anything: in required mode, agent-accounts
@@ -1739,10 +1860,15 @@ export class Fleet {
     const mcpServers = kind === 'codex' ? await this.#codexMcpServers(rec, def, account, cwd)
       : kind === 'claude' && !rec.opts.readOnly ? claudeFolderServers(cwd) : [];
     // The roots file's scope (D66): a workspace-write start or resume only, never readOnly, bypass or a chosen profile.
-    const writes = kind === 'codex' && !rec.opts.readOnly && rec.resolved.permissions !== 'bypass' && (rec.opts.sandbox ?? 'workspace-write') === 'workspace-write';
-    const gitGrant = writes && this.run.accountSource === 'pool' && !codexPermissionsChosen(def, cwd) ? await codexWorktreeGrant(cwd, this.#grantRoots()) : null;
+    const writes = (kind === 'codex' || kind === 'agy') && !rec.opts.readOnly && rec.resolved.permissions !== 'bypass' && (rec.opts.sandbox ?? 'workspace-write') === 'workspace-write';
+    // agy's sandbox mounts a folder's git metadata read-only too, on its own login: the same repositories' worktrees (D70).
+    const granted = writes && (kind === 'agy' || (this.run.accountSource === 'pool' && !codexPermissionsChosen(def, cwd)));
+    const gitGrant = granted ? await codexWorktreeGrant(cwd, this.#grantRoots()) : null;
+    // agy: a log of its own for each start, which names its conversation (see #locate), and the agent it runs as.
+    rec.agyLog = kind === 'agy' ? join(dir, `agy-${rec.attempt}-${Date.now()}.log`) : null;
+    if (kind === 'agy') writeOwn(ownDir(join(ownDir(join(dir, '.agents')), 'agents')), `${AGY_AGENT}.md`, AGY_AGENT_DEFINITION);
     const native = buildRunnerArgv(rec.resolved, rec.opts, this.config, {
-      runDir: this.runDir, agentDir: dir, cwd, mcpServers, prompt, sessionId: known ? null : rec.sessionId, resumeId: known?.id ?? null, helpers: Boolean(canHelp(rec)), gitGrant,
+      runDir: this.runDir, agentDir: dir, cwd, mcpServers, prompt, sessionId: known ? null : rec.sessionId, resumeId: known?.id ?? null, helpers: Boolean(canHelp(rec)), gitGrant, logFile: rec.agyLog,
     });
     // Which Codex rollout is this start's own: the thread it resumes, or one begun from now on (see #locate).
     rec.spawnThread = known?.id ?? null;
@@ -2273,7 +2399,7 @@ Look at it: hc read ${terminal}. Answer it: hc send --force ${terminal} "<answer
     const same = () => !rec.closing && !this.stopping && rec.terminal === terminal && rec.attempt === attempt;
     const still = () => same() && rec.row.state === 'blocked';
     let prompt = null;
-    if (status?.kind === 'permission' && (vendor === 'claude' || vendor === 'codex')) {
+    if (status?.kind === 'permission' && (vendor === 'claude' || vendor === 'codex' || vendor === 'agy')) {
       for (let i = 0; i < 5 && !prompt && still(); i++) {
         if (i) await sleep(300);
         const screen = await hc(['read', terminal], { limitMs: CONTROL_LIMIT_MS }).catch(() => null);
@@ -2372,7 +2498,7 @@ ${deadline} Its stall timer is off until then.
 
   // Presses the keys measured for this vendor's prompt (see permissions.mjs), after checking the screen still shows
   // that same prompt. Approve picks Yes once. Deny passes the reason on so the agent does it another way: Claude takes
-  // it in its "No, and tell Claude what to do differently" box and stays in its turn; Codex ends its turn at its No,
+  // it in its "No, and tell Claude what to do differently" box and stays in its turn; Codex and agy end the turn at their No,
   // so the reason goes as the next message.
   async #answerPrompt(rec, op, reason, outcome) {
     const ask = rec.ask;
@@ -2416,8 +2542,8 @@ ${deadline} Its stall timer is off until then.
         rec.deniedTurn = false;
         return fail(`answered agent ${rec.index}'s prompt, but it still shows blocked. Look at it: hc read ${terminal}`);
       }
-      if (op === 'deny' && ask.vendor === 'codex') {
-        // Codex is back at its input box once the turn has ended.
+      if (op === 'deny' && ask.vendor !== 'claude') {
+        // Codex and agy are back at their input box once the turn has ended.
         await seen(status, (state) => state === 'done' || state === 'idle', 10000);
         await send([terminal, text]).catch((e) => this.hooks.log(`${rec.row.label}: could not send the refusal's reason: ${e.message}`));
       }

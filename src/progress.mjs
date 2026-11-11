@@ -9,6 +9,39 @@ export const claudeProjectsDir = (config) =>
 export const codexSqliteHome = (config) =>
   config.transcripts?.codexHome ?? process.env.CODEX_SQLITE_HOME ?? join(homedir(), '.codex');
 
+// agy (D70): its app data, where each conversation keeps a plain JSONL transcript beside its SQLite database.
+export const agyHome = (config) => config.transcripts?.agyHome ?? join(homedir(), '.gemini', 'antigravity-cli');
+export const agyTranscript = (home, id) => join(home, 'brain', id, '.system_generated', 'logs', 'transcript.jsonl');
+
+// What an agent's own agy log (--log-file) says: the conversation it created, and the model that took the session,
+// the last one agy resolved and then sent to its backend (a model it resolves before its login comes through
+// fails, and is logged as resolved too). A resume creates nothing and logs the same model lines (all measured,
+// agy 1.5.5). Only the head is read: both come within the first second.
+const AGY_LOG_HEAD = 4 * 1024 * 1024;
+export function readAgyLog(path) {
+  let text;
+  try {
+    const fd = openSync(path, 'r');
+    try {
+      const head = Buffer.alloc(AGY_LOG_HEAD);
+      text = head.subarray(0, readSync(fd, head, 0, head.length, 0)).toString('utf8');
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    return { conversation: null, model: null };
+  }
+  const conversation = /\] Created conversation ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/.exec(text)?.[1] ?? null;
+  let resolving = null;
+  let model = null;
+  for (const line of text.split('\n')) {
+    const asked = /\] Resolving model (\S+)/.exec(line);
+    if (asked) resolving = asked[1];
+    else if (resolving && line.includes('] Propagating selected model override to backend')) model = resolving;
+  }
+  return { conversation, model };
+}
+
 export function findClaudeTranscript(projectsDir, sessionId) {
   let projects;
   try {
@@ -306,6 +339,8 @@ export class TranscriptWatch {
   effort = null;
   #messageTokens = new Map();
   #pollCalls = new Set();
+  // agy: the calls its model made that have no result row yet, oldest first.
+  #agyCalls = [];
   // Claude through the proxy: the reset its last 429 retry row named, should the row that ends the retries name none.
   #retryReset = null;
   #seen;
@@ -369,10 +404,14 @@ export class TranscriptWatch {
         continue;
       }
       if (row === null || typeof row !== 'object') continue;
-      if (this.firstRowAt === null && row.timestamp) this.firstRowAt = Date.parse(row.timestamp) || null;
+      const at = row.timestamp ?? row.created_at;
+      if (this.firstRowAt === null && at) this.firstRowAt = Date.parse(at) || null;
       if (this.provider === 'claude') {
         this.work++;
         this.#claudeRow(row);
+      } else if (this.provider === 'agy') {
+        this.work++;
+        this.#agyRow(row);
       } else {
         if (this.#codexWork(row)) this.work++;
         this.#codexRow(row);
@@ -449,6 +488,48 @@ export class TranscriptWatch {
   #taskEnded(id) {
     this.background.delete(id);
     this.#endedTasks.add(id);
+  }
+
+  // agy's transcript.jsonl (D70, agy 1.5.5): a row is written when its step is done. A PLANNER_RESPONSE is the model's,
+  // with its tokens and the tool calls it makes, written before they run; each call's GENERIC row, in order, is its
+  // result (measured: a call stays in flight between them). A denied call gets no row and its turn ends, so a turn's
+  // USER_INPUT leaves nothing in flight. A command past its foreground wait runs on as a background task: its GENERIC
+  // row has status RUNNING and names the task, which ends in a SYSTEM_MESSAGE from it, or when the agent's own
+  // manage_task status says so. ERROR_MESSAGE has not been seen (its words come from the binary's strings).
+  #agyRow(row) {
+    const text = typeof row.content === 'string' ? row.content : '';
+    if (row.type === 'USER_INPUT') {
+      this.tools.clear();
+      this.#agyCalls = [];
+    } else if (row.type === 'PLANNER_RESPONSE') {
+      this.apiError = null;
+      const { input_tokens: input = 0, cache_read_tokens: read = 0, output_tokens: output } = row;
+      if (typeof output === 'number') {
+        this.#messageTokens.set(row.step_index, output);
+        this.outputTokens = [...this.#messageTokens.values()].reduce((sum, n) => sum + n, 0);
+        // agy's input_tokens leaves out what the cache served (measured: the two add up to the context).
+        this.contextTokens = input + read + output;
+      }
+      (Array.isArray(row.tool_calls) ? row.tool_calls : []).forEach((_, i) => {
+        const id = `${row.step_index}.${i}`;
+        this.tools.add(id);
+        this.#agyCalls.push(id);
+      });
+    } else if (row.type === 'GENERIC') {
+      const call = this.#agyCalls.shift();
+      if (call) this.tools.delete(call);
+      const task = /\btask id: (\S+)/.exec(text)?.[1];
+      if (row.status === 'RUNNING' && task && !this.#endedTasks.has(task)) this.background.add(task);
+      const checked = /^Task: (\S+)\nStatus: (\w+)/m.exec(text);
+      if (checked && checked[2] !== 'RUNNING') this.#taskEnded(checked[1]);
+    } else if (row.type === 'SYSTEM_MESSAGE') {
+      for (const [, id] of text.matchAll(/content=Task id "([^"]+)" finished/g)) this.#taskEnded(id);
+    } else if (row.type === 'ERROR_MESSAGE') {
+      const reason = text.trim() || 'agy reported an error';
+      if (/exhausted your quota|RESOURCE_EXHAUSTED|quota exceeded/i.test(reason)) this.signal = { kind: 'limit', reason, resetAt: parseResetText(reason) };
+      else if (/not logged in|authentication required|sign in again|login expired/i.test(reason)) this.signal = { kind: 'login', reason, resetAt: null };
+      else this.apiError = reason;
+    }
   }
 
   #codexWork({ type, payload }) {

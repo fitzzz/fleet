@@ -656,7 +656,8 @@ function renderRun(view) {
   for (const p of view.phases) lines.push(`phase ${p.state.padEnd(7)} ${p.title}`);
   for (const a of nested(view.agents)) {
     const moves = a.moves?.length ? `moved ${a.moves.length}x: ${a.moves.map((m) => m.from).join(', ')}` : null;
-    const extra = [a.account, moves, a.blockedKind && `blocked:${a.blockedKind}`, a.permission ? null : a.statusMsg, a.worktree, a.error].filter(Boolean).join('  ');
+    // The model that ran, else the one asked for, and its tokens as D51 counts them: as the panel shows them.
+    const extra = [a.ranModel ?? a.model, a.tokens != null && `${a.tokens} tokens`, a.account, moves, a.blockedKind && `blocked:${a.blockedKind}`, a.permission ? null : a.statusMsg, a.worktree, a.error].filter(Boolean).join('  ');
     const indent = '  '.repeat(Math.max(0, (a.depth ?? 1) - 1));
     lines.push(`${String(a.index).padStart(4)} ${indent}${a.state.padEnd(9)} ${a.runner.padEnd(7)} #${a.attempt} ${a.label}${extra ? `  ${extra}` : ''}`);
     // A permission prompt it waits on (D56): what it asks to run and why, so the lead can judge without its screen.
@@ -1035,7 +1036,7 @@ function cmdProfiles(argv) {
   }
   process.stdout.write(`\nAn agent() with no profile or model runs the lead's model at effort ${DEFAULT_EFFORT}, stepped down:\n`);
   for (const [from, to] of Object.entries(stepDown)) process.stdout.write(`  lead ${from} -> agents ${to}\n`);
-  process.stdout.write(`With no lead model known, or for an agent of the other vendor: claude ${FALLBACK_MODELS.claude}, codex ${FALLBACK_MODELS.codex}, effort ${DEFAULT_EFFORT}; an agent that names no vendor is claude.\n`);
+  process.stdout.write(`With no lead model known, or for an agent of another vendor: ${Object.entries(FALLBACK_MODELS).map(([vendor, model]) => `${vendor} ${model}`).join(', ')}, effort ${DEFAULT_EFFORT} (an agy model's effort is in its name); an agent that names no vendor is claude.\n`);
   process.stdout.write(`Any effort left unset is ${DEFAULT_EFFORT}. Change the step-down map with "stepDown" in ${configPath()}.\n`);
 }
 

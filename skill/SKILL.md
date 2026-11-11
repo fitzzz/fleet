@@ -1,6 +1,6 @@
 ---
 name: swarm
-description: Run a JavaScript workflow script that drives a fleet of live terminal agents of any vendor (Claude Code, Codex) through herdr-core, with the `swarm` command. Use only when the user asks for a workflow, a fleet, or multi-agent orchestration, invokes this skill (/swarm, $swarm), or a skill says to use one. Otherwise describe what a workflow would do and ask first.
+description: Run a JavaScript workflow script that drives a fleet of live terminal agents of any vendor (Claude Code, Codex, agy) through herdr-core, with the `swarm` command. Use only when the user asks for a workflow, a fleet, or multi-agent orchestration, invokes this skill (/swarm, $swarm), or a skill says to use one. Otherwise describe what a workflow would do and ask first.
 ---
 
 # swarm
@@ -56,10 +56,11 @@ a run, and every resume of it, stays on the route it began on.
 `claude-fable-5-2` lead gets `claude-opus-5-5` agents, a `gpt-6-astra` lead gets `gpt-6.1-sol`, any other
 lead gets its own model, all at `medium` effort. An agent of the other vendor gets `claude-opus-5-5` or
 `gpt-6.1-sol` at medium. With no lead model known, an agent gets `claude-opus-5-5`, or `gpt-6.1-sol` if it names
-`runner: 'codex'`, at medium. Override per agent
+`runner: 'codex'` (agy's `gemini-4-carbon-medium` for `runner: 'agy'`), at medium. A `gemini-*` model runs on agy;
+agy's own Claude and GPT models are refused, since those have their own runners. Override per agent
 with `model`, `effort`, `runner` or `profile`. The map is `stepDown` in `~/.config/swarm/config.json`;
 `swarm profiles` prints it, and `swarm run` reports what it detected and applied. `tier` is for Codex only: a
-Claude agent given one runs without it, and the run logs that once.
+Claude or agy agent given one runs without it, and the run logs that once.
 
 **Commands.** `swarm --help` lists every command; `swarm <command> --help` gives one command's options.
 `swarm resume` takes only `--script`, `--wait` and `--json`: the first launch's `--request`, `--args`, `--cwd`,
@@ -70,7 +71,7 @@ manual checks) runs at `effort: 'medium'` or lower, on every model. A `high`/`xh
 evidence is split: a medium-or-lower agent drives the browser and reports, the higher one judges the report and
 never opens the browser. Tell each prompt which it is. Details in `swarm --skill`.
 
-**Read-only agents.** `agent(prompt, { readOnly: true })` works on Claude and Codex runners; do not count on a
+**Read-only agents.** `agent(prompt, { readOnly: true })` works on Claude, Codex and agy runners; do not count on a
 prompt or `sandbox` for this. Measured with real agents: edit tools, shell redirects, scripts, `curl` and MCP
 tools cannot write, and `swarm return` still delivers. Not covered: a Claude agent can write in its own temp
 folder, Claude Code creates an empty `.claude/.cc-writes` in the working folder, and a Codex agent keeps its

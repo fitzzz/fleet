@@ -42,7 +42,8 @@ return { answer, failures: failures() };`);
   assert.equal(result.usage.agents, 2);
   // swarm status nests it under its agent.
   const status = await p.run(['status', launched.runId]);
-  assert.match(status.stdout, /\n {3}0 done .* lead-worker\n {3}1 {3}done .* lead-worker\/helper-1\n/);
+  // Each row names the model that ran (D70: tokens and model in swarm status, as in the panel).
+  assert.match(status.stdout, /\n {3}0 done .* lead-worker  claude-opus-5-5\n {3}1 {3}done .* lead-worker\/helper-1  claude-sonnet-5-5\n/);
 });
 
 test('effort: the asker\'s --effort, then the script\'s default, then medium; a bad one is refused before anything starts', TIMEOUT, async () => {

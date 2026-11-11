@@ -1,0 +1,102 @@
+// agy agents end to end (D70), with the fake agent writing agy 1.5.5's own log and transcript: the argv a real one gets,
+// tokens and the model on the row, a stall, a tool or background task that holds the stall timer off, a resume of the
+// same conversation, and a usage limit on its own login that waits for the reset its usage command gives.
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { META, finished, launch, project, promptFor, readJournal, readLines, returns, turn } from './harness.mjs';
+
+const TIMEOUT = { timeout: 180000 };
+const lit = (value) => JSON.stringify(value);
+const starts = (p) => readLines(join(p.dir, 'argv.jsonl')).filter((s) => s.as === 'agy' && !s.argv.includes('-p'));
+
+test('agy: an agent runs as swarm-worker in auto mode, returns, and its row has agy\'s tokens and the model that ran', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(returns('hello', { say: 'reading', tokens: 40 })))}, { model: 'gemini-3.8-flash-low', label: 'g' });`);
+  const { result, state } = await finished(launched);
+  assert.equal(result.value, 'hello');
+  const [row] = state.agents;
+  assert.equal(row.runnerKind, 'agy');
+  assert.equal(row.effort, 'low');
+  assert.equal(row.ranModel, 'gemini-3.8-flash-low');
+  // The fake's replies have 900 input and 100 cached tokens: the last one's context, as Claude Code counts an agent's.
+  assert.equal(row.tokens, 900 + 100 + 40);
+  const [start] = starts(p);
+  const dir = join(launched.runDir, 'agents', '0');
+  assert.deepEqual(start.argv.slice(start.argv.indexOf('--mode'), start.argv.indexOf('--mode') + 2), ['--mode', 'auto']);
+  assert.equal(start.argv[start.argv.indexOf('--agent') + 1], 'swarm-worker');
+  assert.ok(start.argv.includes(dir), 'its own folder is added');
+  assert.match(start.argv[start.argv.indexOf('--log-file') + 1], new RegExp(`^${dir}/agy-1-\\d+\\.log$`));
+  assert.match(readFileSync(join(dir, '.agents', 'agents', 'swarm-worker.md'), 'utf8'), /^---\nname: swarm-worker\n[\s\S]*inheritMcp: false\n[\s\S]*hooks: \[\]\n---\n/);
+  assert.equal(readJournal(launched.runDir).find((r) => r.type === 'result').ranModel, 'gemini-3.8-flash-low');
+  // swarm status shows them too, as the panel does.
+  assert.match((await p.run(['status', launched.runId])).stdout, /\n {3}0 done {6}agy {5}#1 g  gemini-3\.8-flash-low  1040 tokens\n/);
+});
+
+test('agy: a stalled agent starts over; a tool in flight and a background task hold the stall timer off', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const stuck = [{ status: 'idle' }, { status: 'working' }, { say: 'thinking', tokens: 60 }, { freeze: true }];
+  const busy = turn({ toolOpen: 'a' }, { sleep: 1500 }, { toolClose: 'a' }, { return: 'tool done' });
+  // Its turn ends with its background task running, and agy starts a new turn when the task ends.
+  const waits = [{ status: 'idle' }, { status: 'working' }, { background: 'c1/task-3' }, { status: 'done' }, { sleep: 1500 }, { taskEnded: 'c1/task-3' }, { status: 'working' }, { return: 'task done' }, { status: 'done' }];
+  const launched = await launch(p, `${META()}return await parallel([
+  () => agent(${lit(promptFor({ attempts: { 1: stuck, 2: returns('again') } }))}, { profile: 'ag', label: 'stuck', stallMs: 500 }),
+  () => agent(${lit(promptFor(busy))}, { profile: 'ag', label: 'busy', stallMs: 500 }),
+  () => agent(${lit(promptFor(waits))}, { profile: 'ag', label: 'waits', stallMs: 500 }),
+]);`);
+  const { result, state } = await finished(launched);
+  assert.deepEqual(result.value, ['again', 'tool done', 'task done']);
+  const byLabel = Object.fromEntries(state.agents.map((a) => [a.label, a]));
+  assert.equal(byLabel.stuck.attempt, 2);
+  assert.ok(state.logs.some((l) => /\[stall\] agent "stuck" stalled/.test(l.message)), JSON.stringify(state.logs));
+  assert.equal(byLabel.busy.attempt, 1);
+  assert.equal(byLabel.waits.attempt, 1);
+  assert.ok(!state.logs.some((l) => /"(busy|waits)" stalled|waits: ended its turn without a return/.test(l.message)), JSON.stringify(state.logs));
+});
+
+test('agy: an agent whose terminal ends carries on its conversation with --conversation, and its tokens go on', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const steps = { fresh: [{ status: 'idle' }, { status: 'working' }, { say: 'half way', tokens: 50 }, { exit: 0 }], resume: returns('resumed', { say: 'rest', tokens: 20 }) };
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(steps))}, { profile: 'ag' });`);
+  const { result, state } = await finished(launched);
+  assert.equal(result.value, 'resumed');
+  const [first, second] = starts(p);
+  assert.ok(!first.argv.includes('--conversation'));
+  const id = second.argv[second.argv.indexOf('--conversation') + 1];
+  assert.match(id, /^[0-9a-f-]{36}$/);
+  assert.match(second.argv.at(-1), /^Your terminal closed before you delivered your result/);
+  // One conversation, read on from where the first start left it.
+  assert.equal(state.agents[0].tokens, 1000 + 20);
+  const transcript = join(p.dir, '.gemini', 'antigravity-cli', 'brain', id, '.system_generated', 'logs', 'transcript.jsonl');
+  assert.equal(readLines(transcript).filter((r) => r.type === 'USER_INPUT').length, 2);
+  assert.ok(state.logs.some((l) => /terminal ended without a return; resuming its conversation/.test(l.message)), JSON.stringify(state.logs));
+});
+
+test('agy: a usage limit on its own login waits for the reset agy\'s usage gives, then carries on the same conversation', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const resetAt = new Date(Date.now() + 2500).toISOString();
+  writeFileSync(join(p.dir, 'agy-usage.json'), JSON.stringify([
+    { name: 'Gemini Models', buckets: [{ id: 'gemini-weekly', remaining_fraction: 0.4, reset_time: '2099-01-01T00:00:00Z' }, { id: 'gemini-5h', remaining_fraction: 0, reset_time: resetAt }] },
+    { name: 'Claude and GPT models', buckets: [{ id: '3p-5h', remaining_fraction: 0, reset_time: '2099-01-01T00:00:00Z' }] },
+  ]));
+  const steps = { fresh: [{ status: 'idle' }, { status: 'working' }, { say: 'start', tokens: 60 }, { limit: 'quota' }, { status: 'done' }], resume: returns('after the reset') };
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(steps))}, { profile: 'ag', label: 'lim' });`);
+  const { result, state } = await finished(launched);
+  assert.equal(result.value, 'after the reset');
+  const logs = state.logs.map((l) => l.message);
+  assert.ok(logs.some((m) => /\[lim\] usage limit on agy:native: You have exhausted your quota on this model\./.test(m)), JSON.stringify(logs));
+  assert.ok(logs.some((m) => m.includes(`[lim] agy's own login is at a usage limit; waiting until ${new Date(Date.parse(resetAt) + 50).toISOString()}`)), JSON.stringify(logs));
+  const [, second] = starts(p);
+  assert.ok(second.argv.includes('--conversation'));
+  assert.match(second.argv.at(-1), /^Your session stopped at a usage limit and waited for it to reset/);
+  assert.ok(existsSync(join(launched.runDir, 'agents', '0')));
+  assert.equal(readdirSync(join(launched.runDir, 'agents', '0')).filter((f) => /^agy-1-\d+\.log$/.test(f)).length, 2, 'each start has a log of its own');
+});
+
+test('agy: accounts are refused at the call, since agy runs on its own login', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const launched = await launch(p, `${META()}return await agent('x', { profile: 'ag', accounts: ['a1'] });`);
+  const { result } = await finished(launched);
+  assert.match(JSON.stringify(result), /accounts needs a claude or codex runner; agy runs on its own login/);
+});

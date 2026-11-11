@@ -1,5 +1,5 @@
 // A permission prompt an agent stops at (D56): what it asks, why, and the keys that answer it. Only a screen
-// positively recognised as Claude Code's or Codex's own prompt is answered; anything else is left as it was.
+// positively recognised as Claude Code's, Codex's or agy's own prompt is answered; anything else is left as it was.
 //
 // Claude Code 2.1.321, as `hc read` shows it (measured):
 //   ────────────────
@@ -105,11 +105,57 @@ function readCodex(lines) {
   return { vendor: 'codex', tool: 'shell', command: cut(command), reason: reason && cut(reason), question: lines[q].trim(), options: opts, blocksInMs: null };
 }
 
-// The prompt on this screen, or null when it is not one swarm knows. vendor: 'claude' or 'codex'.
+// agy 1.5.5 in --mode auto (measured; D70). A command it does not count as safe:
+//   Command
+//   ────────────────
+//   Reason: The command messages a pre-existing local agent (t2c2) that was not created or started in this session.
+//   Requesting permission for:
+//      hc send t2c2 "Part A + Part D complete ...
+//      ⋯ (27 lines hidden)
+//   Run this command?
+//   > 1. Yes, run command
+//     2. Yes, and always allow in this conversation for commands that start with 'hc'
+//     3. Yes, and always allow for commands that start with 'hc' (Persist to settings.json)
+//     4. No, cancel
+//     ↑/↓ Navigate · tab Amend · ctrl+g edit/expand command
+//   esc to cancel
+// and a file outside the workspace, "Read: <path>", "Reason: outside workspace", "Allow access to this file?", with
+// "1. Yes, allow access" and "No, deny access" last. Its status line is "Approve <Tool>: <what>". The digit picks an
+// option and submits it. Its No ends the turn ("Interrupted · What should Antigravity CLI do instead?"), as Codex's does.
+const AGY_QUESTION = /^\s*(Run this command|Allow access to this file)\?\s*$/;
+function readAgy(lines, statusMsg) {
+  let q = -1;
+  for (let i = lines.length - 1; i >= 0; i--) if (AGY_QUESTION.test(lines[i])) { q = i; break; }
+  if (q < 0) return null;
+  const opts = options(lines, q + 1);
+  const yes = opts.find((x) => /^Yes, (run command|allow access)$/.test(x.label));
+  const no = opts.find((x) => /^No, (cancel|deny access)$/.test(x.label));
+  if (!yes || yes.n !== 1 || !no || !/esc to cancel/i.test(lines.slice(q + 1 + opts.length).join('\n'))) return null;
+  let top = q - 1;
+  while (top >= 0 && !RULE.test(lines[top])) top--;
+  const body = lines.slice(top + 1, q).map((l) => l.trim()).filter((l) => l && !/^⋯ \(\d+ lines? hidden\)$/.test(l));
+  const reason = body.find((l) => l.startsWith('Reason: '))?.slice(8) ?? null;
+  const asking = body.indexOf('Requesting permission for:');
+  const shown = asking >= 0 ? body.slice(asking + 1).join('\n') : body.filter((l) => !l.startsWith('Reason: ')).join('\n');
+  const status = /^Approve ([\w.-]+): ([\s\S]+)$/.exec(statusMsg ?? '');
+  const file = /^Allow access/.test(lines[q].trim());
+  return {
+    vendor: 'agy',
+    tool: status?.[1] ?? (file ? 'file access' : 'command'),
+    command: cut(status?.[2] ?? shown),
+    reason: reason && cut(reason),
+    question: lines[q].trim(),
+    options: opts,
+    blocksInMs: null,
+  };
+}
+
+// The prompt on this screen, or null when it is not one swarm knows. vendor: 'claude', 'codex' or 'agy'.
 export function readPermissionPrompt(screen, vendor, statusMsg = '') {
   const lines = String(screen ?? '').split('\n').filter((l) => !/^\[hc\] /.test(l));
   if (vendor === 'claude') return readClaude(lines, statusMsg);
   if (vendor === 'codex') return readCodex(lines);
+  if (vendor === 'agy') return readAgy(lines, statusMsg);
   return null;
 }
 
@@ -119,6 +165,7 @@ export const samePrompt = (a, b) => Boolean(a && b && a.vendor === b.vendor && a
 // The keys that pick Yes, once. Claude: its digit. Codex: its letter (y). Never an "always allow" option.
 export function approveKeys(prompt) {
   if (prompt.vendor === 'claude') return [String(prompt.options.find((o) => o.label === 'Yes').n)];
+  if (prompt.vendor === 'agy') return ['1'];
   const yes = prompt.options.find((o) => /^Yes, proceed\b/.test(o.label));
   return [/\((\w)\)$/.exec(yes.label)?.[1] ?? String(yes.n)];
 }
@@ -142,5 +189,6 @@ export const claudeOnNo = (screen) => {
 // Codex: "No, and tell Codex what to do differently" by its digit. Codex ends the turn there and waits for the
 // person's words, so the reason goes as the next message.
 export function codexDenyKeys(prompt) {
+  if (prompt.vendor === 'agy') return [String(prompt.options.find((o) => /^No, (cancel|deny access)$/.test(o.label)).n)];
   return [String(prompt.options.find((o) => /^No, and tell Codex/.test(o.label)).n)];
 }

@@ -3,7 +3,7 @@
 // stays alive at the end like a real interactive agent. Scenario: SCENARIO<<[steps]>>
 // A runner may pass --default '[steps]' for prompts that carry none.
 //
-// With --as claude|codex and --fake-root DIR it takes the real command line (--session-id, --resume,
+// With --as claude|codex|agy and --fake-root DIR it takes the real command line (--session-id, --resume,
 // `resume <thread>`) and writes a real transcript under DIR, never in a home directory. A resume reads
 // its scenario back from that transcript, so a conversation that is not there cannot be resumed.
 import { execFile, spawn, spawnSync } from 'node:child_process';
@@ -29,6 +29,13 @@ if (as === 'codex' && argv.includes('mcp') && argv.includes('list')) {
   process.exit(0);
 }
 const root = flag('--fake-root');
+// agy's usage, `agy -p /usage --output-format json`, as it prints it: <root>/agy-usage.json when a test wrote one.
+if (as === 'agy' && argv.includes('-p') && argv.includes('/usage')) {
+  const usage = join(root, 'agy-usage.json');
+  const groups = existsSync(usage) ? JSON.parse(readFileSync(usage, 'utf8')) : [];
+  process.stdout.write(JSON.stringify({ conversation_id: '', status: 'SUCCESS', command: { name: 'usage', data: { groups } } }));
+  process.exit(0);
+}
 // Each start's command line and folder, so tests can check what a real agent would have been given.
 if (root && as) appendFileSync(join(root, 'argv.jsonl'), `${JSON.stringify({ as, cwd: process.cwd(), argv })}\n`);
 const account = process.env.AGENT_ACCOUNTS_ID ?? null;
@@ -77,6 +84,25 @@ if (as === 'claude') {
     const started = now();
     vendor.path = join(sessions, started.slice(0, 4), started.slice(5, 7), started.slice(8, 10), `rollout-${started.slice(0, 19).replace(/:/g, '-')}-${vendor.id}.jsonl`);
   }
+} else if (as === 'agy') {
+  // As agy 1.5.5: a conversation's transcript.jsonl under its app data, and the log --log-file names, which says
+  // which model took the session and, for a new conversation, which one it created (D70).
+  const transcript = (id) => join(root, '.gemini', 'antigravity-cli', 'brain', id, '.system_generated', 'logs', 'transcript.jsonl');
+  const resumeId = flag('--conversation');
+  if (resumeId && !existsSync(transcript(resumeId))) refuse(`conversation ${resumeId} not found`);
+  vendor.resumed = Boolean(resumeId);
+  vendor.id = resumeId ?? randomUUID();
+  vendor.path = transcript(vendor.id);
+  const model = flag('--model') ?? 'gemini-3.8-flash-medium';
+  const log = flag('--log-file');
+  if (log) {
+    writeFileSync(log, [
+      `I1111 08:25:16.828972       1 model_resolver.go:107] Resolving model ${model}`,
+      `I1111 08:25:17.595630     311 model_config_manager.go:375] Propagating selected model override to backend: label="${model}"`,
+      vendor.resumed ? `I1111 08:25:16.833189       1 common.go:477] Resuming conversation ${vendor.id}` : `I1111 08:25:17.972277     224 server.go:1233] Created conversation ${vendor.id} (backend=BACKEND_TYPE_UNSPECIFIED)`,
+      '',
+    ].join('\n'));
+  }
 }
 
 // A resume has no scenario on its command line: the first prompt of the conversation holds it.
@@ -86,6 +112,7 @@ function firstPrompt() {
     const row = JSON.parse(line);
     if (row.type === 'user' && typeof row.message?.content === 'string') return row.message.content;
     if (row.type === 'response_item' && row.payload?.role === 'user') return row.payload.content[0].text;
+    if (row.type === 'USER_INPUT') return row.content;
   }
   return '';
 }
@@ -142,8 +169,14 @@ const codexLimits = (limits) => codexEvent({
   rate_limits: { limit_id: 'codex', limit_name: null, primary: null, secondary: null, credits: { has_credits: false, unlimited: false, balance: '0' }, plan_type: 'pro', rate_limit_reached_type: null, ...limits },
 });
 
+// agy's rows: one per step, numbered on from those already in the transcript.
+let agyStep = 0;
+const agyRow = (type, fields = {}) => write({ step_index: agyStep++, source: type === 'USER_INPUT' ? 'USER_EXPLICIT' : type === 'SYSTEM_MESSAGE' ? 'SYSTEM' : 'MODEL', type, status: 'DONE', created_at: now(), ...fields });
+const agyPlanner = (tokens, fields) => agyRow('PLANNER_RESPONSE', { input_tokens: 900, cache_read_tokens: 100, output_tokens: tokens, ...fields });
+
 const say = (text, tokens) => {
   if (as === 'claude') claudeAssistant([{ type: 'text', text }], tokens);
+  else if (as === 'agy') agyPlanner(tokens, { content: text });
   else {
     codexTokens += tokens;
     codexItem({ type: 'message', role: 'assistant', content: [{ type: 'output_text', text }] });
@@ -156,6 +189,7 @@ const CODEX_OUTPUTS = { function_call: 'function_call_output', custom_tool_call:
 const openCalls = new Map();
 function toolOpen(id, kind) {
   if (as === 'claude') claudeAssistant([{ type: 'tool_use', id, name: 'Bash', input: { command: 'sleep' } }], 60, { message: { stop_reason: 'tool_use' } });
+  else if (as === 'agy') agyPlanner(60, { tool_calls: [{ name: 'run_command', args: { CommandLine: '"sleep"' } }] });
   else {
     openCalls.set(id, kind);
     codexItem({ type: kind, status: 'completed', call_id: id, name: 'exec', id: `fc_${id}` });
@@ -163,6 +197,7 @@ function toolOpen(id, kind) {
 }
 function toolClose(id) {
   if (as === 'claude') claudeUser([{ type: 'tool_result', tool_use_id: id, content: 'done' }]);
+  else if (as === 'agy') agyRow('GENERIC', { content: 'Created At: x\nCompleted At: x\nCommand exited with code 0.' });
   else codexItem({ type: CODEX_OUTPUTS[openCalls.get(id)], call_id: id, output: 'done' });
 }
 
@@ -231,6 +266,24 @@ async function permissionPrompt({ vendor = as ?? 'claude', command = 'rm -f "$OU
     return chunk;
   };
   const started = Date.now();
+  if (vendor === 'agy') {
+    process.stdout.write(`\x1b[2J\x1b[H● Running (${command})\r\nCommand\r\n${'─'.repeat(40)}\r\nReason: ${reason}\r\nRequesting permission for:\r\n   ${command}\r\nRun this command?\r\n> 1. Yes, run command\r\n  2. Yes, and always allow in this conversation for commands that start with 'x'\r\n  3. Yes, and always allow for commands that start with 'x' (Persist to settings.json)\r\n  4. No, cancel\r\n  ↑/↓ Navigate · tab Amend\r\nesc to cancel\r\n`);
+    status('blocked', { kind: 'permission', msg: `Approve RunCommand: ${command}` });
+    for (;;) {
+      const keys = await next();
+      if (keys === '1') return outcome('approved'), status('working');
+      if (keys === '4' || keys === '\x1b') {
+        // Its No ends the turn and waits for the person's words, as Codex's does (measured).
+        process.stdout.write('\x1b[2J\x1b[H  ⎿  User declined the tool call\r\n  ⎿  Interrupted · What should Antigravity CLI do instead?\r\n>\r\n');
+        status('idle');
+        let said = '';
+        while (!/\r/.test(said)) said += await next();
+        status('working');
+        if (as === 'agy') agyRow('USER_INPUT', { content: said });
+        return outcome('denied', { text: said.replace(/\x1b\[20[01]~/g, '').replace(/\r[\s\S]*$/, '') });
+      }
+    }
+  }
   if (vendor === 'codex') {
     process.stdout.write(`\x1b[2J\x1b[H• Running ${command}\r\n  Would you like to run the following command?\r\n  Environment: local\r\n  Reason: ${reason}\r\n  $ ${command}\r\n› 1. Yes, proceed (y)\r\n  2. Yes, and don't ask again for commands that start with \`${command}\` (p)\r\n  3. No, and tell Codex what to do differently (esc)\r\n  Press enter to confirm or esc to cancel\r\n`);
     status('blocked', { kind: 'permission' });
@@ -375,7 +428,13 @@ async function run(step) {
   } else if ('child' in step) spawn('sh', ['-c', step.child], { stdio: 'ignore' });
   // A task Claude Code runs on after its call has answered, in the rows of a real 2.1.321 transcript: Bash with
   // run_in_background, or with monitor a Monitor. taskEnded queues its notification, as Claude Code does when it ends.
-  else if ('background' in step) {
+  else if ('background' in step && as === 'agy') {
+    // A command past its foreground wait: its row says RUNNING and names the task (agy 1.5.5's rows).
+    agyPlanner(60, { tool_calls: [{ name: 'run_command', args: { CommandLine: '"sleep 1000"' } }] });
+    agyRow('GENERIC', { status: 'RUNNING', content: `Created At: x\nTool is running as a background task with task id: ${step.background}\nTask Description: sleep 1000` });
+  } else if ('taskEnded' in step && as === 'agy') {
+    agyRow('SYSTEM_MESSAGE', { content: `<SYSTEM_MESSAGE>\n[Message] timestamp=${now()} sender=${step.taskEnded} priority=MESSAGE_PRIORITY_HIGH content=Task id "${step.taskEnded}" finished with result:\nCommand exited with code 0.` });
+  } else if ('background' in step) {
     const id = step.background;
     const use = `toolu_${id}`;
     const input = step.monitor ? { description: 'the run finishing', timeout_ms: 1800000, command: 'tail -f run.log' } : { command: 'sleep 1000', run_in_background: true };
@@ -398,7 +457,8 @@ async function run(step) {
     else codexEvent({ type: 'thread_settings_applied', thread_settings: { model: step.model } });
   }
   else if ('limit' in step) {
-    if (as === 'claude') claudeError('rate_limit', 429, CLAUDE_LIMITS[step.limit](step.resets ?? '3:30pm (America/New_York)'));
+    if (as === 'agy') agyRow('ERROR_MESSAGE', { content: 'You have exhausted your quota on this model.' });
+    else if (as === 'claude') claudeError('rate_limit', 429, CLAUDE_LIMITS[step.limit](step.resets ?? '3:30pm (America/New_York)'));
     else if (step.limit === 'reached') codexLimits({ rate_limit_reached_type: 'workspace_owner_credits_depleted', limit_id: 'premium' });
     else codexLimits({ primary: { used_percent: 100, window_minutes: 10080, resets_at: step.resetsAt ?? null }, credits: { has_credits: step.credits ?? false, unlimited: false, balance: '0' } });
   } else if ('poolLimit' in step) {
@@ -414,8 +474,13 @@ async function run(step) {
       }
       claudeError(error, code, step.poolLimit.final ?? `API Error: 429 ${body}`);
     } else codexEvent({ type: 'task_complete', last_agent_message: null, error: { message: text, codex_error_info: info } });
-  } else if ('login' in step) claudeError('authentication_failed', null, CLAUDE_LOGINS[step.login]);
-  else if ('apiError' in step) claudeError(step.apiError, null, step.text);
+  } else if ('login' in step) {
+    if (as === 'agy') agyRow('ERROR_MESSAGE', { content: 'You are not logged into Antigravity.' });
+    else claudeError('authentication_failed', null, CLAUDE_LOGINS[step.login]);
+  } else if ('apiError' in step) {
+    if (as === 'agy') agyRow('ERROR_MESSAGE', { content: step.text });
+    else claudeError(step.apiError, null, step.text);
+  }
   else if ('holdWriterLock' in step) {
     // Held by a child, so it goes a moment after this process does, as a real writer lock can. With
     // releaseFile it stays until that file appears, and out of core's sweep of this terminal's scope.
@@ -457,6 +522,9 @@ if (as) {
     mkdirSync(sessions, { recursive: true });
     writeFileSync(join(sessions, `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: vendor.id, cwd: process.cwd(), procStart: stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19], version: '2.1.318', kind: 'interactive' }));
     claudeUser(prompt);
+  } else if (as === 'agy') {
+    if (vendor.resumed) agyStep = readFileSync(vendor.path, 'utf8').split('\n').filter(Boolean).length;
+    agyRow('USER_INPUT', { content: prompt });
   }
   else {
     // Another session's rollout held open too, begun a moment before and named first, as seen in wf_74b4ff9f1957 (D64).
