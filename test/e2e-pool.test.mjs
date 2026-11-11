@@ -68,6 +68,8 @@ test('pool: agent-accounts is never called, named accounts are flagged and ignor
   assert.match(run.notice, /Accounts: claude and codex on the pool, which picks the account for each request; the accounts named are ignored/);
   const starts = readLines(join(p.dir, 'argv.jsonl'));
   assert.ok(starts.every((s) => !s.argv.includes('--account')));
+  const codexStart = starts.find((s) => s.as === 'codex' && !s.argv.includes('mcp'));
+  assert.ok(codexStart.argv.join(' ').includes('--disable memories'), `a Codex worker runs with its memories off (D69): ${codexStart.argv.join(' ')}`);
   assert.equal(JSON.parse((await p.run(['status', launched.runId, '--json'])).stdout).accountSource, 'pool');
 });
 

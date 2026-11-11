@@ -44,7 +44,7 @@ test('codex argv is exact and has --add-dir for its own agent folder, not the ru
     'codex', '--no-daemon', '-m', 'gpt-6.1-sol',
     '-c', 'model_reasoning_effort=xhigh', '-c', 'service_tier=ultrafast',
     '-c', `developer_instructions=${JSON.stringify(CODEX_AGENT_INSTRUCTIONS)}`,
-    '--disable', 'multi_agent', '--disable', 'multi_agent_v2',
+    '--disable', 'multi_agent', '--disable', 'multi_agent_v2', '--disable', 'memories',
     '--sandbox', 'workspace-write',
     '--add-dir', '/r/agents/3', 'do it',
   ]);
@@ -57,7 +57,7 @@ test('claude argv with helpers allows swarm helper as well as swarm return; code
   assert.deepEqual(argv.slice(argv.indexOf('--allowedTools'), argv.indexOf('--disallowedTools')), ['--allowedTools', 'Bash(/x/swarm return:*)', 'Bash(/x/swarm helper:*)']);
   assert.ok(argv.join(' ').includes('--disallowedTools Agent Workflow AskUserQuestion --'));
   const readOnly = buildRunnerArgv(resolveProfile({ profile: 'sol' }, config), { readOnly: true }, config, { swarm: '/x', runDir: '/r', agentDir: '/r/agents/1', prompt: 'p' });
-  assert.ok(readOnly.join(' ').includes('--disable multi_agent --disable multi_agent_v2'));
+  assert.ok(readOnly.join(' ').includes('--disable multi_agent --disable multi_agent_v2 --disable memories'));
 });
 
 test('the brief of an agent with helpers says how to ask, when, and at what effort; a helper\'s says who asked', () => {
@@ -944,7 +944,7 @@ test('codex argv: resume goes first, the flags stay, the thread comes before the
     'codex', 'resume', '--no-daemon', '-m', 'gpt-6.1-sol',
     '-c', 'model_reasoning_effort=xhigh', '-c', 'service_tier=ultrafast',
     '-c', `developer_instructions=${JSON.stringify(CODEX_AGENT_INSTRUCTIONS)}`,
-    '--disable', 'multi_agent', '--disable', 'multi_agent_v2',
+    '--disable', 'multi_agent', '--disable', 'multi_agent_v2', '--disable', 'memories',
     '--sandbox', 'workspace-write',
     '--add-dir', '/r/agents/0', 'th-1', 'go on',
   ]);

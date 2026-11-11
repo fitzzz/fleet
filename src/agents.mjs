@@ -77,6 +77,10 @@ const CODEX_READ_ONLY_OFF = ['apps', 'plugins', 'computer_use', 'browser_use', '
 // Codex's own subagents, for every Codex agent: an agent's helpers are swarm agents in terminals of their own (D51).
 // multi_agent is on by default in Codex 0.167; multi_agent_v2 is off by default and a person's config can turn it on.
 const CODEX_NO_SUBAGENTS = ['multi_agent', 'multi_agent_v2'].flatMap((feature) => ['--disable', feature]);
+// Codex's memories (D69): with the feature on, a session loads and writes memories under its Codex home that sessions
+// before it left, as Claude's auto-memory does. Off by default in Codex 0.167 and a person's config can turn it on; the
+// flag wins over that config (measured).
+const CODEX_NO_MEMORIES = ['--disable', 'memories'];
 const serverOff = ({ name, transport }) => `${JSON.stringify(name)}=${transport === 'stdio' ? '{command="true",enabled=false}' : '{url="http://127.0.0.1:9",enabled=false}'}`;
 const serverName = (server) => ({ name: server.name, transport: server.transport?.type ?? 'stdio' });
 // What a server runs and how: a folder that redefines one of the person's servers changes this. Codex
@@ -349,6 +353,7 @@ export function buildRunnerArgv(resolved, opts, config, { swarm = SWARM_BIN, run
       ...(resolved.tier ? ['-c', `service_tier=${TIERS[resolved.tier]}`] : []),
       '-c', `developer_instructions=${JSON.stringify(CODEX_AGENT_INSTRUCTIONS)}`,
       ...CODEX_NO_SUBAGENTS,
+      ...CODEX_NO_MEMORIES,
       ...codexTrustArgs(cwd),
       // readOnly: every server. Otherwise only those the folder brought (see #codexMcpServers).
       ...(mcpServers.length ? ['-c', `mcp_servers={${mcpServers.map(serverOff).join(',')}}`] : []),
