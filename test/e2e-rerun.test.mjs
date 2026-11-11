@@ -30,9 +30,8 @@ const typedSince = async (lead, input, mark) => {
   return readFileSync(input, 'utf8').slice(mark);
 };
 
-// agy and muse get the skill named in words (D72): agy has a built-in plugin of its own called swarm.
-const WORDS = 'Use the swarm skill for this request (run `swarm --skill` for its reference): ';
-for (const [as, prefix] of [['claude', '/swarm '], ['codex', '$swarm '], ['agy', WORDS], ['muse', WORDS]]) {
+// agy takes /swarm pasted with the request, as Codex its $swarm; muse, as Claude Code, gets /swarm as keys (D72).
+for (const [as, prefix] of [['claude', '/swarm '], ['codex', '$swarm '], ['agy', '/swarm '], ['muse', '/swarm ']]) {
   test(`Re-run types ${prefix.trim()} and the request into a ${as} lead, a request of several lines as one message`, TIMEOUT, async () => {
     const p = project({ vendors: true });
     const input = p.scratch('lead.log');
@@ -47,7 +46,7 @@ for (const [as, prefix] of [['claude', '/swarm '], ['codex', '$swarm '], ['agy',
     assert.deepEqual(JSON.parse(out.stdout), { runId, lead, vendor: as, text: `${prefix}${REQUEST}` });
     // One paste, its newlines inside it, then one Enter: one submitted message. Claude Code gets /swarm as keys
     // and only the request pasted: it reads a long paste as plain text, not as a command.
-    const typed = as === 'claude' ? `/swarm \x1b[200~${REQUEST}\x1b[201~\r` : `\x1b[200~${prefix}${REQUEST}\x1b[201~\r`;
+    const typed = as === 'claude' || as === 'muse' ? `/swarm \x1b[200~${REQUEST}\x1b[201~\r` : `\x1b[200~${prefix}${REQUEST}\x1b[201~\r`;
     assert.equal(await typedSince(lead, input, mark), `${typed}${F12}`);
     await hc(['kill', lead]);
     await hc(['kill', other]);

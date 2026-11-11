@@ -815,13 +815,15 @@ async function cmdRerun(argv) {
   const waiting = () => refuse(`its lead ${run.lead} is waiting for an answer. Answer it, then re-run`);
   // hc send refuses a blocked program, but hc keys does not, and a key could answer its dialog.
   if (record.status?.state === 'blocked') waiting();
-  // agy and muse (D72): no command, since agy's own built-in plugin is called swarm and muse's way of naming a skill is
-  // not measured; the skill is named in words, as its description asks.
-  const prefix = { codex: '$swarm ', claude: '/swarm ' }[vendor] ?? 'Use the swarm skill for this request (run `swarm --skill` for its reference): ';
+  // agy and muse take a skill as /<name> in their input box, which loads its text into that message; named in words
+  // it is not loaded, and agy's own built-in plugin called swarm is not what /swarm starts (measured, D72).
+  const prefix = vendor === 'codex' ? '$swarm ' : '/swarm ';
+  // muse, like Claude Code, reads a pasted request of many lines as plain text even with /swarm first (measured, 1.4.15).
+  const typed = vendor === 'claude' || vendor === 'muse';
   // Sent as from no terminal: run from another agent's terminal (one that reports status), hc wraps a send
   // in its <hc from=...> tag (measured, hc 0.1.19), and the lead would no longer see /swarm or $swarm first.
   delete process.env.HC_TERMINAL_ID;
-  if (vendor === 'claude') {
+  if (typed) {
     // Claude Code folds a long paste (10 lines, 1,566 characters) into "[Pasted text]" and submits it as plain
     // text, so /swarm at its start is not a command and the skill does not load (measured, 2.1.318). Typed as
     // keys, the command stays a command and the pasted request becomes its arguments, whole.

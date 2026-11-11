@@ -844,8 +844,10 @@ the same script with the same commands. agy and muse leads run each `swarm` comm
 hides swarm (agy) or Herdr's core (muse): agy with `BypassSandbox` set to true, muse with
 `sandbox_permissions: "require_escalated"`. swarm reads an agy lead's model from the log it holds open, and a muse
 lead's from the session it holds open, and types `<swarm:end>` and `<swarm:attention>` into either as into Claude
-Code or Codex. `swarm rerun` types the request with the skill named in words, `Use the swarm skill for this request
-...`, since agy has a built-in plugin of its own called swarm. An agy lead gets the skill from
+Code or Codex. `swarm rerun` types `/swarm ` and the request into either, as into Claude Code: both start a skill
+from `/<name>` in their input box (agy's own built-in plugin called swarm is not what it starts). muse gets `/swarm `
+as keys and the request pasted after it, as Claude Code does, since it reads a pasted request of many lines as plain
+text. An agy lead gets the skill from
 `~/.gemini/config/skills/swarm` (install.sh links it); muse reads Claude Code's skills folder, so it has it already.
 
 ## Saved workflows

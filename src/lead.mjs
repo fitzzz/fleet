@@ -5,9 +5,8 @@ import { basename, dirname, join } from 'node:path';
 import { hc, hcJson } from './hc.mjs';
 import { claudeProjectsDir, codexSqliteHome, codexThreadId, findClaudeTranscript, findCodexRollout, agyLogModel } from './progress.mjs';
 
-// Stated by Fitz: a lead on one of these hands agent work to the model it names.
-// muse-wonder-full-1.0 -> muse-wonder-1.0 is inferred (D72), from Fitz's choice of muse-wonder-1.0 for agents: muse's
-// "full" model hands agent work to the one it is the full form of. An agy lead's agents are stepped down by effort (leadDefault).
+// Stated by Fitz: a lead on one of these hands agent work to the model it names (muse-wonder-full-1.0, D72).
+// An agy lead's agents are stepped down by effort (leadDefault).
 export const BUILTIN_STEP_DOWN = { 'claude-fable-5-2': 'claude-opus-5-5', 'claude-fable-5-1': 'claude-opus-5-5', 'gpt-6-astra': 'gpt-6.1-sol', 'muse-wonder-full-1.0': 'muse-wonder-1.0' };
 // Stated by Fitz: what an agent of each vendor gets when no lead model is known, or the lead is another vendor's.
 export const FALLBACK_MODELS = { claude: 'claude-opus-5-5', codex: 'gpt-6.1-sol', agy: 'gemini-4-carbon-medium', muse: 'muse-wonder-1.0' };
