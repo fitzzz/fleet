@@ -104,6 +104,14 @@ export function v_virtual_list(id, count, sizes, _key, render) {
 }
 export const Scrollbar = { vertical: () => element('scrollbar') };
 
+// The retained view whose handler is running, while click() or resize() runs one; null is the mod's own view. In herdr-app
+// cx.notify() with no target draws the view whose call is running, even through the cx a mod kept from init (measured,
+// 2026-11-11: the swarm panel's kept cx, used in an on_size_change handler inside one of its Parts, drew that Part and not
+// the panel; a click handler is inferred to be the same), so a test's cx.notify() reads this.
+export const calling = { view: null };
+// The innermost retained view on a path from the root.
+const viewOf = (path) => path.findLast((node) => node.retained) ?? null;
+
 // Every string a drawn tree shows, in order.
 export const texts = (node) => (typeof node === 'string' || typeof node === 'number' ? [String(node)] : (node?.kids ?? []).flatMap(texts));
 // The element with this id, or null.
@@ -124,8 +132,25 @@ export function click(root, id, cx) {
   if (!path) throw new Error(`no element ${id}`);
   let stopped = false;
   const event = { ...cx, stop_propagation: () => { stopped = true; } };
-  for (const node of path.reverse()) {
-    if (node.onClick) node.onClick(null, event);
-    if (stopped) break;
+  calling.view = viewOf(path);
+  try {
+    for (const node of path.reverse()) {
+      if (node.onClick) node.onClick(null, event);
+      if (stopped) break;
+    }
+  } finally {
+    calling.view = null;
+  }
+}
+
+// The element with this id laid out at a new size: its on_size_change handler, as the app calls it after a layout.
+export function resize(root, id, size, cx) {
+  const path = pathTo(root, id);
+  if (!path) throw new Error(`no element ${id}`);
+  calling.view = viewOf(path);
+  try {
+    path.at(-1).onSize(size, cx);
+  } finally {
+    calling.view = null;
   }
 }

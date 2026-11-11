@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 register('./companion-hooks.mjs', import.meta.url);
-const { texts, byId, click, retained, made } = await import('./companion-stub.mjs');
+const { texts, byId, click, resize, calling, retained, made } = await import('./companion-stub.mjs');
 const { default: Companion } = await import('../ui/companion/mods/swarm/main.js');
 const { default: SwarmBar } = await import('../ui/companion/mods/swarm-bar/main.js');
 
@@ -46,14 +46,26 @@ function stubHerdr(over) {
 }
 
 // The app's cx: cx.new makes a retained view (companion-stub.mjs), and cx.notify(entity) has it build its
-// description again; cx.notify() alone is the next render, which a test calls itself.
+// description again; cx.notify() alone draws the view whose call is running: a Part while click() or resize() runs one of
+// its handlers (calling), else the mod's own, whose next render a test calls itself.
 function fakeCx() {
   const cx = {
     ticks: [], timer: { every: (_ms, f) => cx.ticks.push(f) }, spawn: (f) => f(cx), sleep: never, stop_propagation() {},
-    new: (Class, props) => retained(Class, props, cx), notify: (entity) => entity?.invalidate(),
+    new: (Class, props) => retained(Class, props, cx), notify: (entity) => (entity ?? calling.view)?.invalidate(),
   };
   cx.tick = (n) => { for (let i = 0; i < n; i++) for (const f of cx.ticks) f(cx); };
   return cx;
+}
+
+// Counts the panel's draws (draws.n): a cx.notify() with no target, from a call of the panel's own.
+function countPanelDraws(cx) {
+  const draws = { n: 0 };
+  cx.notify = (entity) => {
+    const view = entity ?? calling.view;
+    if (view) view.invalidate();
+    else draws.n++;
+  };
+  return draws;
 }
 
 const runStatus = (over) => ({
@@ -883,9 +895,7 @@ test('companion: a look at one live run draws nothing at once; the clock draws e
     readTextFile: async () => JSON.stringify({ status: 'completed', value: 'v', report: 'Done.', failures: [], usage: { agents: 1 } }),
   });
   const cx = fakeCx();
-  let panelDraws = 0;
-  const notify = cx.notify;
-  cx.notify = (entity) => (entity ? notify(entity) : panelDraws++);
+  const draws = countPanelDraws(cx);
   const pane = new Companion();
   pane.init({}, cx);
   await settle();
@@ -897,18 +907,18 @@ test('companion: a look at one live run draws nothing at once; the clock draws e
 
   step = 1;
   let from = renders();
-  let panels = panelDraws;
+  let panels = draws.n;
   pane.fetch('wf_live1', cx);
   await settle();
   assert.deepEqual(drawn(from), [], 'a look at a live run draws no Part at once');
-  assert.equal(panelDraws, panels, 'nor the panel');
+  assert.equal(draws.n, panels, 'nor the panel');
 
   from = renders();
-  panels = panelDraws;
+  panels = draws.n;
   cx.tick(1);
   await settle();
   assert.deepEqual(drawn(from), ['wf_live0 0', 'wf_live1 0', 'wf_live2 0'], 'the clock draws each live run\'s Part once, and no finished run\'s');
-  assert.ok(panelDraws > panels, 'and the panel, whose top run is live');
+  assert.ok(draws.n > panels, 'and the panel, whose top run is live');
   assert.match(texts(root).join('\n'), /step 1/, 'the live run shows its move');
 });
 
@@ -1193,21 +1203,78 @@ test('companion: the list is told each Part\'s height; a result\'s is the height
   assert.equal(sizes().length, 2);
   assert.ok(sizes()[0] > 29, 'the result\'s height is a guess before it is laid out');
   assert.equal(sizes()[1], 1, 'the rule');
-  let panelDraws = 0;
-  cx.notify = (entity) => (entity ? entity.invalidate() : panelDraws++);
-  byId(pane.render(), 'result-r1').onSize({ width: 600, height: 77 }, cx);
-  assert.equal(panelDraws, 1, 'a new height draws the panel again');
+  // The result and the phase row are drawn in Parts, so these handlers run in a Part's call.
+  const draws = countPanelDraws(cx);
+  resize(pane.render(), 'result-r1', { width: 600, height: 77 }, cx);
+  await settle();
+  assert.equal(draws.n, 1, 'a new height draws the panel again');
   assert.deepEqual(sizes(), [4 + 21 + 4 + 77, 1], 'the result as laid out');
   // Opened by hand, the phase's 3 agents are 21 px each. The list keeps its two Parts, under the same keys, at new
   // heights: the panel is drawn again for them, though the run is finished and its clock does not tick.
-  panelDraws = 0;
+  draws.n = 0;
   click(pane.render(), 'phase-r1-Build', cx);
-  assert.equal(panelDraws, 1, 'new heights under the same keys draw the panel again');
+  await settle();
+  assert.equal(draws.n, 1, 'new heights under the same keys draw the panel again');
   assert.deepEqual(sizes(), [4 + 21 + 2 * 21, 21 + 4 + 77 + 1], 'Parts of 4 lines');
   assert.equal(pane.height(), 32 + 1 + 4 + 4 * 21 + 4 + 77 + 1, 'the pane is sized by the top run\'s header and every line');
-  panelDraws = 0;
-  byId(pane.render(), 'result-r1').onSize({ width: 600, height: 77 }, cx);
-  assert.equal(panelDraws, 0, 'the same height again draws nothing');
+  draws.n = 0;
+  resize(pane.render(), 'result-r1', { width: 600, height: 77 }, cx);
+  await settle();
+  assert.equal(draws.n, 0, 'the same height again draws nothing');
+});
+
+// Fitz, 2026-11-11, on feat-instant-funding's live run: opening its Implement phase (11 agents working) drew the agents over
+// the runs below it, and closing it again left a gap, two agent rows and a second Check, Finish and Close under the phases,
+// until the clock's next tick (his screenshots, and the same in a scratch herdr-app: the agent-work folder
+// swarm-panel-big/fold-bug). The phase row is drawn in a Part, and redraw() notified the panel through the cx kept from
+// init, which in a Part's handler draws that Part: the list kept the items and heights the panel last gave it while the
+// Parts drew their new lines. Here the host holds the panel's last tree until the panel is notified, as herdr-app does.
+test('companion: a phase opened or closed in a Part has the list follow at once, its items and heights with the lines', async () => {
+  const agent = (index, phase, state) => ({ index, label: `${phase.toLowerCase()}:pkg-${index}`, phase, state, runner: 'claude', runnerKind: 'claude',
+    model: 'claude-opus-5-5', effort: 'high', startedAt: 1, endedAt: state === 'working' ? null : 2, terminal: `t${index}`, statusMsg: 'Running tests' });
+  const status = {
+    top: runStatus({ runId: 'top', name: 'designed-fix', status: 'running', startedAt: 300, endedAt: null, runDir: '/runs/top', counts: { running: 11, done: 1 },
+      phases: ['Design', 'Implement', 'Check', 'Finish', 'Close'].map((title, i) => ({ title, state: ['done', 'running'][i] ?? 'pending' })),
+      agents: [agent(0, 'Design', 'returned'), ...Array.from({ length: 11 }, (_, i) => agent(i + 1, 'Implement', 'working'))],
+      logs: [{ message: 'implement wave 1 of 5: 11 packages' }] }),
+    below: runStatus({ runId: 'below', name: 'helpers-smoke', startedAt: 100, endedAt: 200, runDir: '/runs/below' }),
+  };
+  const reg = { top: { tab: 't1', startedAt: 300, launch: 300 }, below: { tab: 't1', startedAt: 100, launch: 100 } };
+  const settle = stubHerdr({
+    shared: () => reg, props: () => ({ tab: 't1' }),
+    exec: async (cmd, args) => (cmd === 'swarm' && args[0] === 'status' ? { code: 0, stdout: JSON.stringify(status[args[1]]) } : { code: 1, stdout: '', stderr: '' }),
+    readTextFile: async () => JSON.stringify({ status: 'completed', value: 'v', report: 'Done.', failures: [], usage: { agents: 1 } }),
+  });
+  const cx = fakeCx();
+  const draws = countPanelDraws(cx);
+  const pane = new Companion();
+  pane.init({}, cx);
+  await settle();
+  let root = pane.render();
+  let drawn = draws.n;
+  const held = () => {
+    if (draws.n > drawn) {
+      root = pane.render();
+      drawn = draws.n;
+    }
+    return root;
+  };
+  const shows = (what, agents) => {
+    const list = byId(held(), 'swarm-content');
+    assert.deepEqual(list.sizes, pane.items.map((key) => pane.sizes[key]), `${what}: the list's heights are its Parts' lines'`);
+    assert.equal(list.kids.length, pane.items.length, `${what}: an item for each Part, and none left over`);
+    const text = texts(root).join('\n');
+    assert.equal(text.match(/implement:pkg-/g)?.length ?? 0, agents, `${what}: ${agents} agent rows`);
+    assert.equal(text.match(/^Check$/gm).length, 1, `${what}: one Check row`);
+    assert.match(text, /^Implement$[^]*^Check$[^]*^Close$[^]*implement wave[^]*helpers-smoke/m, `${what}: the phases, the log line, then the run below`);
+  };
+  shows('open, as the run left it', 11);
+  click(held(), 'phase-top-Implement', cx);
+  await settle();
+  shows('closed by a click, before the clock ticks', 0);
+  click(held(), 'phase-top-Implement', cx);
+  await settle();
+  shows('opened again by a click, before the clock ticks', 11);
 });
 
 // The list mounts only the Parts on screen (herdrStub.listRange here): one off screen is not drawn, a move in it is drawn
@@ -1275,11 +1342,12 @@ test('companion: Dismiss takes a finished run off the panel at once', async () =
   pane.init({}, cx);
   await settle();
   assert.ok(byId(pane.render(), 'head-old'));
-  let panelDraws = 0;
-  cx.notify = (entity) => (entity ? entity.invalidate() : panelDraws++);
+  // The older run's header, and its Dismiss, are drawn in a Part.
+  const draws = countPanelDraws(cx);
   click(pane.render(), 'dismiss-old', cx);
+  await settle();
   assert.equal(reg.old.dismissed, true);
-  assert.equal(panelDraws, 1, 'the panel is drawn again at once');
+  assert.equal(draws.n, 1, 'the panel is drawn again at once');
   assert.equal(byId(pane.render(), 'head-old'), null, 'gone without a tick');
   assert.ok(byId(pane.render(), 'dismiss-new'), 'the other run stays');
 });

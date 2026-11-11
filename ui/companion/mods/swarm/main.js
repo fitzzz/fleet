@@ -280,8 +280,20 @@ class Part extends View {
 
 export default class Companion extends View {
   init(_props, cx) {
-    // The panel's own context, kept for redraw(): it creates and notifies the Parts from tasks and handlers alike.
+    // The panel's own context, kept for redraw(): it creates the Parts and notifies each by name, from tasks and handlers
+    // alike. It does not notify the panel: kept, it speaks for whichever call is running, and cx.notify() with no target
+    // draws that call's view, which in a handler inside a Part (a click on a phase row) is the Part (measured, 2026-11-11:
+    // the list kept the items and heights it had until the clock's next tick, so an opened phase's rows lay over the runs
+    // below it, D61).
     this.cx = cx;
+    // So the panel is drawn by a task of its own, which redraw() wakes (panelDue): a task's cx draws its own view, whoever
+    // woke it (gpui-kit's AsyncContext; measured, the panel drawn 1 to 15 ms after a handler in a Part woke it).
+    cx.spawn(async (cx) => {
+      for (;;) {
+        await new Promise((resolve) => (this.panelDue = resolve));
+        cx.notify();
+      }
+    });
     // Each run's lines as last planned (plan()), in Parts: the list's items in order, by key "<run> <n>", each key's
     // Part once redraw() has made it, and what each Part last drew (its lines as text).
     this.plans = {};
@@ -1154,12 +1166,12 @@ export default class Companion extends View {
   }
 
   // In place of cx.notify(), after anything a run shows may have changed (D61): each Part whose lines differ from
-  // those it last drew is drawn again, and the panel when what it draws itself changed (panelLook()). A live run's
-  // clock moves once a second, on the timer (clock): then every Part with a running time in it, and the panel when
-  // the top run ticks. A look at one live run used to draw every live run and the panel again, which with portal-v2's
-  // 145 runs and 7 live ones built about 60,000 elements a second (measured, 2026-11-10); now it draws the Parts whose
-  // lines moved. panel: draw the panel whatever changed (a command). A Part is made here, the first time its lines
-  // exist, since a render may not make one; a dismissed run and a run that got shorter keep theirs, unmounted.
+  // those it last drew is drawn again, and the panel, by its own task (init()), when what it draws itself changed
+  // (panelLook()). A live run's clock moves once a second, on the timer (clock): then every Part with a running time in
+  // it, and the panel when the top run ticks. A look at one live run used to draw every live run and the panel again,
+  // which with portal-v2's 145 runs and 7 live ones built about 60,000 elements a second (measured, 2026-11-10); now it
+  // draws the Parts whose lines moved. panel: draw the panel whatever changed (a command). A Part is made here, the first
+  // time its lines exist, since a render may not make one; a dismissed run and a run that got shorter keep theirs, unmounted.
   redraw({ clock = false, panel = false } = {}) {
     this.plan();
     for (const key of this.items) {
@@ -1169,7 +1181,7 @@ export default class Companion extends View {
     }
     const look = this.panelLook();
     const was = this.panelDrawn;
-    if (panel || !was || (clock && this.newest && ticking(this.runs[this.newest])) || look.some((v, i) => v !== was[i])) this.cx.notify();
+    if (panel || !was || (clock && this.newest && ticking(this.runs[this.newest])) || look.some((v, i) => v !== was[i])) this.panelDue();
     this.fit(this.height(), this.cx);
   }
 
