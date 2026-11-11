@@ -1763,7 +1763,7 @@ export class Fleet {
         runnerArgv,
         name,
         // A worker never loads or writes the auto-memory of the project it works in (D69).
-        env: [...(kind === 'claude' ? ['CLAUDE_CODE_DISABLE_AUTO_MEMORY=1'] : []), ...(account ? accountEnv(account) : [])],
+        env: [...(kind === 'claude' ? ['CLAUDE_CODE_DISABLE_AUTO_MEMORY=1', 'CLAUDE_CODE_DISABLE_ORG_MEMORY=1'] : []), ...(account ? accountEnv(account) : [])],
       });
       try {
         return (await hcJson(argv)).address;
