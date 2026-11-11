@@ -22,7 +22,9 @@ and end your turn. Only with `"notify":false` is nothing typed; then follow it w
 
 **agy and muse leads.** Your shell's sandbox hides swarm and Herdr's core: agy's cannot see `swarm` at all, and
 muse's cannot reach the core's socket. So run every `swarm` command outside it from the first try: from agy, with
-`BypassSandbox` set to true; from muse, with `sandbox_permissions: "require_escalated"`. Each asks the person once. As
+`BypassSandbox` set to true; from muse, with `sandbox_permissions: "require_escalated"`. The person is asked for each one
+unless they have allowed swarm (agy: `command(swarm)` under `permissions.allow` in its settings; muse: its "Always allow
+outside the sandbox in this workspace"). Run `swarm` by name with plain arguments, no `$(...)`, so such a rule matches. As
 for Codex, `swarm run` returns at once; with `"notify":true` do not poll or wait: swarm types `<swarm:end>` into your
 terminal when the run ends, which starts your next turn. Tell the user it started and end your turn.
 
