@@ -1042,9 +1042,9 @@ test('companion: on the pool an asked tier reads "not guaranteed" unless the rol
 });
 
 // Fitz, 2026-11-11, of a "flagged: asked for tier ultrafast ..." line under a row: "it already says the ultrafast -> stadnard on
-// the line above it thats enough". A tier flag is not repeated under its row; any other flag still is. agy's and muse's
+// the line above it thats enough". A tier flag gets no ⚑ of its own; any other flag does. agy's and muse's
 // models read short, as Claude's and GPT's do.
-test('companion: a tier flag is not repeated under its row, other flags are; agy and muse models read short', async () => {
+test('companion: a tier flag gets no ⚑ of its own, other flags do; agy and muse models read short', async () => {
   const row = (over) => ({ phase: 'Build', state: 'done', runner: 'codex', runnerKind: 'codex', model: 'gpt-6.1-sol', effort: 'medium', depth: 1, ...over });
   const status = runStatus({
     counts: { done: 4 }, phases: [{ title: 'Build', state: 'done' }], accountSource: 'pool',
@@ -1058,10 +1058,12 @@ test('companion: a tier flag is not repeated under its row, other flags are; agy
   await settle();
   click(pane.render(), 'head-r1', cx);
   click(pane.render(), 'head-r1', cx);
-  const all = texts(pane.render()).join('\n');
+  const root = pane.render();
+  const all = texts(root).join('\n');
   assert.match(all, /⚑ ultrafast → standard/, 'the tier column still says it');
-  assert.doesNotMatch(all, /asked for tier|not guaranteed: on the pool/, 'no tier flag line');
-  assert.match(all, /⚑ flagged: Codex asked to review hooks/, 'another flag still shows');
+  assert.doesNotMatch(all, /flagged:/, 'no flag line');
+  assert.deepEqual(byId(root, 'flags-r1-0').kids.map((f) => f.tip), ['flagged: Codex asked to review hooks other than Herdr\'s; skipped'], 'another flag has its ⚑');
+  assert.deepEqual(byId(root, 'flags-r1-1').kids, [], 'the pool\'s tier flag has none');
   assert.match(all, /carbon 4/);
   assert.match(all, /wonder full 1\.0/);
 });
@@ -1305,8 +1307,8 @@ test('companion: a Part off screen is not drawn; scrolled to, it shows the run a
 });
 
 // tree() and agentLines() read a run through one index, made once per run as read: each phase's rows (a phase only its
-// agents name included), each agent's helpers, and each agent's latest "flagged:" line, by its label exactly.
-test('companion: phases, helpers and each agent\'s latest flag come out as they did, from one index of the run', async () => {
+// agents name included), each agent's helpers, and each agent's distinct "flagged:" lines, by its label exactly.
+test('companion: phases, helpers and each agent\'s flags come out of one index of the run', async () => {
   const agent = (index, label, over = {}) => ({ index, label, phase: 'Build', state: 'working', runner: 'claude', runnerKind: 'claude', model: 'claude-opus-5-5', effort: 'high', startedAt: 1, terminal: `t${index}`, ...over });
   const status = runStatus({
     status: 'running', endedAt: null, counts: { running: 4 }, phases: [{ title: 'Build', state: 'running' }],
@@ -1314,17 +1316,73 @@ test('companion: phases, helpers and each agent\'s latest flag come out as they 
     logs: [{ message: 'impl: flagged: first' }, { message: 'impl-2: flagged: other' }, { message: 'impl: flagged: second' },
       { message: 'a: flagged: b: flagged: odd' }, { message: 'nobody: flagged: x' }, { message: 'impl: done' }],
   });
-  const { cx, settle, shown } = companionFor({ exec: statusExec(() => status) });
+  const { pane, cx, settle, shown } = companionFor({ exec: statusExec(() => status) });
   await settle();
   cx.tick(1);
   const text = shown();
+  const root = pane.render();
+  const tips = (index) => byId(root, `flags-r1-${index}`).kids.map((f) => f.tip);
   assert.match(text, /Build[^]*Check/, 'a phase only its agents name comes after the run\'s own');
-  assert.match(text, /⚑ flagged: second/, 'an agent\'s latest flag');
-  assert.doesNotMatch(text, /flagged: first/);
-  assert.match(text, /⚑ flagged: other/, 'by its own label, not one it starts with');
-  assert.match(text, /⚑ flagged: odd/, 'a label that holds ": flagged:" itself');
-  assert.doesNotMatch(text, /flagged: x/, 'no flag for a label no agent has');
+  assert.deepEqual(tips(0), ['flagged: first', 'flagged: second'], 'every flag of an agent, in log order');
+  assert.deepEqual(tips(2), ['flagged: other'], 'by its own label, not one it starts with');
+  assert.deepEqual(tips(4), ['flagged: odd'], 'a label that holds ": flagged:" itself');
+  assert.ok([0, 1, 2, 3, 4].every((i) => !tips(i).includes('flagged: x')), 'no flag for a label no agent has');
   assert.match(text, /\+1 helper\b[^]*find[^]*which file\?/, 'a helper that needs you shows under its agent');
+});
+
+// Fitz, 2026-11-11, of a "⚑ flagged: Codex asked to review hooks ..." line under nearly every row: "i dont like those complete
+// mess lines... it should just be a flag on a right-most column with a tooltip of the mesage. If there's more than one, there
+// can be 2 flags". A ⚑ per distinct flag, last in the row, its message on hover, in a column as wide on every row of the run;
+// no flag lines, so no height for them; a tier flag gets none; a run with no flags has no column.
+test('companion: an agent\'s flags are a ⚑ each in a right-most column, the message on hover, not lines under its row', async () => {
+  const WORKING = '#f2a93b';
+  const theme = () => new Proxy({ working: WORKING }, { get: (t, k) => (k in t ? t[k] : typeof k === 'symbol' ? undefined : '#000000') });
+  const agent = (index, label, over = {}) => ({ index, label, phase: 'Build', state: 'done', runner: 'codex', runnerKind: 'codex', model: 'gpt-6.1-sol', effort: 'high', startedAt: 1, endedAt: 2, ...over });
+  const hooks = 'flagged: Codex asked to review hooks other than Herdr\'s; skipped, so they do not run for this agent';
+  const rollout = 'flagged: no Codex rollout of its own found 30s after its start. Its tokens, model and tier are not read until one is';
+  const run = (logs) => runStatus({
+    status: 'running', endedAt: null, counts: { running: 1, blocked: 1, done: 3 }, phases: [{ title: 'Build', state: 'running' }],
+    agents: [agent(0, 'fix3'), agent(1, 'fix5', { state: 'working', terminal: 't5', endedAt: null }),
+      agent(2, 'fix5/ask', { parent: 1, state: 'blocked', statusMsg: 'which file?', terminal: 't6', endedAt: null }),
+      agent(3, 'plain'), agent(4, 'tiered', { tier: 'ultrafast', tierApplied: 'standard' })],
+    logs,
+  });
+  const flagged = run([{ message: `fix3: ${hooks}` }, { message: `fix5: ${hooks}` }, { message: `fix3: ${hooks}` }, { message: `fix5: ${rollout}` },
+    { message: `fix5/ask: ${hooks}` }, { message: 'tiered: flagged: asked for tier ultrafast on codex:native; its transcript /x.jsonl reports service_tier=default' },
+    { message: 'fix5: started' }]);
+  // The pane, not its drawn tree: an element answers every name, then included, so awaiting one never ends.
+  const panel = async (status) => {
+    const { pane, cx, settle } = companionFor({ exec: statusExec(() => status), theme });
+    await settle();
+    cx.tick(1);
+    return pane;
+  };
+  const root = (await panel(flagged)).render();
+  const tips = (index) => byId(root, `flags-r1-${index}`).kids.map((f) => f.tip);
+  assert.deepEqual(tips(0), [hooks], 'the same message logged twice is one ⚑');
+  assert.deepEqual(tips(1), [hooks, rollout], 'two flags, two ⚑, in log order');
+  assert.deepEqual(tips(2), [hooks], 'a helper\'s row has the column too');
+  assert.deepEqual(tips(3), [], 'an agent with no flag has an empty column');
+  assert.deepEqual(tips(4), [], 'a tier flag gets no ⚑');
+  assert.ok(texts(root).includes('⚑ ultrafast → standard'), 'the tier column says it');
+  for (const f of [0, 1, 2].flatMap((i) => byId(root, `flags-r1-${i}`).kids)) {
+    assert.deepEqual(texts(f), ['⚑']);
+    assert.equal(f.textColor, WORKING, 'in the flag colour');
+    assert.ok(f.elementId, 'an id, which a tooltip needs');
+  }
+  // Two flags at most on one agent: two ⚑ boxes, each two characters of 12 px text, on every row, a helper's included.
+  for (const i of [0, 1, 2, 3, 4]) {
+    assert.equal(byId(root, `flags-r1-${i}`).width, Math.ceil(2 * 2 * 0.6 * 12), `row ${i}'s column`);
+    assert.equal(byId(root, `row-r1-${i}`).kids.at(-1), byId(root, `flags-r1-${i}`), `row ${i}'s right-most column`);
+  }
+  assert.deepEqual(texts(byId(root, 'row-r1-1').kids.at(-2)), ['t5 ▸'], 'after the terminal a live row peeks');
+  const all = texts(root).join('\n');
+  assert.doesNotMatch(all, /flagged:/, 'no flag lines');
+  assert.match(all, /waiting: which file\?[^]*Answer in t6 ▸\nSkip/, 'the blocked line stays, with its buttons');
+  // With no flags: no column, and the list's heights are the same, since flags take no line.
+  const plain = (await panel(run([{ message: 'fix5: started' }]))).render();
+  for (const i of [0, 1, 2, 3, 4]) assert.equal(byId(plain, `flags-r1-${i}`), null, `row ${i} has no column`);
+  assert.deepEqual(byId(root, 'swarm-content').sizes, byId(plain, 'swarm-content').sizes, 'the same heights as with no flags');
 });
 
 // A dismissed run leaves the panel at once, not at the clock's next tick.

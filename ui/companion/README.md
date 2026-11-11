@@ -79,11 +79,12 @@ purple high, amber xhigh, red max; ultra lights all five, each in its level's co
 `claude:fitimb@gmail.com`; hover for the full id), `native` for the vendor's own login, `–` before it
 starts. The tier column appears only when a tier was asked for or Codex applied a non-standard one; a
 difference shows as "⚑ ultrafast → standard". A finished agent with a text result shows its first line;
-one that returned a value (a schema object) shows nothing there (`swarm result` has it). Extra lines
-appear only when something needs explaining:
+one that returned a value (a schema object) shows nothing there (`swarm result` has it). Each flag swarm
+logged about the agent (such as "Codex asked to review hooks other than Herdr's; skipped") is a ⚑ at the right end
+of its line, one per distinct flag; hover a ⚑ for what it says. A tier flag gets none, since the tier column says it.
+Extra lines appear only when something needs explaining:
 
 - an account move, with the reason;
-- swarm's flag about the tier;
 - an error: a failed agent's reason; an agent in `error`, which swarm gives 30 s to clear, also has
   "Retry" to start it again now. A failed agent has no Retry: it has already given the script `null`;
 - an agent that **needs you**. Its line is red and has "Answer in t7 ▸" and "Skip".

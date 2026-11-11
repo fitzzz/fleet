@@ -84,6 +84,9 @@ const LABEL_W = 200;
 // Worked out once per run as read, and again each minute while one of its agents' times still runs: a live run that
 // says the same as before stays the same object (status()), and its longest time can still grow a form.
 const CHAR_EM = 0.6;
+// A flag's ⚑ sits in a box two characters wide, room to rest the pointer on (inferred). The ⚑ column is as wide as the
+// run's most flags on one agent, and takes no room in a run with none.
+const FLAG_CELLS = 2;
 const columnWidths = new WeakMap();
 const columns = (s, fontPx) => {
   const minute = Math.floor(Date.now() / 60000);
@@ -91,6 +94,7 @@ const columns = (s, fontPx) => {
   if (known?.fontPx === fontPx && known.minute >= minute) return known.widths;
   const ch = CHAR_EM * fontPx;
   const widest = (text) => Math.ceil(Math.max(0, ...s.agents.map((a) => String(text(a) ?? "").length)) * ch) + 2;
+  const { flags } = runIndex(s);
   const longest = Math.max(0, ...s.agents.filter((a) => a.startedAt).map((a) => (a.endedAt ?? (FINAL.has(s.status) ? s.endedAt : null) ?? Date.now()) - (a.firstStartedAt ?? a.startedAt)));
   const widths = {
     label: Math.max(LABEL_W, Math.ceil(Math.max(0, ...s.agents.map((a) => (a.parent != null ? (a.label.length - a.label.lastIndexOf("/") - 1 + 2) * ch + MARK_GAP : a.label.length * ch)))) + 2),
@@ -101,6 +105,8 @@ const columns = (s, fontPx) => {
     tier: widest((a) => tierText(a, s)),
     tokens: widest((a) => tokenText(a.tokens)),
     time: Math.ceil((longest >= 3600000 ? 11 : longest >= 60000 ? 7 : 3) * ch) + 2,
+    flag: FLAG_CELLS * ch,
+    flags: Math.ceil(Math.max(0, ...s.agents.map((a) => flags.get(a.label)?.length ?? 0)) * FLAG_CELLS * ch),
   };
   columnWidths.set(s, { fontPx, widths, minute: ticking(s) && s.agents.some((a) => a.startedAt && a.endedAt == null) ? minute : Infinity });
   return widths;
@@ -229,7 +235,8 @@ function phaseTitles(s) {
 }
 
 // A run as read, indexed in one pass, once per run object (status() keeps a run that says the same the same object): each
-// phase's own rows, each agent's helpers, and each agent's latest "flagged:" log line. tree() and agentLines() used to
+// phase's own rows, each agent's helpers, and each agent's distinct "flagged:" log lines, in log order, each without the
+// "<label>: " it starts with (the ⚑ column, agentRow()). tree() and agentLines() used to
 // filter every agent for each phase and every log line for each agent (measured in herdr-app's engine, a new look at
 // r5-release, 210 agents: tree() 2.7 ms, now 1.1; the whole plan 5.6 to 6.2 ms, now 4.2 to 4.4).
 const runIndexes = new WeakMap();
@@ -250,8 +257,13 @@ function runIndex(s) {
     // A label can hold ": flagged:" itself (inferred to be rare): each place it could end is tried, as startsWith() did.
     for (let at = l.message.indexOf(": flagged:"); at > 0; at = l.message.indexOf(": flagged:", at + 1)) {
       // The tier column already says what a tier flag says (⚑ ultrafast → standard, ⚑ ultrafast, not guaranteed), so
-      // its line is not repeated under the row (Fitz, 2026-11-11: "it already says the ultrafast -> stadnard on the line above").
-      if (labels.has(l.message.slice(0, at)) && !TIER_FLAG.test(l.message.slice(at + 2))) index.flags.set(l.message.slice(0, at), l);
+      // it gets no ⚑ of its own (Fitz, 2026-11-11: "it already says the ultrafast -> stadnard on the line above").
+      const label = l.message.slice(0, at);
+      const text = l.message.slice(at + 2);
+      if (!labels.has(label) || TIER_FLAG.test(text)) continue;
+      if (!index.flags.has(label)) index.flags.set(label, []);
+      // The same message logged again is the same flag: one ⚑.
+      if (!index.flags.get(label).includes(text)) index.flags.get(label).push(text);
     }
   }
   runIndexes.set(s, index);
@@ -737,17 +749,18 @@ export default class Companion extends View {
       .child(text);
   }
 
-  // An agent's lines, as data (see lines()): its row, a line for each thing to say about it (why), then its helpers'
-  // lines when they show. A helper's lines (D51) sit under its agent's: `under` is whether that agent is the last in
+  // An agent's lines, as data (see lines()): its row, with its flags, a line for each other thing to say about it (why), then
+  // its helpers' lines when they show. A helper's lines (D51) sit under its agent's: `under` is whether that agent is the last in
   // its phase, so its trunk shows or not; null for an agent.
   agentLines(out, id, s, a, last, helpers, under) {
     const blocked = a.state === "blocked";
-    const flag = runIndex(s).flags.get(a.label);
+    // Its flags are a ⚑ each at the row's right end, not lines under it (Fitz, 2026-11-11: "it should just be a flag on a
+    // right-most column with a tooltip of the mesage"). What is said here has buttons, or is not a flag.
+    const flags = runIndex(s).flags.get(a.label) ?? [];
     // Each with its colour's name in the theme.
     const why = [];
     if (blocked) why.push({ color: "blocked", text: `${a.blockedKind ?? "waiting"}: ${a.statusMsg || "see its terminal"}. It waits for you; nothing times it out.` });
     for (const m of a.moves ?? []) why.push({ color: "working", text: `⇄ moved from ${m.from} to ${m.to}: ${m.reason}` });
-    if (flag) why.push({ color: "working", text: `⚑ ${flag.message.slice(a.label.length + 2)}` });
     if (a.state === "failed" && a.error) why.push({ color: "ansi1", text: a.error });
     // swarm waits 30 s for an error to clear; Retry starts the agent again now. A failed agent has
     // already given the script null, so `swarm retry` refuses it and it gets no button.
@@ -760,7 +773,7 @@ export default class Companion extends View {
       { n: helpers.filter((h) => h.state === "failed").length, word: "failed", color: "ansi1" },
     ].filter((w) => w.n > 0);
     const shown = this.helpersOpen[id]?.[a.index] ?? waiting.length > 0;
-    out.push({ kind: "agent", a, last, under, helpers: helpers.length, waiting, shown });
+    out.push({ kind: "agent", a, last, under, helpers: helpers.length, waiting, shown, flags });
     why.forEach((w, i) => out.push({ kind: "why", a, last, under, color: w.color, text: w.text, first: i === 0, end: i === why.length - 1 }));
     if (shown) helpers.forEach((h, i) => this.agentLines(out, id, s, h, i === helpers.length - 1, [], last));
   }
@@ -771,7 +784,7 @@ export default class Companion extends View {
   }
 
   // An agent's row. A helper's own branch and mark share the label's column, which keeps every other column in line.
-  agentRow(t, id, s, { a, last, under, helpers, waiting, shown }) {
+  agentRow(t, id, s, { a, last, under, helpers, waiting, shown, flags }) {
     const nested = under !== null;
     const col = columns(s, this.fontPx);
     const labelW = col.label;
@@ -826,7 +839,12 @@ export default class Companion extends View {
         .children(shown ? [] : waiting.flatMap((w) => [div().flex_none().text_color(t.dim).child("·"), div().flex_none().text_color(t[w.color]).child(`${w.n} ${w.word}`)]))
         .child(svg(`mods/workspace-chrome/chevron-${shown ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.muted))))
       .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(message ?? ""))
-      .when(Boolean(live), (el) => el.child(div().flex_none().text_size(11 * this.k).text_color(blocked ? t.blocked : t.dim).child(`${a.terminal} ▸`)));
+      .when(Boolean(live), (el) => el.child(div().flex_none().text_size(11 * this.k).text_color(blocked ? t.blocked : t.dim).child(`${a.terminal} ▸`)))
+      // Last, so every row's ⚑ column lines up at the right whether or not its terminal shows. Two flags, two ⚑ (Fitz,
+      // 2026-11-11: "If there's more than one, there can be 2 flags"); hover gives each one's message.
+      .when(col.flags > 0, (el) => el.child(h_flex().id(`flags-${id}-${a.index}`).w(col.flags).flex_none().items_center()
+        .children(flags.map((text, i) => div().id(`flag-${id}-${a.index}-${i}`).w(col.flag).flex_none().flex().justify_center()
+          .text_color(t.working).tooltip(text).child("⚑")))));
   }
 
   // One thing to say about an agent, under its row, with the buttons that answer it.
