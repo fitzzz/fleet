@@ -10,7 +10,7 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import { PlanError, accountArgv, checkPlan, poolReset, qualify, accountEnv, writerLockClear } from './accounts.mjs';
 import { CONTROL_LIMIT_MS, HcError, hc, hcJson } from './hc.mjs';
 import { agentKey, canonicalOpts, helperKey } from './keys.mjs';
-import { TranscriptWatch, agyHome, agyTranscript, readAgyLog, claudeProjectsDir, codexSqliteHome, codexThreadId, findClaudeTranscript, findCodexRollout, processesUnder, secondsSinceBoot, toolWorked } from './progress.mjs';
+import { TranscriptWatch, agyHome, agyTranscript, findMuseSession, museHome, readAgyLog, claudeProjectsDir, codexSqliteHome, codexThreadId, findClaudeTranscript, findCodexRollout, processesUnder, secondsSinceBoot, toolWorked } from './progress.mjs';
 import { DEFAULT_EFFORT, FALLBACK_MODELS } from './lead.mjs';
 import { approveKeys, claudeAmending, claudeDenyMoves, claudeOnNo, codexDenyKeys, readPermissionPrompt, samePrompt } from './permissions.mjs';
 import { configHome, readJson, writeJsonAtomic } from './state.mjs';
@@ -213,10 +213,22 @@ const agySettings = ({ cwd, agentDir, swarm, commands, readOnly }) => JSON.strin
   },
 });
 
+// muse, Meta's Muse Code (D71, all measured with muse 1.4.15 unless said). The folder is trusted for this run only
+// (its .mcp.json servers start: stated by Fitz, 2026-11-10). Approvals go to a person, with muse's own LLM judge off,
+// so a command that leaves its sandbox waits for the lead's swarm approve or deny (D56), as on the other vendors
+// (stated by Fitz, 2026-11-11). Its own subagents, workflows, reminder agents and question tool are off: each would
+// start agents or wait for a person. The run's env adds MUSE_EXPERIMENTAL_MEMORY=0 (its memory off, D69) and TMPDIR,
+// which muse's sandbox lets the shell write, as the agent's own folder, so `swarm return` can deliver.
+const MUSE_FLAGS = [
+  '--trust-workspace', '--disable-request-user-input',
+  '-c', 'run.reminder_roster=[]', '-c', 'run.subagent_delegation_mode="off"', '-c', 'run.workflow_trigger_mode="off"',
+];
+
 export const EFFORTS = {
   claude: ['low', 'medium', 'high', 'xhigh', 'max'],
   codex: ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
   agy: ['low', 'medium', 'high', 'xhigh', 'max'],
+  muse: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
 };
 // The vendors that run on accounts, agent-accounts' or the proxy's pool (D66). The others run on their own login.
 const ACCOUNT_VENDORS = ['claude', 'codex'];
@@ -259,6 +271,7 @@ const BUILTIN_CONFIG = {
     claude: { command: ['claude'], args: [] },
     codex: { command: ['codex', '--no-daemon'], args: [] },
     agy: { command: ['agy'], args: [] },
+    muse: { command: ['muse'], args: [] },
   },
 };
 
@@ -303,7 +316,7 @@ export function runnerProvider(name, def) {
   return provider;
 }
 
-const vendorOfModel = (model) => (CLAUDE_ALIASES.includes(model) || /^claude-/.test(model) ? 'claude' : /^gpt-/.test(model) ? 'codex' : /^gemini-/.test(model) ? 'agy' : null);
+const vendorOfModel = (model) => (CLAUDE_ALIASES.includes(model) || /^claude-/.test(model) ? 'claude' : /^gpt-/.test(model) ? 'codex' : /^gemini-/.test(model) ? 'agy' : /^muse-/.test(model) ? 'muse' : null);
 
 // What a call that names no profile runs on (D19). The runner is the one it names, else its model's
 // vendor, else the lead's, else Claude; with no model given, the lead's (stepped-down) model when the
@@ -362,7 +375,7 @@ export function resolveProfile(opts, config) {
   if (kind !== 'claude' && CLAUDE_ALIASES.includes(resolved.model)) {
     throw new Error(`model alias "${resolved.model}" only works with a claude runner, not "${base.runner}"`);
   }
-  // Claude Code has no tier flag (D63), and agy none either. The agent still runs: its row, key and argv carry no tier,
+  // Claude Code has no tier flag (D63), and agy and muse none either. The agent still runs: its row, key and argv carry no tier,
   // and the run says so.
   if (kind !== 'codex' && resolved.tier !== undefined) return { ...resolved, tier: undefined, ignoredTier: resolved.tier };
   return resolved;
@@ -439,6 +452,18 @@ export function buildRunnerArgv(resolved, opts, config, { swarm = SWARM_BIN, run
       '-i', prompt,
     ];
   }
+  if (kind === 'muse') {
+    return [
+      // A resume is `muse resume <id>` with every flag again, and no prompt: muse refuses one there (exit 2), so it is
+      // typed once muse is ready (see #typeResumePrompt).
+      ...(resumeId ? [start[0], 'resume', resumeId, ...start.slice(1)] : start),
+      ...(resolved.model ? ['--model', resolved.model] : []),
+      ...(resolved.effort ? ['--effort', resolved.effort] : []),
+      ...(bypass ? ['--yolo'] : ['--approval-mode', 'on-request', '--approval-judge', 'off']),
+      ...MUSE_FLAGS,
+      ...(resumeId ? [] : [prompt]),
+    ];
+  }
   if (def.transcript === 'claude') return [...start, ...claudeSession, prompt];
   if (def.transcript === 'codex') return [...codexStart, ...codexThread, prompt];
   return [...start, prompt];
@@ -470,7 +495,8 @@ export function terminalName(text, fallback) {
 export const nameWithSuffix = (base, n) => (n < 2 ? base : `${base.slice(0, 32 - String(n).length - 1).replace(/[-_]+$/, '')}-${n}`);
 
 // helpers: {max, effort} when this agent may ask for helpers. helper: this agent is one, asked for by another agent.
-export function framePrompt(prompt, { schema, swarm: path = SWARM_BIN, readOnly = false, helpers = null, helper = false }) {
+// byInstruction: a readOnly agent whose vendor cannot be made read-only for it (muse, D71): it is told, not held.
+export function framePrompt(prompt, { schema, swarm: path = SWARM_BIN, readOnly = false, byInstruction = false, helpers = null, helper = false }) {
   const swarm = shellWord(path);
   const help = helpers
     ? [
@@ -507,7 +533,8 @@ export function framePrompt(prompt, { schema, swarm: path = SWARM_BIN, readOnly 
     '',
     'How this works:',
     helpers ? '- Do the task. Do not start other agents or workflows, apart from the helpers below.' : '- Do the task. Do not start other agents or workflows.',
-    ...(readOnly ? [`- You can read but not write: files, and network from the shell, are blocked here. Do not look for a way around it. ${helpers ? 'The commands below still work' : 'The command below still works'}.`] : []),
+    ...(readOnly && byInstruction ? [`- This task is read-only. Do not create, change, move or delete any file, anywhere, and do not change anything else (no commits, no installs, no network writes). Only read and run commands that read. ${helpers ? 'The commands below write' : 'The command below writes'} in your own agent folder, which is allowed. Nothing here enforces this, so it is up to you.`]
+      : readOnly ? [`- You can read but not write: files, and network from the shell, are blocked here. Do not look for a way around it. ${helpers ? 'The commands below still work' : 'The command below still works'}.`] : []),
     ...help,
     // Cheap odds, not a fix (D56): these are the shapes that made Claude Code's own safety check stop real agents.
     '- A command that needs permission waits until someone answers it. Prefer commands that need none: guard a variable in a path (`"${DIR:?}"/*`, not `"$DIR"/*`), and do not remove by a variable glob. If one is refused, do that part another way and carry on.',
@@ -1132,6 +1159,9 @@ export class Fleet {
     if (opts.sandbox !== undefined && opts.sandbox !== 'read-only') throw new Error(`agent(): readOnly cannot be combined with sandbox: '${opts.sandbox}'`);
     const kind = runnerKind(resolved.runner, this.config.runners[resolved.runner]);
     if (kind === 'custom') this.#logOnce(`flagged: readOnly has no effect on custom runner ${resolved.runner}, so its agents can write`);
+    // Stated by Fitz on 2026-11-11: no muse permission profile lets `swarm return` write while the rest is read-only, so
+    // the agent runs with normal permissions and its brief says it is read-only (D71).
+    if (kind === 'muse') this.#logOnce(`flagged: readOnly on ${resolved.runner} is by instruction only: its agents' brief says they are read-only, and nothing stops them writing`);
     // Both deny writes to the working folder, and the deny beats the agent folder's allow.
     if (kind !== 'claude' && kind !== 'agy') return;
     const cwd = resolve(this.run.cwd, opts.cwd ?? '.');
@@ -1306,7 +1336,9 @@ export class Fleet {
     if (!this.stopping) {
       this.#watch(rec);
       this.#startPolling(rec);
-      if (runnerKind(rec.resolved.runner, this.config.runners[rec.resolved.runner]) === 'codex') this.#answerHookReview(rec, address, planned);
+      const kind = runnerKind(rec.resolved.runner, this.config.runners[rec.resolved.runner]);
+      if (kind === 'codex') this.#answerHookReview(rec, address, planned);
+      if (kind === 'muse' && known) this.#track(this.#typeResumePrompt(rec, address, start.resumePrompt));
     }
     for (const event of this.#early.get(address) ?? []) this.#apply(rec, event);
     this.#early.delete(address);
@@ -1420,6 +1452,28 @@ export class Fleet {
       }
       return;
     }
+  }
+
+  // A resumed muse session takes no prompt on its command line (D71): it is typed once muse is at its input, idle at
+  // turn 0 (measured: about 2 s after the start). A skip, a retry, an end or another terminal stops the wait.
+  async #typeResumePrompt(rec, terminal, text) {
+    for (let waited = 0; waited < 120000; waited += 300) {
+      if (rec.terminal !== terminal || rec.closing || this.stopping) return;
+      const record = await hcJson(['get', terminal], { limitMs: CONTROL_LIMIT_MS }).catch(() => null);
+      const word = record?.status?.state;
+      if (word === 'idle' || word === 'done') {
+        try {
+          // As from no terminal, so it arrives as the prompt itself, not wrapped in <hc from=...> (see #answerPrompt).
+          const { HC_TERMINAL_ID, ...untagged } = process.env;
+          await hc(['send', terminal, text], { limitMs: CONTROL_LIMIT_MS, env: untagged });
+          return;
+        } catch (e) {
+          if (e.kind === 'finished' || e.kind === 'not_found') return;
+        }
+      } else if (word === 'working' || word === 'blocked') return;
+      await sleep(300);
+    }
+    this.hooks.log(`${rec.row.label}: flagged: its resumed muse session never came to its input in 2 min, so its prompt was not typed`);
   }
 
   #startPolling(rec) {
@@ -1639,12 +1693,25 @@ export class Fleet {
       rec.located = true;
       rec.conversation = { id, path };
       rec.watch.attach(path);
+    } else if (rec.provider === 'muse' && rec.conversation) {
+      // A resume carries on the session it names, in the same file.
+      rec.located = true;
+      rec.watch.attach(rec.conversation.path);
     } else if (rec.locating) {
       return rec.locating;
     } else if (rec.terminal) {
       const { terminal, watch } = rec;
       rec.locating = hcJson(['get', terminal], { limitMs: CONTROL_LIMIT_MS }).then((record) => {
         // Core fills in foreground a moment after the start, and it can be a child later on.
+        if (rec.provider === 'muse') {
+          // The session whose lock names its process, begun at this start or after (D71).
+          const found = findMuseSession(museHome(this.config), record.foreground?.pid ?? record.pid, rec.spawnedAt ?? null);
+          if (!found || rec.terminal !== terminal) return;
+          rec.located = true;
+          rec.conversation = found;
+          watch.attach(found.path);
+          return;
+        }
         const rejected = [];
         const mine = { thread: rec.spawnThread ?? null, since: rec.spawnedAt ?? null, cwd: rec.spawnCwd ?? null, agentDir: this.#dir(rec), rejected };
         const path = findCodexRollout(record.foreground?.pid, mine) ?? findCodexRollout(record.pid, mine);
@@ -1792,19 +1859,29 @@ export class Fleet {
   // from the Claude and GPT models' ("3p"); a window under 1% left holds the agent until its reset. Null when it
   // cannot be read or no window is used up.
   async #ownLoginReset(rec) {
-    if (rec.provider !== 'agy') return null;
+    if (rec.provider !== 'agy' && rec.provider !== 'muse') return null;
     const def = this.config.runners[rec.resolved.runner];
-    const [bin, ...args] = [...def.command, ...(def.args ?? []), '-p', '/usage', '--output-format', 'json'];
+    const usage = rec.provider === 'agy' ? ['-p', '/usage', '--output-format', 'json'] : ['usage', '--json'];
+    const [bin, ...args] = [...def.command, ...(def.args ?? []), ...usage];
     const out = await new Promise((done) => {
       execFile(bin, args, { cwd: rec.spawnCwd ?? this.run.cwd, timeout: this.config.recovery.listLimitMs, killSignal: 'SIGKILL', maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => done(err ? null : stdout));
     });
-    let groups;
+    let doc;
     try {
-      groups = JSON.parse(out).command.data.groups;
+      doc = JSON.parse(out);
     } catch {
-      this.hooks.log(`[${rec.row.label}] could not read agy's usage for its reset`);
+      this.hooks.log(`[${rec.row.label}] could not read ${rec.provider}'s usage for its reset`);
       return null;
     }
+    // muse (D71): `muse usage --json` has one allowance for every model, a weekly window and a shorter one, each with
+    // resetsAtMs and usedPercent (measured; its form at the limit is not).
+    if (rec.provider === 'muse') {
+      const windows = [doc?.allowance?.weekly, doc?.allowance?.window].filter(Boolean);
+      const resets = windows.filter((w) => w.usedPercent >= 99).map((w) => w.resetsAtMs).filter(Number.isFinite);
+      return resets.length ? Math.max(...resets) : null;
+    }
+    const groups = doc?.command?.data?.groups;
+    if (!Array.isArray(groups)) return null;
     const family = /^gemini-/.test(rec.watch?.model ?? rec.row.ranModel ?? rec.resolved.model ?? '') ? 'gemini-' : '3p-';
     const resets = groups.flatMap((g) => g.buckets ?? [])
       .filter((b) => String(b.id).startsWith(family) && b.remaining_fraction < 0.01)
@@ -1848,7 +1925,8 @@ export class Fleet {
   async #spawn(rec, dir, { account, known, start }) {
     let prompt = start.resumePrompt;
     if (!known) {
-      const framed = framePrompt(rec.prompt, { schema: rec.opts.schema, readOnly: rec.opts.readOnly, helpers: canHelp(rec), helper: Boolean(rec.parent) });
+      const byInstruction = runnerKind(rec.resolved.runner, this.config.runners[rec.resolved.runner]) === 'muse';
+      const framed = framePrompt(rec.prompt, { schema: rec.opts.schema, readOnly: rec.opts.readOnly, byInstruction, helpers: canHelp(rec), helper: Boolean(rec.parent) });
       writeOwn(dir, 'brief.md', framed);
       prompt = Buffer.byteLength(framed) > MAX_ARGV_PROMPT ? `Read and follow ${join(dir, 'brief.md')}` : framed;
     }
@@ -1889,7 +1967,11 @@ export class Fleet {
         runnerArgv,
         name,
         // A worker never loads or writes the auto-memory of the project it works in (D69).
-        env: [...(kind === 'claude' ? ['CLAUDE_CODE_DISABLE_AUTO_MEMORY=1', 'CLAUDE_CODE_DISABLE_ORG_MEMORY=1'] : []), ...(account ? accountEnv(account) : [])],
+        env: [
+          ...(kind === 'claude' ? ['CLAUDE_CODE_DISABLE_AUTO_MEMORY=1', 'CLAUDE_CODE_DISABLE_ORG_MEMORY=1'] : []),
+          ...(kind === 'muse' ? ['MUSE_EXPERIMENTAL_MEMORY=0', `TMPDIR=${dir}`] : []),
+          ...(account ? accountEnv(account) : []),
+        ],
       });
       try {
         return (await hcJson(argv)).address;
@@ -2254,10 +2336,18 @@ export class Fleet {
     this.#settle(rec, 'failed', { error: reason }, null, new Error(message));
   }
 
-  #turnEnded(rec) {
+  // looked: muse's session, found through hc get, was looked for once more before this turn end was judged.
+  #turnEnded(rec, looked = false) {
     if (rec.closing || this.stopping) return;
     const returned = this.#readResult(rec);
     if (returned) return this.#finishReturned(rec, returned);
+    // A turn that ends before that lookup has answered could not see the background command it left running (D71).
+    if (rec.provider === 'muse' && rec.watch && !rec.located && !looked) {
+      const { terminal } = rec;
+      return void Promise.resolve(this.#locate(rec)).then(() => {
+        if (rec.terminal === terminal) this.#turnEnded(rec, true);
+      });
+    }
     this.#readTranscript(rec);
     rec.watch?.turnEnded();
     if (rec.watch?.stopSignal) return this.#limitHit(rec, rec.watch.stopSignal);
@@ -2371,7 +2461,8 @@ export class Fleet {
       // Startup idle at turn 0 never gets here: nothing armed it.
       rec.armed = false;
       // Codex ends its turn at "No, and tell Codex what to do differently"; the reason swarm sends next carries it on.
-      if (rec.deniedTurn) return;
+      // A muse turn that ends before its refusal's reason lands is carried on by that reason too.
+      if (rec.deniedTurn || rec.reasonPending) return;
       this.#turnEnded(rec);
     } else if (word === 'done' || word === 'idle') {
       // Off a startup dialog or error, with no turn begun. It no longer waits on anyone, so the row
@@ -2399,8 +2490,9 @@ Look at it: hc read ${terminal}. Answer it: hc send --force ${terminal} "<answer
     const same = () => !rec.closing && !this.stopping && rec.terminal === terminal && rec.attempt === attempt;
     const still = () => same() && rec.row.state === 'blocked';
     let prompt = null;
-    if (status?.kind === 'permission' && (vendor === 'claude' || vendor === 'codex' || vendor === 'agy')) {
-      for (let i = 0; i < 5 && !prompt && still(); i++) {
+    if (status?.kind === 'permission' && ['claude', 'codex', 'agy', 'muse'].includes(vendor)) {
+      // muse shows its prompt as "keys active in a moment" first, which is not answered (measured: about a second).
+      for (let i = 0, tries = vendor === 'muse' ? 15 : 5; i < tries && !prompt && still(); i++) {
         if (i) await sleep(300);
         const screen = await hc(['read', terminal], { limitMs: CONTROL_LIMIT_MS }).catch(() => null);
         prompt = screen === null ? null : readPermissionPrompt(screen, vendor, status.msg ?? '');
@@ -2533,6 +2625,11 @@ ${deadline} Its stall timer is off until then.
         if (!(await seen(read, claudeAmending))) return fail(`agent ${rec.index}'s prompt did not open its box for a reason, so nothing was answered. Look at it: hc read ${terminal}`);
         // Pasted, then Enter: hc send --force, since a plain send refuses a blocked terminal.
         await send(['--force', terminal, text]);
+      } else if (ask.vendor === 'muse') {
+        // muse refuses the call at its No and its model carries on in the same turn; text sent while it works joins
+        // that turn (measured). So the reason follows at once, and a turn end before it lands is not taken for one.
+        rec.reasonPending = true;
+        await keys(codexDenyKeys(shown));
       } else {
         rec.deniedTurn = true;
         await keys(codexDenyKeys(shown));
@@ -2542,7 +2639,8 @@ ${deadline} Its stall timer is off until then.
         rec.deniedTurn = false;
         return fail(`answered agent ${rec.index}'s prompt, but it still shows blocked. Look at it: hc read ${terminal}`);
       }
-      if (op === 'deny' && ask.vendor !== 'claude') {
+      if (op === 'deny' && ask.vendor === 'muse') await send([terminal, text]).catch((e) => this.hooks.log(`${rec.row.label}: could not send the refusal's reason: ${e.message}`));
+      else if (op === 'deny' && ask.vendor !== 'claude') {
         // Codex and agy are back at their input box once the turn has ended.
         await seen(status, (state) => state === 'done' || state === 'idle', 10000);
         await send([terminal, text]).catch((e) => this.hooks.log(`${rec.row.label}: could not send the refusal's reason: ${e.message}`));
@@ -2554,6 +2652,7 @@ ${deadline} Its stall timer is off until then.
       return fail(`could not answer agent ${rec.index}'s prompt: ${e.message}`);
     } finally {
       rec.answering = false;
+      rec.reasonPending = false;
     }
   }
 
@@ -2586,6 +2685,9 @@ ${deadline} Its stall timer is off until then.
     this.#readTranscript(rec);
     if (rec.watch?.stopSignal) return this.#limitHit(rec, rec.watch.stopSignal);
     return this.#close(rec, async () => {
+      // A record found through hc get (Codex's, muse's) may not have been by the time it exited: it is waited for, so
+      // the conversation it began carries on.
+      if (rec.watch && !rec.located) await this.#finalRead(rec);
       // Only a planned start can be refused, and only one that never got as far as doing anything.
       const refusable = rec.row.account && !rec.grew && !rec.seenWorking;
       const exitCode = refusable ? (await hcJson(['get', rec.terminal], { limitMs: CONTROL_LIMIT_MS }).catch(() => null))?.exit_code : 0;

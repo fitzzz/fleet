@@ -8,7 +8,7 @@ import { claudeProjectsDir, codexSqliteHome, codexThreadId, findClaudeTranscript
 // Stated by Fitz: a lead on one of these hands agent work to the model it names.
 export const BUILTIN_STEP_DOWN = { 'claude-fable-5-2': 'claude-opus-5-5', 'claude-fable-5-1': 'claude-opus-5-5', 'gpt-6-astra': 'gpt-6.1-sol' };
 // Stated by Fitz: what an agent of each vendor gets when no lead model is known, or the lead is another vendor's.
-export const FALLBACK_MODELS = { claude: 'claude-opus-5-5', codex: 'gpt-6.1-sol', agy: 'gemini-4-carbon-medium' };
+export const FALLBACK_MODELS = { claude: 'claude-opus-5-5', codex: 'gpt-6.1-sol', agy: 'gemini-4-carbon-medium', muse: 'muse-wonder-1.0' };
 export const DEFAULT_EFFORT = 'medium';
 
 const parentOf = (pid) => {

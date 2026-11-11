@@ -42,6 +42,45 @@ export function readAgyLog(path) {
   return { conversation, model };
 }
 
+// muse (D71): its data home, where each session has a folder sessions/YYYY/MM/DD/<uuid7>/ with session.jsonl and a
+// .session.lock naming the process that holds it ("pid=<pid>\nhost=<host>"), the TUI and a resume alike (measured).
+export const museHome = (config) => config.transcripts?.museHome ?? join(process.env.XDG_DATA_HOME ?? join(homedir(), '.local', 'share'), 'muse');
+// A uuid7's first 48 bits are when it was made, in ms.
+const uuid7Ms = (id) => (/^[0-9a-f]{8}-[0-9a-f]{4}-7/.test(id) ? parseInt(id.replace('-', '').slice(0, 12), 16) : null);
+
+// The session this muse process holds, begun at since or after (a pid can be reused by a later process), among the
+// latest three day folders, which covers a start just after midnight in either time zone. {id, path} or null.
+export function findMuseSession(home, pid, since = null) {
+  if (!pid) return null;
+  const sessions = join(home, 'sessions');
+  const latest = (dir, n) => {
+    try {
+      return readdirSync(dir).filter((d) => /^\d+$/.test(d)).sort().reverse().slice(0, n).map((d) => join(dir, d));
+    } catch {
+      return [];
+    }
+  };
+  const days = latest(sessions, 2).flatMap((year) => latest(year, 2)).flatMap((month) => latest(month, 3)).sort().reverse().slice(0, 3);
+  for (const day of days) {
+    let ids;
+    try {
+      ids = readdirSync(day);
+    } catch {
+      continue;
+    }
+    for (const id of ids) {
+      if (since !== null && (uuid7Ms(id) ?? -Infinity) < since - START_SLACK_MS) continue;
+      try {
+        if (!new RegExp(`^pid=${pid}$`, 'm').test(readFileSync(join(day, id, '.session.lock'), 'utf8'))) continue;
+      } catch {
+        continue;
+      }
+      return { id, path: join(day, id, 'session.jsonl') };
+    }
+  }
+  return null;
+}
+
 export function findClaudeTranscript(projectsDir, sessionId) {
   let projects;
   try {
@@ -412,6 +451,20 @@ export class TranscriptWatch {
       } else if (this.provider === 'agy') {
         this.work++;
         this.#agyRow(row);
+      } else if (this.provider === 'muse') {
+        // A line is a record, or a frame of records, each as a JSON string.
+        const records = Array.isArray(row.children) ? row.children.map((child) => {
+          try {
+            return JSON.parse(child.record_json);
+          } catch {
+            return null;
+          }
+        }).filter(Boolean) : [row];
+        for (const record of records) {
+          this.work++;
+          if (this.firstRowAt === null && typeof record.recorded_at === 'number') this.firstRowAt = Math.floor(record.recorded_at / 1000);
+          this.#museRecord(record);
+        }
       } else {
         if (this.#codexWork(row)) this.work++;
         this.#codexRow(row);
@@ -529,6 +582,44 @@ export class TranscriptWatch {
       if (/exhausted your quota|RESOURCE_EXHAUSTED|quota exceeded/i.test(reason)) this.signal = { kind: 'limit', reason, resetAt: parseResetText(reason) };
       else if (/not logged in|authentication required|sign in again|login expired/i.test(reason)) this.signal = { kind: 'login', reason, resetAt: null };
       else this.apiError = reason;
+    }
+  }
+
+  // muse's session.jsonl (D71, muse 1.4.15, measured): a turn is runtime.session run started ... terminal; each model
+  // step's model_completed names the model and its usage, whose input_tokens holds the cached part (cached_tokens
+  // grows inside it), so the context is input plus output. A tool runs from tool_batch.effect.started to its
+  // terminal, by call id; one whose terminal says its task is still pending runs on as a background command, until
+  // that task's own completed, failed or cancelled event, and muse then starts a new turn by itself (D59). A failed
+  // turn's reason is the error. Its rows at a usage limit or a rejected login have not been seen: their words are
+  // the binary's.
+  #museRecord(record) {
+    const payload = record.payload ?? {};
+    const event = payload.event ?? {};
+    if (record.payload_type === 'runtime.session' && payload.kind === 'run') {
+      if (event.kind === 'started') this.tools.clear();
+      else if (event.kind === 'model_completed') {
+        this.apiError = null;
+        if (typeof event.model === 'string') this.model = event.model;
+        const { input_tokens: input = 0, output_tokens: output } = event.usage ?? {};
+        if (typeof output === 'number') {
+          this.#messageTokens.set(record.id, output);
+          this.outputTokens = [...this.#messageTokens.values()].reduce((sum, n) => sum + n, 0);
+          this.contextTokens = input + output;
+        }
+      } else if (event.kind === 'terminal' && event.terminal === 'failed') {
+        const reason = String(event.reason ?? 'muse ended its turn with an error');
+        if (/usage limit|quota|rate.?limit|payment/i.test(reason)) this.signal = { kind: 'limit', reason, resetAt: parseResetText(reason) };
+        else if (/credential|not (signed|logged) in|sign in|log in|unauthori[sz]ed|\b401\b/i.test(reason)) this.signal = { kind: 'login', reason, resetAt: null };
+        else this.apiError = reason;
+      }
+    } else if (record.payload_type === 'runtime.session' && payload.kind === 'task') {
+      if (['completed', 'failed', 'cancelled'].includes(event.kind) && event.task_id) this.#taskEnded(event.task_id);
+    } else if (record.payload_type === 'tool_batch.effect.started') {
+      if (payload.record?.call_id) this.tools.add(payload.record.call_id);
+    } else if (record.payload_type === 'tool_batch.effect.terminal') {
+      const effect = payload.record ?? {};
+      this.tools.delete(effect.call_id);
+      if (effect.outcome?.task_completion?.kind === 'pending' && effect.task_id && !this.#endedTasks.has(effect.task_id)) this.background.add(effect.task_id);
     }
   }
 

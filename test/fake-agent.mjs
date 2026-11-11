@@ -3,7 +3,7 @@
 // stays alive at the end like a real interactive agent. Scenario: SCENARIO<<[steps]>>
 // A runner may pass --default '[steps]' for prompts that carry none.
 //
-// With --as claude|codex|agy and --fake-root DIR it takes the real command line (--session-id, --resume,
+// With --as claude|codex|agy|muse and --fake-root DIR it takes the real command line (--session-id, --resume,
 // `resume <thread>`) and writes a real transcript under DIR, never in a home directory. A resume reads
 // its scenario back from that transcript, so a conversation that is not there cannot be resumed.
 import { execFile, spawn, spawnSync } from 'node:child_process';
@@ -29,6 +29,12 @@ if (as === 'codex' && argv.includes('mcp') && argv.includes('list')) {
   process.exit(0);
 }
 const root = flag('--fake-root');
+// muse's usage, `muse usage --json`: <root>/muse-usage.json when a test wrote one.
+if (as === 'muse' && argv.includes('usage') && argv.includes('--json')) {
+  const usage = join(root, 'muse-usage.json');
+  process.stdout.write(existsSync(usage) ? readFileSync(usage, 'utf8') : JSON.stringify({ allowance: { tier: 'pro', weekly: { resetsAtMs: Date.now() + 86400000, usedPercent: 1 }, window: { resetsAtMs: Date.now() + 3600000, usedPercent: 1 } } }));
+  process.exit(0);
+}
 // agy's usage, `agy -p /usage --output-format json`, as it prints it: <root>/agy-usage.json when a test wrote one.
 if (as === 'agy' && argv.includes('-p') && argv.includes('/usage')) {
   const usage = join(root, 'agy-usage.json');
@@ -84,6 +90,27 @@ if (as === 'claude') {
     const started = now();
     vendor.path = join(sessions, started.slice(0, 4), started.slice(5, 7), started.slice(8, 10), `rollout-${started.slice(0, 19).replace(/:/g, '-')}-${vendor.id}.jsonl`);
   }
+} else if (as === 'muse') {
+  // As muse 1.4.15: a session folder sessions/YYYY/MM/DD/<uuid7>/ under its data home, with session.jsonl and the
+  // .session.lock naming this process. `muse resume <id>` carries on the same file (D71).
+  const sessions = join(root, '.muse-data', 'sessions');
+  const walk = (dir) => (existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? [join(dir, e.name), ...walk(join(dir, e.name))] : [])) : []);
+  const resumeId = argv.includes('resume') ? argv[argv.indexOf('resume') + 1] : null;
+  let folder;
+  if (resumeId) {
+    folder = walk(sessions).find((d) => d.endsWith(`/${resumeId}`));
+    if (!folder) refuse(`session ${resumeId} not found`);
+    vendor.resumed = true;
+    vendor.id = resumeId;
+  } else {
+    const hex = Date.now().toString(16).padStart(12, '0');
+    vendor.id = `${hex.slice(0, 8)}-${hex.slice(8)}-7${randomUUID().slice(15)}`;
+    const day = now().slice(0, 10).split('-');
+    folder = join(sessions, ...day, vendor.id);
+  }
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, '.session.lock'), `pid=${process.pid}\nhost=fake\n`);
+  vendor.path = join(folder, 'session.jsonl');
 } else if (as === 'agy') {
   // As agy 1.5.5: a conversation's transcript.jsonl under its app data, and the log --log-file names, which says
   // which model took the session and, for a new conversation, which one it created (D70).
@@ -113,6 +140,7 @@ function firstPrompt() {
     if (row.type === 'user' && typeof row.message?.content === 'string') return row.message.content;
     if (row.type === 'response_item' && row.payload?.role === 'user') return row.payload.content[0].text;
     if (row.type === 'USER_INPUT') return row.content;
+    if (row.payload_type === 'runtime.session' && row.payload?.event?.kind === 'started') return row.payload.event.prompt;
   }
   return '';
 }
@@ -174,9 +202,18 @@ let agyStep = 0;
 const agyRow = (type, fields = {}) => write({ step_index: agyStep++, source: type === 'USER_INPUT' ? 'USER_EXPLICIT' : type === 'SYSTEM_MESSAGE' ? 'SYSTEM' : 'MODEL', type, status: 'DONE', created_at: now(), ...fields });
 const agyPlanner = (tokens, fields) => agyRow('PLANNER_RESPONSE', { input_tokens: 900, cache_read_tokens: 100, output_tokens: tokens, ...fields });
 
+// muse's records, one to a line or several in a frame, each frame child as a JSON string (as muse 1.4.15 writes them).
+let museSeq = 0;
+const museRecord = (payload_type, payload) => ({ schema_version: 1, id: randomUUID(), stream: { kind: 'session', id: vendor.id }, sequence: museSeq++, recorded_at: Date.now() * 1000, record_type: 'event', payload_type, payload });
+const museWrite = (...records) => (records.length === 1 ? write(records[0]) : write({ retained_frame: null, children: records.map((r) => ({ record_json: JSON.stringify(r) })) }));
+const museRun = (event) => museRecord('runtime.session', { kind: 'run', run_id: 'run-1', event });
+const museModel = (tokens) => museRun({ kind: 'model_completed', model: flag('--model') ?? 'muse-wonder-1.0', usage: { input_tokens: 900, cached_tokens: 100, cache_read_tokens: 100, output_tokens: tokens, reasoning_tokens: 1 } });
+const museEffect = (kind, call_id, extra = {}) => museRecord(`tool_batch.effect.${kind}`, { kind: 'tool_batch_effect', run_id: 'run-1', record: { kind, call_id, task_id: `task-${call_id}`, tool_name: 'bash', ...extra } });
+
 const say = (text, tokens) => {
   if (as === 'claude') claudeAssistant([{ type: 'text', text }], tokens);
   else if (as === 'agy') agyPlanner(tokens, { content: text });
+  else if (as === 'muse') museWrite(museModel(tokens), museRun({ kind: 'assistant_message_committed', text }));
   else {
     codexTokens += tokens;
     codexItem({ type: 'message', role: 'assistant', content: [{ type: 'output_text', text }] });
@@ -190,6 +227,7 @@ const openCalls = new Map();
 function toolOpen(id, kind) {
   if (as === 'claude') claudeAssistant([{ type: 'tool_use', id, name: 'Bash', input: { command: 'sleep' } }], 60, { message: { stop_reason: 'tool_use' } });
   else if (as === 'agy') agyPlanner(60, { tool_calls: [{ name: 'run_command', args: { CommandLine: '"sleep"' } }] });
+  else if (as === 'muse') museWrite(museModel(60), museEffect('started', id));
   else {
     openCalls.set(id, kind);
     codexItem({ type: kind, status: 'completed', call_id: id, name: 'exec', id: `fc_${id}` });
@@ -198,6 +236,7 @@ function toolOpen(id, kind) {
 function toolClose(id) {
   if (as === 'claude') claudeUser([{ type: 'tool_result', tool_use_id: id, content: 'done' }]);
   else if (as === 'agy') agyRow('GENERIC', { content: 'Created At: x\nCompleted At: x\nCommand exited with code 0.' });
+  else if (as === 'muse') museWrite(museEffect('terminal', id, { outcome: { kind: 'completed', task_completion: { kind: 'terminal', terminal: { kind: 'completed' } } } }));
   else codexItem({ type: CODEX_OUTPUTS[openCalls.get(id)], call_id: id, output: 'done' });
 }
 
@@ -266,6 +305,26 @@ async function permissionPrompt({ vendor = as ?? 'claude', command = 'rm -f "$OU
     return chunk;
   };
   const started = Date.now();
+  if (vendor === 'muse') {
+    // First the prompt whose keys are not yet live, then the one they are (measured), with no status message.
+    process.stdout.write(`\x1b[2J\x1b[H◇ Calling tools\r\nApproval request · keys active in a moment\r\n  $ ${command}\r\n⟩ 1. Yes, proceed (y)\r\n  2. No, and tell Muse Code what to do differently (esc)\r\nChange approval defaults in /permissions\r\n`);
+    status('blocked', { kind: 'permission' });
+    await sleep(400);
+    from = allInput.length;
+    process.stdout.write(`\x1b[2J\x1b[H◇ Calling tools\r\nWould you like to run the following command?\r\n  $ ${command}\r\n⟩ 1. Yes, proceed (y)\r\n  2. No, and tell Muse Code what to do differently (esc)\r\nChange approval defaults in /permissions\r\n`);
+    for (;;) {
+      const keys = await next();
+      if (keys === 'y' || keys === '1') return outcome('approved'), status('working');
+      if (keys === '2' || keys === '\x1b') {
+        // Refused: the model is told and carries on in the same turn, and text sent now joins it (measured).
+        process.stdout.write('\x1b[2J\x1b[H◆ Ran command — denied\r\n  └ approval aborted\r\n');
+        status('working');
+        let said = '';
+        while (!/\r/.test(said)) said += await next();
+        return outcome('denied', { text: said.replace(/\x1b\[20[01]~/g, '').replace(/\r[\s\S]*$/, '') });
+      }
+    }
+  }
   if (vendor === 'agy') {
     process.stdout.write(`\x1b[2J\x1b[H● Running (${command})\r\nCommand\r\n${'─'.repeat(40)}\r\nReason: ${reason}\r\nRequesting permission for:\r\n   ${command}\r\nRun this command?\r\n> 1. Yes, run command\r\n  2. Yes, and always allow in this conversation for commands that start with 'x'\r\n  3. Yes, and always allow for commands that start with 'x' (Persist to settings.json)\r\n  4. No, cancel\r\n  ↑/↓ Navigate · tab Amend\r\nesc to cancel\r\n`);
     status('blocked', { kind: 'permission', msg: `Approve RunCommand: ${command}` });
@@ -428,7 +487,13 @@ async function run(step) {
   } else if ('child' in step) spawn('sh', ['-c', step.child], { stdio: 'ignore' });
   // A task Claude Code runs on after its call has answered, in the rows of a real 2.1.321 transcript: Bash with
   // run_in_background, or with monitor a Monitor. taskEnded queues its notification, as Claude Code does when it ends.
-  else if ('background' in step && as === 'agy') {
+  else if ('background' in step && as === 'muse') {
+    // Its call returns with its task still pending; the task's own completed event ends it.
+    museWrite(museModel(60), museEffect('started', step.background));
+    museWrite(museRecord('tool_batch.effect.terminal', { kind: 'tool_batch_effect', run_id: 'run-1', record: { kind: 'terminal', call_id: step.background, task_id: step.background, outcome: { kind: 'completed', task_completion: { kind: 'pending' } } } }));
+  } else if ('taskEnded' in step && as === 'muse') {
+    museWrite(museRecord('runtime.session', { kind: 'task', task_id: step.taskEnded, event: { kind: 'completed', task_id: step.taskEnded } }));
+  } else if ('background' in step && as === 'agy') {
     // A command past its foreground wait: its row says RUNNING and names the task (agy 1.5.5's rows).
     agyPlanner(60, { tool_calls: [{ name: 'run_command', args: { CommandLine: '"sleep 1000"' } }] });
     agyRow('GENERIC', { status: 'RUNNING', content: `Created At: x\nTool is running as a background task with task id: ${step.background}\nTask Description: sleep 1000` });
@@ -458,6 +523,7 @@ async function run(step) {
   }
   else if ('limit' in step) {
     if (as === 'agy') agyRow('ERROR_MESSAGE', { content: 'You have exhausted your quota on this model.' });
+    else if (as === 'muse') museWrite(museRun({ kind: 'terminal', terminal: 'failed', reason: 'usage limit reached for this plan' }));
     else if (as === 'claude') claudeError('rate_limit', 429, CLAUDE_LIMITS[step.limit](step.resets ?? '3:30pm (America/New_York)'));
     else if (step.limit === 'reached') codexLimits({ rate_limit_reached_type: 'workspace_owner_credits_depleted', limit_id: 'premium' });
     else codexLimits({ primary: { used_percent: 100, window_minutes: 10080, resets_at: step.resetsAt ?? null }, credits: { has_credits: step.credits ?? false, unlimited: false, balance: '0' } });
@@ -476,9 +542,11 @@ async function run(step) {
     } else codexEvent({ type: 'task_complete', last_agent_message: null, error: { message: text, codex_error_info: info } });
   } else if ('login' in step) {
     if (as === 'agy') agyRow('ERROR_MESSAGE', { content: 'You are not logged into Antigravity.' });
+    else if (as === 'muse') museWrite(museRun({ kind: 'terminal', terminal: 'failed', reason: 'missing meta credentials' }));
     else claudeError('authentication_failed', null, CLAUDE_LOGINS[step.login]);
   } else if ('apiError' in step) {
     if (as === 'agy') agyRow('ERROR_MESSAGE', { content: step.text });
+    else if (as === 'muse') museWrite(museRun({ kind: 'terminal', terminal: 'failed', reason: step.text }));
     else claudeError(step.apiError, null, step.text);
   }
   else if ('holdWriterLock' in step) {
@@ -522,6 +590,13 @@ if (as) {
     mkdirSync(sessions, { recursive: true });
     writeFileSync(join(sessions, `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: vendor.id, cwd: process.cwd(), procStart: stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19], version: '2.1.318', kind: 'interactive' }));
     claudeUser(prompt);
+  } else if (as === 'muse') {
+    if (vendor.resumed) {
+      // A resume takes its prompt typed in, once it is at its input (D71).
+      status('idle');
+      const typed = await nextLine();
+      museWrite(museRun({ kind: 'started', prompt: typed.replace(/\x1b\[20[01]~/g, '') }));
+    } else museWrite(museRun({ kind: 'started', prompt }));
   } else if (as === 'agy') {
     if (vendor.resumed) agyStep = readFileSync(vendor.path, 'utf8').split('\n').filter(Boolean).length;
     agyRow('USER_INPUT', { content: prompt });

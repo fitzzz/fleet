@@ -1,5 +1,5 @@
 // A permission prompt an agent stops at (D56): what it asks, why, and the keys that answer it. Only a screen
-// positively recognised as Claude Code's, Codex's or agy's own prompt is answered; anything else is left as it was.
+// positively recognised as Claude Code's, Codex's, agy's or muse's own prompt is answered; anything else is left as it was.
 //
 // Claude Code 2.1.321, as `hc read` shows it (measured):
 //   ────────────────
@@ -27,7 +27,7 @@
 //     3. No, and tell Codex what to do differently (esc)
 //   Press enter to confirm or esc to cancel
 
-const OPTION = /^\s*([❯›>])?\s*(\d+)\.\s+(.+?)\s*$/;
+const OPTION = /^\s*([❯›>⟩])?\s*(\d+)\.\s+(.+?)\s*$/;
 const CLAUDE_QUESTION = /^\s*Do you want to .+\?\s*$/;
 const CODEX_QUESTION = /^\s*Would you like to .+\?\s*$/;
 const DASHES = /^\s*╌{8,}\s*$/;
@@ -150,12 +150,37 @@ function readAgy(lines, statusMsg) {
   };
 }
 
-// The prompt on this screen, or null when it is not one swarm knows. vendor: 'claude', 'codex' or 'agy'.
+// muse 1.4.15 with approvals going to a person (--approval-mode on-request --approval-judge off; measured, D71), first as
+// "Approval request · keys active in a moment", which is not answered, then:
+//   Would you like to run the following command?
+//     $ curl -sI https://example.com | head -1
+//   ⟩ 1. Yes, proceed (y)
+//     2. No, and tell Muse Code what to do differently (esc)
+//   Change approval defaults in /permissions
+// A long command shows its first and last rows around "… N command rows omitted". y approves; 2 refuses it, and its model
+// is told so and carries on in the same turn. It gives no reason and no status message.
+function readMuse(lines) {
+  let q = -1;
+  for (let i = lines.length - 1; i >= 0; i--) if (/^\s*Would you like to run the following command\?\s*$/.test(lines[i])) { q = i; break; }
+  if (q < 0) return null;
+  let o = q + 1;
+  while (o < lines.length && !OPTION.test(lines[o])) o++;
+  const opts = options(lines, o);
+  const yes = opts.find((x) => /^Yes, proceed \(y\)$/.test(x.label));
+  const no = opts.find((x) => /^No, and tell Muse Code what to do differently\b/.test(x.label));
+  if (!yes || !no || !/^\s*Change approval defaults in \/permissions/.test(lines[o + opts.length] ?? '')) return null;
+  const body = lines.slice(q + 1, o).map((l) => l.trim()).filter((l) => l && !/^… \d+ command rows? omitted$/.test(l));
+  const command = body.join('\n').replace(/^\$ /, '');
+  return { vendor: 'muse', tool: 'shell', command: cut(command), reason: null, question: lines[q].trim(), options: opts, blocksInMs: null };
+}
+
+// The prompt on this screen, or null when it is not one swarm knows. vendor: 'claude', 'codex', 'agy' or 'muse'.
 export function readPermissionPrompt(screen, vendor, statusMsg = '') {
   const lines = String(screen ?? '').split('\n').filter((l) => !/^\[hc\] /.test(l));
   if (vendor === 'claude') return readClaude(lines, statusMsg);
   if (vendor === 'codex') return readCodex(lines);
   if (vendor === 'agy') return readAgy(lines, statusMsg);
+  if (vendor === 'muse') return readMuse(lines);
   return null;
 }
 
@@ -189,6 +214,7 @@ export const claudeOnNo = (screen) => {
 // Codex: "No, and tell Codex what to do differently" by its digit. Codex ends the turn there and waits for the
 // person's words, so the reason goes as the next message.
 export function codexDenyKeys(prompt) {
+  if (prompt.vendor === 'muse') return [String(prompt.options.find((o) => /^No, and tell Muse Code/.test(o.label)).n)];
   if (prompt.vendor === 'agy') return [String(prompt.options.find((o) => /^No, (cancel|deny access)$/.test(o.label)).n)];
   return [String(prompt.options.find((o) => /^No, and tell Codex/.test(o.label)).n)];
 }

@@ -1,5 +1,5 @@
 // Permission prompts (D56): the lead answers with swarm approve or deny, swarm refuses one nobody answers, and a late
-// answer fails cleanly. The fake agent draws and answers the prompts as the real Claude Code, Codex and agy do.
+// answer fails cleanly. The fake agent draws and answers the prompts as the real Claude Code, Codex, agy and muse do.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,29 +15,31 @@ const REASON = 'Dangerous rm operation on possibly-empty variable path';
 function asking(p, vendor, extra = {}, after = []) {
   const log = p.scratch(`outcome-${vendor}.jsonl`);
   const steps = [{ status: 'idle' }, { status: 'working' }, { permission: { vendor, command: COMMAND, reason: REASON, logTo: log, ...extra } }, ...after, { return: 'carried on' }, { status: 'done' }];
-  const source = `${META()}return await agent(${lit(promptFor(steps))}, ${lit({ profile: { claude: 'cl', codex: 'cx', agy: 'ag' }[vendor], label: 'asker' })});`;
+  const source = `${META()}return await agent(${lit(promptFor(steps))}, ${lit({ profile: { claude: 'cl', codex: 'cx', agy: 'ag', muse: 'mu' }[vendor], label: 'asker' })});`;
   return { log, source };
 }
 const pending = (launched) => until(() => readState(launched.runDir)?.agents[0]?.permission, 'the prompt to be recognised');
 const attention = (launched) => (existsSync(join(launched.runDir, 'attention.txt')) ? readFileSync(join(launched.runDir, 'attention.txt'), 'utf8') : '');
 
-for (const vendor of ['claude', 'codex', 'agy']) {
+for (const vendor of ['claude', 'codex', 'agy', 'muse']) {
+  // muse's prompt gives no reason (D71).
+  const reasoned = vendor !== 'muse';
   test(`${vendor}: the lead is told the command and the reason, and swarm approve answers Yes once`, TIMEOUT, async () => {
     const p = project({ vendors: true });
     const { log, source } = asking(p, vendor);
     const launched = await launch(p, source);
     const row = await pending(launched);
     assert.equal(row.command, COMMAND);
-    assert.equal(row.reason, REASON);
+    assert.equal(row.reason, reasoned ? REASON : null);
     await until(() => attention(launched).includes('state="permission"'), 'the attention message');
     const told = attention(launched);
     assert.ok(told.includes(COMMAND), told);
     assert.match(told, new RegExp(`swarm approve ${launched.runId} 0`));
     assert.match(told, new RegExp(`swarm deny ${launched.runId} 0`));
-    assert.match(told, /Dangerous rm operation/);
+    if (reasoned) assert.match(told, /Dangerous rm operation/);
     const status = await p.run(['status', launched.runId]);
     assert.match(status.stdout, /asks to run/);
-    assert.match(status.stdout, /reason: Dangerous rm operation/);
+    if (reasoned) assert.match(status.stdout, /reason: Dangerous rm operation/);
     const answered = await p.run(['approve', launched.runId, '0']);
     assert.equal(answered.code, 0, answered.stderr);
     assert.match(answered.stdout, /approved/);

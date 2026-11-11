@@ -23,7 +23,7 @@ An `agent()` call with no `profile` and no `model` gets a default that swarm enf
   you call `swarm run`. A `claude-fable-5-2` lead gets `claude-opus-5-5` agents, a `gpt-6-astra` lead gets
   `gpt-6.1-sol` agents, and any other lead gets its own model.
 - **An agent of another vendor** than yours (`runner: 'codex'` under a Claude lead, say) gets that
-  vendor's fallback: `claude-opus-5-5`, `gpt-6.1-sol` or agy's `gemini-4-carbon-medium`, at `medium`.
+  vendor's fallback: `claude-opus-5-5`, `gpt-6.1-sol`, agy's `gemini-4-carbon-medium` or `muse-wonder-1.0`, at `medium`.
 - **No lead model known** (started from a shell, or not detected): an agent gets `claude-opus-5-5`, or
   `gpt-6.1-sol` if it names `runner: 'codex'`, at `medium`.
 - **Effort is `medium`** whenever neither the call nor its profile sets one. No speed tier is set.
@@ -240,7 +240,7 @@ What it does not cover, measured: a Claude agent can still write in its own temp
 Codex agent keeps its built-in `codex_worktrees` tools, which have no off switch and which we did not test, so
 do not treat Codex as unable to make a worktree. These limits are the same on every run, so they are written here and not logged. Both vendors keep their web tools, and each vendor's own session
 files are still written, as for any agent. A custom runner gets nothing: it logs `flagged: readOnly has no
-effect`. Only a Claude, Codex or agy runner is read-only. An agy agent gets a deny on writes to its working folder
+effect`. Only a Claude, Codex or agy runner is read-only; a muse agent is only told it is (see muse below). An agy agent gets a deny on writes to its working folder
 for this session and an allow on its own agent folder: measured with a real agy (gemini-3.8-flash-low), `write_file` was
 refused by the deny rule, a shell redirect got `Read-only file system`, and reading and `swarm return` worked. It runs no
 MCP servers or hooks in any case (its agent definition).
@@ -724,7 +724,7 @@ merges over them:
 An `agent()` call resolves in this order: `opts.profile`, else the default above (its runner is
 `opts.runner`, else the vendor of `opts.model`, else yours). `opts.model`, `opts.effort` and `opts.tier`
 override on top. `model: 'opus'`, `'sonnet'` or `'haiku'` with no runner selects Claude. An effort the vendor does not have is rejected instead of ignored:
-Claude takes `low medium high xhigh max`, Codex `minimal low medium high xhigh max ultra` (current gpt-6 models list `low` to `ultra` in ~/.codex/models_cache.json), agy `low medium high xhigh max`. Tier is `standard`,
+Claude takes `low medium high xhigh max`, Codex `minimal low medium high xhigh max ultra` (current gpt-6 models list `low` to `ultra` in ~/.codex/models_cache.json), agy `low medium high xhigh max`, muse `none minimal low medium high xhigh max ultra`. Tier is `standard`,
 `fast` or `ultrafast`. Which tiers a model offers depends on the account's plan. Ultrafast on `gpt-6.1-sol`
 needs a `promax` account here, and a `pro` account drops it with only a startup warning. So each row has
 `tierApplied`, what the agent actually got, and the log flags a difference. Plan accounts accordingly.
@@ -733,7 +733,7 @@ request with no regard to its plan, so a `pro` account can serve an ultrafast re
 still names the tier asked. The run logs it once (`<label>: flagged: tier ultrafast asked, not guaranteed: …`), the
 agents run as usual, and the panel's tier column reads `⚑ ultrafast, not guaranteed`, or `⚑ ultrafast → <tier>` when the
 rollout names another.
-Tier is for Codex only. Claude Code has no tier flag, nor has agy, so a Claude or agy agent given one, by its call or
+Tier is for Codex only. Claude Code has no tier flag, nor have agy and muse, so such an agent given one, by its call or
 its profile, runs without it. The run logs it once, as `<label>: tier fast has no effect on Claude agents; ignored`, and
 the agent's row, the `Models:` line and its cache key hold no tier.
 
@@ -766,6 +766,27 @@ always on and hides your home folder from its commands, except its working folde
 itself, read-only. A command longer than agy's 10 s foreground wait becomes a background task, which the agent can
 check with `manage_task`; swarm treats it as Claude Code's background commands. `permissions: 'bypass'` gives it
 `--dangerously-skip-permissions`. `sandbox` has no effect on it.
+
+### muse (Meta's Muse Code)
+
+`runner: 'muse'`, or a model whose name starts with `muse-`, runs the agent on muse. Its default is
+`muse-wonder-1.0` at `medium`; `muse-ember-1.0` is the cheap one. muse runs on its own login, so `accounts` throws and
+the pool does not apply to it; a usage limit waits for the reset `muse usage --json` names, then carries on the same
+session.
+
+A muse agent trusts its working folder for that run, so the folder's own `.mcp.json` servers start (Fitz's choice),
+and its `AGENTS.md`, skills and plugins load. Its commands run in muse's sandbox, and one that has to leave it (the
+network, a path outside the folder) asks, with muse's own LLM judge off, so you answer it with `swarm approve` and
+`swarm deny` as for the other vendors. muse gives no reason with its prompt. A refused muse command is refused at
+once, and swarm sends your reason straight after; the agent stays in its turn. muse's own subagents, workflows,
+reminder agents, question tool and memory are off. Its `TMPDIR` is the agent's own folder, which is how `swarm return`
+writes from inside the sandbox. `permissions: 'bypass'` gives it `--yolo`. A command it runs in the background ends
+its turn, and muse starts a new one when the command ends; swarm waits, as for Claude Code's background commands.
+
+**readOnly on muse is by instruction only** (Fitz's choice): no muse permission profile lets `swarm return` write while
+everything else is read-only, so the agent runs with normal permissions, its brief tells it plainly that the task is
+read-only, and the run logs `flagged: readOnly on muse is by instruction only` once. Give a muse agent readOnly only
+when a slip would be harmless.
 
 The lead can be any vendor: the script does not care who launched it. Here a Claude lead writes a
 workflow in which the implementer is Claude and a Codex reviewer on the `sol` profile checks its work:

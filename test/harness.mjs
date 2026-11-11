@@ -68,10 +68,11 @@ export function project({ config = {}, runnerArgs = [], vendors = false, recover
     claude: { kind: 'claude', command: [FAKE, '--as', 'claude', '--fake-root', dir], args: [] },
     codex: { kind: 'codex', command: [FAKE, '--as', 'codex', '--fake-root', dir, '--no-daemon'], args: [] },
     agy: { kind: 'agy', command: [FAKE, '--as', 'agy', '--fake-root', dir], args: [] },
+    muse: { kind: 'muse', command: [FAKE, '--as', 'muse', '--fake-root', dir], args: [] },
   } : {};
   const full = {
     ...config,
-    profiles: { fake: { runner: 'fake' }, ...(vendors ? { cl: { runner: 'claude' }, cx: { runner: 'codex' }, ag: { runner: 'agy' } } : {}), ...config.profiles },
+    profiles: { fake: { runner: 'fake' }, ...(vendors ? { cl: { runner: 'claude' }, cx: { runner: 'codex' }, ag: { runner: 'agy' }, mu: { runner: 'muse' } } : {}), ...config.profiles },
     runners: {
       fake: { kind: 'custom', command: [process.execPath, FAKE], args: runnerArgs },
       // An agent that names nothing runs on the claude runner, so the fake agent stands in there too.
@@ -80,7 +81,7 @@ export function project({ config = {}, runnerArgs = [], vendors = false, recover
       ...config.runners,
     },
     recovery: { throttleSleepMs: 100, errorGraceMs: 200, limitMarginMs: 50, helperStartMs: 50, ...recovery },
-    transcripts: { claudeProjects: join(dir, '.claude', 'projects'), codexHome: join(dir, '.codex'), agyHome: join(dir, '.gemini', 'antigravity-cli') },
+    transcripts: { claudeProjects: join(dir, '.claude', 'projects'), codexHome: join(dir, '.codex'), agyHome: join(dir, '.gemini', 'antigravity-cli'), museHome: join(dir, '.muse-data') },
   };
   writeFileSync(join(cfg, 'swarm', 'config.json'), JSON.stringify(full));
   const env = { XDG_CONFIG_HOME: cfg, XDG_STATE_HOME: state };
