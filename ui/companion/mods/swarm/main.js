@@ -223,6 +223,33 @@ function phaseTitles(s) {
   return [...titles, ...new Set(s.agents.map((a) => a.phase ?? "").filter((p) => !titles.includes(p)))];
 }
 
+// A run as read, indexed in one pass, once per run object (status() keeps a run that says the same the same object): each
+// phase's own rows, each agent's helpers, and each agent's latest "flagged:" log line. tree() and agentLines() used to
+// filter every agent for each phase and every log line for each agent (measured in herdr-app's engine, a new look at
+// r5-release, 210 agents: tree() 2.7 ms, now 1.1; the whole plan 5.6 to 6.2 ms, now 4.2 to 4.4).
+const runIndexes = new WeakMap();
+function runIndex(s) {
+  let index = runIndexes.get(s);
+  if (index) return index;
+  const indexes = new Set(s.agents.map((a) => a.index));
+  index = { rows: new Map(), helpers: new Map(), flags: new Map() };
+  // Helpers go under the agent that asked for them, not in their phase's list. One whose agent's row was trimmed stands alone.
+  for (const a of s.agents) {
+    const [map, key] = indexes.has(a.parent) ? [index.helpers, a.parent] : [index.rows, a.phase ?? ""];
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(a);
+  }
+  const labels = new Set(s.agents.map((a) => a.label));
+  for (const l of s.logs) {
+    // A label can hold ": flagged:" itself (inferred to be rare): each place it could end is tried, as startsWith() did.
+    for (let at = l.message.indexOf(": flagged:"); at > 0; at = l.message.indexOf(": flagged:", at + 1)) {
+      if (labels.has(l.message.slice(0, at))) index.flags.set(l.message.slice(0, at), l);
+    }
+  }
+  runIndexes.set(s, index);
+  return index;
+}
+
 // " · " between the parts of a row, each in its own color.
 const dotted = (t, parts) => parts.filter(Boolean).flatMap((p, i) => (i ? [div().flex_none().text_color(t.dim).child("·"), p] : [p]));
 
@@ -307,8 +334,8 @@ export default class Companion extends View {
   }
 
   // The tab's runs, newest first. A tab can hold hundreds of runs and herdr-app interrupts a render after
-  // 50 ms (measured, herdr-app 0.1.14), so the registry is read here, once per render, tick of the timer, resize or
-  // command, and never per run: shared() and props() are host calls, each handing back its whole value. machine(),
+  // 50 ms (measured, herdr-app 0.1.14), so the registry is read here, once per tick of the timer, command or dismiss,
+  // and never per run or in a render: shared() and props() are host calls, each handing back its whole value. machine(),
   // look() and a Part's render use this one.
   ids() {
     const reg = (this.reg = shared("swarm.runs") ?? {});
@@ -484,7 +511,10 @@ export default class Companion extends View {
     const reg = { ...(shared("swarm.runs") ?? {}) };
     reg[id] = { ...reg[id], dismissed: true };
     setShared("swarm.runs", reg);
-    if (this.ids().length === 0) this.closePane();
+    // It leaves now, not at the clock's next tick.
+    this.read();
+    if (this.all.length === 0) this.closePane();
+    else this.redraw();
   }
 
   // The last render of a closing pane still reports a size; fit() must not resize a pane that is gone.
@@ -557,7 +587,8 @@ export default class Companion extends View {
     this.contentHeight = height;
     if (this.closing) return;
     const px = Math.min(MAX_PX, Math.ceil(height / (settings().zoom ?? 1)) + 34);
-    const ids = this.ids();
+    // The tab's runs as last read (read()), which every redraw() follows: not the registry again for each one.
+    const ids = this.all;
     const live = ids.some((id) => !FINAL.has(this.runs[id]?.status));
     if (live) this.shrunk = false;
     let grow;
@@ -691,7 +722,7 @@ export default class Companion extends View {
   // its phase, so its trunk shows or not; null for an agent.
   agentLines(out, id, s, a, last, helpers, under) {
     const blocked = a.state === "blocked";
-    const flag = s.logs.filter((l) => l.message.startsWith(`${a.label}: flagged:`)).at(-1);
+    const flag = runIndex(s).flags.get(a.label);
     // Each with its colour's name in the theme.
     const why = [];
     if (blocked) why.push({ color: "blocked", text: `${a.blockedKind ?? "waiting"}: ${a.statusMsg || "see its terminal"}. It waits for you; nothing times it out.` });
@@ -812,14 +843,11 @@ export default class Companion extends View {
 
   // A run's phases and agents, as lines (see lines()).
   tree(id, s) {
-    // Helpers go under the agent that asked for them, not in their phase's list. One whose agent's row was trimmed stands alone.
-    const shown = new Set(s.agents.map((a) => a.index));
-    const helpers = {};
-    for (const h of s.agents) if (shown.has(h.parent)) (helpers[h.parent] ??= []).push(h);
+    const { rows: phaseRows, helpers } = runIndex(s);
     const out = [];
     for (const title of phaseTitles(s)) {
       const phase = s.phases.find((p) => p.title === title);
-      const rows = s.agents.filter((a) => (a.phase ?? "") === title && !shown.has(a.parent));
+      const rows = phaseRows.get(title) ?? [];
       // A stopped or failed run leaves phases the engine calls done with agents that never finished.
       const unfinished = FINAL.has(s.status) && rows.some((a) => !ENDED_ROW.has(a.state));
       const open = rows.length > 0 && this.phaseIsOpen(id, title, rows);
@@ -829,7 +857,7 @@ export default class Companion extends View {
         done: rows.filter((a) => ENDED_ROW.has(a.state)).length,
         failed: rows.filter((a) => a.state === "failed").length,
       });
-      if (open) rows.forEach((a, i) => this.agentLines(out, id, s, a, i === rows.length - 1, helpers[a.index] ?? [], null));
+      if (open) rows.forEach((a, i) => this.agentLines(out, id, s, a, i === rows.length - 1, helpers.get(a.index) ?? [], null));
     }
     return out;
   }
@@ -1055,7 +1083,7 @@ export default class Companion extends View {
   // The height of everything the panel shows, for fit(): the top run's header and every Part.
   height() {
     if (!this.newest) return 24 + 1.5 * this.fontPx;
-    return HEADER_H * this.k + 1 + this.items.reduce((sum, key) => sum + this.chunks[key].lines.reduce((part, l) => part + this.tall(this.chunks[key].id, l), 0), 0);
+    return HEADER_H * this.k + 1 + this.items.reduce((sum, key) => sum + this.sizes[key], 0);
   }
 
   // Everything a run's rows ask of the host, read once for a render or a tick of the timer (see ids()): the tab's
@@ -1091,6 +1119,7 @@ export default class Companion extends View {
     this.newest = this.order[0];
     this.items = [];
     this.chunks = {};
+    this.sizes = {};
     for (const id of this.order) {
       const look = this.look(id);
       let plan = this.plans[id];
@@ -1111,6 +1140,7 @@ export default class Companion extends View {
       plan.chunks.forEach((chunk, n) => {
         this.items.push(`${id} ${n}`);
         this.chunks[`${id} ${n}`] = chunk;
+        this.sizes[`${id} ${n}`] = chunk.lines.reduce((sum, l) => sum + this.tall(id, l), 0);
       });
     }
   }
@@ -1135,9 +1165,10 @@ export default class Companion extends View {
     this.fit(this.height(), this.cx);
   }
 
-  // What the panel draws itself: the list's items in order, the message when there are none, and the top run's header.
+  // What the panel draws itself: the list's items in order and the height it tells the list each one has (a phase opened
+  // or a result laid out can change a Part's height and no key), the message when there are none, and the top run's header.
   panelLook() {
-    return [this.items.join(" "), this.all.length, this.newest && this.heading(this.newest), this.themeKey, this.fontPx];
+    return [this.items.join(" "), this.items.map((key) => this.sizes[key]).join(" "), this.all.length, this.newest && this.heading(this.newest), this.themeKey, this.fontPx];
   }
 
   // A Part, as it draws itself: its lines, top to bottom.
@@ -1149,14 +1180,16 @@ export default class Companion extends View {
     return v_flex().size_full().children(chunk.lines.map((l) => this.line(this.t, chunk.id, this.runs[chunk.id], l)));
   }
 
+  // The panel as redraw() last planned it: every change goes through redraw() before the panel is notified, and a render
+  // herdr-app starts by itself (a resize) does not plan the runs that changed since, which for a few big live runs is
+  // more work than a render may take (50 ms). The first render, before any redraw(), plans for itself.
   render() {
-    this.read();
-    this.plan();
+    if (!this.order) this.plan();
     this.panelDrawn = this.panelLook();
     const { t, all, fontPx, newest: top } = this;
     // A Part is made by redraw(), which follows every change within a second: until then its lines wait.
     const items = this.items.filter((key) => this.parts[key]);
-    const heights = items.map((key) => this.chunks[key].lines.reduce((sum, l) => sum + this.tall(this.chunks[key].id, l), 0));
+    const heights = items.map((key) => this.sizes[key]);
     // The top run's header stays put above the scrolling area; gpui-kit has no sticky positioning, so a
     // later run's header scrolls with its run.
     return v_flex()

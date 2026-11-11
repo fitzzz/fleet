@@ -421,9 +421,11 @@ test('companion: text is the terminals\' size, settings().font_size, with smalle
   };
   // The one larger size is the ✓, a tad bigger than the text to match the spinner (Fitz, 2026-11-09), in proportion too.
   for (const [setting, expected] of [[15, [15 * 11.5 / 12, 15, 15 * 14 / 12]], [undefined, [11.5, 12, 14]]]) {
-    const { pane, settle } = twoRuns();
+    const { pane, cx, settle } = twoRuns();
     globalThis.herdrStub.settings = () => (setting ? { font_size: setting, zoom: 1.25 } : {});
     await settle();
+    // A new text size is read on the clock's next tick, which draws the panel and every Part again.
+    cx.tick(1);
     const root = pane.render();
     assert.deepEqual(sizes(root), expected);
     assert.equal(root.textSize, setting ?? 12);
@@ -475,13 +477,15 @@ test('swarm bar: a new run that ended before the bar first saw it still gets its
 test('companion: the lead shows as its space, and its tab when the space has more than one', async () => {
   let tabs = [{ id: 'tabA', name: 'some-fix', named: true, index: 1 }, { id: 'tabB', name: '2', named: false, index: 2 }];
   let terminal = 't17';
-  const { settle, shown } = companionFor({
+  const { settle, cx, shown: drawn } = companionFor({
     exec: statusExec(() => runStatus({ lead: 't17' })),
     readTextFile: async () => JSON.stringify({ status: 'completed', value: 'v', report: 'Done.', failures: [], usage: { agents: 1 } }),
     spaces: () => [{ name: 'swarm', tabs }],
     panes: () => [{ pane: 'p1', tab: 'tabA', terminal }],
   });
   await settle();
+  // The screen is read on each tick of the clock, which draws the header again when the lead's place moved.
+  const shown = () => { cx.tick(1); return drawn(); };
   assert.match(shown(), /started by swarm > some-fix/);
   tabs = [{ id: 'tabA', name: '1', named: false, index: 1 }, { id: 'tabB', name: '2', named: false, index: 2 }];
   assert.match(shown(), /started by swarm > tab 1/);
@@ -757,7 +761,7 @@ test('companion: a killed run\'s rows and header keep the same time as the clock
 // render now reads the registry, props, panes and spaces once and scans the registry once, however many runs the
 // tab has, and an older finished run that is folded draws its header, the rule under it and nothing else. Counted, not timed, so a
 // loaded test machine cannot fail it; herdr-app's own times for such a tab are in the commit that added this.
-test('companion: one render reads the registry once and scans it once, for 10 runs as for 300', async () => {
+test('companion: a tick of the clock reads the registry once and scans it once, for 10 runs as for 300; a render reads nothing', async () => {
   const look = async (n) => {
     const ids = Array.from({ length: n }, (_, i) => `wf_${String(i).padStart(4, '0')}`);
     // Another tab's runs are in the registry too, as in the real one.
@@ -780,20 +784,27 @@ test('companion: one render reads the registry once and scans it once, for 10 ru
       exec: async (cmd, args) => (cmd === 'swarm' && args[0] === 'status' ? { code: 0, stdout: JSON.stringify(status(args[1])) } : { code: 1, stdout: '', stderr: '' }),
       readTextFile: async () => JSON.stringify({ status: 'completed', value: 'v', report: 'Done.', failures: [], usage: { agents: 3 } }),
     });
+    const cx = fakeCx();
     const pane = new Companion();
-    pane.init({}, fakeCx());
+    pane.init({}, cx);
     await settle();
     assert.equal(Object.keys(pane.runs).length, n);
+    // A tick of the clock reads the host once; the render after it draws what the tick planned and reads nothing.
+    for (const k of Object.keys(calls)) calls[k] = 0;
+    cx.tick(1);
+    await settle();
+    const ticked = { ...calls };
     for (const k of Object.keys(calls)) calls[k] = 0;
     const root = pane.render();
+    assert.deepEqual(calls, { shared: 0, props: 0, panes: 0, spaces: 0, tab: 0 }, `${n} runs: a render reads nothing from the host`);
     // An older run is a Part (D61): the block is what the Part draws.
     const older = byId(root, 'swarm-content').kids.find((block) => byId(block, `head-${ids[1]}`));
-    return { calls, entries: Object.keys(base).length, olderBlock: older.kids[0].kids.length, headers: ids.filter((id) => byId(root, `head-${id}`)).length };
+    return { calls: ticked, entries: Object.keys(base).length, olderBlock: older.kids[0].kids.length, headers: ids.filter((id) => byId(root, `head-${id}`)).length };
   };
   for (const n of [10, 300]) {
     const { calls, entries, olderBlock, headers } = await look(n);
     assert.equal(headers, n, `${n} runs: every run is drawn`);
-    assert.deepEqual({ shared: calls.shared, props: calls.props, panes: calls.panes, spaces: calls.spaces }, { shared: 1, props: 1, panes: 1, spaces: 1 }, `${n} runs: host reads in one render`);
+    assert.deepEqual({ shared: calls.shared, props: calls.props, panes: calls.panes, spaces: calls.spaces }, { shared: 1, props: 1, panes: 1, spaces: 1 }, `${n} runs: host reads in one tick`);
     assert.equal(calls.tab, entries, `${n} runs: the registry is scanned once`);
     assert.equal(olderBlock, 2, `${n} runs: a folded finished run is its header and the rule under it`);
   }
@@ -826,17 +837,16 @@ test('companion: the work a render does for unchanged finished runs does not gro
     texts(pane.render());
     const cardRenders = (live = true) => Object.entries(pane.parts).reduce((sum, [key, c]) => sum + (live || !key.startsWith('wf_live') ? c.renders : 0), 0);
     const from = { elements: made.elements, cards: cardRenders(false) };
-    // The live run's 3 s look sees it move.
+    // The live run's 3 s look sees it move, and the tick after it draws the move.
     step = 1;
     cx.tick(3);
     await settle();
+    cx.tick(1);
     const root = pane.render();
     const shown = texts(root).join('\n');
     const moved = { elements: made.elements - from.elements, cards: cardRenders(false) - from.cards };
     const headers = ids.filter((id) => byId(root, `head-${id}`)).length;
     // A click on the oldest run's header row opens it: its Part alone draws again.
-    // The next tick of the clock first, which draws what the live run's look left for it.
-    cx.tick(1);
     texts(pane.render());
     const clickedFrom = Object.fromEntries(Object.entries(pane.parts).map(([key, part]) => [key, part.renders]));
     click(pane.render(), `head-${ids.at(-1)}`, cx);
@@ -1163,11 +1173,88 @@ test('companion: the list is told each Part\'s height; a result\'s is the height
   byId(pane.render(), 'result-r1').onSize({ width: 600, height: 77 }, cx);
   assert.equal(panelDraws, 1, 'a new height draws the panel again');
   assert.deepEqual(sizes(), [4 + 21 + 4 + 77, 1], 'the result as laid out');
-  // Opened by hand, the phase's 3 agents are 21 px each.
+  // Opened by hand, the phase's 3 agents are 21 px each. The list keeps its two Parts, under the same keys, at new
+  // heights: the panel is drawn again for them, though the run is finished and its clock does not tick.
+  panelDraws = 0;
   click(pane.render(), 'phase-r1-Build', cx);
+  assert.equal(panelDraws, 1, 'new heights under the same keys draw the panel again');
   assert.deepEqual(sizes(), [4 + 21 + 2 * 21, 21 + 4 + 77 + 1], 'Parts of 4 lines');
   assert.equal(pane.height(), 32 + 1 + 4 + 4 * 21 + 4 + 77 + 1, 'the pane is sized by the top run\'s header and every line');
   panelDraws = 0;
   byId(pane.render(), 'result-r1').onSize({ width: 600, height: 77 }, cx);
   assert.equal(panelDraws, 0, 'the same height again draws nothing');
+});
+
+// The list mounts only the Parts on screen (herdrStub.listRange here): one off screen is not drawn, a move in it is drawn
+// when it is scrolled to, and its rows still act.
+test('companion: a Part off screen is not drawn; scrolled to, it shows the run as it is now and its rows act', async () => {
+  let s = bigRun();
+  const { pane, cx, settle } = companionFor({ exec: statusExec(() => s) });
+  globalThis.herdrStub.listRange = { start: 0, end: 3 };
+  await settle();
+  texts(pane.render());
+  const drawn = () => Object.keys(pane.parts).filter((key) => pane.parts[key].renders > 0).sort();
+  assert.deepEqual(drawn(), ['r1 0', 'r1 1', 'r1 2'], 'only the Parts on screen are drawn');
+  // impl-90 (line 92, Part 22) gets more tokens while it is off screen.
+  s = bigRun({ 90: { tokens: 2000 } });
+  cx.tick(3);
+  await settle();
+  cx.tick(1);
+  texts(pane.render());
+  assert.deepEqual(drawn(), ['r1 0', 'r1 1', 'r1 2'], 'a move off screen draws nothing');
+  globalThis.herdrStub.listRange = { start: 21, end: 26 };
+  const root = pane.render();
+  assert.match(texts(root).join('\n'), /impl-90\n[^]*?2k/, 'scrolled to, the Part shows the move');
+  assert.ok(pane.parts['r1 22'].renders > 0);
+  const ran = [];
+  globalThis.herdrStub.run = (name, args) => ran.push([name, args]);
+  click(root, 'row-r1-99', cx);
+  assert.deepEqual(ran, [['terminal.peek', { terminal: 't5' }]], 'a row scrolled to still peeks');
+});
+
+// tree() and agentLines() read a run through one index, made once per run as read: each phase's rows (a phase only its
+// agents name included), each agent's helpers, and each agent's latest "flagged:" line, by its label exactly.
+test('companion: phases, helpers and each agent\'s latest flag come out as they did, from one index of the run', async () => {
+  const agent = (index, label, over = {}) => ({ index, label, phase: 'Build', state: 'working', runner: 'claude', runnerKind: 'claude', model: 'claude-opus-5-5', effort: 'high', startedAt: 1, terminal: `t${index}`, ...over });
+  const status = runStatus({
+    status: 'running', endedAt: null, counts: { running: 4 }, phases: [{ title: 'Build', state: 'running' }],
+    agents: [agent(0, 'impl'), agent(1, 'impl/find', { parent: 0, state: 'blocked', statusMsg: 'which file?' }), agent(2, 'impl-2'), agent(3, 'check', { phase: 'Check' }), agent(4, 'a: flagged: b')],
+    logs: [{ message: 'impl: flagged: first' }, { message: 'impl-2: flagged: other' }, { message: 'impl: flagged: second' },
+      { message: 'a: flagged: b: flagged: odd' }, { message: 'nobody: flagged: x' }, { message: 'impl: done' }],
+  });
+  const { cx, settle, shown } = companionFor({ exec: statusExec(() => status) });
+  await settle();
+  cx.tick(1);
+  const text = shown();
+  assert.match(text, /Build[^]*Check/, 'a phase only its agents name comes after the run\'s own');
+  assert.match(text, /⚑ flagged: second/, 'an agent\'s latest flag');
+  assert.doesNotMatch(text, /flagged: first/);
+  assert.match(text, /⚑ flagged: other/, 'by its own label, not one it starts with');
+  assert.match(text, /⚑ flagged: odd/, 'a label that holds ": flagged:" itself');
+  assert.doesNotMatch(text, /flagged: x/, 'no flag for a label no agent has');
+  assert.match(text, /\+1 helper\b[^]*find[^]*which file\?/, 'a helper that needs you shows under its agent');
+});
+
+// A dismissed run leaves the panel at once, not at the clock's next tick.
+test('companion: Dismiss takes a finished run off the panel at once', async () => {
+  let reg = { old: { tab: 't1', startedAt: 100 }, new: { tab: 't1', startedAt: 300 } };
+  const status = { old: built('old', { startedAt: 100 }), new: built('new', { startedAt: 300 }) };
+  const settle = stubHerdr({
+    shared: () => reg, setShared: (_key, value) => { reg = value; }, props: () => ({ tab: 't1' }),
+    exec: statusExec(() => null),
+    readTextFile: async (path) => JSON.stringify({ status: 'completed', value: { ok: true }, report: `${path.split('/')[2]} report.`, failures: [], usage: { agents: 1 } }),
+  });
+  globalThis.herdrStub.exec = async (cmd, args) => (cmd === 'swarm' && args[0] === 'status' ? { code: 0, stdout: JSON.stringify(status[args[1]]) } : { code: 1, stdout: '', stderr: '' });
+  const cx = fakeCx();
+  const pane = new Companion();
+  pane.init({}, cx);
+  await settle();
+  assert.ok(byId(pane.render(), 'head-old'));
+  let panelDraws = 0;
+  cx.notify = (entity) => (entity ? entity.invalidate() : panelDraws++);
+  click(pane.render(), 'dismiss-old', cx);
+  assert.equal(reg.old.dismissed, true);
+  assert.equal(panelDraws, 1, 'the panel is drawn again at once');
+  assert.equal(byId(pane.render(), 'head-old'), null, 'gone without a tick');
+  assert.ok(byId(pane.render(), 'dismiss-new'), 'the other run stays');
 });

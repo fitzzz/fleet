@@ -90,11 +90,15 @@ export const image = () => element('image');
 export const svg = () => element('svg');
 export const v_flex = () => element('v_flex');
 export const h_flex = () => element('h_flex');
-// gpui-base's lazy list. The app asks for the items on screen; here every item is asked for each time the tree is
-// read, so texts(), byId() and click() reach all of them. sizes are the heights the list was told.
+// gpui-base's lazy list. The app asks for the items on screen; here the items in herdrStub.listRange ({ start, end }, as a
+// test scrolls it) are asked for each time the tree is read, and every item without one, so texts(), byId() and click()
+// reach all of them. sizes are the heights the list was told.
 export function v_virtual_list(id, count, sizes, _key, render) {
   const node = { tag: 'list', elementId: id, onClick: null, onSize: null, textSize: null, textColor: null, width: null, tip: null, sizes,
-    get kids() { return render({ start: 0, end: count }); } };
+    get kids() {
+      const { start = 0, end = count } = globalThis.herdrStub?.listRange ?? {};
+      return render({ start: Math.min(start, count), end: Math.min(end, count) });
+    } };
   const proxy = new Proxy(node, { get: (target, key) => (key in target ? target[key] : typeof key === 'symbol' ? undefined : () => proxy) });
   return proxy;
 }
