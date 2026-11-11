@@ -91,17 +91,29 @@ I1111 08:25:17.595606     311 model_resolver.go:107] Resolving model gemini-3.8-
 I1111 08:25:17.595630     311 model_config_manager.go:375] Propagating selected model override to backend: label="Gemini 3.8 Flash (Low)"
 `;
 
+// An agent asked for a model agy does not know (live run wf_5fdb74f795e9): resolved, failed, and its default sent.
+const UNKNOWN_LOG = `I1111 10:02:05.722181       1 model_resolver.go:107] Resolving model gemini-0-bogus-medium
+E1111 10:02:05.722376       1 common.go:381] failed to apply model override: failed to resolve model: model gemini-0-bogus-medium is not recognized as a known model or custom model in settings
+I1111 10:02:07.109337     851 model_resolver.go:107] Resolving model gemini-0-bogus-medium
+W1111 10:02:07.109592     851 model_config_manager.go:97] Failed to resolve model flag gemini-0-bogus-medium: model gemini-0-bogus-medium is not recognized as a known model or custom model in settings
+I1111 10:02:07.109619     851 model_config_manager.go:375] Propagating selected model override to backend: label="Gemini 4 Carbon (Medium)"
+`;
+
 test('agy log: the conversation it created and the model that took the session; a resume names no new one', () => {
   const created = join(scratch, 'new.log');
   writeFileSync(created, NEW_LOG);
-  assert.deepEqual(readAgyLog(created), { conversation: '3a123ed3-d5e7-4a05-81f5-b929226ce132', model: 'gemini-3.8-flash-low' });
+  assert.deepEqual(readAgyLog(created), { conversation: '3a123ed3-d5e7-4a05-81f5-b929226ce132', model: 'gemini-3.8-flash-low', unknown: null });
   const resumed = join(scratch, 'resume.log');
   writeFileSync(resumed, RESUME_LOG);
-  assert.deepEqual(readAgyLog(resumed), { conversation: null, model: 'gemini-3.8-flash-low' });
+  assert.deepEqual(readAgyLog(resumed), { conversation: null, model: 'gemini-3.8-flash-low', unknown: null });
   // Before the login comes through: no model yet.
   writeFileSync(created, NEW_LOG.split('\n').slice(0, 3).join('\n'));
-  assert.deepEqual(readAgyLog(created), { conversation: null, model: null });
-  assert.deepEqual(readAgyLog(join(scratch, 'missing.log')), { conversation: null, model: null });
+  assert.deepEqual(readAgyLog(created), { conversation: null, model: null, unknown: null });
+  assert.deepEqual(readAgyLog(join(scratch, 'missing.log')), { conversation: null, model: null, unknown: null });
+  // A model agy does not know: it sends its own default, which is what ran (run wf_5fdb74f795e9, 2026-11-11).
+  const unknown = join(scratch, 'unknown.log');
+  writeFileSync(unknown, UNKNOWN_LOG);
+  assert.deepEqual(readAgyLog(unknown), { conversation: null, model: 'gemini-4-carbon-medium', unknown: 'gemini-0-bogus-medium' });
   assert.equal(agyTranscript('/h', 'abc'), '/h/brain/abc/.system_generated/logs/transcript.jsonl');
 });
 

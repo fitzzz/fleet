@@ -126,9 +126,12 @@ if (as === 'claude') {
   vendor.log = log;
   if (log) {
     mkdirSync(dirname(log), { recursive: true });
+    // A gemini-0-* model is one agy does not know: it fails to resolve it and sends its default (measured, 1.5.5).
+    const unknown = model.startsWith('gemini-0-');
     writeFileSync(log, [
       `I1111 08:25:16.828972       1 model_resolver.go:107] Resolving model ${model}`,
-      `I1111 08:25:17.595630     311 model_config_manager.go:375] Propagating selected model override to backend: label="${model}"`,
+      ...(unknown ? [`W1111 08:25:17.109592     851 model_config_manager.go:97] Failed to resolve model flag ${model}: model ${model} is not recognized as a known model or custom model in settings`] : []),
+      `I1111 08:25:17.595630     311 model_config_manager.go:375] Propagating selected model override to backend: label="${unknown ? 'Gemini 4 Carbon (Medium)' : model}"`,
       vendor.resumed ? `I1111 08:25:16.833189       1 common.go:477] Resuming conversation ${vendor.id}` : `I1111 08:25:17.972277     224 server.go:1233] Created conversation ${vendor.id} (backend=BACKEND_TYPE_UNSPECIFIED)`,
       '',
     ].join('\n'));

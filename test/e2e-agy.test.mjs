@@ -94,6 +94,30 @@ test('agy: a usage limit on its own login waits for the reset agy\'s usage gives
   assert.equal(readdirSync(join(launched.runDir, 'agents', '0')).filter((f) => /^agy-1-\d+\.log$/.test(f)).length, 2, 'each start has a log of its own');
 });
 
+test('agy: a model agy does not know runs its default; the row has the model that ran, and the run says so', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(returns('ran anyway')))}, { runner: 'agy', model: 'gemini-0-bogus-medium', label: 'bogus' });`);
+  const { result, state } = await finished(launched);
+  assert.equal(result.value, 'ran anyway');
+  assert.equal(state.agents[0].ranModel, 'gemini-4-carbon-medium');
+  assert.ok(state.logs.some((l) => l.message === 'bogus: flagged: agy does not know model gemini-0-bogus-medium and ran its own default, gemini-4-carbon-medium, instead'), JSON.stringify(state.logs));
+});
+
+// As an agy agent with no network ended (live run wf_077f38cdbdbd): the error row, and the same words as its status.
+test('agy: an error row fails the agent with its words, and swarm status says them once', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const words = 'failed to construct executor: plan model not specified; you must specify a valid model';
+  const steps = [{ status: 'idle' }, { status: 'working' }, { apiError: 'agy', text: words }, { status: 'error', msg: words }];
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(steps))}, { profile: 'ag', label: 'offline' });`);
+  const { result, state } = await finished(launched);
+  assert.equal(result.value, null);
+  assert.equal(state.agents[0].state, 'failed');
+  assert.equal(state.agents[0].error, words);
+  const out = (await p.run(['status', launched.runId])).stdout;
+  const row = out.split('\n').find((line) => line.startsWith('   0 '));
+  assert.equal(row.split(words).length - 1, 1, out);
+});
+
 test('agy: accounts are refused at the call, since agy runs on its own login', TIMEOUT, async () => {
   const p = project({ vendors: true });
   const launched = await launch(p, `${META()}return await agent('x', { profile: 'ag', accounts: ['a1'] });`);

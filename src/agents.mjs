@@ -1615,8 +1615,11 @@ export class Fleet {
     if (!rec.located) this.#locate(rec);
     // agy's transcript does not name the model; its log does, once its login has come through.
     if (rec.provider === 'agy' && !rec.row.ranModel && rec.agyLog) {
-      const { model } = readAgyLog(rec.agyLog);
-      if (model) this.#update(rec, { ranModel: model });
+      const { model, unknown } = readAgyLog(rec.agyLog);
+      if (model) {
+        this.#update(rec, { ranModel: model });
+        if (unknown && unknown !== model) this.hooks.log(`${rec.row.label}: flagged: agy does not know model ${unknown} and ran its own default, ${model}, instead`);
+      }
     }
     if (rec.watch.read()) {
       rec.grew = true;

@@ -16,7 +16,9 @@ export const agyTranscript = (home, id) => join(home, 'brain', id, '.system_gene
 // What an agent's own agy log (--log-file) says: the conversation it created, and the model that took the session,
 // the last one agy resolved and then sent to its backend (a model it resolves before its login comes through
 // fails, and is logged as resolved too). A resume creates nothing and logs the same model lines (all measured,
-// agy 1.5.5). Only the head is read: both come within the first second.
+// agy 1.5.5). A model it does not know is logged as resolved and failed ("Failed to resolve model flag X"), and agy then
+// sends its own default (Gemini 4 Carbon (Medium), measured): `unknown` is that X. Only the head is read: all of it comes
+// within the first seconds.
 const AGY_LOG_HEAD = 4 * 1024 * 1024;
 export function readAgyLog(path) {
   let text;
@@ -29,10 +31,11 @@ export function readAgyLog(path) {
       closeSync(fd);
     }
   } catch {
-    return { conversation: null, model: null };
+    return { conversation: null, model: null, unknown: null };
   }
   const conversation = /\] Created conversation ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/.exec(text)?.[1] ?? null;
-  return { conversation, model: agyLogModel(text) };
+  const unknown = /\] Failed to resolve model flag (\S+?):/.exec(text)?.[1] ?? null;
+  return { conversation, model: agyLogModel(text), unknown };
 }
 
 // The model in an agy log's text: the last one resolved and then sent to the backend. agy logs the id it was given
@@ -45,7 +48,11 @@ export function agyLogModel(text) {
   for (const line of text.split('\n')) {
     const asked = /\] Resolving model (.+?)\s*$/.exec(line);
     if (asked) resolving = asked[1];
-    else if (resolving && line.includes('] Propagating selected model override to backend')) model = asId(resolving);
+    else if (line.includes('] Propagating selected model override to backend')) {
+      // The label it sends is what runs: for a model it did not know, its default, not the one resolved (measured).
+      const sent = /label="([^"]+)"/.exec(line)?.[1];
+      if (sent || resolving) model = asId(sent ?? resolving);
+    }
   }
   return model;
 }
