@@ -4,14 +4,15 @@
 // Click a run's header row to show or hide what is under it. Click an agent to peek at its live
 // terminal. Data: `swarm status <id> --json`, on the run's own machine, refreshed when the run's
 // folder changes, plus result.json once a run ends. A finished run is looked at again only when it can
-// have changed (sync()), and each run below the top one is a Card, drawn again only when its look() changes (D61).
+// have changed (sync()). The rows are drawn a Part (a few lines) at a time, in a lazy list that mounts only the Parts
+// on screen, and a Part is drawn again only when what it shows changes (D61).
 // A run's key in the registry is its id here, <machine>/<id> for another machine's run.
 // Key commands (keys.json "swarm.<command>", or `herdr-app do swarm.<command>`):
 // stop, resume, rerun (send the run's request to its lead again), close, notice, agents (fold or unfold a finished
 // run's agents), view (the full result), peek:<label>, skip:<label>, retry:<label>, dismiss.
 
 import { View, div, image, svg } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
+import { v_flex, h_flex, v_virtual_list, Scrollbar } from "gpui-base";
 import { exec, readTextFile, watchFolder, panes, spaces, props, run, theme, settings, shared, setShared, nextCommand, notify } from "herdr";
 
 const FINAL = new Set(["completed", "failed", "killed"]);
@@ -75,17 +76,18 @@ const LABEL_W = 200;
 // least. The font is monospaced, so a character is 0.6 of the text size (JetBrains Mono's advance; inferred for other
 // fonts). A helper's label shares its column with its "└─" branch and the gap after it. The time column is sized by the
 // longest time's form (45s, 12m 34s, 17h 03m 47s), so a ticking clock does not move the columns every second.
-// Worked out once per run as read.
+// Worked out once per run as read, and again each minute while one of its agents' times still runs: a live run that
+// says the same as before stays the same object (status()), and its longest time can still grow a form.
 const CHAR_EM = 0.6;
 const columnWidths = new WeakMap();
 const columns = (s, fontPx) => {
+  const minute = Math.floor(Date.now() / 60000);
   const known = columnWidths.get(s);
-  if (known?.fontPx === fontPx) return known;
+  if (known?.fontPx === fontPx && known.minute >= minute) return known.widths;
   const ch = CHAR_EM * fontPx;
   const widest = (text) => Math.ceil(Math.max(0, ...s.agents.map((a) => String(text(a) ?? "").length)) * ch) + 2;
   const longest = Math.max(0, ...s.agents.filter((a) => a.startedAt).map((a) => (a.endedAt ?? (FINAL.has(s.status) ? s.endedAt : null) ?? Date.now()) - (a.firstStartedAt ?? a.startedAt)));
   const widths = {
-    fontPx,
     label: Math.max(LABEL_W, Math.ceil(Math.max(0, ...s.agents.map((a) => (a.parent != null ? (a.label.length - a.label.lastIndexOf("/") - 1 + 2) * ch + MARK_GAP : a.label.length * ch)))) + 2),
     word: widest(stateWord),
     model: widest((a) => (VENDOR_ICON[a.runnerKind ?? a.runner] ? shortModel(a.model ?? "") : `${a.runner} ${a.model ?? ""}`.trim())) + ICON_PX + 6,
@@ -95,7 +97,7 @@ const columns = (s, fontPx) => {
     tokens: widest((a) => tokenText(a.tokens)),
     time: Math.ceil((longest >= 3600000 ? 11 : longest >= 60000 ? 7 : 3) * ch) + 2,
   };
-  columnWidths.set(s, widths);
+  columnWidths.set(s, { fontPx, widths, minute: ticking(s) && s.agents.some((a) => a.startedAt && a.endedAt == null) ? minute : Infinity });
   return widths;
 };
 // What an agent's state, account and tier columns say. An account not known yet is left blank (Fitz, 2026-11-10),
@@ -126,6 +128,12 @@ const MIN_STEP = 4;
 const DESIGN_PX = 12;
 // A run's header row at 12 px. fit() adds it, scaled, and its 1 px rule to the scrolling content's height.
 const HEADER_H = 32;
+// The lines of a run that one Part draws. herdr-app lays out and paints every element the window holds on every frame,
+// and a spinner makes frames all the time, so only the Parts on screen are mounted (D61): a few dozen lines of the
+// thousands a tab of big live runs has. The list mounts whole Parts, some beyond the screen's edges, so small Parts
+// cost a frame less (measured on portal-v2's tab: 48 lines 30% of a core, 16 18%, 6 15%, 4 15%, 2 and 1 13%), and
+// more views: 4 is where the gain ends.
+const PART_LINES = 4;
 // The full result shows this many lines in the pane; swarm result has the rest.
 const FULL_LINES = 400;
 const SUMMARY_WAIT_MS = 30 * 60000;
@@ -221,32 +229,40 @@ const dotted = (t, parts) => parts.filter(Boolean).flatMap((p, i) => (i ? [div()
 // A run's clock moves while it is live, and while it has no end to stop at.
 const ticking = (s) => !FINAL.has(s.status) || s.endedAt == null;
 
-// A run below the top one, as a retained view of its own (D61). herdr-app runs a view's render only when it is
-// notified, so the panel's own render mounts each Card as it last drew itself, and a tab of hundreds of finished
-// runs costs a render the runs that changed, not all of them. The panel notifies a Card in redraw().
-class Card extends View {
+// A few lines of a run, as a retained view of its own (D61). herdr-app runs a view's render only when it is
+// notified, and the panel's lazy list mounts only the Parts on screen, each as it last drew itself: a tab of big runs
+// costs a frame the lines on screen, and a render the Parts that changed. The panel notifies a Part in redraw().
+class Part extends View {
   init(props) {
     this.pane = props.pane;
-    this.id = props.id;
+    this.key = props.key;
   }
 
   render() {
-    return this.pane.card(this.id);
+    return this.pane.part(this.key);
   }
 }
 
 export default class Companion extends View {
   init(_props, cx) {
-    // The panel's own context, kept for redraw(): it creates and notifies the Cards from tasks and handlers alike.
+    // The panel's own context, kept for redraw(): it creates and notifies the Parts from tasks and handlers alike.
     this.cx = cx;
-    // The Card of each run that has one, and the look() each Card last drew.
-    this.cards = {};
+    // Each run's lines as last planned (plan()), in Parts: the list's items in order, by key "<run> <n>", each key's
+    // Part once redraw() has made it, and what each Part last drew (its lines as text).
+    this.plans = {};
+    this.items = [];
+    this.chunks = {};
+    this.parts = {};
     this.drawn = {};
+    // The heights of the lines whose text wraps (a notice, a result), as laid out. See height().
+    this.measured = {};
     // The registry's launch (swarm-bar's copy of the engine's startedAt) as each run's latest look began.
     this.launchRead = {};
     // Finished runs whose result.json could not be read (not one that is missing): read again on the next look.
     this.unread = new Set();
     this.runs = {};
+    // Each run's last look, as printed and as parsed (status()).
+    this.printed = {};
     this.results = {};
     this.watching = new Set();
     this.busy = {};
@@ -273,7 +289,7 @@ export default class Companion extends View {
     // The pane's own height as laid out, in fit()'s terms, until this copy has asked for one.
     this.paneHeight = null;
     // New runs for this tab show within a second; live ones are followed by watch() and re-read every 3 s.
-    // Each second also moves the live runs' clocks and draws again a Card whose look changed outside this pane (redraw()).
+    // Each second also moves the live runs' clocks and draws again a Part whose lines changed outside this pane (redraw()).
     this.ticks = 0;
     cx.timer.every(1000, (cx) => {
       this.read();
@@ -293,7 +309,7 @@ export default class Companion extends View {
   // The tab's runs, newest first. A tab can hold hundreds of runs and herdr-app interrupts a render after
   // 50 ms (measured, herdr-app 0.1.14), so the registry is read here, once per render, tick of the timer, resize or
   // command, and never per run: shared() and props() are host calls, each handing back its whole value. machine(),
-  // look() and a Card's render use this one.
+  // look() and a Part's render use this one.
   ids() {
     const reg = (this.reg = shared("swarm.runs") ?? {});
     const tab = bare(props()?.tab);
@@ -358,9 +374,8 @@ export default class Companion extends View {
         delete this.launchRead[id];
         return;
       }
-      const s = JSON.parse(r.stdout);
+      const s = this.status(id, r.stdout);
       if (!this.store(id, s)) return;
-      this.cards[id] ??= this.cx.new(Card, { pane: this, id });
       if (FINAL.has(s.status) && (this.results[id] === undefined || this.unread.has(id))) {
         const on = this.machine(id);
         const path = `${s.runDir}/result.json`;
@@ -395,8 +410,15 @@ export default class Companion extends View {
   // After a look at a run: drawn now, unless it is live and already on screen, when the clock's next tick draws it
   // with every live run, within a second (redraw()). Live runs are looked at up to twice a second each.
   looked(id) {
-    const onScreen = this.drawn[id] || this.panelDrawn?.[0].split(" ")[0] === id;
-    if (!this.runs[id] || !ticking(this.runs[id]) || !onScreen) this.redraw();
+    if (!this.runs[id] || !ticking(this.runs[id]) || !this.parts[`${id} 0`]) this.redraw();
+  }
+
+  // What a look at a run printed, as an object. A live run is looked at about twice a second and mostly prints what
+  // it printed before (measured: the same text, byte for byte), so the same text is the same object: it is not parsed
+  // again, and nothing that compares runs with === (look()) takes it for a change.
+  status(id, text) {
+    if (this.printed[id]?.text !== text) this.printed[id] = { text, s: JSON.parse(text) };
+    return this.printed[id].s;
   }
 
   // A look at a run, from fetch() or watch(). Looks overlap: one that saw an earlier launch than a newer look
@@ -428,7 +450,7 @@ export default class Companion extends View {
           await cx.sleep(400);
         }
         const r = await exec("swarm", ["status", bare(id), "--json"], { on }).catch(() => null);
-        if (r?.code === 0) this.store(id, JSON.parse(r.stdout));
+        if (r?.code === 0) this.store(id, this.status(id, r.stdout));
         this.looked(id);
       }
       this.watching.delete(id);
@@ -664,41 +686,51 @@ export default class Companion extends View {
       .child(text);
   }
 
-  // A helper's row (D51) sits under its agent's: `under` is whether that agent is the last in its phase, so its
-  // trunk shows or not. Its own branch and mark share the label's column, which keeps every other column in line.
-  agentRow(t, id, s, a, last, showTier, { helpers = [], under = null } = {}) {
+  // An agent's lines, as data (see lines()): its row, a line for each thing to say about it (why), then its helpers'
+  // lines when they show. A helper's lines (D51) sit under its agent's: `under` is whether that agent is the last in
+  // its phase, so its trunk shows or not; null for an agent.
+  agentLines(out, id, s, a, last, helpers, under) {
+    const blocked = a.state === "blocked";
+    const flag = s.logs.filter((l) => l.message.startsWith(`${a.label}: flagged:`)).at(-1);
+    // Each with its colour's name in the theme.
+    const why = [];
+    if (blocked) why.push({ color: "blocked", text: `${a.blockedKind ?? "waiting"}: ${a.statusMsg || "see its terminal"}. It waits for you; nothing times it out.` });
+    for (const m of a.moves ?? []) why.push({ color: "working", text: `⇄ moved from ${m.from} to ${m.to}: ${m.reason}` });
+    if (flag) why.push({ color: "working", text: `⚑ ${flag.message.slice(a.label.length + 2)}` });
+    if (a.state === "failed" && a.error) why.push({ color: "ansi1", text: a.error });
+    // swarm waits 30 s for an error to clear; Retry starts the agent again now. A failed agent has
+    // already given the script null, so `swarm retry` refuses it and it gets no button.
+    if (a.state === "error") why.push({ color: "working", text: `error: ${a.statusMsg || "waiting up to 30 s for it to clear"}` });
+    // Helpers fold until clicked, but one that needs a person (blocked, in error, failed) opens them without a
+    // click, unless someone folded them by hand: its asker's row reads as working while it waits.
+    const waiting = [
+      { n: helpers.filter((h) => h.state === "blocked").length, word: "needs you", color: "blocked" },
+      { n: helpers.filter((h) => h.state === "error").length, word: "error", color: "working" },
+      { n: helpers.filter((h) => h.state === "failed").length, word: "failed", color: "ansi1" },
+    ].filter((w) => w.n > 0);
+    const shown = this.helpersOpen[id]?.[a.index] ?? waiting.length > 0;
+    out.push({ kind: "agent", a, last, under, helpers: helpers.length, waiting, shown });
+    why.forEach((w, i) => out.push({ kind: "why", a, last, under, color: w.color, text: w.text, first: i === 0, end: i === why.length - 1 }));
+    if (shown) helpers.forEach((h, i) => this.agentLines(out, id, s, h, i === helpers.length - 1, [], last));
+  }
+
+  // The agent's trunk in the same glyphs as "├─", so the column is as wide.
+  outer(t, under) {
+    return h_flex().flex_none().child(div().text_color(under ? CLEAR : t.border).child("│")).child(div().text_color(CLEAR).child("─"));
+  }
+
+  // An agent's row. A helper's own branch and mark share the label's column, which keeps every other column in line.
+  agentRow(t, id, s, { a, last, under, helpers, waiting, shown }) {
     const nested = under !== null;
     const col = columns(s, this.fontPx);
     const labelW = col.label;
     const live = LIVE_ROW.has(a.state) && a.terminal && !FINAL.has(s.status);
     const blocked = a.state === "blocked";
-    const flag = s.logs.filter((l) => l.message.startsWith(`${a.label}: flagged:`)).at(-1);
-    const why = [];
-    if (blocked) why.push({ color: t.blocked, text: `${a.blockedKind ?? "waiting"}: ${a.statusMsg || "see its terminal"}. It waits for you; nothing times it out.` });
-    for (const m of a.moves ?? []) why.push({ color: t.working, text: `⇄ moved from ${m.from} to ${m.to}: ${m.reason}` });
-    if (flag) why.push({ color: t.working, text: `⚑ ${flag.message.slice(a.label.length + 2)}` });
-    if (a.state === "failed" && a.error) why.push({ color: t.ansi1, text: a.error });
-    // swarm waits 30 s for an error to clear; Retry starts the agent again now. A failed agent has
-    // already given the script null, so `swarm retry` refuses it and it gets no button.
-    if (a.state === "error") why.push({ color: t.working, text: `error: ${a.statusMsg || "waiting up to 30 s for it to clear"}` });
     // A text result shows its first line; a value (a schema object) shows nothing: raw JSON told nobody anything.
     const message = blocked ? "" : ENDED_ROW.has(a.state) ? (a.resultKind === "text" ? (a.resultPreview ?? "").split("\n")[0] : "") : a.state === "failed" ? "" : a.statusMsg;
-    const word = stateWord(a);
-    const trunk = last ? "   " : "│  ";
-    // The agent's trunk in the same glyphs as "├─", so the column is as wide.
-    const outer = () => h_flex().flex_none().child(div().text_color(under ? CLEAR : t.border).child("│")).child(div().text_color(CLEAR).child("─"));
-    // Helpers fold until clicked, but one that needs a person (blocked, in error, failed) opens them without a
-    // click, unless someone folded them by hand: its asker's row reads as working while it waits.
-    const waiting = [
-      { n: helpers.filter((h) => h.state === "blocked").length, word: "needs you", color: t.blocked },
-      { n: helpers.filter((h) => h.state === "error").length, word: "error", color: t.working },
-      { n: helpers.filter((h) => h.state === "failed").length, word: "failed", color: t.ansi1 },
-    ].filter((w) => w.n > 0);
-    const hand = this.helpersOpen[id]?.[a.index];
-    const shown = hand ?? waiting.length > 0;
     // The run's clock stops with the run: a row the engine never ended (it died) takes the run's end, not now.
     const until = a.endedAt ?? (FINAL.has(s.status) ? s.endedAt : null) ?? Date.now();
-    const line = h_flex()
+    return h_flex()
       .id(`row-${id}-${a.index}`)
       .h(21 * this.k)
       .px(10)
@@ -706,7 +738,7 @@ export default class Companion extends View {
       .items_center()
       .when(blocked, (el) => el.bg(t.blocked + "1f"))
       .when(Boolean(live), (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)).on_click(() => run("terminal.peek", { terminal: this.address(id, a.terminal) })))
-      .child(nested ? outer() : div().flex_none().text_color(t.border).child(last ? "└─" : "├─"))
+      .child(nested ? this.outer(t, under) : div().flex_none().text_color(t.border).child(last ? "└─" : "├─"))
       .child(nested
         ? h_flex().id(`name-${id}-${a.index}`).w(MARK_W + MARK_GAP + labelW).flex_none().gap(MARK_GAP).items_center().tooltip(a.label)
           .child(div().flex_none().text_color(t.border).child(last ? "└─" : "├─"))
@@ -719,17 +751,17 @@ export default class Companion extends View {
       // Hover on "done" says when it finished, as the run's own line does (Fitz, 2026-11-10).
       .child(div().id(`word-${id}-${a.index}`).w(col.word).flex_none().text_color(blocked ? t.blocked : a.state === "failed" ? t.ansi1 : a.state === "working" ? t.foreground : t.dim)
         .when(ENDED_ROW.has(a.state) && Boolean(a.endedAt), (el) => el.tooltip(endedText(a.endedAt)))
-        .child(word))
+        .child(stateWord(a)))
       .child(this.runner(t, a, col.model))
       // The word sits closer to its bars than the row's 10 px gap (Fitz, 2026-11-09).
       .child(h_flex().flex_none().gap(5).items_center().child(this.effort(t, a)).child(this.effortWord(t, a, col.effortWord)))
       .child(this.account(t, a, col.account, s))
-      .when(showTier, (el) => el.child(this.tier(t, a, col.tier, s)))
+      .when(this.plans[id].showTier, (el) => el.child(this.tier(t, a, col.tier, s)))
       // Its own tokens and time, a helper's not included, in columns of their own (D51). Blank until known.
       .child(div().w(col.tokens).flex_none().truncate().text_color(t.dim).child(tokenText(a.tokens)))
       .child(div().w(col.time).flex_none().truncate().text_color(t.dim).child(a.startedAt ? ago(until - (a.firstStartedAt ?? a.startedAt)) : ""))
       // Its helpers fold behind a count with the phases' chevron. Folded, the count says what waits on a person.
-      .when(helpers.length > 0, (el) => el.child(h_flex().id(`helpers-${id}-${a.index}`).flex_none().gap(4).items_center().cursor_pointer()
+      .when(helpers > 0, (el) => el.child(h_flex().id(`helpers-${id}-${a.index}`).flex_none().gap(4).items_center().cursor_pointer()
         .on_click((_e, cx) => {
           cx.stop_propagation();
           // A click back to what they would show by themselves leaves them to do so again.
@@ -739,31 +771,34 @@ export default class Companion extends View {
           this.helpersOpen[id] = open;
           this.redraw();
         })
-        .child(div().flex_none().text_color(t.dim).child(`+${helpers.length} helper${helpers.length === 1 ? "" : "s"}`))
-        .children(shown ? [] : waiting.flatMap((w) => [div().flex_none().text_color(t.dim).child("·"), div().flex_none().text_color(w.color).child(`${w.n} ${w.word}`)]))
+        .child(div().flex_none().text_color(t.dim).child(`+${helpers} helper${helpers === 1 ? "" : "s"}`))
+        .children(shown ? [] : waiting.flatMap((w) => [div().flex_none().text_color(t.dim).child("·"), div().flex_none().text_color(t[w.color]).child(`${w.n} ${w.word}`)]))
         .child(svg(`mods/workspace-chrome/chevron-${shown ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.muted))))
       .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(message ?? ""))
       .when(Boolean(live), (el) => el.child(div().flex_none().text_size(11 * this.k).text_color(blocked ? t.blocked : t.dim).child(`${a.terminal} ▸`)));
-    const extra = why.map((w, i) =>
-      h_flex()
-        .h(19 * this.k)
-        .px(10)
-        .gap(10)
-        .items_center()
-        .when(blocked, (el) => el.bg(t.blocked + "1f"))
-        .child(nested ? outer() : div().flex_none().text_color(t.border).child(trunk))
-        .child(h_flex().flex_1().min_w(0).gap(MARK_GAP).items_center()
-          .when(nested, (el) => el.child(div().flex_none().text_color(t.border).child(trunk)))
-          .child(div().w(MARK_W).flex_none())
-          .child(div().flex_1().min_w(0).truncate().text_color(w.color).child(w.text)))
-        .when(i === 0 && blocked, (el) =>
-          el.child(this.button(t, `answer-${id}-${a.index}`, `Answer in ${a.terminal} ▸`, t.blocked, () => run("terminal.peek", { terminal: this.address(id, a.terminal) })))
-            .child(this.button(t, `skip-${id}-${a.index}`, "Skip", null, (cx) => this.swarm(id, ["skip", bare(id), String(a.index)], null, cx))))
-        .when(i === why.length - 1 && a.state === "error" && !FINAL.has(s.status), (el) =>
-          el.child(this.button(t, `retry-${id}-${a.index}`, "Retry", null, (cx) => this.swarm(id, ["retry", bare(id), String(a.index)], null, cx)))),
-    );
-    const below = shown ? helpers.flatMap((h, i) => this.agentRow(t, id, s, h, i === helpers.length - 1, showTier, { under: last })) : [];
-    return [line, ...extra, ...below];
+  }
+
+  // One thing to say about an agent, under its row, with the buttons that answer it.
+  whyRow(t, id, s, { a, last, under, color, text, first, end }) {
+    const nested = under !== null;
+    const blocked = a.state === "blocked";
+    const trunk = last ? "   " : "│  ";
+    return h_flex()
+      .h(19 * this.k)
+      .px(10)
+      .gap(10)
+      .items_center()
+      .when(blocked, (el) => el.bg(t.blocked + "1f"))
+      .child(nested ? this.outer(t, under) : div().flex_none().text_color(t.border).child(trunk))
+      .child(h_flex().flex_1().min_w(0).gap(MARK_GAP).items_center()
+        .when(nested, (el) => el.child(div().flex_none().text_color(t.border).child(trunk)))
+        .child(div().w(MARK_W).flex_none())
+        .child(div().flex_1().min_w(0).truncate().text_color(t[color]).child(text)))
+      .when(first && blocked, (el) =>
+        el.child(this.button(t, `answer-${id}-${a.index}`, `Answer in ${a.terminal} ▸`, t.blocked, () => run("terminal.peek", { terminal: this.address(id, a.terminal) })))
+          .child(this.button(t, `skip-${id}-${a.index}`, "Skip", null, (cx) => this.swarm(id, ["skip", bare(id), String(a.index)], null, cx))))
+      .when(end && a.state === "error" && !FINAL.has(s.status), (el) =>
+        el.child(this.button(t, `retry-${id}-${a.index}`, "Retry", null, (cx) => this.swarm(id, ["retry", bare(id), String(a.index)], null, cx))));
   }
 
   // A phase is open while any of its agents can still move, and folds to its summary row once all have
@@ -775,45 +810,57 @@ export default class Companion extends View {
     return rows.some((a) => !SETTLED_ROW.has(a.state) || a.state === "failed");
   }
 
-  tree(t, id, s) {
-    const groups = phaseTitles(s);
-    const showTier = s.agents.some((a) => this.tierShown(a, s));
+  // A run's phases and agents, as lines (see lines()).
+  tree(id, s) {
     // Helpers go under the agent that asked for them, not in their phase's list. One whose agent's row was trimmed stands alone.
     const shown = new Set(s.agents.map((a) => a.index));
-    const helpersOf = (a) => s.agents.filter((h) => h.parent === a.index);
+    const helpers = {};
+    for (const h of s.agents) if (shown.has(h.parent)) (helpers[h.parent] ??= []).push(h);
     const out = [];
-    for (const title of groups) {
+    for (const title of phaseTitles(s)) {
       const phase = s.phases.find((p) => p.title === title);
       const rows = s.agents.filter((a) => (a.phase ?? "") === title && !shown.has(a.parent));
-      const done = rows.filter((a) => ENDED_ROW.has(a.state)).length;
-      const failed = rows.filter((a) => a.state === "failed").length;
       // A stopped or failed run leaves phases the engine calls done with agents that never finished.
       const unfinished = FINAL.has(s.status) && rows.some((a) => !ENDED_ROW.has(a.state));
-      const state = unfinished ? "cut" : phase?.state ?? (rows.some((a) => LIVE_ROW.has(a.state)) ? "running" : "done");
       const open = rows.length > 0 && this.phaseIsOpen(id, title, rows);
-      out.push(
-        h_flex()
-          .id(`phase-${id}-${title}`)
-          .h(21 * this.k)
-          .px(10)
-          .gap(8)
-          .items_center()
-          .when(rows.length > 0, (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)).on_click(() => {
-            this.phaseOpen[id] = { ...this.phaseOpen[id], [title]: !open };
-            this.redraw();
-          }))
-          .child(h_flex().flex_none().gap(MARK_GAP).items_center()
-            .child(div().w(MARK_W).flex_none().flex().justify_center().items_center().text_color(state === "done" ? t.done : state === "running" ? t.working : t.dim)
-              // The running phase's ▸ at the marks' size, so it reads beside them (Fitz, 2026-11-09).
-              .child(state === "done" ? this.tick() : state === "running" ? svg("mods/swarm/caret.svg").size(10).flex_none().text_color(t.working) : state === "cut" ? "■" : "○"))
-            .child(div().flex_none().font_semibold().text_color(state === "pending" ? t.dim : t.foreground).child(title || "(no phase)")))
-          .when(rows.length > 0, (el) => el.child(div().flex_none().text_color(t.dim).child(`${done}/${rows.length}`)))
-          .when(failed > 0, (el) => el.child(div().flex_none().text_color(t.dim).child("·")).child(div().flex_none().text_color(t.ansi1).child(`${failed} failed`)))
-          .when(rows.length > 0, (el) => el.child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.muted))),
-      );
-      if (open) rows.forEach((a, i) => out.push(...this.agentRow(t, id, s, a, i === rows.length - 1, showTier, { helpers: helpersOf(a) })));
+      out.push({
+        kind: "phase", title, open, rows: rows.length,
+        state: unfinished ? "cut" : phase?.state ?? (rows.some((a) => LIVE_ROW.has(a.state)) ? "running" : "done"),
+        done: rows.filter((a) => ENDED_ROW.has(a.state)).length,
+        failed: rows.filter((a) => a.state === "failed").length,
+      });
+      if (open) rows.forEach((a, i) => this.agentLines(out, id, s, a, i === rows.length - 1, helpers[a.index] ?? [], null));
     }
     return out;
+  }
+
+  phaseRow(t, id, { title, open, rows, state, done, failed }) {
+    return h_flex()
+      .id(`phase-${id}-${title}`)
+      .h(21 * this.k)
+      .px(10)
+      .gap(8)
+      .items_center()
+      .when(rows > 0, (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)).on_click(() => {
+        this.phaseOpen[id] = { ...this.phaseOpen[id], [title]: !open };
+        this.redraw();
+      }))
+      .child(h_flex().flex_none().gap(MARK_GAP).items_center()
+        .child(div().w(MARK_W).flex_none().flex().justify_center().items_center().text_color(state === "done" ? t.done : state === "running" ? t.working : t.dim)
+          // The running phase's ▸ at the marks' size, so it reads beside them (Fitz, 2026-11-09).
+          .child(state === "done" ? this.tick() : state === "running" ? svg("mods/swarm/caret.svg").size(10).flex_none().text_color(t.working) : state === "cut" ? "■" : "○"))
+        .child(div().flex_none().font_semibold().text_color(state === "pending" ? t.dim : t.foreground).child(title || "(no phase)")))
+      .when(rows > 0, (el) => el.child(div().flex_none().text_color(t.dim).child(`${done}/${rows}`)))
+      .when(failed > 0, (el) => el.child(div().flex_none().text_color(t.dim).child("·")).child(div().flex_none().text_color(t.ansi1).child(`${failed} failed`)))
+      .when(rows > 0, (el) => el.child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.muted)));
+  }
+
+  // Everything a run's header row shows, as text: the row is drawn again when this changes, and each second while
+  // the run's clock moves (ticking()).
+  heading(id) {
+    const s = this.runs[id];
+    return JSON.stringify([s.status, s.name, s.tokens, s.counts, s.priorMs, s.startedAt, s.endedAt, Boolean(s.notice), Boolean(s.request),
+      s.lead && this.place(id, s.lead, this.screen), this.reg[id]?.by, this.busy[id]?.word, this.runOpen(id), this.agentsFolded(id), this.noticeShown(id)]);
   }
 
   // The run's header row. A click anywhere on it, except on its buttons, shows or hides the run's contents.
@@ -882,9 +929,8 @@ export default class Companion extends View {
   // it from View result), then plain prose (the lead's
   // summary, else the script's report(), else swarm's own sentences). No heading, no labels, no accent
   // rail: a soft surface and spacing.
-  result(t, id, s) {
-    const r = this.results[id];
-    const open = Boolean(this.viewing[id]);
+  result(t, id, { status, prose, has, full, more, cut }) {
+    const open = full !== null;
     const card = v_flex()
       .mx(10)
       .my(6)
@@ -894,17 +940,14 @@ export default class Companion extends View {
       .rounded(6)
       .bg(t.surface)
       .child(h_flex().items_center().gap(8)
-        .child(div().flex_1().min_w(0).text_color(t.dim).child(this.statusLine(s, r)))
-        .when(r?.value !== null && r?.value !== undefined, (el) => el.child(this.button(t, `view-${id}`, open ? "JSON ▾" : "JSON ▸", null, () => { this.viewing[id] = !open; this.redraw(); }))))
-      .children(this.prose(id, s, r).map((text) => div().text_color(t.foreground).child(text)));
-    if (!open || r?.value === null || r?.value === undefined) return card;
-    const full = (typeof r.value === "string" ? r.value : JSON.stringify(r.value, null, 2)) ?? "null";
-    const all = full.split("\n");
-    const shown = all.slice(0, FULL_LINES);
+        .child(div().flex_1().min_w(0).text_color(t.dim).child(status))
+        .when(has, (el) => el.child(this.button(t, `view-${id}`, open ? "JSON ▾" : "JSON ▸", null, () => { this.viewing[id] = !open; this.redraw(); }))))
+      .children(prose.map((text) => div().text_color(t.foreground).child(text)));
+    if (!open) return card;
     return card.child(v_flex().mt(2).pt(6).border_t(1).border_color(t.border)
-      .children(shown.map((l) => div().text_color(t.muted).child(l || " ")))
-      .when(all.length > shown.length, (el) => el.child(div().text_color(t.dim).child(`… ${all.length - shown.length} more lines: swarm result ${bare(id)}`)))
-      .when(Boolean(r.cut), (el) => el.child(div().text_color(t.dim).child(`Shortened to fit here; swarm result ${bare(id)} has all of it.`))));
+      .children(full.map((l) => div().text_color(t.muted).child(l || " ")))
+      .when(more > 0, (el) => el.child(div().text_color(t.dim).child(`… ${more} more lines: swarm result ${bare(id)}`)))
+      .when(cut, (el) => el.child(div().text_color(t.dim).child(`Shortened to fit here; swarm result ${bare(id)} has all of it.`))));
   }
 
   // "Done in 39s · 3 agents", "Done in 1m 12s · 5 agents · 1 failed". Only problems that happened are
@@ -943,7 +986,7 @@ export default class Companion extends View {
     return failures.length ? [...parts, failures.join(" ")] : parts;
   }
 
-  notice(t, s) {
+  notice(t, text) {
     return v_flex()
       .mx(10)
       .my(6)
@@ -951,94 +994,171 @@ export default class Companion extends View {
       .py(6)
       .rounded(6)
       .bg(t.surface)
-      .children(s.notice.split("\n").map((l, i) => div().text_color(i === 0 ? t.foreground : t.muted).child(l)));
+      .children(text.split("\n").map((l, i) => div().text_color(i === 0 ? t.foreground : t.muted).child(l)));
   }
 
-  // A run below its header: the launch notice (Diagnostics shows it, even while the run is folded), then, while the
-  // run is open, the agents (right under the header, so opening them shows them at once) and the outcome.
-  // A finished run's agents fold behind Agents ▸/▾; its outcome stays. A folded run with its notice closed
-  // has nothing below its header (null), so it costs only its header.
-  body(t, id, s) {
+  // A run as lines, top to bottom, each a plain value holding all it shows, so a Part is drawn again only when the
+  // text of its lines changes (plan()). Its header row unless it is the top run, whose header the panel draws above
+  // the list; the launch notice (Diagnostics shows it, even while the run is folded); then, while the run is open, the
+  // agents (right under the header, so opening them shows them at once) and the outcome. A finished run's agents
+  // fold behind Agents ▸/▾; its outcome stays. A folded run with its notice closed is its header and the rule under it.
+  lines(id) {
+    const s = this.runs[id];
     const final = FINAL.has(s.status);
     const open = this.runOpen(id);
-    const notice = Boolean(s.notice) && this.noticeShown(id);
-    if (!open && !notice) return null;
+    const out = id === this.newest ? [] : [{ kind: "head", shows: this.heading(id) }];
+    if (s.notice && this.noticeShown(id)) out.push({ kind: "notice", text: s.notice });
+    if (open && !(final && this.agentsFolded(id))) out.push({ kind: "pad" }, ...this.tree(id, s), { kind: "pad" });
+    if (open && final) {
+      const r = this.results[id];
+      const has = r?.value !== null && r?.value !== undefined;
+      const all = has && this.viewing[id] ? ((typeof r.value === "string" ? r.value : JSON.stringify(r.value, null, 2)) ?? "null").split("\n") : null;
+      out.push({ kind: "result", status: this.statusLine(s, r), prose: this.prose(id, s, r), has, full: all && all.slice(0, FULL_LINES), more: all ? Math.max(0, all.length - FULL_LINES) : 0, cut: Boolean(r?.cut) });
+    }
     const lastLog = s.logs.at(-1);
-    return v_flex()
-      .when(notice, (el) => el.child(this.notice(t, s)))
-      .when(open && !(final && this.agentsFolded(id)), (el) => el.child(v_flex().py(4).children(this.tree(t, id, s))))
-      .when(open && final, (el) => el.child(this.result(t, id, s)))
-      .when(open && Boolean(lastLog) && !final, (el) => el.child(h_flex().h(20 * this.k).px(10).gap(MARK_GAP).items_center().text_color(t.dim)
-        .child(div().w(MARK_W).flex_none().child("»")).child(div().flex_1().min_w(0).truncate().child(lastLog.message))));
+    if (open && lastLog && !final) out.push({ kind: "log", text: lastLog.message });
+    out.push({ kind: "rule" });
+    return out;
+  }
+
+  // One line, drawn. A notice and a result wrap their text, so they report the height they were laid out at (tall()),
+  // and the panel gives their Part that height.
+  line(t, id, s, l) {
+    if (l.kind === "head") return div().border_b(1).border_color(t.border).child(this.header(t, id, s, this.reg[id], this.screen));
+    if (l.kind === "phase") return this.phaseRow(t, id, l);
+    if (l.kind === "agent") return this.agentRow(t, id, s, l);
+    if (l.kind === "why") return this.whyRow(t, id, s, l);
+    if (l.kind === "pad") return div().h(4);
+    if (l.kind === "rule") return div().h(1).bg(t.border);
+    if (l.kind === "log") {
+      return h_flex().h(20 * this.k).px(10).gap(MARK_GAP).items_center().text_color(t.dim)
+        .child(div().w(MARK_W).flex_none().child("»")).child(div().flex_1().min_w(0).truncate().child(l.text));
+    }
+    return div().id(`${l.kind}-${id}`).flex_none()
+      .on_size_change((size) => {
+        if (this.measured[`${id} ${l.kind}`] === size.height) return;
+        this.measured[`${id} ${l.kind}`] = size.height;
+        this.redraw({ panel: true });
+      })
+      .child(l.kind === "notice" ? this.notice(t, l.text) : this.result(t, id, l));
+  }
+
+  // A line's height. The list is told each Part's height and lays out only the Parts on screen, so heights are worked
+  // out here: each kind's own, and for a notice or a result the height it was last laid out at, or before that a guess
+  // from its lines of text (inferred: 1.5 of the text size a line), which its first frame on screen corrects.
+  tall(id, l) {
+    const k = this.k;
+    return ({ head: HEADER_H * k + 1, phase: 21 * k, agent: 21 * k, why: 19 * k, pad: 4, rule: 1, log: 20 * k })[l.kind] ?? this.measured[`${id} ${l.kind}`]
+      ?? 28 + 1.5 * this.fontPx * (l.kind === "notice" ? l.text.split("\n").length : 1 + l.prose.length + (l.full?.length ?? 0));
+  }
+
+  // The height of everything the panel shows, for fit(): the top run's header and every Part.
+  height() {
+    if (!this.newest) return 24 + 1.5 * this.fontPx;
+    return HEADER_H * this.k + 1 + this.items.reduce((sum, key) => sum + this.chunks[key].lines.reduce((part, l) => part + this.tall(this.chunks[key].id, l), 0), 0);
   }
 
   // Everything a run's rows ask of the host, read once for a render or a tick of the timer (see ids()): the tab's
-  // runs (all) and those read so far (order), the screen for place(), the theme and the text size. A Card's render
-  // and redraw() use these as last read.
+  // runs (all), the screen for place(), the theme and the text size. A Part's render
+  // and redraw() use these as last read. A new theme or text size has every Part drawn again.
   read() {
     this.all = this.ids();
-    this.order = this.all.filter((id) => this.runs[id]);
-    this.newest = this.order[0];
     this.screen = { panes: panes(), spaces: spaces() };
     this.t = theme();
-    this.themeKey = JSON.stringify(this.t);
-    this.fontPx = settings().font_size ?? DESIGN_PX;
+    const themeKey = JSON.stringify(this.t);
+    const fontPx = settings().font_size ?? DESIGN_PX;
+    if (themeKey !== this.themeKey || fontPx !== this.fontPx) this.drawn = {};
+    this.themeKey = themeKey;
+    this.fontPx = fontPx;
     this.k = this.fontPx / DESIGN_PX;
   }
 
-  // Everything a Card shows, as values compared with ===: the run as last read and its result, a command's word,
-  // what was opened or folded by hand (each replaced, never changed in place, when it changes), who started it
-  // and where its lead is now, the theme and the text size. Its clock is not here: see ticking().
+  // Everything a run's lines are made from, as values compared with ===: the run as last read and its result, a
+  // command's word, what was opened or folded by hand (each replaced, never changed in place, when it changes), who
+  // started it and where its lead is now, the theme and the text size, whether it is the top run, and its columns'
+  // widths (a new object when they are worked out again). Its clock is not here: see ticking().
   look(id) {
     const s = this.runs[id];
-    return [s, this.results[id], this.busy[id], this.opened[id], this.folded[id], this.phaseOpen[id], this.helpersOpen[id],
-      this.viewing[id], this.noticeOpen[id], this.reg[id]?.by, s.lead && this.place(id, s.lead, this.screen), this.themeKey, this.k];
+    return [s, this.results[id], this.busy[id], this.opened[id], this.folded[id], this.phaseOpen[id], this.helpersOpen[id], this.viewing[id],
+      this.noticeOpen[id], this.reg[id]?.by, s.lead && this.place(id, s.lead, this.screen), this.themeKey, this.k, id === this.newest, columns(s, this.fontPx)];
   }
 
-  // In place of cx.notify(), after anything a run shows may have changed (D61): each Card whose look() differs
-  // from the one it last drew is drawn again, and the panel when what it draws itself changed: the order of the runs,
-  // or the top run's look (panelLook()). A live run's clock moves once a second, on the timer (clock): then every
-  // ticking Card, and the panel when the top run ticks. A look at one live run used to draw every live run and the
-  // panel again, which with portal-v2's 145 runs and 7 live ones built about 60,000 elements a second (measured,
-  // 2026-11-10); now it draws that run's Card. panel: draw the panel whatever changed (a command). fetch() makes a
-  // run's Card when it first reads the run; the top run's goes unused while it is the top one (the panel draws that
-  // run, so its header stays put), and a dismissed run keeps its Card, unmounted, for a resume to bring back.
+  // The list's items, from the tab's runs read so far (order; the top one is newest): each run's lines (lines()), made
+  // again only when its look() changed, cut into Parts of PART_LINES. A Part's text (sig) is its lines and what every row of its run shares (the columns'
+  // widths, the tier column, the run's end); it moves with the clock when a line of it shows a time still running.
+  plan() {
+    this.order = this.all.filter((id) => this.runs[id]);
+    this.newest = this.order[0];
+    this.items = [];
+    this.chunks = {};
+    for (const id of this.order) {
+      const look = this.look(id);
+      let plan = this.plans[id];
+      if (!plan || look.some((v, i) => v !== plan.look[i])) {
+        const s = this.runs[id];
+        const final = FINAL.has(s.status);
+        const lines = this.lines(id);
+        plan = this.plans[id] = { look, lines, showTier: s.agents.some((a) => this.tierShown(a, s)), chunks: [] };
+        const shared = JSON.stringify([columns(s, this.fontPx), plan.showTier, final, s.endedAt, s.accountSource]);
+        for (let at = 0; at < lines.length; at += PART_LINES) {
+          const part = lines.slice(at, at + PART_LINES);
+          plan.chunks.push({
+            id, lines: part, sig: shared + JSON.stringify(part),
+            moving: part.some((l) => (l.kind === "head" ? ticking(s) : l.kind === "agent" ? l.a.startedAt && l.a.endedAt == null && ticking(s) : l.kind === "result" && s.endedAt == null)),
+          });
+        }
+      }
+      plan.chunks.forEach((chunk, n) => {
+        this.items.push(`${id} ${n}`);
+        this.chunks[`${id} ${n}`] = chunk;
+      });
+    }
+  }
+
+  // In place of cx.notify(), after anything a run shows may have changed (D61): each Part whose lines differ from
+  // those it last drew is drawn again, and the panel when what it draws itself changed (panelLook()). A live run's
+  // clock moves once a second, on the timer (clock): then every Part with a running time in it, and the panel when
+  // the top run ticks. A look at one live run used to draw every live run and the panel again, which with portal-v2's
+  // 145 runs and 7 live ones built about 60,000 elements a second (measured, 2026-11-10); now it draws the Parts whose
+  // lines moved. panel: draw the panel whatever changed (a command). A Part is made here, the first time its lines
+  // exist, since a render may not make one; a dismissed run and a run that got shorter keep theirs, unmounted.
   redraw({ clock = false, panel = false } = {}) {
-    for (const [id, card] of Object.entries(this.cards)) {
-      const was = this.drawn[id];
-      if ((clock && ticking(this.runs[id])) || !was || this.look(id).some((v, i) => v !== was[i])) this.cx.notify(card);
+    this.plan();
+    for (const key of this.items) {
+      const chunk = this.chunks[key];
+      if (!this.parts[key]) this.parts[key] = this.cx.new(Part, { pane: this, key });
+      else if (this.drawn[key] !== chunk.sig || (clock && chunk.moving)) this.cx.notify(this.parts[key]);
     }
     const look = this.panelLook();
     const was = this.panelDrawn;
-    const top = look[0].split(" ")[0];
-    if (panel || !was || (clock && top && ticking(this.runs[top])) || look.length !== was.length || look.some((v, i) => v !== was[i])) this.cx.notify();
+    if (panel || !was || (clock && this.newest && ticking(this.runs[this.newest])) || look.some((v, i) => v !== was[i])) this.cx.notify();
+    this.fit(this.height(), this.cx);
   }
 
-  // What the panel draws itself: the runs read so far, in order, and the top run, which it draws in full.
+  // What the panel draws itself: the list's items in order, the message when there are none, and the top run's header.
   panelLook() {
-    const order = (this.all ?? []).filter((id) => this.runs[id]);
-    return [order.join(" "), this.all?.length ?? 0, ...(order.length ? this.look(order[0]) : [])];
+    return [this.items.join(" "), this.all.length, this.newest && this.heading(this.newest), this.themeKey, this.fontPx];
   }
 
-  // A run below the top one, as its Card draws it: its header row and what is under it.
-  card(id) {
-    const t = this.t;
-    const s = this.runs[id];
-    this.drawn[id] = this.look(id);
-    const body = this.body(t, id, s);
-    return v_flex().border_b(1).border_color(t.border)
-      .child(div().border_b(1).border_color(t.border).child(this.header(t, id, s, this.reg[id], this.screen)))
-      .when(Boolean(body), (el) => el.child(body));
+  // A Part, as it draws itself: its lines, top to bottom.
+  part(key) {
+    const chunk = this.chunks[key];
+    // A Part whose lines are gone (its run was dismissed or got shorter) is not in the list, and draws nothing.
+    if (!chunk) return div();
+    this.drawn[key] = chunk.sig;
+    return v_flex().size_full().children(chunk.lines.map((l) => this.line(this.t, chunk.id, this.runs[chunk.id], l)));
   }
 
   render() {
     this.read();
+    this.plan();
     this.panelDrawn = this.panelLook();
-    const { t, reg, screen, all, order: ids, fontPx } = this;
+    const { t, all, fontPx, newest: top } = this;
+    // A Part is made by redraw(), which follows every change within a second: until then its lines wait.
+    const items = this.items.filter((key) => this.parts[key]);
+    const heights = items.map((key) => this.chunks[key].lines.reduce((sum, l) => sum + this.tall(this.chunks[key].id, l), 0));
     // The top run's header stays put above the scrolling area; gpui-kit has no sticky positioning, so a
     // later run's header scrolls with its run.
-    const [top, ...rest] = ids;
-    const topBody = top && this.body(t, top, this.runs[top]);
     return v_flex()
       .id("swarm-root")
       .size_full()
@@ -1051,22 +1171,11 @@ export default class Companion extends View {
       .font_family(settings().font_family ?? "JetBrains Mono")
       .text_size(fontPx)
       .text_color(t.foreground)
-      .when(Boolean(top), (el) => el.child(div().flex_none().border_b(1).border_color(t.border).child(this.header(t, top, this.runs[top], reg[top], screen))))
-      .child(
-        v_flex()
-          .id("swarm-scroll")
-          .flex_1()
-          .min_h(0)
-          .overflow_y_scrollbar()
-          .child(
-            v_flex()
-              .id("swarm-content")
-              .flex_none()
-              .on_size_change((size, cx) => this.fit(size.height + (top ? HEADER_H * this.k + 1 : 0), cx))
-              .when(ids.length === 0, (el) => el.child(div().p(12).text_color(t.dim).child(all.length ? "Reading the run…" : "No workflow runs belong to this tab any more.")))
-              .when(Boolean(top), (el) => el.child(v_flex().border_b(1).border_color(t.border).when(Boolean(topBody), (b) => b.child(topBody))))
-              .children(rest.map((id) => this.cards[id])),
-          ),
-      );
+      .when(Boolean(top), (el) => el.child(div().flex_none().border_b(1).border_color(t.border).child(this.header(t, top, this.runs[top], this.reg[top], this.screen))))
+      .when(!top, (el) => el.child(div().p(12).text_color(t.dim).child(all.length ? "Reading the run…" : "No workflow runs belong to this tab any more.")))
+      // Only the Parts on screen are mounted (D61). The list scrolls itself and keeps its place under its id.
+      .when(Boolean(top), (el) => el.child(v_flex().relative().flex_1().min_h(0)
+        .child(v_virtual_list("swarm-content", items.length, heights, (i) => items[i], (range) => items.slice(range.start, range.end).map((key) => this.parts[key])).size_full())
+        .child(Scrollbar.vertical("swarm-content").absolute().inset_0())));
   }
 }

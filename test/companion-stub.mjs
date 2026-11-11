@@ -1,7 +1,8 @@
 // Stands in for the Herdr app's "herdr", "gpui-kit" and "gpui-base" modules when a Companion mod is
 // loaded under node (test/companion-hooks.mjs maps them here). Every herdr call goes to
 // globalThis.herdrStub, which a test fills in. An element records its children, id and click handler,
-// so a test can read the text a mod would draw and press its buttons, and its text size and colour.
+// so a test can read the text a mod would draw and press its buttons, and its text size and colour, and its
+// on_size_change handler (onSize), which a test calls as the app does after a layout.
 
 const h = (name) => (...args) => {
   const fn = globalThis.herdrStub?.[name];
@@ -64,7 +65,7 @@ export function retained(Class, props, cx) {
 
 function element(tag) {
   made.elements++;
-  const node = { tag, kids: [], elementId: null, onClick: null, textSize: null, textColor: null, width: null, tip: null };
+  const node = { tag, kids: [], elementId: null, onClick: null, onSize: null, textSize: null, textColor: null, width: null, tip: null };
   const proxy = new Proxy(node, {
     get(target, key) {
       if (key in target) return target[key];
@@ -74,6 +75,7 @@ function element(tag) {
       if (key === 'when') return (cond, f) => (cond ? f(proxy) : proxy);
       if (key === 'id') return (id) => { target.elementId = id; return proxy; };
       if (key === 'on_click') return (f) => { target.onClick = f; return proxy; };
+      if (key === 'on_size_change') return (f) => { target.onSize = f; return proxy; };
       if (key === 'text_size') return (px) => { target.textSize = px; return proxy; };
       if (key === 'text_color') return (color) => { target.textColor = color; return proxy; };
       if (key === 'w') return (px) => { target.width = px; return proxy; };
@@ -88,6 +90,15 @@ export const image = () => element('image');
 export const svg = () => element('svg');
 export const v_flex = () => element('v_flex');
 export const h_flex = () => element('h_flex');
+// gpui-base's lazy list. The app asks for the items on screen; here every item is asked for each time the tree is
+// read, so texts(), byId() and click() reach all of them. sizes are the heights the list was told.
+export function v_virtual_list(id, count, sizes, _key, render) {
+  const node = { tag: 'list', elementId: id, onClick: null, onSize: null, textSize: null, textColor: null, width: null, tip: null, sizes,
+    get kids() { return render({ start: 0, end: count }); } };
+  const proxy = new Proxy(node, { get: (target, key) => (key in target ? target[key] : typeof key === 'symbol' ? undefined : () => proxy) });
+  return proxy;
+}
+export const Scrollbar = { vertical: () => element('scrollbar') };
 
 // Every string a drawn tree shows, in order.
 export const texts = (node) => (typeof node === 'string' || typeof node === 'number' ? [String(node)] : (node?.kids ?? []).flatMap(texts));

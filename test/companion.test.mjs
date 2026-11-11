@@ -755,7 +755,7 @@ test('companion: a killed run\'s rows and header keep the same time as the clock
 // measured with herdr-app check). Every header and body asked ids() again, and each ids() read the whole registry
 // and called props() once per entry: a render made 2 x runs + 1 registry reads, so a tab of N runs cost O(N^2). A
 // render now reads the registry, props, panes and spaces once and scans the registry once, however many runs the
-// tab has, and an older finished run that is folded draws its header and nothing else. Counted, not timed, so a
+// tab has, and an older finished run that is folded draws its header, the rule under it and nothing else. Counted, not timed, so a
 // loaded test machine cannot fail it; herdr-app's own times for such a tab are in the commit that added this.
 test('companion: one render reads the registry once and scans it once, for 10 runs as for 300', async () => {
   const look = async (n) => {
@@ -786,24 +786,24 @@ test('companion: one render reads the registry once and scans it once, for 10 ru
     assert.equal(Object.keys(pane.runs).length, n);
     for (const k of Object.keys(calls)) calls[k] = 0;
     const root = pane.render();
-    // An older run is its Card (D61): the block is what the Card draws.
+    // An older run is a Part (D61): the block is what the Part draws.
     const older = byId(root, 'swarm-content').kids.find((block) => byId(block, `head-${ids[1]}`));
-    return { calls, entries: Object.keys(base).length, olderBlock: (older.retained ? older.kids[0] : older).kids.length, headers: ids.filter((id) => byId(root, `head-${id}`)).length };
+    return { calls, entries: Object.keys(base).length, olderBlock: older.kids[0].kids.length, headers: ids.filter((id) => byId(root, `head-${id}`)).length };
   };
   for (const n of [10, 300]) {
     const { calls, entries, olderBlock, headers } = await look(n);
     assert.equal(headers, n, `${n} runs: every run is drawn`);
     assert.deepEqual({ shared: calls.shared, props: calls.props, panes: calls.panes, spaces: calls.spaces }, { shared: 1, props: 1, panes: 1, spaces: 1 }, `${n} runs: host reads in one render`);
     assert.equal(calls.tab, entries, `${n} runs: the registry is scanned once`);
-    assert.equal(olderBlock, 1, `${n} runs: a folded finished run is its header only`);
+    assert.equal(olderBlock, 2, `${n} runs: a folded finished run is its header and the rule under it`);
   }
 });
 
 // Fitz, 2026-11-10, on a panel of hundreds of runs: "i dont want it too out of date, and i dont want it to be too short
-// that it still lags". Each run below the top one is a Card (D61), whose description herdr-app keeps until the panel
-// notifies it, and the panel notifies only a Card whose look changed. So after the live run moves, what is built (the
-// panel's render, and the Cards drawn again) is the same for 300 finished runs as for 10; a click on an older run
-// draws that run's Card again and no other. Counted, not timed. On the old panel every render built every run.
+// that it still lags". Each run is drawn in Parts (D61), whose description herdr-app keeps until the panel
+// notifies it, and the panel notifies only a Part whose lines changed. So after the live run moves, what is built (the
+// panel's render, and the Parts drawn again) is the same for 300 finished runs as for 10; a click on an older run
+// draws that run's Part again and no other. Counted, not timed. On the old panel every render built every run.
 test('companion: the work a render does for unchanged finished runs does not grow with them; a run that changes is drawn again', async () => {
   const look = async (n) => {
     const ids = ['wf_live', ...Array.from({ length: n }, (_, i) => `wf_${String(i).padStart(4, '0')}`)];
@@ -822,23 +822,27 @@ test('companion: the work a render does for unchanged finished runs does not gro
     const pane = new Companion();
     pane.init({}, cx);
     await settle();
-    // The first frame: every Card draws itself.
+    // The first frame: every Part draws itself.
     texts(pane.render());
-    const cardRenders = () => Object.values(pane.cards ?? {}).reduce((sum, c) => sum + c.renders, 0);
-    const from = { elements: made.elements, cards: cardRenders() };
+    const cardRenders = (live = true) => Object.entries(pane.parts).reduce((sum, [key, c]) => sum + (live || !key.startsWith('wf_live') ? c.renders : 0), 0);
+    const from = { elements: made.elements, cards: cardRenders(false) };
     // The live run's 3 s look sees it move.
     step = 1;
     cx.tick(3);
     await settle();
     const root = pane.render();
     const shown = texts(root).join('\n');
-    const moved = { elements: made.elements - from.elements, cards: cardRenders() - from.cards };
+    const moved = { elements: made.elements - from.elements, cards: cardRenders(false) - from.cards };
     const headers = ids.filter((id) => byId(root, `head-${id}`)).length;
-    // A click on the oldest run's header row opens it: its Card alone draws again.
-    const clickedFrom = cardRenders();
+    // A click on the oldest run's header row opens it: its Part alone draws again.
+    // The next tick of the clock first, which draws what the live run's look left for it.
+    cx.tick(1);
+    texts(pane.render());
+    const clickedFrom = Object.fromEntries(Object.entries(pane.parts).map(([key, part]) => [key, part.renders]));
     click(pane.render(), `head-${ids.at(-1)}`, cx);
     const opened = texts(pane.render()).join('\n');
-    return { moved, headers, shown, clicked: cardRenders() - clickedFrom, opened };
+    const clicked = [...new Set(Object.entries(pane.parts).filter(([key, part]) => part.renders !== clickedFrom[key]).map(([key]) => key.split(' ')[0]))];
+    return { moved, headers, shown, clicked, opened, last: ids.at(-1) };
   };
   const small = await look(10);
   const big = await look(300);
@@ -846,15 +850,15 @@ test('companion: the work a render does for unchanged finished runs does not gro
   for (const [n, r] of [[10, small], [300, big]]) {
     assert.equal(r.headers, n + 1, `${n} finished runs: every run is drawn`);
     assert.match(r.shown, /step 1/, `${n} finished runs: the live run shows its move`);
-    assert.equal(r.clicked, 1, `${n} finished runs: a click draws its own run's Card again, and no other`);
+    assert.deepEqual(r.clicked, [r.last], `${n} finished runs: a click draws its own run's Parts again, and no other's`);
     assert.match(r.opened, /Done\./, `${n} finished runs: the opened run shows its result`);
   }
-  assert.equal(big.moved.cards, 0, 'no finished run\'s Card is drawn again');
+  assert.equal(big.moved.cards, 0, 'no finished run\'s Part is drawn again');
 });
 
 // Fitz, 2026-11-10: the portal-v2 panel lagged with 145 runs, 7 of them live. Each look at one live run drew every live run
 // and the panel again (measured: about 60,000 elements a second). A look at a live run already on screen now waits for the
-// clock's tick, which draws each live run once a second; nothing else is drawn for it.
+// clock's tick, which draws each live run's Parts that moved or show a running time, once a second; nothing else is drawn for it.
 test('companion: a look at one live run draws nothing at once; the clock draws each live run once a second, and no finished one', async () => {
   const ids = ['wf_live0', 'wf_live1', 'wf_live2', 'wf_done0', 'wf_done1'];
   const reg = Object.fromEntries(ids.map((id, i) => [id, { tab: 't1', startedAt: 1e6 - i, launch: 1e6 - i }]));
@@ -877,8 +881,8 @@ test('companion: a look at one live run draws nothing at once; the clock draws e
   await settle();
   const root = pane.render();
   texts(root);
-  const renders = () => Object.fromEntries(Object.entries(pane.cards).map(([id, c]) => [id, c.renders]));
-  // Drawing the tree the host holds draws each Card that was told to draw again.
+  const renders = () => Object.fromEntries(Object.entries(pane.parts).map(([id, c]) => [id, c.renders]));
+  // Drawing the tree the host holds draws each Part that was told to draw again.
   const drawn = (from) => { texts(root); const now = renders(); return Object.keys(now).filter((id) => now[id] !== from[id]).sort(); };
 
   step = 1;
@@ -886,14 +890,14 @@ test('companion: a look at one live run draws nothing at once; the clock draws e
   let panels = panelDraws;
   pane.fetch('wf_live1', cx);
   await settle();
-  assert.deepEqual(drawn(from), [], 'a look at a live run draws no Card at once');
+  assert.deepEqual(drawn(from), [], 'a look at a live run draws no Part at once');
   assert.equal(panelDraws, panels, 'nor the panel');
 
   from = renders();
   panels = panelDraws;
   cx.tick(1);
   await settle();
-  assert.deepEqual(drawn(from), ['wf_live1', 'wf_live2'], 'the clock draws each live run below the top once, and no finished run');
+  assert.deepEqual(drawn(from), ['wf_live0 0', 'wf_live1 0', 'wf_live2 0'], 'the clock draws each live run\'s Part once, and no finished run\'s');
   assert.ok(panelDraws > panels, 'and the panel, whose top run is live');
   assert.match(texts(root).join('\n'), /step 1/, 'the live run shows its move');
 });
@@ -1080,4 +1084,90 @@ test('companion: a started agent with no account says "native", and nothing when
     click(pane.render(), 'head-r1', cx);
     assert.deepEqual(texts(byId(pane.render(), 'acct-0')).filter(Boolean), want, String(accountSource));
   }
+});
+
+// Fitz, 2026-11-11: "the entire herdr-app gets slow when i open the portal-v2 pane thats running the large swarm". herdr-app
+// lays out and paints every element in the window on every frame, and a spinner makes frames all the time (measured: a
+// full core with portal-v2's 1,644 agents mounted). The rows now go to a lazy list a Part (4 lines) at a time, so the
+// app mounts the Parts on screen; a Part is drawn again only when the text of its lines changes or one shows a running time.
+const bigRun = (over = {}) => {
+  const agents = Array.from({ length: 100 }, (_, index) => ({ index, label: `impl-${index}`, phase: 'Build', state: index === 99 ? 'working' : 'returned', runner: 'claude', runnerKind: 'claude',
+    model: 'claude-opus-5-5', effort: 'high', startedAt: 1, endedAt: index === 99 ? null : 2, terminal: index === 99 ? 't5' : null, tokens: 1000, ...over[index] }));
+  return runStatus({ status: 'running', endedAt: null, counts: { running: 1, done: 99 }, phases: [{ title: 'Build', state: 'running' }], agents });
+};
+test('companion: a big live run is drawn in Parts of 4 lines; the clock draws only the Part with a running time, and a move only its own Part', async () => {
+  let s = bigRun();
+  const { pane, cx, settle } = companionFor({ exec: statusExec(() => s) });
+  await settle();
+  const root = pane.render();
+  const list = byId(root, 'swarm-content');
+  // The top run's header is the panel's own; under it: a pad, the phase row, 100 agents, a pad and the rule.
+  assert.equal(list.kids.length, 26, '104 lines in 26 Parts');
+  assert.ok(list.kids.every((part) => part.retained && part.kids[0].kids.length === 4), 'each Part is a retained view of 4 lines');
+  assert.equal(texts(root).filter((text) => /^impl-\d+$/.test(text)).length, 100, 'every agent is drawn');
+  const renders = () => Object.fromEntries(Object.entries(pane.parts).map(([key, part]) => [key, part.renders]));
+  const drawn = (from) => { texts(root); const now = renders(); return Object.keys(now).filter((key) => now[key] !== from[key]).sort(); };
+
+  // impl-99 is line 101 (a pad, the phase row, then the agents): the last line of Part 25.
+  let from = renders();
+  cx.tick(1);
+  await settle();
+  assert.deepEqual(drawn(from), ['r1 25'], 'the clock draws the one Part whose agent\'s time is running');
+
+  // The same status again is the same object: nothing is planned or drawn for it.
+  const before = pane.runs.r1;
+  from = renders();
+  pane.fetch('r1', cx);
+  await settle();
+  assert.equal(pane.runs.r1, before, 'a look that prints the same text keeps the run as it was');
+  assert.deepEqual(drawn(from), [], 'and draws nothing');
+
+  // impl-10 (line 12, in Part 3) gets more tokens, in the same width; the next look sees it and the tick after draws
+  // it: its Part and the clock's.
+  s = bigRun({ 10: { tokens: 2000 } });
+  from = renders();
+  cx.tick(3);
+  await settle();
+  cx.tick(1);
+  await settle();
+  assert.deepEqual(drawn(from), ['r1 25', 'r1 3'], 'a move draws its own Part, and the clock the running one');
+  assert.match(texts(root).join('\n'), /impl-10\n[^]*?2k/, 'the move shows');
+
+  // A click on a row in a Part still acts: the working agent's row peeks at its terminal.
+  const ran = [];
+  globalThis.herdrStub.run = (name, args) => ran.push([name, args]);
+  click(root, 'row-r1-99', cx);
+  assert.deepEqual(ran, [['terminal.peek', { terminal: 't5' }]]);
+  // Folding the phase leaves its row: the pad, the phase row, the pad and the rule, in one Part.
+  click(root, 'phase-r1-Build', cx);
+  assert.equal(byId(pane.render(), 'swarm-content').kids.length, 1, 'a folded phase is one Part');
+});
+
+// The list is told each Part's height (it lays out only those on screen), and the pane is sized by their sum plus the top
+// run's header. A result's text wraps, so its height is a guess until it is laid out and reports its own.
+test('companion: the list is told each Part\'s height; a result\'s is the height it was laid out at', async () => {
+  const agents = [0, 1, 2].map((index) => ({ index, label: `impl-${index}`, phase: 'Build', state: 'returned', runner: 'claude', runnerKind: 'claude', model: 'claude-opus-5-5', effort: 'high', startedAt: 1, endedAt: 2 }));
+  const { pane, cx, settle } = companionFor({
+    exec: statusExec(() => runStatus({ status: 'failed', phases: [{ title: 'Build', state: 'done' }], agents })),
+    readTextFile: async () => JSON.stringify({ status: 'failed', value: null, error: 'boom', failures: [], usage: { agents: 3 } }),
+  });
+  await settle();
+  // A failed run shows its agents, and a settled phase folds to its row: a pad, the phase row, a pad (4 + 21 + 4 px),
+  // then the result, in one Part; the rule under the run in the next.
+  const sizes = () => byId(pane.render(), 'swarm-content').sizes;
+  assert.equal(sizes().length, 2);
+  assert.ok(sizes()[0] > 29, 'the result\'s height is a guess before it is laid out');
+  assert.equal(sizes()[1], 1, 'the rule');
+  let panelDraws = 0;
+  cx.notify = (entity) => (entity ? entity.invalidate() : panelDraws++);
+  byId(pane.render(), 'result-r1').onSize({ width: 600, height: 77 }, cx);
+  assert.equal(panelDraws, 1, 'a new height draws the panel again');
+  assert.deepEqual(sizes(), [4 + 21 + 4 + 77, 1], 'the result as laid out');
+  // Opened by hand, the phase's 3 agents are 21 px each.
+  click(pane.render(), 'phase-r1-Build', cx);
+  assert.deepEqual(sizes(), [4 + 21 + 2 * 21, 21 + 4 + 77 + 1], 'Parts of 4 lines');
+  assert.equal(pane.height(), 32 + 1 + 4 + 4 * 21 + 4 + 77 + 1, 'the pane is sized by the top run\'s header and every line');
+  panelDraws = 0;
+  byId(pane.render(), 'result-r1').onSize({ width: 600, height: 77 }, cx);
+  assert.equal(panelDraws, 0, 'the same height again draws nothing');
 });
