@@ -594,7 +594,8 @@ export class TranscriptWatch {
       for (const [, id] of text.matchAll(/content=Task id "([^"]+)" finished/g)) this.#taskEnded(id);
     } else if (row.type === 'ERROR_MESSAGE') {
       const reason = text.trim() || 'agy reported an error';
-      if (/exhausted your quota|RESOURCE_EXHAUSTED|quota exceeded/i.test(reason)) this.signal = { kind: 'limit', reason, resetAt: parseResetText(reason) };
+      // Its words for a limit (agy 1.5.5's binary): "You have exhausted your quota on this model.", "Usage limit reached".
+      if (/exhausted your quota|RESOURCE_EXHAUSTED|quota exceeded|usage limit reached/i.test(reason)) this.signal = { kind: 'limit', reason, resetAt: parseResetText(reason) };
       else if (/not logged in|authentication required|sign in again|login expired/i.test(reason)) this.signal = { kind: 'login', reason, resetAt: null };
       else this.apiError = reason;
     }
@@ -623,8 +624,10 @@ export class TranscriptWatch {
         }
       } else if (event.kind === 'terminal' && event.terminal === 'failed') {
         const reason = String(event.reason ?? 'muse ended its turn with an error');
-        if (/usage limit|quota|rate.?limit|payment/i.test(reason)) this.signal = { kind: 'limit', reason, resetAt: parseResetText(reason) };
-        else if (/credential|not (signed|logged) in|sign in|log in|unauthori[sz]ed|\b401\b/i.test(reason)) this.signal = { kind: 'login', reason, resetAt: null };
+        // Its words (muse 1.4.15's binary): "usage limit reached", "rate limited", "... for increased limits, or wait for
+        // usage to reset at ...", and "authentication failed" for a login it no longer takes.
+        if (/usage limit|quota|rate.?limit|payment|wait for usage to reset/i.test(reason)) this.signal = { kind: 'limit', reason, resetAt: parseResetText(reason) };
+        else if (/credential|not (signed|logged) in|sign in|log in|unauthori[sz]ed|\b401\b|authentication failed/i.test(reason)) this.signal = { kind: 'login', reason, resetAt: null };
         else this.apiError = reason;
       }
     } else if (record.payload_type === 'runtime.session' && payload.kind === 'task') {

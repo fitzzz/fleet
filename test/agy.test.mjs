@@ -6,7 +6,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { AGY_AGENT, EFFORTS, PKG_ROOT, SWARM_BIN, buildRunnerArgv, loadConfig, resolveProfile, runnerProvider } from '../src/agents.mjs';
+import { AGY_AGENT, EFFORTS, PKG_ROOT, SWARM_BIN, buildRunnerArgv, loadConfig, ownUsageReset, resolveProfile, runnerProvider } from '../src/agents.mjs';
 import { approveKeys, codexDenyKeys, readPermissionPrompt } from '../src/permissions.mjs';
 import { TranscriptWatch, agyTranscript, readAgyLog } from '../src/progress.mjs';
 
@@ -236,4 +236,28 @@ test('agy permission prompts are read for what they ask and why, approved by 1 a
   assert.equal(readPermissionPrompt(AGY_FILE_PROMPT.replace('3. No, deny access', '3. Maybe'), 'agy'), null);
   assert.equal(readPermissionPrompt(AGY_FILE_PROMPT.replace('esc to cancel', ''), 'agy'), null);
   assert.equal(readPermissionPrompt(AGY_FILE_PROMPT, 'codex'), null);
+});
+
+// `agy -p /usage --output-format json` as it printed on 2026-11-11 (build/usage), nothing used up; then its Gemini 5-hour
+// window used up, as a limit would leave it (that form is not seen).
+const AGY_USAGE = {"conversation_id":"","status":"SUCCESS","response":"Gemini Models\tWeekly Limit Remaining\t88%\t2026-11-17T21:09:18Z\nGemini Models\tFive Hour Limit Remaining\t72%\t2026-11-11T17:43:14Z\nClaude and GPT models\tWeekly Limit Remaining\t100%\t2026-11-18T15:22:31Z\nClaude and GPT models\tFive Hour Limit Remaining\t100%\t2026-11-11T20:22:31Z\n","duration_seconds":0,"num_turns":0,"usage":{"input_tokens":0,"output_tokens":0,"thinking_tokens":0,"cache_read_tokens":0,"total_tokens":0},"command":{"name":"usage","data":{"description":"Within each group, models share a weekly limit and a 5-hour limit. Quota is consumed proportionally to the cost of the tokens. Thus, limits will last longer with shorter tasks or using more cost-effective models. The 5-hour limit smooths out aggregate demand to fairly distribute global capacity across all users, while your weekly limit is tied directly to your individual tier.","groups":[{"name":"Gemini Models","description":"Models within this group: Gemini Flash, Gemini Pro","buckets":[{"id":"gemini-weekly","name":"Weekly Limit Remaining","description":"You have used some of your weekly limit, it will fully refresh in 6 days, 5 hours.","window":"weekly","remaining_fraction":0.8820449709892273,"reset_time":"2026-11-17T21:09:18Z"},{"id":"gemini-5h","name":"Five Hour Limit Remaining","description":"You have used some of your 5-hour limit, it will fully refresh in 2 hours, 20 minutes.","window":"5h","remaining_fraction":0.7217594385147095,"reset_time":"2026-11-11T17:43:14Z"}]},{"name":"Claude and GPT models","description":"Models within this group: Claude Opus, Claude Sonnet, GPT-OSS","buckets":[{"id":"3p-weekly","name":"Weekly Limit Remaining","window":"weekly","remaining_fraction":1,"reset_time":"2026-11-18T15:22:31Z"},{"id":"3p-5h","name":"Five Hour Limit Remaining","window":"5h","remaining_fraction":1,"reset_time":"2026-11-11T20:22:31Z"}]}]}}};
+
+test('agy usage: the real output parses; only a used-up window of the model\'s own group gives a reset', () => {
+  assert.equal(ownUsageReset('agy', AGY_USAGE, 'gemini-3.8-flash-low'), null);
+  const used = structuredClone(AGY_USAGE);
+  used.command.data.groups[0].buckets[1].remaining_fraction = 0;
+  assert.equal(ownUsageReset('agy', used, 'gemini-3.8-flash-low'), Date.parse('2026-11-11T17:43:14Z'));
+  assert.equal(ownUsageReset('agy', used, 'claude-opus-5.5-medium'), null);
+  assert.equal(ownUsageReset('agy', { status: 'ERROR' }, 'gemini-3.8-flash-low'), null);
+});
+
+test('agy limit words: each of its binary\'s is a limit, its busy servers an API error, its login one a login', () => {
+  // agy 1.5.5's strings; the rows around them are its transcript's ERROR_MESSAGE, whose form at a limit is not seen live.
+  for (const words of ['You have exhausted your quota on this model.', 'Usage limit reached']) {
+    assert.equal(watchOf([row(1, 'ERROR_MESSAGE', { content: words })]).watch.signal.kind, 'limit', words);
+  }
+  const busy = watchOf([row(1, 'ERROR_MESSAGE', { content: 'Our servers are experiencing high traffic right now, please try again in a minute.' })]).watch;
+  assert.equal(busy.signal, null);
+  assert.match(busy.apiError, /high traffic/);
+  assert.equal(watchOf([row(1, 'ERROR_MESSAGE', { content: 'You are not logged into Antigravity.' })]).watch.signal.kind, 'login');
 });

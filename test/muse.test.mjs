@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { EFFORTS, buildRunnerArgv, framePrompt, loadConfig, resolveProfile, runnerProvider } from '../src/agents.mjs';
+import { EFFORTS, buildRunnerArgv, framePrompt, loadConfig, ownUsageReset, resolveProfile, runnerProvider } from '../src/agents.mjs';
 import { approveKeys, codexDenyKeys, readPermissionPrompt } from '../src/permissions.mjs';
 import { TranscriptWatch, findMuseSession } from '../src/progress.mjs';
 
@@ -156,4 +156,30 @@ test('a muse approval prompt is read once its keys are live, approved by y and r
   // A long command's middle rows are left out on the screen; what shows is kept, the note is not.
   const long = MUSE_PROMPT.replace('  $ curl -sI https://example.com | head -1', '  $ echo one\n    echo two\n  … 5 command rows omitted\n    echo eight');
   assert.equal(readPermissionPrompt(long, 'muse').command, 'echo one\necho two\necho eight');
+});
+
+// `muse usage --json` as it printed on 2026-11-11 (build/usage), nothing used up.
+const MUSE_USAGE = {"allowance":{"asOfMs":1794410552123,"source":"mint","tier":"Muse Code Power Usage","weekly":{"resetsAtMs":1794787200000,"usedPercent":14},"window":{"resetsAtMs":1794418994000,"usedPercent":28}},"hint":null,"reason":null,"schemaVersion":1};
+
+test('muse usage: the real output parses; a window at 99% or more gives its reset', () => {
+  assert.equal(ownUsageReset('muse', MUSE_USAGE, 'muse-ember-1.0'), null);
+  const used = structuredClone(MUSE_USAGE);
+  used.allowance.window.usedPercent = 100;
+  assert.equal(ownUsageReset('muse', used, 'muse-ember-1.0'), 1794418994000);
+  used.allowance.weekly.usedPercent = 99;
+  assert.equal(ownUsageReset('muse', used, 'muse-ember-1.0'), 1794787200000);
+});
+
+test('muse limit words: each of its binary\'s is a limit or a login, in a failed turn as muse records one', () => {
+  // The record is a failed turn as muse wrote one live (failure_retryable, reason); the reasons hold muse 1.4.15's
+  // words, the text around the last one made up, since a real one at a limit is not seen.
+  const failed = (reason) => watchOf([run({ failure_retryable: false, kind: 'terminal', reason, terminal: 'failed', turn_duration_ms: 874 })]).watch;
+  for (const reason of ['model failed: usage limit reached', 'model failed: rate limited', 'Upgrade with /upgrade (Muse Code Power Usage) for increased limits, or wait for usage to reset at 3:00 PM']) {
+    assert.equal(failed(reason).signal?.kind, 'limit', reason);
+  }
+  assert.equal(failed('model failed: authentication failed').signal?.kind, 'login');
+  assert.equal(failed('missing meta credentials: run `muse login` or set META_API_KEY').signal?.kind, 'login');
+  // Seen live (D73): an unknown model and no network are API errors.
+  assert.match(failed('model `muse-bogus-1.0` does not exist or you lack access [request_id=85072bdd]').apiError, /does not exist/);
+  assert.match(failed('network connection could not be opened within 15 seconds (after 4 provider attempts)').apiError, /network/);
 });

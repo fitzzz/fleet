@@ -304,6 +304,25 @@ export function loadConfig(path = configPath()) {
   };
 }
 
+// When a used-up window of a vendor's own usage resets (ms), or null. muse (D71): `muse usage --json` has one allowance
+// for every model, a weekly window and a shorter one, each with resetsAtMs and usedPercent. agy (D70): its buckets,
+// Gemini's ("gemini-") apart from the Claude and GPT models' ("3p-"), each with remaining_fraction and reset_time. Both
+// shapes as saved on 2026-11-11; their form at a limit is not seen.
+export function ownUsageReset(provider, doc, model) {
+  if (provider === 'muse') {
+    const windows = [doc?.allowance?.weekly, doc?.allowance?.window].filter(Boolean);
+    const resets = windows.filter((w) => w.usedPercent >= 99).map((w) => w.resetsAtMs).filter(Number.isFinite);
+    return resets.length ? Math.max(...resets) : null;
+  }
+  const groups = doc?.command?.data?.groups;
+  if (!Array.isArray(groups)) return null;
+  const family = /^gemini-/.test(model ?? '') ? 'gemini-' : '3p-';
+  const resets = groups.flatMap((g) => g.buckets ?? [])
+    .filter((b) => String(b.id).startsWith(family) && b.remaining_fraction < 0.01)
+    .map((b) => Date.parse(b.reset_time)).filter(Number.isFinite);
+  return resets.length ? Math.max(...resets) : null;
+}
+
 const runnerKind = (name, def) => def.kind ?? name;
 
 // Whose transcript format this runner writes, and so whose accounts it can run on. A custom
@@ -1876,20 +1895,7 @@ export class Fleet {
       this.hooks.log(`[${rec.row.label}] could not read ${rec.provider}'s usage for its reset`);
       return null;
     }
-    // muse (D71): `muse usage --json` has one allowance for every model, a weekly window and a shorter one, each with
-    // resetsAtMs and usedPercent (measured; its form at the limit is not).
-    if (rec.provider === 'muse') {
-      const windows = [doc?.allowance?.weekly, doc?.allowance?.window].filter(Boolean);
-      const resets = windows.filter((w) => w.usedPercent >= 99).map((w) => w.resetsAtMs).filter(Number.isFinite);
-      return resets.length ? Math.max(...resets) : null;
-    }
-    const groups = doc?.command?.data?.groups;
-    if (!Array.isArray(groups)) return null;
-    const family = /^gemini-/.test(rec.watch?.model ?? rec.row.ranModel ?? rec.resolved.model ?? '') ? 'gemini-' : '3p-';
-    const resets = groups.flatMap((g) => g.buckets ?? [])
-      .filter((b) => String(b.id).startsWith(family) && b.remaining_fraction < 0.01)
-      .map((b) => Date.parse(b.reset_time)).filter(Number.isFinite);
-    return resets.length ? Math.max(...resets) : null;
+    return ownUsageReset(rec.provider, doc, rec.watch?.model ?? rec.row.ranModel ?? rec.resolved.model);
   }
 
   // Its start ended with an error before the agent did anything: in required mode, agent-accounts
