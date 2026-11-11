@@ -571,6 +571,8 @@ export class TranscriptWatch {
       this.#agyCalls = [];
     } else if (row.type === 'PLANNER_RESPONSE') {
       this.apiError = null;
+      // A reply after busy servers: agy got through by itself.
+      if (this.signal?.kind === 'busy') this.signal = null;
       const { input_tokens: input = 0, cache_read_tokens: read = 0, output_tokens: output } = row;
       if (typeof output === 'number') {
         this.#messageTokens.set(row.step_index, output);
@@ -597,6 +599,9 @@ export class TranscriptWatch {
       // Its words for a limit (agy 1.5.5's binary): "You have exhausted your quota on this model.", "Usage limit reached".
       if (/exhausted your quota|RESOURCE_EXHAUSTED|quota exceeded|usage limit reached/i.test(reason)) this.signal = { kind: 'limit', reason, resetAt: parseResetText(reason) };
       else if (/not logged in|authentication required|sign in again|login expired/i.test(reason)) this.signal = { kind: 'login', reason, resetAt: null };
+      // "Our servers are experiencing high traffic right now, please try again in a minute." (agy 1.5.5's binary): the
+      // agent waits a minute and carries on, as Fitz decided (D76).
+      else if (/experiencing high traffic|try again in a minute/i.test(reason)) this.signal = { kind: 'busy', reason, resetAt: null };
       else this.apiError = reason;
     }
   }

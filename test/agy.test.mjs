@@ -251,13 +251,17 @@ test('agy usage: the real output parses; only a used-up window of the model\'s o
   assert.equal(ownUsageReset('agy', { status: 'ERROR' }, 'gemini-3.8-flash-low'), null);
 });
 
-test('agy limit words: each of its binary\'s is a limit, its busy servers an API error, its login one a login', () => {
+test('agy limit words: each of its binary\'s is a limit, its busy servers a wait, its login one a login', () => {
   // agy 1.5.5's strings; the rows around them are its transcript's ERROR_MESSAGE, whose form at a limit is not seen live.
   for (const words of ['You have exhausted your quota on this model.', 'Usage limit reached']) {
     assert.equal(watchOf([row(1, 'ERROR_MESSAGE', { content: words })]).watch.signal.kind, 'limit', words);
   }
-  const busy = watchOf([row(1, 'ERROR_MESSAGE', { content: 'Our servers are experiencing high traffic right now, please try again in a minute.' })]).watch;
+  // Busy servers are a wait and then carry on (D76), not an API error; a reply after them means agy got through.
+  const words = 'Our servers are experiencing high traffic right now, please try again in a minute.';
+  const { watch: busy, add } = watchOf([row(1, 'ERROR_MESSAGE', { content: words })]);
+  assert.deepEqual(busy.signal, { kind: 'busy', reason: words, resetAt: null });
+  assert.equal(busy.apiError, null);
+  add(row(2, 'PLANNER_RESPONSE', { input_tokens: 10, output_tokens: 5, content: 'ok' }));
   assert.equal(busy.signal, null);
-  assert.match(busy.apiError, /high traffic/);
   assert.equal(watchOf([row(1, 'ERROR_MESSAGE', { content: 'You are not logged into Antigravity.' })]).watch.signal.kind, 'login');
 });

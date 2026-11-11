@@ -259,7 +259,7 @@ const BUILTIN_CONFIG = {
   // permissionWaitMs: how long a permission prompt waits for the lead's swarm approve or deny before swarm refuses it (D56).
   // backgroundGraceMs: once the background commands an idle agent waits on have all ended, how long Claude Code has to
   // start its own new turn before swarm takes the turn end as one without a return (D59).
-  recovery: { throttleSleepMs: 45000, errorGraceMs: 30000, limitMarginMs: 30000, listLimitMs: CONTROL_LIMIT_MS, listMemoMs: 30000, helperStartMs: 500, helperWaitMs: 30000, rolloutFlagMs: 120000, summaryWaitMs: 600000, permissionWaitMs: 300000, backgroundGraceMs: 10000 },
+  recovery: { throttleSleepMs: 45000, busyWaitMs: 60000, errorGraceMs: 30000, limitMarginMs: 30000, listLimitMs: CONTROL_LIMIT_MS, listMemoMs: 30000, helperStartMs: 500, helperWaitMs: 30000, rolloutFlagMs: 120000, summaryWaitMs: 600000, permissionWaitMs: 300000, backgroundGraceMs: 10000 },
   // How many agent() calls, and how many helpers, one run may start. Tests shrink these; nothing else should need to.
   limits: { calls: MAX_CALLS, helpers: MAX_HELPERS },
   transcripts: {},
@@ -647,6 +647,10 @@ const EXIT_PROMPT = 'Your terminal closed before you delivered your result. Cont
 const MOVED_PROMPT = 'Your session moved to another account because of a usage limit. Continue where you left off, and deliver your result with the same command.';
 // On the pool there is no other account to move to: the same one carries on once the pool can serve it (D66).
 const POOL_PROMPT = 'Your session stopped at a usage limit and waited for it to reset. Continue where you left off, and deliver your result with the same command.';
+// agy's servers said they were busy and to try again in a minute (D76).
+const BUSY_PROMPT = 'Your session stopped because the servers were busy, and waited a minute. Continue where you left off, and deliver your result with the same command.';
+// Busy servers in a row, with no reply between, that an agent waits out before it fails with their words (D76).
+const BUSY_WAITS = 5;
 
 // Why agent() gave up, in the words of the attempts' reasons.
 function abandonedMessage(reasons, { stallMs, toolStallMs }, lastError) {
@@ -964,7 +968,7 @@ export class Fleet {
       stallMs: opts.stallMs ?? this.run.stallMs ?? DEFAULT_STALL_MS,
       toolStallMs: opts.toolStallMs ?? this.run.toolStallMs ?? DEFAULT_TOOL_STALL_MS,
       // left: the accounts this attempt has left, each with why its launch ended early, or null for a limit.
-      restarts: 0, reasons: [], throttled: false, left: new Map(), accountId: null, sessionId: null, conversation: null, refusal: null,
+      restarts: 0, reasons: [], throttled: false, busyWaits: 0, left: new Map(), accountId: null, sessionId: null, conversation: null, refusal: null,
       watch: null, located: false, locating: null, grew: false, resumed: false, lastProgress: 0, lastGrowth: 0, lastPoll: 0, pollEvery: 0, pollTimer: null,
       errorTimer: null, blockedTold: false, wake: null, listing: null,
       // A permission prompt on its screen that swarm recognised (D56), its timer, and whether swarm is answering it now.
@@ -1812,6 +1816,7 @@ export class Fleet {
     if (rec.closing || this.stopping) return;
     const returned = this.#readResult(rec);
     if (returned) return this.#finishReturned(rec, returned);
+    if (signal.kind === 'busy') return this.#serversBusy(rec, signal);
     return this.#close(rec, async () => {
       const from = rec.accountId;
       const login = signal.kind === 'login';
@@ -1831,6 +1836,23 @@ export class Fleet {
       if (await this.#endForRestart(rec, { confirm: true })) return;
       const sameLogin = pooled || !ACCOUNT_VENDORS.includes(rec.provider);
       await this.#openTerminal(rec, { resumePrompt: sameLogin ? POOL_PROMPT : MOVED_PROMPT, moved: { from, reason: signal.reason } });
+    });
+  }
+
+  // The vendor's servers are busy and say to try again in a minute (agy, D76): the agent waits that long and carries
+  // on its conversation, or starts again if it had none. Not a limit: the login is not marked used up, and the wait
+  // is not one of its restarts. A reply since its last wait starts the count again; the sixth wait in a row without
+  // one fails the agent with the servers' words.
+  #serversBusy(rec, signal) {
+    if (rec.watch?.outputTokens) rec.busyWaits = 0;
+    rec.busyWaits = (rec.busyWaits ?? 0) + 1;
+    if (rec.busyWaits > BUSY_WAITS) return this.#close(rec, () => this.#endFailed(rec, `${signal.reason} (still busy after ${BUSY_WAITS} waits in a row)`));
+    return this.#close(rec, async () => {
+      const ms = this.config.recovery.busyWaitMs;
+      this.hooks.log(`[${rec.row.label}] servers busy: ${signal.reason} Waiting ${Math.round(ms / 1000)}s, then carrying on (wait ${rec.busyWaits} of ${BUSY_WAITS} in a row)`);
+      if ((await this.#endForRestart(rec)) || this.stopping) return;
+      this.#update(rec, { state: 'starting', statusMsg: 'servers busy; waiting to retry', terminal: null, blockedKind: null });
+      if (await this.#pause(rec, ms)) await this.#openTerminal(rec, { resumePrompt: BUSY_PROMPT });
     });
   }
 

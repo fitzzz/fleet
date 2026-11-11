@@ -118,6 +118,36 @@ test('agy: an error row fails the agent with its words, and swarm status says th
   assert.equal(row.split(words).length - 1, 1, out);
 });
 
+// agy 1.5.5's own words for busy servers (its binary); Fitz decided they wait a minute and carry on (D76).
+const BUSY = 'Our servers are experiencing high traffic right now, please try again in a minute.';
+
+test('agy: busy servers wait a minute and the agent carries on its conversation, not failed and not a limit', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const steps = { fresh: [{ status: 'idle' }, { status: 'working' }, { say: 'start', tokens: 40 }, { apiError: 'busy', text: BUSY }, { status: 'done' }], resume: returns('carried on') };
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(steps))}, { profile: 'ag', label: 'busy' });`);
+  const { result, state } = await finished(launched);
+  assert.equal(result.value, 'carried on');
+  assert.equal(state.agents[0].state, 'done');
+  const logs = state.logs.map((l) => l.message);
+  assert.ok(logs.includes(`[busy] servers busy: ${BUSY} Waiting 0s, then carrying on (wait 1 of 5 in a row)`), JSON.stringify(logs));
+  assert.ok(!logs.some((m) => m.startsWith('[busy]') && /usage limit|login rejected|failed/.test(m)), JSON.stringify(logs));
+  const [, second] = starts(p);
+  assert.ok(second.argv.includes('--conversation'));
+  assert.match(second.argv.at(-1), /^Your session stopped because the servers were busy, and waited a minute\./);
+});
+
+test('agy: servers busy six times in a row fail the agent with their words; the five before are waited out', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const busy = [{ status: 'idle' }, { status: 'working' }, { apiError: 'busy', text: BUSY }, { status: 'done' }];
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor({ fresh: busy, resume: busy }))}, { profile: 'ag', label: 'jammed' });`);
+  const { result, state } = await finished(launched);
+  assert.equal(result.value, null);
+  assert.equal(state.agents[0].state, 'failed');
+  assert.equal(state.agents[0].error, `${BUSY} (still busy after 5 waits in a row)`);
+  assert.equal(state.logs.filter((l) => l.message.startsWith('[jammed] servers busy:')).length, 5);
+  assert.equal(starts(p).length, 6);
+});
+
 test('agy: accounts are refused at the call, since agy runs on its own login', TIMEOUT, async () => {
   const p = project({ vendors: true });
   const launched = await launch(p, `${META()}return await agent('x', { profile: 'ag', accounts: ['a1'] });`);
