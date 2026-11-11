@@ -235,6 +235,56 @@ class Card extends View {
   }
 }
 
+// An agent's row and the lines under it (its reason, moves and flag, and its helpers while they are shown), as a
+// retained view of its own (D61). A live run's clock used to draw all its rows again each second: portal-v2's r5-release,
+// 210 agents with about 100 rows open, built some 2,500 elements a second, and one render took over 50 ms in herdr-app
+// 0.1.15's own engine, which interrupts it (measured, 2026-11-11). Now a row is drawn again only when what it shows
+// changed (rowLook()) or its own clock moves; its run's render mounts it as it last drew itself.
+class Row extends View {
+  init(props) {
+    this.pane = props.pane;
+    this.id = props.id;
+    this.index = props.index;
+  }
+
+  render() {
+    return this.pane.row(this.id, this.index);
+  }
+}
+
+// A run's rows, worked out once per run as read: its phases' rows in order, and each agent's place (whether it is the
+// last of its phase, its helpers), the latest flag about it, and its part of rowLook() as one string.
+const rowSpecs = new WeakMap();
+function specsOf(s) {
+  const known = rowSpecs.get(s);
+  if (known) return known;
+  const flags = {};
+  for (const l of s.logs) {
+    const at = l.message.indexOf(": flagged:");
+    if (at > 0) flags[l.message.slice(0, at)] = l;
+  }
+  const helpers = {};
+  for (const h of s.agents) if (h.parent != null) (helpers[h.parent] ??= []).push(h);
+  // Helpers go under the agent that asked for them, not in their phase's list. One whose agent's row was trimmed stands alone.
+  const shown = new Set(s.agents.map((a) => a.index));
+  const byIndex = new Map();
+  const groups = phaseTitles(s).map((title) => {
+    const rows = s.agents.filter((a) => (a.phase ?? "") === title && !shown.has(a.parent));
+    rows.forEach((a, i) => {
+      const spec = { a, last: i === rows.length - 1, helpers: helpers[a.index] ?? [] };
+      spec.key = JSON.stringify([a, spec.helpers, spec.last, flags[a.label]?.message, ...spec.helpers.map((h) => flags[h.label]?.message)]);
+      byIndex.set(a.index, spec);
+    });
+    return { title, rows };
+  });
+  const specs = { flags, groups, byIndex, showTier: s.agents.some((a) => tierText(a, s) !== null) };
+  rowSpecs.set(s, specs);
+  return specs;
+}
+
+// A row's own clock moves while its agent has started and not ended, and its run has not stopped it (agentRow()'s until).
+const rowTicking = (a, s) => Boolean(a.startedAt) && a.endedAt == null && (!FINAL.has(s.status) || s.endedAt == null);
+
 export default class Companion extends View {
   init(_props, cx) {
     // The panel's own context, kept for redraw(): it creates and notifies the Cards from tasks and handlers alike.
@@ -242,6 +292,9 @@ export default class Companion extends View {
     // The Card of each run that has one, and the look() each Card last drew.
     this.cards = {};
     this.drawn = {};
+    // The Row of each agent of an open run, per run, and the rowLook() each last drew: { [id]: { [index]: ... } }.
+    this.rows = {};
+    this.rowDrawn = {};
     // The registry's launch (swarm-bar's copy of the engine's startedAt) as each run's latest look began.
     this.launchRead = {};
     // Finished runs whose result.json could not be read (not one that is missing): read again on the next look.
@@ -615,10 +668,6 @@ export default class Companion extends View {
     return g.text_color(t.dim).child("·");
   }
 
-  tierShown(a, s) {
-    return tierText(a, s) !== null;
-  }
-
   tier(t, a, w, s) {
     const text = tierText(a, s);
     if (text === null) return div().w(w).flex_none();
@@ -672,7 +721,7 @@ export default class Companion extends View {
     const labelW = col.label;
     const live = LIVE_ROW.has(a.state) && a.terminal && !FINAL.has(s.status);
     const blocked = a.state === "blocked";
-    const flag = s.logs.filter((l) => l.message.startsWith(`${a.label}: flagged:`)).at(-1);
+    const flag = specsOf(s).flags[a.label];
     const why = [];
     if (blocked) why.push({ color: t.blocked, text: `${a.blockedKind ?? "waiting"}: ${a.statusMsg || "see its terminal"}. It waits for you; nothing times it out.` });
     for (const m of a.moves ?? []) why.push({ color: t.working, text: `⇄ moved from ${m.from} to ${m.to}: ${m.reason}` });
@@ -776,15 +825,10 @@ export default class Companion extends View {
   }
 
   tree(t, id, s) {
-    const groups = phaseTitles(s);
-    const showTier = s.agents.some((a) => this.tierShown(a, s));
-    // Helpers go under the agent that asked for them, not in their phase's list. One whose agent's row was trimmed stands alone.
-    const shown = new Set(s.agents.map((a) => a.index));
-    const helpersOf = (a) => s.agents.filter((h) => h.parent === a.index);
+    const { groups, byIndex, showTier } = specsOf(s);
     const out = [];
-    for (const title of groups) {
+    for (const { title, rows } of groups) {
       const phase = s.phases.find((p) => p.title === title);
-      const rows = s.agents.filter((a) => (a.phase ?? "") === title && !shown.has(a.parent));
       const done = rows.filter((a) => ENDED_ROW.has(a.state)).length;
       const failed = rows.filter((a) => a.state === "failed").length;
       // A stopped or failed run leaves phases the engine calls done with agents that never finished.
@@ -811,7 +855,13 @@ export default class Companion extends View {
           .when(failed > 0, (el) => el.child(div().flex_none().text_color(t.dim).child("·")).child(div().flex_none().text_color(t.ansi1).child(`${failed} failed`)))
           .when(rows.length > 0, (el) => el.child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.muted))),
       );
-      if (open) rows.forEach((a, i) => out.push(...this.agentRow(t, id, s, a, i === rows.length - 1, showTier, { helpers: helpersOf(a) })));
+      // Each row as its Row last drew it; one redraw() has not made a Row for yet is drawn in place.
+      if (open) {
+        for (const a of rows) {
+          const spec = byIndex.get(a.index);
+          out.push(this.rows[id]?.[a.index] ?? v_flex().children(this.agentRow(t, id, s, a, spec.last, showTier, { helpers: spec.helpers })));
+        }
+      }
     }
     return out;
   }
@@ -1004,6 +1054,7 @@ export default class Companion extends View {
   // run's Card when it first reads the run; the top run's goes unused while it is the top one (the panel draws that
   // run, so its header stays put), and a dismissed run keeps its Card, unmounted, for a resume to bring back.
   redraw({ clock = false, panel = false } = {}) {
+    this.redrawRows(clock);
     for (const [id, card] of Object.entries(this.cards)) {
       const was = this.drawn[id];
       if ((clock && ticking(this.runs[id])) || !was || this.look(id).some((v, i) => v !== was[i])) this.cx.notify(card);
@@ -1012,6 +1063,43 @@ export default class Companion extends View {
     const was = this.panelDrawn;
     const top = look[0].split(" ")[0];
     if (panel || !was || (clock && top && ticking(this.runs[top])) || look.length !== was.length || look.some((v, i) => v !== was[i])) this.cx.notify();
+  }
+
+  // Everything a Row shows, as values compared with ===: the agent, its helpers and place and flags (specsOf()), its
+  // helpers shown or folded by hand, the run's columns, end and route, the theme and the text size.
+  rowLook(id, s, spec) {
+    const col = columns(s, this.fontPx);
+    col.key ??= JSON.stringify(col);
+    return [spec.key, this.helpersOpen[id]?.[spec.a.index], col.key, s.status, s.endedAt, s.accountSource, specsOf(s).showTier, this.themeKey, this.k];
+  }
+
+  // An agent's row, as its Row draws it. An agent gone from the run (a resume that trimmed it) draws nothing.
+  row(id, index) {
+    const s = this.runs[id];
+    const spec = s && specsOf(s).byIndex.get(index);
+    this.rowDrawn[id] ??= {};
+    if (!spec) {
+      this.rowDrawn[id][index] = null;
+      return div();
+    }
+    this.rowDrawn[id][index] = this.rowLook(id, s, spec);
+    return v_flex().children(this.agentRow(this.t, id, s, spec.a, spec.last, specsOf(s).showTier, { helpers: spec.helpers }));
+  }
+
+  // The Rows of each run whose agents show: made for the agents that have none yet (their first mount draws them),
+  // and the ones drawn before notified when their look changed, or on the clock when their own clock moves.
+  redrawRows(clock) {
+    for (const [id, s] of Object.entries(this.runs)) {
+      if (!this.runOpen(id) || (FINAL.has(s.status) && this.agentsFolded(id))) continue;
+      const views = (this.rows[id] ??= {});
+      const drawn = this.rowDrawn[id] ?? {};
+      for (const [index, spec] of specsOf(s).byIndex) {
+        if (!views[index]) views[index] = this.cx.new(Row, { pane: this, id, index });
+        const was = drawn[index];
+        if (was === undefined) continue;
+        if (was === null || (clock && rowTicking(spec.a, s)) || this.rowLook(id, s, spec).some((v, i) => v !== was[i])) this.cx.notify(views[index]);
+      }
+    }
   }
 
   // What the panel draws itself: the runs read so far, in order, and the top run, which it draws in full.

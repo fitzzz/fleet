@@ -898,6 +898,38 @@ test('companion: a look at one live run draws nothing at once; the clock draws e
   assert.match(texts(root).join('\n'), /step 1/, 'the live run shows its move');
 });
 
+// Fitz, 2026-11-11, of portal-v2's r5-release (210 agents): "extremely slow". Each agent's row is a retained Row (D61):
+// the clock draws again only a row whose own time moves, and a look draws again only the rows that changed.
+test('companion: a live run\'s clock draws again only its working rows; a look draws again only the rows that changed', async () => {
+  let preview = 'first';
+  const agent = (i) => ({ index: i, label: `impl-${i}`, phase: 'Build', state: i === 0 ? 'working' : 'returned', runner: 'claude', runnerKind: 'claude', model: 'claude-opus-5-5', effort: 'high',
+    startedAt: 1, firstStartedAt: 1, endedAt: i === 0 ? null : 2, terminal: i === 0 ? 't5' : null, statusMsg: i === 0 ? 'reading' : '', resultKind: 'text', resultPreview: i === 5 ? preview : 'ok' });
+  const status = () => runStatus({ status: 'running', endedAt: null, counts: { running: 1, done: 29 }, phases: [{ title: 'Build', state: 'running' }], agents: Array.from({ length: 30 }, (_, i) => agent(i)) });
+  const { pane, cx, settle } = companionFor({ exec: statusExec(status) });
+  await settle();
+  const root = pane.render();
+  assert.match(texts(root).join('\n'), /impl-29/, 'every row shows');
+  const rows = pane.rows.r1;
+  assert.equal(Object.keys(rows).length, 30, 'a Row per agent');
+  const renders = () => Object.values(rows).map((r) => r.renders);
+  const drawn = (from) => { texts(root); return renders().flatMap((n, i) => (n !== from[i] ? [i] : [])); };
+
+  let from = renders();
+  cx.tick(1);
+  await settle();
+  pane.render();
+  assert.deepEqual(drawn(from), [0], 'the clock draws again the working row only');
+
+  preview = 'second';
+  from = renders();
+  pane.fetch('r1', cx);
+  await settle();
+  cx.tick(1);
+  await settle();
+  assert.deepEqual(drawn(from), [0, 5], 'a look draws again the row that changed, and the clock the working one');
+  assert.match(texts(root).join('\n'), /second/, 'the changed row shows its change');
+});
+
 // Fitz, 2026-11-10: "if theyre finished, why does it check them? ... i dont want finished runs removed from the panel but
 // it shouldnt check them constantly". The old panel ran `swarm status` for every finished run in the tab every 9 s, to see
 // a resume from elsewhere. A resume is a new launch, which swarm-bar puts in the registry (`launch`, from `swarm ls`), so
