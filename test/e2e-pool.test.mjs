@@ -44,15 +44,19 @@ const usedUp = (ms) => ({ accounts_usable: 0, exhausted: true, earliest_reset: n
 test('pool: agent-accounts is never called, named accounts are flagged and ignored, and the argv is the bare vendor\'s', TIMEOUT, async () => {
   const { p, accountsCalls, env } = poolProject();
   const seen = p.scratch('account');
+  const memory = p.scratch('memory');
+  const codexMemory = p.scratch('codex-memory');
   const script = `${META()}return await parallel([
-    () => agent(${lit(promptFor(returns('claude here', { account: seen })))}, { label: 'cl', model: 'haiku', effort: 'low', accounts: ['b@example.com'], stallMs: 10000 }),
-    () => agent(${lit(promptFor(returns('codex here')))}, { label: 'cx', profile: 'cx', model: 'gpt-6.1-terra', effort: 'low', stallMs: 10000 }),
+    () => agent(${lit(promptFor(returns('claude here', { account: seen }, { envTo: memory, envName: 'CLAUDE_CODE_DISABLE_AUTO_MEMORY' })))}, { label: 'cl', model: 'haiku', effort: 'low', accounts: ['b@example.com'], stallMs: 10000 }),
+    () => agent(${lit(promptFor(returns('codex here', { envTo: codexMemory, envName: 'CLAUDE_CODE_DISABLE_AUTO_MEMORY' })))}, { label: 'cx', profile: 'cx', model: 'gpt-6.1-terra', effort: 'low', stallMs: 10000 }),
   ]);`;
   const launched = await launch(p, script, ['--accounts', 'claude=a@example.com'], env);
   const { result, state } = await finished(launched);
   assert.deepEqual(result.value, ['claude here', 'codex here']);
   assert.equal(accountsCalls(), '', 'no list read, no run, for agents or for Codex\'s MCP listing');
   assert.equal(readFileSync(seen, 'utf8').trim(), 'null', 'no AGENT_ACCOUNTS_ID');
+  assert.equal(readFileSync(memory, 'utf8').trim(), '1', 'a Claude worker runs with auto-memory off (D69)');
+  assert.equal(readFileSync(codexMemory, 'utf8').trim(), 'null', 'a Codex worker is not given the Claude switch');
   assert.deepEqual(state.agents.map((a) => a.account), [null, null]);
   assert.equal(state.accountSource, 'pool');
   assert.ok(logged(state, /^accounts: flagged: claude=claude:a@example\.com named for this run ignored; on the pool the proxy picks the account/), JSON.stringify(state.logs));

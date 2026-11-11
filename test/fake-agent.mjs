@@ -426,6 +426,7 @@ async function run(step) {
     spawn('flock', ['-x', lock, ...holder], { detached: true, stdio: 'ignore', env }).unref();
     while (!existsSync(lock) || !readFileSync('/proc/locks', 'utf8').includes(`:${statSync(lock).ino} `)) await sleep(10);
   } else if ('account' in step) appendFileSync(step.account, `${account}\n`);
+  else if ('envTo' in step) appendFileSync(step.envTo, `${process.env[step.envName] ?? null}\n`);
 }
 
 // Text on the screen before the transcript starts, such as a resumed history or a task quoted back.
