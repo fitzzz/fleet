@@ -62,6 +62,23 @@ for (const word of ['blocked', 'error']) {
   });
 }
 
+// The screen kept at teardown. `hc read --lines` on a full-screen app (Claude Code with tui fullscreen, Codex) makes core
+// scroll it with the wheel to read its history (hc 0.1.20's stitch): about 90 s for a long one that redraws slowly
+// (measured), past CONTROL_LIMIT_MS. Run wf_720621d5562a lost 11 of its 46 final screens that way, 30 s each.
+for (const profile of ['cl', 'cx']) {
+  test(`a returned full-screen agent (${profile}) has its screen saved at once, its history not scrolled`, TIMEOUT, async () => {
+    const p = project({ vendors: true });
+    const steps = turn({ fullScreen: { lines: 3000, every: 50 } }, { return: 'ok' });
+    const launched = await launch(p, `${META()}return await agent(${lit(promptFor(steps))}, { profile: ${lit(profile)} });`);
+    const { result, events, state } = await finished(launched);
+    assert.equal(result.value, 'ok');
+    assert.ok(!logged(state, /did not answer/), 'no hc call ran out of time');
+    const at = (word) => events.find((e) => e.type === 'agent' && e.state === word).at;
+    assert.ok(at('done') - at('returned') < 5000, `returned to done took ${at('done') - at('returned')} ms`);
+    assert.match(readFileSync(join(launched.runDir, 'agents', '0', 'screen.txt'), 'utf8'), /history line 2999/);
+  });
+}
+
 // A return landing during a teardown
 test('a valid return that lands during a stall teardown is taken, not paid for again', TIMEOUT, async () => {
   const p = project({ vendors: true });

@@ -2378,7 +2378,11 @@ export class Fleet {
         // Known whether or not the terminal can still be read.
         ownDir(attemptDir);
         if (rec.watch?.path) writeOwn(attemptDir, 'transcript-path.txt', `${rec.watch.path}\n`, { append: true });
-        const screen = await hc(['read', '--lines', SCREEN_LINES, rec.terminal], { limitMs: CONTROL_LIMIT_MS });
+        // Claude Code (tui fullscreen) and Codex are full-screen, and core reads a full-screen app's history only by
+        // scrolling it with the wheel: up to 90 s, past CONTROL_LIMIT_MS (D86). An agent with a transcript has its
+        // record there, so its screen alone is kept; a custom runner without one keeps its history.
+        const history = rec.provider ? [] : ['--lines', SCREEN_LINES];
+        const screen = await hc(['read', ...history, rec.terminal], { limitMs: CONTROL_LIMIT_MS });
         const moves = rec.row.moves.length;
         writeOwn(dir, 'screen.txt', screen);
         writeOwn(ownDir(attemptDir), moves ? `screen-${moves}.txt` : 'screen.txt', screen);

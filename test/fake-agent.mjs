@@ -267,10 +267,40 @@ let allInput = '';
 const lines = [];
 let lineWaiter = null;
 let partial = '';
+// A full-screen TUI, as Claude Code (tui fullscreen) and Codex draw theirs: the alternate screen, the mouse wheel
+// reported, a long history above the screen, and `every` ms of work for each wheel step, one step at a time.
+// core reads such a history only by scrolling it with the wheel (hc 0.1.20's stitch). step.fullScreen: { lines, every }.
+let fullScreen = null;
+const WHEEL = /\x1b\[<(\d+);\d+;\d+[Mm]/g;
+function drawFullScreen() {
+  const { history, offset } = fullScreen;
+  const rows = process.stdout.rows || 24;
+  const bottom = history.length - offset;
+  process.stdout.write(`\x1b[H\x1b[2J${history.slice(Math.max(0, bottom - rows), bottom).join('\r\n')}`);
+}
+function startFullScreen({ lines, every }) {
+  fullScreen = { history: Array.from({ length: lines }, (_, i) => `history line ${i}`), offset: 0, every, queue: Promise.resolve() };
+  process.stdout.write('\x1b[?1049h\x1b[?1000h\x1b[?1006h');
+  drawFullScreen();
+}
+function wheel(button) {
+  fullScreen.queue = fullScreen.queue.then(async () => {
+    await sleep(fullScreen.every);
+    const rows = process.stdout.rows || 24;
+    if (button === '64') fullScreen.offset = Math.min(fullScreen.history.length - rows, fullScreen.offset + 3);
+    else if (button === '65') fullScreen.offset = Math.max(0, fullScreen.offset - 3);
+    drawFullScreen();
+  });
+}
+
 if (process.stdin.isTTY) process.stdin.setRawMode(true);
 process.stdin.on('data', (chunk) => {
-  const text = chunk.toString('utf8');
+  let text = chunk.toString('utf8');
   if (inputLog) appendFileSync(inputLog, text);
+  if (fullScreen) {
+    for (const [, button] of text.matchAll(WHEEL)) wheel(button);
+    text = text.replace(WHEEL, '');
+  }
   allInput += text;
   partial += text;
   const pieces = partial.split(/\r|\n/);
@@ -420,6 +450,7 @@ async function run(step) {
   else if ('sleep' in step) await sleep(step.sleep);
   else if ('return' in step || 'raw' in step) await callReturn(step);
   else if ('print' in step) process.stdout.write(`${step.print}\r\n`);
+  else if ('fullScreen' in step) startFullScreen(step.fullScreen);
   // A reply still being written: the screen changes and the transcript does not, as with a real long message.
   else if ('stream' in step) {
     for (let i = 0; i < step.stream.count; i++) {
