@@ -104,6 +104,16 @@ from it; only behaviour is reproduced.
 | D89 | **A model catalog, found from each CLI and refreshed nightly.** Stated by Fitz on 2026-11-12 ("we should do a one-time analysis for model names on each of the 4 clis we support then, and figure out their right model names and list them once, instead of having agents re-guess them and run into errors", "a script that runs every night at midnight in the swarm repo on threadripper to check if any new models were released so it updates them", "that should be listed on the feature parity capability ... so it never drifts"): one list of the ids each runner accepts, committed, and a nightly job that keeps it current. Inferred, how: `models/catalog.json` is `{schema, runners: {<runner>: {command, version, models: {<exact id>: {name, efforts, defaultEffort, tiers, listed, spoken, firstSeen, released?, accepts?, removed?}}}}}`, keyed by exact id and plain so a later project can attach cost, speed and quality to the ids. Each CLI's own non-interactive source, none of which sends a prompt: agy `agy models`; Codex `codex debug models` (efforts, default, `service_tiers` read as swarm's fast and ultrafast); muse its provider catalog cache `~/.local/share/muse/model-catalog/*.json` (no listing command exists, `muse model-profile show` accepts any name, and muse rewrites the cache when it starts a session, so it is as fresh as muse's last start); Claude Code has no listing, so the model table baked into its program (the `claude-*` ids, aliases, default efforts, dated ids) and the model picker's efforts are read from the program as literals with acorn, and `claude --help` gives the efforts for a model the picker lacks (Fable 5.2 today), which depends on the program's internals and is the first thing to break on a Claude Code update. `listed` is false for what the CLI hides (Codex `visibility: hide`, muse hidden and image rows) and, for Claude, what is neither in the picker, an alias target, nor given a default effort (inferred); a model gone from a listing stays, with `removed: <date>`, since its id may hold performance data, and is flagged like an unknown one. `spoken` is derived from each model's name ("GPT-6.1-Sol": gpt 6.1 sol, 6.1 sol, sol 6.1), plus the bare family names of the models swarm runs by default (inferred), plus three stated by Fitz (terra 6.1, fable 5.2, full wonder); a refresh keeps names already there. Not found: the proxy's own list of models (`GET /v1/models` needs its key, which swarm does not hold, D66), so a model the pool serves under another name is not known. `swarm models` prints it (`--runner`, `--all`, `--json`; efforts shown are those swarm accepts, so Codex's `ultra` is left out, D80, and agy's Claude and GPT models are left out, D70); `swarm models --refresh` rewrites this checkout's file. A literal `model` in `agent()` that its runner's catalog lacks gets a `flagged:` line from `swarm check` (only literal strings, runner literal or read from the id's form), at the start of `swarm run` and in the run's log when the agent is called, naming the closest ids; it never refuses (G48). The nightly job is `bin/swarm-models-refresh` (a systemd user timer at 00:00, `systemd/`, installed by `install.sh` only where `hostname` is omarchy-threadripper): it re-runs discovery and stops if no model changed (a CLI update alone is not a change); else it works in its own worktree `~/.herdr/worktrees/swarm/models-nightly` from main, writes the catalog, runs `npm test -- models`, commits only the catalog file, fast-forwards main only when the main checkout is on main, has no uncommitted edits to tracked files and the commit is a fast-forward, then pushes origin main, logging each step to `~/.local/state/swarm/models-refresh.log`; and, stated by Fitz on 2026-11-12 ("it should notify me", relayed by swarm's lead), sends one ntfy push through the route a run's pushes used (D46, now for critical alerts only, D90: `SWARM_NTFY`, else `ntfy.url` in config.json) when a refresh that committed added or removed models, naming each per CLI and saying no performance data exists for the new ones yet (inferred: no push when nothing changed, when only a model's efforts or tiers changed, or for the first catalog, and a night whose tests failed pushes nothing until one passes; a push that fails or has no url is only logged, and the catalog is applied anyway; ntfy's body limit clips a long list, the log has it whole); one CLI failing leaves its entries as they were. The first real run on the timer (2026-11-12, measured) ran Codex's plain program under systemd's own PATH, which on its own login listed other models (no ultrafast tier, a gpt-reserve, no gpt-5.5); the catalog's tests stopped the commit, and the timer now runs through a login shell, where `codex` and `claude` are the launchers swarm's agents run (the same list as an interactive shell). Not seen: the agy listing while agy is signed out | stated, inferred |
 | D90 | **ntfy carries critical alerts only; a run sends none.** Stated by Fitz on 2026-11-12, relayed by swarm's lead: "remove all old tifications that used to be sent they were useless.. and only use it for these critical notifacations like this one to start", "this one" being the nightly model refresh's push when models are added or removed (D89). This retires D46: no push at a launch or resume, a finished phase or a run's end, and none from `swarm summary` or the engine's watcher. Inferred, how: `src/ntfy.mjs` keeps only `ntfyUrl()` (`SWARM_NTFY`, where empty is off, else `ntfy.url`, both kept) and `push()` (one POST, 5 s limit, never retried, the failure returned to its caller), the one route for a critical alert; D46's `Pushes`, its messages, the end push and its claim are gone, and so are run.json's `ntfy` and `launch` and `recovery.summaryWaitMs` (a config that still sets it is ignored). Runs from before keep their `ntfy.jsonl` and `ntfy-end.*` files; nothing reads them. Today the one alert is D89's. Proof: a fake-agent run with ntfy set, phases, a failed agent, a lead and its summary sends nothing to a stand-in ntfy, and `push()` is tested directly | stated, inferred |
 | D91 | **muse's prompt for one stage of a command is read.** Reported by swarm's lead on 2026-11-12 from run wf_e8d0aa698c52: muse agent 23 stopped at `Would you like to run the following command?` with the command, `Stage 1/3`, `Current argv: ["cat"]` and the options `1. Allow this stage once (y)` and `2. Abort the entire command (esc)`; swarm approve said it was not a prompt it knows, and the lead pressed y by hand. Asked by the lead: approve is y for the stage, deny is Esc with the reason sent after, never an always. Measured live in run wf_45e3a4fd462a (muse 1.4.15, muse-ember-1.0): a heredoc that writes to /tmp then pipes asks for stage 1 of 3 (`cat`), and the other stages did not ask; after y the command ran; after Esc muse shows "denied · approval aborted · The user rejected this action", stays in its turn, and the reason sent then joins it, as after its No (D71). Inferred, how: the stage prompt is read with its stage, `(stage 1 of 3, which runs ["cat"])` added to the command, so the notice names it and an answer to one stage is never pressed on the next; after an answer, a terminal still blocked (the next stage drawn with no status change, or a blocked status that came while answering) is looked at again, so a later stage that asks gets its own notice. From muse's binary: the options' ids are `allow_once`, `abort` and `allow_local_prefix` (an always, never pressed), and long details are cut with `... current argv details continue` and `... skipped stage details continue`, which are left out of the command. Its other questions, `Would you like to allow this network access?`, `... this file access?`, `... this tool action?` and `... this memory write?`, are not seen and still not read: such a prompt is told to the lead as a plain blocked agent | stated, inferred |
+| D100 | **The model guide is one generated section of `docs/AUTHORING.md`.** It sits between `model-guide` markers, so `swarm --skill` prints it and a lead opens no other file, and is rendered from `models/guide.md` (the prose) and `models/picks.json` (the table's cells and scores) by `node src/model-guide.mjs --write`. A test fails when the section differs from the render, cites a row that is missing, superseded or not `ok`, or is over 12,500 bytes or 34 lines. From Fitz's request of 2026-11-12 ("a lead invoking swarm should know which model, effort and CLI to use", and "I obviously don't want to make the Swarm skill massive"); the place, the generation and the cap inferred | stated in part, inferred |
+| D101 | **Three 1 to 10 scores per model and effort on a board: Q, E and S.** Q is tenths of the board's best quality; E and S are 5 at the board's median cost or time, one more per halving and one less per doubling. They are computed by `buildMeasures` (`src/model-data.mjs`) from the rows that `models/boards.json` names, shown side by side, never summed and never compared across boards. A cell that another matches or beats on every axis the board has is `dominated`. The three scores are Fitz's idea of 2026-11-12, relayed by swarm's lead ("quality 1-10, economical 1-10, then speed 1-10 ... not sure if this is a good idea"); the method is inferred (section "Model research") | stated as an idea, inferred |
+| D102 | **Every kind of work has a Best quality, an Economical and a Fastest pick, or says what is not measured.** A pick is Q7 or more on its board and not dominated, unless it carries a written reason (`despite`); a weak cell is Q4 or lower unless it carries one (`because`). Time as an axis stated by Fitz on 2026-11-12, relayed by swarm's lead ("but what about speed?", "that was explicitly part of my request"); the thresholds inferred | stated, inferred |
+| D103 | **The research rows live in the repository, every one kept.** Gzip batches under `models/data/rows/<date>/` that are never rewritten, with `MANIFEST.json` (each batch's cite code, row count and sha256), an append-only `amendments.jsonl`, and generated `index.json` and `measures.json`. A row is kept whatever its check result. Saved evidence (pages, screenshots, video frames) stays in agent-work; a row's `evidence` keeps its path as text. Keeping the raw data stated by Fitz ("we got to keep the raw data somewhere"); the layout inferred | stated, inferred |
+| D104 | **`swarm models` answers from that data.** `--kind <kind>` lists every board of that kind with its cells and scores, a model id gives that model's boards, price and quota rows, `--row <id>` prints a row, `--gaps` lists what has no data; a model with no quality row is marked `unmeasured`. `swarm --skill` opens with a line when a listed model is newer than the data, or the data is over 45 days old | inferred |
+| D105 | **`agent()` takes `kind`, one of 11 names.** `plan`, `implement`, `large-repo`, `review`, `verify`, `research`, `extract`, `judge`, `synthesize`, `browser`, `general`; any other value is rejected. It is recorded on the agent's row and its `starting` journal row, is not part of the cache key (a script that adds it keeps its cached results), and adds a `flagged:` line, once per kind, model and effort, for a measured weak choice or a `browser` step above medium. It never blocks (G48) | inferred |
+| D106 | **The `swarm-model-research` skill re-runs the research.** It runs `models/research/model-research.js` at depth `data` (new rows only), `update` (the default: rows, then a proposed change to the picks checked by another vendor) or `council` (the first run's four-model council, only when asked). Plain code (`models/research/prepare.mjs`) works out the scope first and starts no agent when nothing changed. The run ends on a branch and never merges or pushes. A skill in the repository stated by Fitz ("some skill inside the Swarm repo that will perform this entire thing again in the future"); the shape inferred | stated, inferred |
+| D107 | **The research workflow lives in `models/research/`, not `workflows/`.** So it is in no project's `swarm saved` list or Start panel; it is a maintenance tool for this repository | inferred |
+| D108 | **The nightly refresh's message about a new model ends with how to gather data for it.** "No performance data exists for the new ones yet. To gather it: /swarm-model-research in a swarm lead; nothing starts by itself." A new model notifies Fitz stated (D89, "it should notify me"); the wording inferred | stated, inferred |
+| D109 | **The research changes no default.** Not the step-down map, the fallbacks, the `medium` effort, the helpers' model, the profiles or the cache key: those are Fitz's (D19, D51, D71, D72). The cost of the `sol` profile's `ultrafast` tier (8x the included Codex quota, no measured gain in quality) is written in the guide and in AUTHORING's Profiles section, and the open choices went to Fitz as questions (section "Model research") | inferred |
 
 ## Verified facts this design relies on
 
@@ -153,7 +163,13 @@ src/registry.mjs       saved workflows
 src/state.mjs          state.json batcher
 src/notify.mjs         outbox and delivery to the lead
 src/lead.mjs           the lead's model and the agent default (D19)
+src/models.mjs         the model catalog and its nightly refresh (D89)
+src/model-data.mjs     the research rows, the index and the Q E S scores (D101, D103)
+src/model-guide.mjs    renders and checks the model guide in docs/AUTHORING.md (D100)
+src/kinds.mjs          the 11 kinds of work and their flags (D105)
+models/                catalog.json, boards.json, measures.json, picks.json, guide.md, data/, research/
 skill/SKILL.md         thin skill pointing at `swarm --skill`
+skill-model-research/  the swarm-model-research skill (D106)
 docs/AUTHORING.md      printed by `swarm --skill`
 workflows/             built-in saved workflows
 test/                  node --test, fake agent, isolated core
@@ -186,6 +202,8 @@ swarm save <runId> [--name N] [--user|--project] [--force]
 swarm saved [--json]                   the registry, without executing anything
 swarm check <path>                     meta and determinism scan
 swarm profiles [--json]                profiles, the step-down map, the fallbacks and the effort default
+swarm models [<model id>] [--kind K] [--row ID] [--gaps] [--runner R] [--all] [--json] [--refresh]
+                                       the model catalog (D89) and the measured scores (D104)
 swarm paths [--json]                   where runs and the config live, for UIs
 swarm --skill                          authoring reference for agents
 swarm --version
@@ -266,7 +284,7 @@ Scripts written for Claude Code's Workflow tool should run unchanged where they 
 
 | Call | Behaviour |
 |---|---|
-| `agent(prompt, opts)` | Text without `schema`, validated object with. opts: `label, phase, schema, isolation:'worktree', profile, runner, model, effort, tier, sandbox, cwd`. |
+| `agent(prompt, opts)` | Text without `schema`, validated object with. opts: `label, phase, schema, isolation:'worktree', profile, runner, model, effort, tier, sandbox, cwd, kind` (`kind`, D105). |
 | `agentDetail(prompt, opts)` | Same key and journal, returns `{result, terminal, worktree, branch, attempt}`. New: Claude Code gives scripts no way to find a kept worktree. |
 | `parallel(thunks)` | Barrier. Non-function elements reject. A thunk that throws gives `null`. Over-long arrays in results do not lose the other results. |
 | `pipeline(items, ...stages)` | No barrier. Stage gets `(prev, originalItem, index)`. Throw or `null` skips the remaining stages and gives `null`. |
@@ -589,6 +607,64 @@ review item O).
 Helpers (D51) are the one nesting there is: depth 1 is the script's agents, depth 2 their helpers, and
 `MAX_DEPTH` in `src/agents.mjs` is the limit. The engine judges a request by the folder it is in, so by its own
 row for that agent, never by an env var or flag the agent could set.
+
+## Model research
+
+Built from the research run of 2026-11-12 (work folder `~/.local/share/agent-work/swarm-model-research`, plan in its
+`final/PLAN.md`, guide in `final/GUIDE.md`). D100 to D109 are its decisions.
+
+```
+models/
+  catalog.json                         the ids each runner accepts (D89)
+  boards.json                          per board: benchmark, match, kind, quality, cost and time metrics, caveat; `scheduled` price changes
+  measures.json                        generated: every board's cells and Q E S scores
+  picks.json, guide.md                 the guide's table cells and prose (D100)
+  research/                            model-research.js, prepare.mjs, BRIEF.template.md (D106, D107)
+  data/
+    MANIFEST.json                      one entry per batch, in data order: file, prefix, cite code, rows, sha256, check counts
+    rows/2026-11-12/<prefix>.jsonl.gz  16 batches, 94,402 rows, never rewritten (D103)
+    amendments.jsonl                   later corrections, append only: {id, date, by, field, was, now, why}
+    index.json                         generated: row counts per model and effort
+    notes/2026-11-12/                  the merge's CONFLICTS, COVERAGE, OURS and ROUND2 notes, as written
+```
+
+A row is one number from one source, in the brief's row format (`id`, `source`, `model_named`, `model_id`, `effort`,
+`metric`, `value`, `unit`, `better`, `benchmark`, `task_kind`, `evidence`, `check`, ...). A short id is
+`<cite>-<n>` (`bm-1272` is `benchmarks-1272`); every lookup takes either. A later run's ids are
+`<source>.<yyyymmdd>-<n>`, with a new cite code. `SWARM_MODELS_DIR` moves the folder, for tests.
+
+**The scores (D101).** A board is one benchmark in `boards.json`; a cell is one model id and effort on it.
+1. Rows that count: `check` is `ok`, not `superseded`, `model_id` set, a finite `value`, the board's benchmark (exact or prefix).
+2. One value per cell and metric: the first such row in data order; a later row with another value is listed in the board's `conflicts`.
+3. Only cells with a quality value are kept; time becomes minutes.
+4. `Q = clamp(round(10 × quality / best), 1, 10)`, `best` the board's highest quality.
+5. `E = clamp(round(5 − log2(cost / medianCost)), 1, 10)`, over the cells with a cost; null without one.
+6. `S` the same with minutes.
+7. A cell with every axis the board has is `dominated` when another is at least as good on each and better on one.
+8. Acceptable is Q7 or more; weak is Q4 or lower (`acceptable`, `weakAtOrBelow` in `picks.json`).
+
+The scores are relative and dated: rows added move bests and medians, so picks are reviewed on each re-run. Rounding
+puts two close results a point apart, and on Bug Hunt, the one board with repeats, runs of one cell differ by up to two
+points of Q, so the guide tells leads to read them as tiers.
+
+**What regenerates what.** `node src/model-data.mjs import --from <rows.jsonl> --date <d>` writes new batches and their
+manifest entries and regenerates `index.json` and `measures.json`; `node src/model-data.mjs build` regenerates those two
+alone. `node src/model-guide.mjs --write` renders `guide.md` and `picks.json` into `docs/AUTHORING.md`; `--check` prints the
+problems. Nothing in a pick's scores is typed by hand.
+
+**The checks** (`validatePicks`, run by `npm test`): every cited id resolves to a row that is `ok` and not superseded;
+every cell's model is in the catalog with an effort it takes; a pick names its quality row in its text and is Q7 or more
+and not dominated unless it has `despite`; a weak cell is Q4 or lower unless it has `because`; every cell's scores and
+every effort ladder equal `measures.json`; the section is at most 12,500 bytes and 34 lines and equals the render. A
+picked model the catalog later marks `removed` is not a failure; `swarm models --gaps` reports it.
+
+**Open questions for Fitz**, each with the plan's recommendation (inferred), none applied (D109): keep muse's default
+`muse-wonder-1.0` at medium, which has no quality row (keep until measured); keep the step-down from Wonder Full to Wonder
+(keep, and name Wonder Full for `large-repo`, `review` and `research`); keep Sonnet 5.5 medium for helpers (keep); drop
+`tier: 'ultrafast'` from the built-in `sol` profile (drop); keep `medium` for a Fable lead's Opus 5.5 agents (keep); the
+guide's 12,500-byte cap (keep, or 10,000 with the cross-board remarks moved to `swarm models`); 45 days for the stale
+line (keep); the scoring method (keep); the own-run batches carry run ids and task labels from Fitz's projects (fine
+while the repository is private).
 
 ## Not in v1
 
