@@ -14,3 +14,34 @@ So a half-written file there breaks every live run at once. On 2026-11-11 an in-
 - The main checkout changes only by a merge or fast-forward of finished, tested commits, done by swarm's lead.
 - Never leave it in a state where `node --check src/*.mjs` fails.
 - A mod change reaches herdr-app only through `./ui/companion/install.sh --key`, run from the main checkout after the merge, here and on Office.
+
+## Runner feature parity (Fitz, 2026-11-12)
+
+The goal is always as much feature parity between the four runners as each vendor allows. An agent that changes a capability set (a runner kind, efforts, accounts, recovery, helpers, read-only, lead support or the skill) updates this table in the same commit. A gap is closed where the vendor allows it; a gap that cannot be closed says why, with its DESIGN note.
+
+✅ works, live-tested unless noted. ⚠️ works with a limit. ❌ not possible for that vendor.
+
+| Feature | Claude Code | Codex | agy | muse |
+|---|---|---|---|---|
+| Built-in runner, default agent model | ✅ `claude-opus-5-5`, medium | ✅ `gpt-6.1-sol` | ✅ `gemini-4-carbon-medium` | ✅ `muse-wonder-1.0`, medium |
+| Effort levels | low to max | minimal to max; `ultra` refused (D80) | low to max | none to max; `ultra` refused (D80) |
+| Tier (ultrafast etc.) | ⚠️ none exists; noted in the run | ✅ on the pool, not guaranteed | ⚠️ ignored, noted | ⚠️ ignored, noted |
+| Accounts: the proxy pool, or agent-accounts | ✅ | ✅ | ❌ own login only; accounts are refused at the call | ❌ own login only |
+| Read-only agents (`readOnly`) | ✅ enforced by its sandbox | ✅ enforced by its sandbox | ✅ enforced by permission rules | ⚠️ by instruction only, flagged in the run |
+| Agent's memory off | ✅ auto and org memory | ✅ memories feature off | has no memory | ✅ |
+| Agent's `swarm return` / `swarm helper` work at the first call | ✅ | ✅ | ✅ through node's own path, as agy's shell has no node (D83) | ✅ |
+| Permission prompts sent to the lead (approve/deny) | ✅ | ✅ | ✅ | ✅ |
+| Tokens, and the model that ran, on the agent's row | ✅ | ✅ | ✅ from its log; flagged when agy swaps in its default model | ✅ |
+| Stall, stuck-in-a-tool and background-task handling | ✅ | ✅ | ✅ | ✅ |
+| Resume when the terminal dies | ✅ same session | ✅ same thread | ✅ same conversation | ✅ same session |
+| Usage limit | ✅ moves account, or waits for the pool's reset | ✅ same | ⚠️ waits for its reset (`agy /usage`); a real limit not seen yet | ⚠️ waits for its reset (`muse usage`); a real limit not seen yet |
+| Login failure | ✅ moves to another account | ✅ moves to another account | ⚠️ waits at its sign-in screen and the lead is told; the 1 s sign-in shown at every start is not told (D81) | ⚠️ waits at its sign-in screen and the lead is told |
+| API errors are continued, not failed (D77) | ✅ fake-agent tests only | ✅ fake-agent tests, from a live failure | ✅ and busy servers wait 60 s (D76) | ✅ fake-agent tests only |
+| A mistyped model | ⚠️ costs 5 continues, then fails | ✅ on the pool, fails at the 2nd error while the pool is live; elsewhere 5 continues | ⚠️ agy runs its default model instead; flagged | ⚠️ costs 5 continues, then fails |
+| Helpers (Claude Sonnet lookups) | ✅ | ✅ | ✅ (wf_fa62fdab8c9b) | ✅ (wf_fa62fdab8c9b) |
+| **As a lead:** the lead's model detected | ✅ | ✅ | ✅ from its open log | ✅ from its open session |
+| Lead step-down (agents get a cheaper model) | ✅ Fable to Opus | ✅ Astra to Sol | ✅ same family at medium; a lead on agy's Claude or GPT models (never run by swarm) gets the default | ✅ wonder-full to wonder |
+| `<swarm:end>` / `<swarm:attention>` reach the lead | ✅ | ✅ | ✅ | ✅ |
+| `swarm rerun` | ✅ `/swarm` | ✅ `$swarm` | ✅ `/swarm` | ✅ `/swarm`, typed as keys |
+| Skill installed by `install.sh` | ✅ `~/.claude/skills` | ✅ `~/.codex/skills` | ✅ `~/.gemini/config/skills` | ✅ reads `~/.claude/skills` |
+| Lead runs `swarm` without being asked each time | ✅ | ✅ | ✅ once `command(swarm)` is in agy's settings (set on Threadripper) | ⚠️ asks until the user picks "Always allow" once per command and folder; `swarm --skill` warns first (D82) |
