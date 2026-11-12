@@ -44,7 +44,8 @@ const SINCE = A.since ?? null;
 const BRIEF = `Read ${WORK}/BRIEF.md first, all of it, and ${WORK}/request.md (Fitz's own words). The work folder below is ${WORK}.`;
 const IN_SCOPE = A.models.map((m) => `${m.id} (${m.runner}${m.name && m.name !== m.id ? `, shown as "${m.name}"` : ''}${m.efforts?.length ? `; efforts ${m.efforts.join(', ')}` : ''})`).join('; ');
 const SCOPE = `Gather only for these models: ${A.models.map((m) => m.id).join(', ')}. In full: ${IN_SCOPE}.`;
-const PRIOR = `The data already held is ${WORK}/prior/rows.jsonl (every earlier row, with its check; ${SINCE ? `the newest is of ${SINCE}` : 'its date is unknown'}). Do not record a number again that is already there with the same value and conditions; when a source now shows a different value, add a new row and write "replaces <prior id>" in its note.`;
+const PRIOR = `The data already held is ${WORK}/prior/rows.jsonl (every earlier row, with its check; ${SINCE ? `the newest is of ${SINCE}` : 'its date is unknown'}). Do not record a number again that is already there with the same value and conditions; when a source now shows a different value for the same measurement (the same model, effort, benchmark, metric and test conditions), add a new row with the field "replaces":"<prior id>"; when the conditions differ (another harness, version, sample or date range), add the row without it and say how it differs in note.`;
+const REPLACES_CHECK = `For a row with "replaces", read the earlier row it names in ${WORK}/prior/rows.jsonl and say in your verdict ("sameMeasurement": true or false, and why in note) whether it is the same measurement read again (the same model, effort, benchmark, metric and test conditions) or one made under other conditions.`;
 const ids = (key) => `Row ids are "${key}.${STAMP}-<n>", n from 1.`;
 const flags = [];
 const flag = (line) => { flags.push(line); log(`flagged: ${line}`); };
@@ -148,10 +149,12 @@ const IMPORTED = {
   type: 'object',
   properties: {
     commits: str, rowsImported: { type: 'integer' }, batches: { type: 'array', items: str },
-    scoresMoved: { type: 'array', items: str, description: 'Picks whose scores the new rows moved, one line each; empty when none.' },
+    superseded: { type: 'array', items: str, description: 'The "superseded" lines the import printed: earlier rows a new row replaced; empty when none.' },
+    scoresMoved: { type: 'array', items: str, description: 'The "moved:" lines of model-guide: picks and ladders whose scores the new rows move; empty when none.' },
+    picksFailing: { type: 'array', items: str, description: 'The guide checks that fail with the moved scores ("check N: ..." lines); empty when none.' },
     tests: str, notes: str,
   },
-  required: ['commits', 'rowsImported', 'batches', 'scoresMoved', 'tests', 'notes'],
+  required: ['commits', 'rowsImported', 'batches', 'superseded', 'scoresMoved', 'picksFailing', 'tests', 'notes'],
 };
 const CHANGE = {
   type: 'object',
@@ -176,7 +179,15 @@ const VERDICTS = {
   required: ['verdicts', 'citations', 'summary'],
 };
 const BUILT = { type: 'object', properties: { commits: str, tests: str, notes: str }, required: ['commits', 'tests', 'notes'] };
-const APPLIED = { type: 'object', properties: { commits: str, applied: { type: 'array', items: str }, tests: str, notes: str }, required: ['commits', 'applied', 'tests', 'notes'] };
+const APPLIED = {
+  type: 'object',
+  properties: {
+    commits: str, applied: { type: 'array', items: str },
+    kept: { type: 'array', items: str, description: 'Picks kept with a despite or because note, as no agreed change settled their failing check; empty when none.' },
+    tests: str, notes: str,
+  },
+  required: ['commits', 'applied', 'kept', 'tests', 'notes'],
+};
 const REVIEW = {
   type: 'object',
   properties: {
@@ -266,7 +277,7 @@ const sources = await pipeline(
     return { gathered, browsed, grades };
   },
   async (got, src) => {
-    const checked = await agent(`${BRIEF}\n\nYou check the data gathered for source "${src.key}". Its rows: ${WORK}/rows/${src.key}.jsonl${got.browsed ? ` and ${WORK}/rows/${src.key}-b.jsonl` : ''}; its evidence: ${WORK}/raw/${src.key}/. The gatherers' own reports:\n${JSON.stringify({ gathered: got.gathered, browsed: got.browsed }, null, 1)}\n\nFor every row (if there are over 400, every row of the newest models first, then at least 150 others chosen across the file; say which), open its evidence and confirm the value, unit, model, effort, metric and test conditions match what the evidence shows; check computed rows' arithmetic, and for scripts, re-run them or spot-check their output against the raw files. Also look for what the gatherer missed in its own saved evidence (in-scope models, metrics). Do not drive a browser; you may curl a URL to re-read it. Do not edit the rows. Write ${WORK}/checks/${src.key}.jsonl, one line per row checked: {"id":..,"verdict":"ok"|"wrong"|"unverifiable","correct":<the right value when wrong>,"note":..}, and ${WORK}/checks/${src.key}.md with your summary. Return your result in the schema given.`,
+    const checked = await agent(`${BRIEF}\n\nYou check the data gathered for source "${src.key}". Its rows: ${WORK}/rows/${src.key}.jsonl${got.browsed ? ` and ${WORK}/rows/${src.key}-b.jsonl` : ''}; its evidence: ${WORK}/raw/${src.key}/. The gatherers' own reports:\n${JSON.stringify({ gathered: got.gathered, browsed: got.browsed }, null, 1)}\n\nFor every row (if there are over 400, every row of the newest models first, then at least 150 others chosen across the file; say which), open its evidence and confirm the value, unit, model, effort, metric and test conditions match what the evidence shows; check computed rows' arithmetic, and for scripts, re-run them or spot-check their output against the raw files. ${REPLACES_CHECK} Also look for what the gatherer missed in its own saved evidence (in-scope models, metrics). Do not drive a browser; you may curl a URL to re-read it. Do not edit the rows. Write ${WORK}/checks/${src.key}.jsonl, one line per row checked: {"id":..,"verdict":"ok"|"wrong"|"unverifiable","correct":<the right value when wrong>,"sameMeasurement":<true or false, only for a row with "replaces">,"note":..}, and ${WORK}/checks/${src.key}.md with your summary. Return your result in the schema given.`,
       { label: `check:${src.key}`, phase: 'Check', cwd: WORK, schema: CHECKED, ...otherThan(R[src.who]) });
     return { key: src.key, ...got, checked };
   },
@@ -280,7 +291,7 @@ if (gatheredKeys.length === 0) {
 }
 
 phase('Merge');
-const MERGE_RULES = `Keep every row; join each with its check verdict (fields check and check_note) and keep a wrong row's value with the checker's correction beside it in "corrected"; never overwrite a value. Set model_id from ${WORK}/catalog.json only where the mapping is certain. A row whose id is already in ${WORK}/prior/rows.jsonl is a mistake: keep it, and list it in CONFLICTS.md.`;
+const MERGE_RULES = `Keep every row; join each with its check verdict (fields check and check_note; a row no checker reached is "unchecked") and keep a wrong row's value with the checker's correction beside it in "corrected"; never overwrite a value. Set model_id from ${WORK}/catalog.json only where the mapping is certain. Set "family" on every row by the rule in BRIEF ("The family of a row"; swarm's own lookups read it, so a row without the right family is invisible to them): \`node ${A.repo}/src/model-data.mjs family --rows <file>\` prints the rule's family for each row id; use it, check each against the row's meaning, and where the rule is wrong for a row set the right family and say so in note; where no family fits, set "family": null, say why in note and list the row in COVERAGE.md. Keep "replaces" on a row only when its check is ok and the checker found it the same measurement as the earlier row (sameMeasurement true): the import then supersedes the earlier row, and both rows are kept. Otherwise remove the field, write "differs from <prior id>: <how>" in note and list the pair in CONFLICTS.md. A row whose id is already in ${WORK}/prior/rows.jsonl is a mistake: keep it, and list it in CONFLICTS.md.`;
 const merged = await one('merge', () => agent(`${BRIEF}\n\nBuild the merged dataset of this run in ${WORK}/data/ from ${WORK}/rows/*.jsonl and ${WORK}/checks/*. ${MERGE_RULES}
 - ${WORK}/data/rows.jsonl: this run's rows only (the earlier rows stay in the repository), in the order of the source files, each file's lines in order.
 - ${WORK}/data/COVERAGE.md: a matrix of the in-scope models x efforts against metric families (dollar cost, quota/tokens, time, quality per task_kind), with row counts and sources, so gaps are plain to see.
@@ -318,7 +329,7 @@ Cite row ids for every claim; cheap and fast with no quality evidence is unknown
         plan2.tasks,
         (t) => agent(`${BRIEF}\n\nResearch round 2, task "${t.key}": ${t.task}\nRows to ${WORK}/rows/r2-${t.key}.jsonl, evidence in ${WORK}/raw/r2-${t.key}/. ${ids(`r2-${t.key}`)} Set model_id from ${WORK}/catalog.json where the mapping is certain. ${PRIOR} Return your result in the schema given.`,
           { label: `research2:${t.key}`, phase: 'Research 2', cwd: WORK, schema: GATHERED, ...(t.browser ? browserOpts(R.gather, `research2:${t.key}`) : R.gatherDeep) }),
-        (g, t) => agent(`${BRIEF}\n\nYou check the round-2 data for task "${t.key}" (${t.task}). Rows: ${WORK}/rows/r2-${t.key}.jsonl; evidence: ${WORK}/raw/r2-${t.key}/. The gatherer's report:\n${JSON.stringify(g, null, 1)}\nCheck every row against its evidence as a checker does (BRIEF): value, unit, model, effort, metric, conditions. Do not drive a browser; do not edit the rows. Write ${WORK}/checks/r2-${t.key}.jsonl and ${WORK}/checks/r2-${t.key}.md. Return your result in the schema given.`,
+        (g, t) => agent(`${BRIEF}\n\nYou check the round-2 data for task "${t.key}" (${t.task}). Rows: ${WORK}/rows/r2-${t.key}.jsonl; evidence: ${WORK}/raw/r2-${t.key}/. The gatherer's report:\n${JSON.stringify(g, null, 1)}\nCheck every row against its evidence as a checker does (BRIEF): value, unit, model, effort, metric, conditions. ${REPLACES_CHECK} Do not drive a browser; do not edit the rows. Write ${WORK}/checks/r2-${t.key}.jsonl and ${WORK}/checks/r2-${t.key}.md. Return your result in the schema given.`,
           { label: `check2:${t.key}`, phase: 'Research 2', cwd: WORK, schema: CHECKED, ...otherThan(t.browser ? R.gather : R.gatherDeep) }),
       );
       const merged2 = await one('merge2', () => agent(`${BRIEF}\n\nAdd the round-2 rows (${WORK}/rows/r2-*.jsonl, checked in ${WORK}/checks/r2-*) into ${WORK}/data/ as the first merge did. ${MERGE_RULES} Update rows.jsonl, COVERAGE.md and CONFLICTS.md, and write ${WORK}/data/ROUND2.md: what the new data changed or settled, per council request (${JSON.stringify(requests)}). Return the files, the number of rows now in rows.jsonl, and a short summary.`,
@@ -333,11 +344,18 @@ phase('Import');
 const B = R.build;
 const COMMITS = (who) => `Commit, naming files (never \`git add -A\`), each message ending with "Co-Authored-By: ${who.coauthor}". Do not merge into main, push or install`;
 const TESTS = 'Run `npm ci` first. `npm test` runs on an isolated core; never `node --test`';
+// At depth data the picks and the guide stay byte for byte as they are: the guide's checks then run against the data
+// as it was when the picks were made (picks.json `data`), and what the new rows would move is reported, not applied.
+const AFTER_IMPORT = DEPTH === 'data'
+  ? `3. This run is at depth data: the rows only. Do not change models/picks.json, models/guide.md or docs/AUTHORING.md, and do not run \`node src/model-guide.mjs --sync\` or \`--write\`. The picks keep the scores they were made with, and the guide's checks run against the data as it was then (\`data\` in models/picks.json). Run \`node src/model-guide.mjs --drift\`, which writes nothing: put each "moved:" line it prints in scoresMoved and each "would fail:" line in picksFailing, as printed.
+4. \`npm test\` must pass. If it does not, change nothing in models/picks.json, models/guide.md, docs/AUTHORING.md or a test's expected values: say in tests and notes exactly what fails.`
+  : `3. \`node src/model-guide.mjs --sync\`: it copies into models/picks.json every score, row and effort ladder the data now measures and renders the guide again; it adds, drops and moves no pick, and no score is ever typed by hand. Put each "moved:" line it prints in scoresMoved. Then \`node src/model-guide.mjs --check\`: put each "check N: ..." line it prints in picksFailing. Those are picks the new rows made unacceptable (under the acceptable Q, dominated, or a weak cell that is no longer weak). Leave them: a later step of this run settles each one, and until then \`npm test\` fails in the guide's checks, and only there.
+4. \`npm test\`. A failure that is not one of the picksFailing checks is yours to fix, never by dropping a row or a check or by editing a test's expected values. Say in tests exactly what still fails; this commit is the rows and the synced scores, not the finished change.`;
 const imported = await one('import', () => agentDetail(`${BRIEF}\n\nYou add this run's checked rows to swarm's model data. Your working folder is your own git worktree of swarm, on main: read its AGENTS.md first and follow it. ${TESTS}.
 1. Read models/data/MANIFEST.json. Choose a cite code for each new prefix (a row's prefix is its id without the last "-<n>"; this run's prefixes end in ".${STAMP}"): short, lowercase, unique against the manifest's codes, close to the source's own.
-2. \`node src/model-data.mjs import --from ${WORK}/data/rows.jsonl --date ${A.date} --notes ${WORK}/data --cite <prefix>=<code> ...\`. It refuses an id or a prefix that is already there; if it does, say which in notes and stop, without changing anything.
-3. \`npm test\`. The new rows can move the scores of existing picks (models/picks.json against the regenerated models/measures.json). If that is all that fails, copy each moved pick's q, e, s, dominated and rows from models/measures.json into models/picks.json, change nothing else in it (no pick added, dropped or moved), run \`node src/model-guide.mjs --write\` and \`npm test\` again; list each moved pick in scoresMoved as "<kind> <column>: <model> <effort> Q.. E.. S.. was Q.. E.. S..", and say in notes which picks the new scores now fail (under the acceptable Q, or dominated) and leave those as they are.
-4. ${COMMITS(B)}.
+2. \`node src/model-data.mjs import --from ${WORK}/data/rows.jsonl --date ${A.date} --notes ${WORK}/data --cite <prefix>=<code> ...\`. It refuses an id or a prefix that is already there; if it does, say which in notes and stop, without changing anything. A checked row with "replaces" supersedes the earlier row it names (an amendment in models/data/amendments.jsonl; both rows are kept): put each "superseded" line it prints in superseded, and each "flagged:" line in notes.
+${AFTER_IMPORT}
+5. ${COMMITS(B)}.
 Return your result in the schema given (rowsImported: the rows the import wrote).`,
   { label: 'import', phase: 'Import', cwd: A.repo, isolation: 'worktree', schema: IMPORTED, ...B.opts }));
 if (!imported?.worktree || !imported.result) {
@@ -347,6 +365,10 @@ if (!imported?.worktree || !imported.result) {
 }
 const { worktree: TREE, branch: BRANCH } = imported;
 const SWARM = `${TREE}/bin/swarm`;
+const moved = imported.result.scoresMoved;
+const failing = imported.result.picksFailing;
+if (DEPTH === 'data' && (moved.length || failing.length)) flag(`depth data applied no pick change: the new rows move ${moved.length} score(s) of the picks, and ${failing.length} guide check(s) would then fail (${failing.join('; ') || 'none'}); depth update reviews them`);
+const FAILING = failing.length ? `\nThe new rows moved the picks' scores (already copied into models/picks.json), and these guide checks now fail:\n${failing.map((line) => `- ${line}`).join('\n')}\n` : '';
 let picksChanged = [];
 let questions = [];
 let built = null;
@@ -355,23 +377,28 @@ if (DEPTH === 'update') {
   // ---- One proposal, checked by another vendor; only the changes both agree on are applied.
   phase('Propose');
   const proposal = await one('propose', () => agent(`${BRIEF}\n\nThis run's rows are imported on branch ${BRANCH}, in the worktree ${TREE} (read only for you). The picks per kind of work are ${TREE}/models/picks.json and the guide's prose ${TREE}/models/guide.md; the rendered guide is between the model-guide markers in ${TREE}/docs/AUTHORING.md, and ${TREE}/docs/DESIGN.md explains the scores (Q, E, S) and the checks a pick must pass. Take every score from \`${SWARM} models --kind <kind> --json\` and every row from \`${SWARM} models --row <id>\`; never type a score by hand.
-Draft the change the new data supports, for the in-scope models (${A.models.map((m) => m.id).join(', ')}): for each kind, whether one of them is now a Best quality, Economical or Fastest pick or a weak cell, and what in the prose no longer holds. Change nothing the new rows do not bear on. Every changed pick cites the rows of its score in its text. Write the whole proposed files to ${WORK}/propose/picks.json and ${WORK}/propose/guide.md, and one entry per change (ids c1, c2, ...) in the schema given, each with its rows and why.`,
+Draft the change the new data supports, for the in-scope models (${A.models.map((m) => m.id).join(', ')}): for each kind, whether one of them is now a Best quality, Economical or Fastest pick or a weak cell, and what in the prose no longer holds. Change nothing the new rows do not bear on. Every changed pick cites the rows of its score in its text.${FAILING ? `${FAILING}Your proposal must settle each of them with a change of its own: another cell that passes takes the pick's place, or the pick stays with a "despite" (a weak cell: "because") that says why, citing rows.\n` : ' '}Write the whole proposed files to ${WORK}/propose/picks.json and ${WORK}/propose/guide.md, and one entry per change (ids c1, c2, ...) in the schema given, each with its rows and why.`,
     { label: 'propose', phase: 'Propose', cwd: WORK, schema: PROPOSAL, ...R.propose }));
+  let agreed = [];
+  let disputed = [];
   if (proposal?.changes.length) {
     phase('Verify');
     const verdicts = await one('verify', () => agent(`${BRIEF}\n\nA proposal changes swarm's model picks: ${WORK}/propose/picks.json and ${WORK}/propose/guide.md against ${TREE}/models/picks.json and ${TREE}/models/guide.md. Its changes:\n${JSON.stringify(proposal.changes, null, 1)}\nCheck every row it cites (\`${SWARM} models --row <id>\`: it exists, its check is ok, it is not superseded, and it says what the change says) and every score against \`${SWARM} models --kind <kind> --json\`. Then argue against each change: is there a cell that is better on the board, does another board disagree, is the evidence one source where the guide asks for more? Agree only with a change the data carries. Do not edit any file. Return one verdict per change id in the schema given.`,
       { label: 'verify', phase: 'Verify', cwd: WORK, schema: VERDICTS, ...R.verify }));
-    const agreed = proposal.changes.filter((c) => verdicts?.verdicts.find((v) => v.id === c.id)?.agree === true);
-    const disputed = proposal.changes.filter((c) => !agreed.includes(c));
+    agreed = proposal.changes.filter((c) => verdicts?.verdicts.find((v) => v.id === c.id)?.agree === true);
+    disputed = proposal.changes.filter((c) => !agreed.includes(c));
     questions = disputed.map((c) => `${c.kind} ${c.column}: "${c.was}" -> "${c.now}" (${c.why}); the verifier: ${verdicts?.verdicts.find((v) => v.id === c.id)?.why ?? 'no verdict'}`);
     if (!verdicts) flag('verify: no verdicts, so no change is applied');
-    if (agreed.length) {
-      phase('Apply');
-      built = await one('apply', () => agent(`${BRIEF}\n\nApply to this worktree's models/picks.json and models/guide.md the changes of ${WORK}/propose/ that the verifier agreed with, and only those:\n${JSON.stringify(agreed, null, 1)}\nLeave out these, which stay as they are now:\n${JSON.stringify(disputed.map((c) => c.id))}\nThen \`node src/model-guide.mjs --write\` and \`npm test\`; fix what the check names in your own edits (a citation, a score, the size cap), never by dropping a row or a check. ${COMMITS(B)}. Return your result in the schema given (applied: the change ids applied).`,
-        { label: 'apply', phase: 'Apply', cwd: TREE, schema: APPLIED, ...B.opts }));
-      picksChanged = built ? agreed.filter((c) => built.applied.includes(c.id)).map((c) => `${c.kind} ${c.column}: ${c.now}`) : [];
-      for (const c of agreed) if (built && !built.applied.includes(c.id)) questions.push(`${c.kind} ${c.column}: agreed but not applied: "${c.now}"`);
-    }
+  }
+  // Apply also runs with nothing agreed when the moved scores left a check failing: the branch must end passing.
+  if (agreed.length || failing.length) {
+    phase('Apply');
+    built = await one('apply', () => agent(`${BRIEF}\n\nApply to this worktree's models/picks.json and models/guide.md the changes of ${WORK}/propose/ that the verifier agreed with, and only those:\n${JSON.stringify(agreed, null, 1)}\nLeave out these, which stay as they are now:\n${JSON.stringify(disputed.map((c) => c.id))}\nThen \`node src/model-guide.mjs --write\` and \`npm test\`; fix what the check names in your own edits (a citation, a score, the size cap), never by dropping a row or a check.${FAILING ? `${FAILING}Where one of these still fails after the agreed changes (no change for it was agreed), keep the pick as it is and give its cell a "despite" (a weak cell: "because") that states the measured fact and its row, such as "Q6 since <model> set the board's best (<row id>); kept until Fitz decides", and list it in kept; Fitz is asked about each. Take every score from \`${SWARM} models --kind <kind> --json\`. \`npm test\` must pass when you are done.` : ''} ${COMMITS(B)}. Return your result in the schema given (applied: the change ids applied; kept: the picks kept with such a note).`,
+      { label: 'apply', phase: 'Apply', cwd: TREE, schema: APPLIED, ...B.opts }));
+    picksChanged = built ? agreed.filter((c) => built.applied.includes(c.id)).map((c) => `${c.kind} ${c.column}: ${c.now}`) : [];
+    for (const c of agreed) if (built && !built.applied.includes(c.id)) questions.push(`${c.kind} ${c.column}: agreed but not applied: "${c.now}"`);
+    for (const k of built?.kept ?? []) questions.push(`kept with a note, though the new rows made it fail a guide check: ${k}`);
+    if (!built && failing.length) flag(`apply: no result, so these guide checks still fail on the branch: ${failing.join('; ')}`);
   }
 }
 
@@ -406,7 +433,7 @@ Design how swarm's model guide should change with this data: the picks per kind 
 
   phase('Decide');
   const plan = await one('decide', () => agent(`${BRIEF}\n\nYou make the final call. The council's designs: ${WORK}/blind/<letter>/ for ${present.join(', ')} (you are not told which model wrote which, and must not try to find out: never read ${WORK}/keys/ or ${WORK}/council2/). ${present.length} of ${c2.length} designs arrived and ${ranked} of ${c2.length} members ranked them, each one's vote for its own set aside. Points: ${JSON.stringify(points)} (higher is better). Their comments:\n${JSON.stringify(comments, null, 1)}\nThe data: this run's rows are imported on branch ${BRANCH} in ${TREE} (\`${SWARM} models --kind <kind>\`, \`--row <id>\`); the round-1 analyses ${WORK}/council1/.
-Choose the design to build on, take what is better from the others, and fix what the comments show is wrong. Write ${WORK}/final/PLAN.md: your decisions, each labelled stated (Fitz's words) or inferred, what you took from which design and why, and the work items. Work items: at most 6, built one after another in that worktree, each exact (files, data, tests, what \`npm test\` must show). The guide changes through models/picks.json and models/guide.md, rendered by \`node src/model-guide.mjs --write\`; every score comes from models/measures.json. A change to a default is a question for Fitz, not an item. Return the plan in the schema given.`,
+Choose the design to build on, take what is better from the others, and fix what the comments show is wrong. Write ${WORK}/final/PLAN.md: your decisions, each labelled stated (Fitz's words) or inferred, what you took from which design and why, and the work items. Work items: at most 6, built one after another in that worktree, each exact (files, data, tests, what \`npm test\` must show). The guide changes through models/picks.json and models/guide.md, rendered by \`node src/model-guide.mjs --write\`; every score comes from models/measures.json. A change to a default is a question for Fitz, not an item.${FAILING ? `${FAILING}The plan's items must settle each of them (another cell takes the pick's place, or the pick stays with a "despite", a weak cell with a "because", that says why and cites rows), so that \`npm test\` passes after the last item.` : ''} Return the plan in the schema given.`,
     { label: 'decide', phase: 'Decide', cwd: WORK, schema: PLAN, ...R.decide }));
   if (!plan) {
     report(`The rows are imported on branch ${BRANCH}; no decision was made.`);
@@ -416,8 +443,12 @@ Choose the design to build on, take what is better from the others, and fix what
 
   phase('Apply');
   built = [];
-  for (const it of plan.items) {
-    built.push(await one(`build:${it.id}`, () => agent(`${BRIEF}\n\nYou implement one work item of the plan ${WORK}/final/PLAN.md: item "${it.id}" (${it.title}); its files: ${it.files.join(', ')}. ${it.brief}\nYour working folder is the worktree ${TREE} (branch ${BRANCH}), where earlier items may already be committed: read its AGENTS.md first and follow it. ${TESTS}. Change only your item's files; \`npm test\` must pass. ${COMMITS(B)}. Return your result in the schema given.`,
+  for (const [i, it] of plan.items.entries()) {
+    const last = i === plan.items.length - 1;
+    const mustPass = !FAILING ? '`npm test` must pass.' : last
+      ? `${FAILING}Yours is the last item: when you are done \`npm test\` must pass in full, so settle any of these that still fails as the plan says, or, where the plan is silent, keep the pick with a "despite" (a weak cell: "because") that states the measured fact and its row, and say so in notes.`
+      : `${FAILING}The item that settles them may come after yours: when you are done \`npm test\` may fail in those guide checks and nowhere else.`;
+    built.push(await one(`build:${it.id}`, () => agent(`${BRIEF}\n\nYou implement one work item of the plan ${WORK}/final/PLAN.md: item "${it.id}" (${it.title}); its files: ${it.files.join(', ')}. ${it.brief}\nYour working folder is the worktree ${TREE} (branch ${BRANCH}), where earlier items may already be committed: read its AGENTS.md first and follow it. ${TESTS}. Change only your item's files. ${mustPass} ${COMMITS(B)}. Return your result in the schema given.`,
       { label: `build:${it.id}`, phase: 'Apply', cwd: TREE, schema: BUILT, ...B.opts })));
   }
   picksChanged = plan.items.filter((it, i) => built[i]).map((it) => it.title);
@@ -425,7 +456,7 @@ Choose the design to build on, take what is better from the others, and fix what
 
 // ---- Another vendor reviews the branch; one cleanup pass, and no further round.
 phase('Review');
-const review = await one('review', () => agent(`${BRIEF}\n\nReview the branch in this worktree (${BRANCH}): \`git log --oneline main..HEAD\` and \`git diff main...HEAD\`. It imports this research run's rows (${WORK}/data/)${DEPTH === 'update' ? ` and applies the agreed changes of ${WORK}/propose/` : DEPTH === 'council' ? ` and builds ${WORK}/final/PLAN.md` : ''}. Find the real problems: rows that differ from ${WORK}/data/rows.jsonl; guide text that misstates the data (check its row citations with \`${SWARM} models --row <id>\`); a score typed by hand; missing tests; the repository's AGENTS.md rules broken. ${TESTS}. Do not change any file. Return your findings in the schema given, each with its severity (P1 worst) and the fix you suggest.`,
+const review = await one('review', () => agent(`${BRIEF}\n\nReview the branch in this worktree (${BRANCH}): \`git log --oneline main..HEAD\` and \`git diff main...HEAD\`. It imports this research run's rows (${WORK}/data/)${DEPTH === 'update' ? ` and applies the agreed changes of ${WORK}/propose/` : DEPTH === 'council' ? ` and builds ${WORK}/final/PLAN.md` : ', and at this depth must leave models/picks.json, models/guide.md and docs/AUTHORING.md unchanged'}. Find the real problems: rows that differ from ${WORK}/data/rows.jsonl; guide text that misstates the data (check its row citations with \`${SWARM} models --row <id>\`); a score typed by hand; missing tests; the repository's AGENTS.md rules broken. ${TESTS}. Do not change any file. Return your findings in the schema given, each with its severity (P1 worst) and the fix you suggest.`,
   { label: 'review', phase: 'Review', cwd: TREE, schema: REVIEW, ...R.review }));
 
 phase('Cleanup');
@@ -441,7 +472,8 @@ const rowsAdded = imported.result.rowsImported;
 report([
   `Model research (${DEPTH}) for ${A.models.map((m) => m.id).join(', ')}: ${rowsAdded} rows imported on branch ${BRANCH} (${TREE}).`,
   picksChanged.length ? `Changed: ${picksChanged.join('; ')}.` : 'No pick changed.',
-  imported.result.scoresMoved.length ? `Scores the new rows moved: ${imported.result.scoresMoved.join('; ')}.` : '',
+  imported.result.superseded.length ? `Earlier rows replaced: ${imported.result.superseded.join('; ')}.` : '',
+  moved.length ? `Scores the new rows ${DEPTH === 'data' ? 'would move (not applied at depth data)' : 'moved'}: ${moved.join('; ')}.` : '',
   questions.length ? `For Fitz: ${questions.join(' | ')}` : '',
   flags.length ? `Flagged: ${flags.join(' | ')}` : '',
   'Nothing is merged; the branch waits for Fitz.',

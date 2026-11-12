@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { compileSchema } from '../src/agents.mjs';
+import { FAMILIES } from '../src/model-data.mjs';
 import { readCatalog } from '../src/models.mjs';
 import { DEPTHS, SCRIPT, TEMPLATE, blind, fillBrief, prepare, scriptDefaults } from '../models/research/prepare.mjs';
 
@@ -106,6 +107,7 @@ test('prepare on the command line: exit 3 with nothing to do, the args JSON othe
     assert.doesNotMatch(brief, /\{\{/);
     assert.match(brief, /"id":"artificialanalysis\.20270105-17"/);
     assert.ok(brief.includes(`never write to the swarm checkout \`${ROOT}\``));
+    assert.ok(brief.includes(`\`node ${ROOT}/src/model-data.mjs family --rows <file>\``));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -113,6 +115,9 @@ test('prepare on the command line: exit 3 with nothing to do, the args JSON othe
 
 test('the brief template keeps the rules and the row format, and every placeholder is filled', () => {
   const template = readFileSync(TEMPLATE, 'utf8');
+  // The contract the lookups depend on: every family by name, and how a number is replaced.
+  for (const family of FAMILIES) assert.ok(template.includes(`- \`${family}\`: `), family);
+  assert.ok(template.includes('`"replaces":"<earlier id>"`') && template.includes('`"family": null`') && template.includes('`"source":"vendors"`'));
   for (const rule of ['**Never guess**', '**Flag, never drop.**', 'browser work runs at medium effort or lower', '**Read only** outside the work folder', '**Do not start other AI agents', '## The three scores', '`<source>.<yyyymmdd>-<n>`']) {
     assert.ok(template.includes(rule), rule);
   }
@@ -162,6 +167,11 @@ test('swarm check passes the workflow, and it names no /home/ path and no model 
 const KNOWN_OPTS = JSON.parse(/const KNOWN_OPTS = (\[[^\]]*\]);/.exec(readFileSync(join(ROOT, 'src', 'agents.mjs'), 'utf8'))[1].replaceAll("'", '"'));
 const gathered = (label) => ({ rowsFile: 'r', rows: 3, models: ['m'], summary: 's', gaps: '', needsBrowser: label === 'gather:benchmarks' ? [{ url: 'https://x', what: 'a chart' }] : [] });
 const checked = { checked: 3, ok: 3, wrong: 0, unverifiable: 0, verdictsFile: 'v', summary: 's' };
+// What a test adds to the import's and the applier's stand-in answers, and whether the verifier agrees with anything.
+let importMore = {};
+let applyMore = {};
+let verifierAgrees = true;
+const MOVED = { superseded: ['superseded bm-1254: replaced by benchmarks.20261222-4'], scoresMoved: ['implement economical: m max on bughunt Q6 E7 S5, was Q7 E7 S5', 'ladder bughunt m: 5 5 6 6 6, was 6 6 7 7 7'], picksFailing: ['check 3: implement economical cell 0 (m max) is Q6, under Q7, with no despite'] };
 const ANSWERS = [
   [/^(gather|browse|research2):(?!plan)/, gathered],
   [/^check2?:/, () => checked],
@@ -169,10 +179,10 @@ const ANSWERS = [
   [/^merge2?$/, () => ({ files: ['rows.jsonl'], rows: 9, summary: 'merged' })],
   [/^council1:/, () => ({ file: 'f', headline: 'h', requests: [{ what: 'w', why: 'y', where: 'x' }] })],
   [/^research2:plan$/, () => ({ tasks: [{ key: 'extra', task: 'get more', browser: true }], dropped: '' })],
-  [/^import$/, () => ({ commits: 'abc', rowsImported: 9, batches: ['benchmarks.20261222'], scoresMoved: [], tests: 'pass', notes: '' })],
+  [/^import$/, () => ({ commits: 'abc', rowsImported: 9, batches: ['benchmarks.20261222'], superseded: [], scoresMoved: [], picksFailing: [], tests: 'pass', notes: '', ...importMore })],
   [/^propose$/, () => ({ changes: [{ id: 'c1', kind: 'review', column: 'quality', was: 'a', now: 'b', rows: ['bm-1'], why: 'better' }, { id: 'c2', kind: 'plan', column: 'economical', was: 'c', now: 'd', rows: ['bm-2'], why: 'cheaper' }], files: ['p'], summary: 's' })],
-  [/^verify$/, () => ({ verdicts: [{ id: 'c1', agree: true, why: 'holds' }, { id: 'c2', agree: false, why: 'one source only' }], citations: { checked: 2, problems: [] }, summary: 's' })],
-  [/^apply$/, () => ({ commits: 'def', applied: ['c1'], tests: 'pass', notes: '' })],
+  [/^verify$/, () => ({ verdicts: [{ id: 'c1', agree: verifierAgrees, why: 'holds' }, { id: 'c2', agree: false, why: 'one source only' }], citations: { checked: 2, problems: [] }, summary: 's' })],
+  [/^apply$/, () => ({ commits: 'def', applied: applyMore.applied ?? ['c1'], kept: applyMore.kept ?? [], tests: 'pass', notes: '' })],
   [/^blind$/, () => ({ moved: ['W', 'X', 'Y'], missing: ['Z'] })],
   [/^rank:/, () => ({ ranking: ['W', 'X', 'Y'], entries: [{ letter: 'W', best: 'b', flaws: 'f', citationsChecked: '3 ok' }] })],
   [/^decide$/, () => ({ basis: 'W', why: 'w', taken: [], items: [{ id: 'one', title: 'First', files: ['a'], brief: 'b' }, { id: 'two', title: 'Second', files: ['b'], brief: 'b' }], questions: ['Q1?'], notes: '' })],
@@ -181,7 +191,10 @@ const ANSWERS = [
   [/^cleanup$/, () => ({ outcomes: [{ finding: 'p', outcome: 'not fixed', why: 'disagree' }], tests: 'pass', commits: 'y' })],
 ];
 
-async function runScript(args) {
+async function runScript(args, more = {}) {
+  importMore = more.imported ?? {};
+  applyMore = more.applied ?? {};
+  verifierAgrees = more.verifierAgrees ?? true;
   const calls = [];
   const logs = [];
   let reported = null;
@@ -247,7 +260,21 @@ test('the workflow at depth data: gathers, checks by another vendor, merges, imp
   assert.match(gather, /Gather only for these models: gpt-new\./);
   assert.match(gather, /Row ids are "benchmarks\.20261222-<n>"/);
   assert.match(gather, /\/work\/prior\/rows\.jsonl/);
-  assert.match(run.calls.find((c) => c.opts.label === 'import').prompt, /node src\/model-data\.mjs import --from \/work\/data\/rows\.jsonl --date 2026-12-22 --notes \/work\/data/);
+  const importPrompt = run.calls.find((c) => c.opts.label === 'import').prompt;
+  assert.match(importPrompt, /node src\/model-data\.mjs import --from \/work\/data\/rows\.jsonl --date 2026-12-22 --notes \/work\/data/);
+  // At depth data the import is told to leave the picks and the guide alone, and only to report what would move.
+  assert.match(importPrompt, /Do not change models\/picks\.json, models\/guide\.md or docs\/AUTHORING\.md, and do not run `node src\/model-guide\.mjs --sync` or `--write`/);
+  assert.match(importPrompt, /`node src\/model-guide\.mjs --drift`, which writes nothing/);
+  assert.doesNotMatch(importPrompt, /3\. `node src\/model-guide\.mjs --sync`/);
+  assert.match(run.calls.find((c) => c.opts.label === 'review').prompt, /must leave models\/picks\.json, models\/guide\.md and docs\/AUTHORING\.md unchanged/);
+  // A replacement is a field the checker confirms and the merge keeps only then; the merge sets every row's family.
+  assert.match(gather, /add a new row with the field "replaces":"<prior id>"/);
+  assert.match(run.calls.find((c) => c.opts.label === 'check:benchmarks').prompt, /For a row with "replaces", read the earlier row it names .*"sameMeasurement": true or false/);
+  const merge = run.calls.find((c) => c.opts.label === 'merge').prompt;
+  assert.match(merge, /Set "family" on every row by the rule in BRIEF/);
+  assert.match(merge, /`node \/repo\/src\/model-data\.mjs family --rows <file>`/);
+  assert.match(merge, /set "family": null, say why in note/);
+  assert.match(merge, /Keep "replaces" on a row only when its check is ok and the checker found it the same measurement/);
   assert.deepEqual({ ...run.value, sources: undefined, imported: undefined, review: undefined, cleanup: undefined, merged: undefined, flagged: undefined },
     { branch: 'swarm/import', worktree: '/repo/.herdr/worktrees/import', rowsAdded: 9, picksChanged: [], questions: ['review finding not fixed: p (disagree)'], council1: [], round2: null, built: null, sources: undefined, imported: undefined, review: undefined, cleanup: undefined, merged: undefined, flagged: undefined });
   assert.match(run.reported, /9 rows imported on branch swarm\/import/);
@@ -256,11 +283,51 @@ test('the workflow at depth data: gathers, checks by another vendor, merges, imp
   assert.deepEqual((await runScript(args)).calls.map((c) => c.prompt), run.calls.map((c) => c.prompt));
 });
 
+test('the workflow at depth data with rows that move the picks: nothing is applied, and what would move is flagged and reported', async () => {
+  const args = prepare({ ...base, argv: ['--work', '/work', '--models', 'gpt-new', '--depth', 'data', '--sources', 'benchmarks'] }).args;
+  const run = await runScript(args, { imported: MOVED });
+  assert.ok(!run.labels.some((l) => ['propose', 'verify', 'apply'].includes(l)));
+  assert.deepEqual(run.value.picksChanged, []);
+  assert.ok(run.value.flagged.some((line) => /^depth data applied no pick change: the new rows move 2 score\(s\) of the picks, and 1 guide check\(s\) would then fail \(check 3: implement economical/.test(line)));
+  assert.match(run.reported, /Scores the new rows would move \(not applied at depth data\): implement economical: m max on bughunt Q6/);
+  assert.match(run.reported, /Earlier rows replaced: superseded bm-1254: replaced by benchmarks\.20261222-4\./);
+});
+
+test('the workflow at depth update with a pick the new rows made fail: the scores and ladders are synced, the proposal must settle it, and the applier ends passing', async () => {
+  // The verifier agrees with nothing, so the applier keeps the pick with a note and Fitz is asked.
+  const run = await runScript(scope(['--sources', 'vendors']), { imported: MOVED, verifierAgrees: false, applied: { applied: [], kept: ['implement economical: m max'] } });
+  assert.deepEqual(run.labels, ['gather:vendors', 'check:vendors', 'merge', 'import', 'propose', 'verify', 'apply', 'review', 'cleanup']);
+  const prompt = (label) => run.calls.find((c) => c.opts.label === label).prompt;
+  assert.match(prompt('import'), /3\. `node src\/model-guide\.mjs --sync`: it copies into models\/picks\.json every score, row and effort ladder/);
+  assert.match(prompt('import'), /this commit is the rows and the synced scores, not the finished change/);
+  assert.doesNotMatch(prompt('import'), /--drift/);
+  assert.match(prompt('propose'), /these guide checks now fail:\n- check 3: implement economical cell 0 \(m max\) is Q6, under Q7, with no despite\nYour proposal must settle each of them/);
+  assert.match(prompt('apply'), /and only those:\n\[\]\n/);
+  assert.match(prompt('apply'), /keep the pick as it is and give its cell a "despite"/);
+  assert.match(prompt('apply'), /`npm test` must pass when you are done/);
+  assert.deepEqual(run.value.picksChanged, []);
+  assert.ok(run.value.questions.includes('kept with a note, though the new rows made it fail a guide check: implement economical: m max'));
+  assert.match(run.reported, /Scores the new rows moved: implement economical/);
+  // With no failing check and nothing agreed, there is nothing to apply.
+  const quiet = await runScript(scope(['--sources', 'vendors']), { verifierAgrees: false });
+  assert.ok(!quiet.labels.includes('apply'));
+});
+
+test('the workflow at depth council with a pick the new rows made fail: the plan must settle it, and only the last item must pass in full', async () => {
+  const run = await runScript(scope(['--depth', 'council', '--sources', 'vendors']), { imported: MOVED });
+  const prompt = (label) => run.calls.find((c) => c.opts.label === label).prompt;
+  assert.match(prompt('decide'), /The plan's items must settle each of them .*so that `npm test` passes after the last item/);
+  assert.match(prompt('build:one'), /`npm test` may fail in those guide checks and nowhere else/);
+  assert.match(prompt('build:two'), /Yours is the last item: when you are done `npm test` must pass in full/);
+});
+
 test('the workflow at depth update: only the changes the verifier agrees with are applied; the rest are questions', async () => {
   const run = await runScript(scope(['--sources', 'vendors']));
   assert.deepEqual(run.labels, ['gather:vendors', 'check:vendors', 'merge', 'import', 'propose', 'verify', 'apply', 'review', 'cleanup']);
   const apply = run.calls.find((c) => c.opts.label === 'apply');
   assert.match(apply.prompt, /"id": "c1"/);
+  assert.doesNotMatch(apply.prompt, /guide checks now fail/);
+  assert.match(run.calls.find((c) => c.opts.label === 'import').prompt, /`npm test`\. A failure that is not one of the picksFailing checks is yours to fix/);
   assert.doesNotMatch(apply.prompt, /"id": "c2"/);
   assert.equal(apply.opts.cwd, '/repo/.herdr/worktrees/import');
   // Proposer and verifier are of different vendors.
@@ -297,6 +364,33 @@ test('the workflow starts no agent without the preparer\'s args', async () => {
   const run = await runScript({});
   assert.equal(run.calls.length, 0);
   assert.match(run.value.failed, /args missing/);
+});
+
+test('the skill\'s work-folder setup runs as written in a new folder: the brief, the catalog, then the earlier rows under prior/', () => {
+  const skill = readFileSync(join(ROOT, 'skill-model-research', 'SKILL.md'), 'utf8');
+  const setup = /## 2\. The work folder\n\n```\n([\s\S]*?)```/.exec(skill)[1];
+  assert.match(setup, /prepare\.mjs" brief --args "\$ARGS"/);
+  assert.match(setup, /cp "\$S\/models\/catalog\.json" <folder>\/catalog\.json/);
+  assert.match(setup, /model-data\.mjs" export --to <folder>\/prior\/rows\.jsonl/);
+  const dir = mkdtempSync(join(tmpdir(), 'mr'));
+  try {
+    const models = join(dir, 'models');
+    const env = { ...process.env, SWARM_MODELS_DIR: models };
+    const fixture = join(here, 'fixtures', 'model-data', 'rows.jsonl');
+    execFileSync(process.execPath, [join(ROOT, 'src', 'model-data.mjs'), 'import', '--from', fixture, '--date', '2026-11-12'], { env, encoding: 'utf8' });
+    // The folder as `agent-work own` leaves it: there, and empty. Then the skill's commands, in its order.
+    const folder = join(dir, 'work');
+    mkdirSync(folder);
+    const args = execFileSync(process.execPath, [PREPARE, '--work', folder, '--models', 'gpt-6.1-sol', '--date', '2026-12-01'], { env, encoding: 'utf8' });
+    execFileSync(process.execPath, [PREPARE, 'brief', '--args', args], { env, encoding: 'utf8' });
+    execFileSync('cp', [join(ROOT, 'models', 'catalog.json'), join(folder, 'catalog.json')]);
+    const out = execFileSync(process.execPath, [join(ROOT, 'src', 'model-data.mjs'), 'export', '--to', join(folder, 'prior', 'rows.jsonl')], { env, encoding: 'utf8' });
+    assert.match(out, /^wrote 28 rows to /);
+    assert.equal(readFileSync(join(folder, 'prior', 'rows.jsonl'), 'utf8').trimEnd().split('\n').length, 28);
+    assert.ok(existsSync(join(folder, 'BRIEF.md')) && existsSync(join(folder, 'catalog.json')));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('the skill has a name and a description, and install.sh links it for each CLI', () => {

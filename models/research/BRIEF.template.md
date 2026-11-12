@@ -43,7 +43,21 @@ swarm turns the rows into three 1 to 10 scores per model and effort on a board (
 - `evidence`: the path under the work folder of the file that shows this number (a screenshot, the saved HTML or JSON, a video frame), so a checker can see it without going back to the web.
 - `how`: `read` (copied from the source) or `computed` (you calculated it; say how in `note`).
 - Record the source's test conditions in `note` when it states them (harness, scaffold, date, version, sample size).
-- A number that changed since an earlier row: a new row, with "replaces <earlier id>" in `note`. Earlier rows are never edited.
+- `source`: the key of the source the number comes from. A vendor's own price or plan-quota fact is `"source":"vendors"` in whichever step finds it, so `swarm models <id>` lists it.
+- A number that changed since an earlier row: a new row, with the field `"replaces":"<earlier id>"` when it is the same measurement read again (the same model, effort, benchmark, metric and test conditions). The checker confirms that; the import then marks the earlier row superseded, and the new one is the value the scores use. A result under other conditions (another harness, version, sample or date range) is a new row without `replaces`, with the difference in `note`: both then stand, as a conflict. Earlier rows are never edited or removed.
+
+## The family of a row (set at the merge, on every row)
+`family` says what the number is about, and swarm's lookups read it: a model counts as measured only when it has a `quality` row with its `model_id`, and `swarm models <id>` lists its `price` and `quota` rows. One of:
+- `quota`: plan allowances, credits, weekly and 5-hour limits, usage against them, resets, tier quota multipliers.
+- `price`: list API price per token (`USD/1M tokens`), discounts and multipliers on it.
+- `meta`: dates, context and output limits, status or descriptive text, defaults, what an effort does.
+- `time`: wall time, duration, latency, speed, time per task.
+- `cost`: dollars per task, run, test or index run.
+- `tokens`: tokens per task, test or turn.
+- `ops`: counts of our own runs: failure, restart and retry rates, agent counts, turns, shares.
+- `quality`: scores, pass and resolution rates, Elo, judge grades, places, findings.
+
+The rule tries them in that order on the row's `metric` and `unit` and takes the first that fits; what none of the first seven claims is `quality`. It is `familyOf` in swarm's `src/model-data.mjs` (`node {{repo}}/src/model-data.mjs family --rows <file>` prints it per row), and the import applies it to a row that has no `family`. Because the last step is a default, check it: a number that is not a score must not end as `quality`. Where the rule is wrong for a row, set the right family and say so in `note`; where none fits, set `"family": null` and say why in `note` (the row is kept and counts toward no family).
 
 ## Rules
 - **Never guess** a number, a model name or a mapping. If you cannot read it, say so. Label what you measured and what you inferred.

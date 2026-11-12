@@ -114,6 +114,7 @@ from it; only behaviour is reproduced.
 | D107 | **The research workflow lives in `models/research/`, not `workflows/`.** So it is in no project's `swarm saved` list or Start panel; it is a maintenance tool for this repository | inferred |
 | D108 | **The nightly refresh's message about a new model ends with how to gather data for it.** "No performance data exists for the new ones yet. To gather it: /swarm-model-research in a swarm lead; nothing starts by itself." A new model notifies Fitz stated (D89, "it should notify me"); the wording inferred | stated, inferred |
 | D109 | **The research changes no default.** Not the step-down map, the fallbacks, the `medium` effort, the helpers' model, the profiles or the cache key: those are Fitz's (D19, D51, D71, D72). The cost of the `sol` profile's `ultrafast` tier (8x the included Codex quota, no measured gain in quality) is written in the guide and in AUTHORING's Profiles section, and the open choices went to Fitz as questions (section "Model research") | inferred |
+| D110 | **A re-run can replace a number, and rows can land before the picks are reviewed.** From the review of the research build (2026-11-12, eight findings; no further round). A checked row that names the earlier row it `replaces` (the same model, effort, benchmark and metric, confirmed by its checker) makes `import` append a `superseded` amendment for the earlier row, so the new value is the one the scores use and both rows stay; a result under other conditions stays beside it as a conflict. `import` gives a row with no `family` the first run's rule (`familyOf`), since the index, `--gaps` and the price lookup read it. `picks.json` records how much data its scores came from (`data`: the number of batches and of amendments, both files only grow); while the data is ahead of that, as after a run at depth `data`, the guide is checked against the data as it was then and is not touched. `node src/model-guide.mjs --sync` copies every score, row and effort ladder from the measures into `picks.json`, and a pick the new scores make unacceptable is settled by the run's later steps (another cell, or a `despite` and a question for Fitz) before the branch is done (section "Model research") | inferred |
 
 ## Verified facts this design relies on
 
@@ -622,7 +623,8 @@ models/
   research/                            model-research.js, prepare.mjs, BRIEF.template.md (D106, D107)
   data/
     MANIFEST.json                      one entry per batch, in data order: file, prefix, cite code, rows, sha256, check counts
-    rows/2026-11-12/<prefix>.jsonl.gz  16 batches, 94,402 rows, never rewritten (D103)
+    rows/2026-11-12/<prefix>.jsonl.gz  the first run: 16 batches, 94,402 rows; a batch is never rewritten (D103)
+    rows/<date>/<prefix>.jsonl.gz      a later run's batches, appended to the manifest
     amendments.jsonl                   later corrections, append only: {id, date, by, field, was, now, why}
     index.json                         generated: row counts per model and effort
     notes/2026-11-12/                  the merge's CONFLICTS, COVERAGE, OURS and ROUND2 notes, as written
@@ -632,6 +634,19 @@ A row is one number from one source, in the brief's row format (`id`, `source`, 
 `metric`, `value`, `unit`, `better`, `benchmark`, `task_kind`, `evidence`, `check`, ...). A short id is
 `<cite>-<n>` (`bm-1272` is `benchmarks-1272`); every lookup takes either. A later run's ids are
 `<source>.<yyyymmdd>-<n>`, with a new cite code. `SWARM_MODELS_DIR` moves the folder, for tests.
+
+**Family (D110).** Every row has a `family`: `quality`, `cost`, `time`, `tokens`, `price`, `quota`, `ops` or `meta`.
+`index.json` counts rows per family, a model is measured when it has a `quality` row (`swarm models --gaps`, the
+`unmeasured` mark, the preparer's `--models unmeasured`), and `swarm models <id>` lists the `price` and `quota` rows
+whose source is `vendors` or whose batch is a `vendors` or `r2-quota-units` batch of any run. The rule is `familyOf`
+(`src/model-data.mjs`), ported from the first run's merge script: it gives all 94,402 first rows the family they have.
+`import` applies it to a row with no `family`; a row that says `null` or an unknown family is kept and reported.
+
+**Replacing a number (D110).** A row is never edited. A later row with `"replaces": "<earlier id>"` that is checked
+`ok` and has the same model, effort, benchmark and metric makes `import` append
+`{id: <earlier>, field: "superseded", now: <new id>, by: "import"}` to `amendments.jsonl`; the earlier row then stops
+counting and the new one is the cell's value. A `replaces` that fails one of those tests is reported and supersedes
+nothing: both rows count, and the board lists the second as a conflict.
 
 **The scores (D101).** A board is one benchmark in `boards.json`; a cell is one model id and effort on it.
 1. Rows that count: `check` is `ok`, not `superseded`, `model_id` set, a finite `value`, the board's benchmark (exact or prefix).
@@ -648,14 +663,26 @@ puts two close results a point apart, and on Bug Hunt, the one board with repeat
 points of Q, so the guide tells leads to read them as tiers.
 
 **What regenerates what.** `node src/model-data.mjs import --from <rows.jsonl> --date <d>` writes new batches and their
-manifest entries and regenerates `index.json` and `measures.json`; `node src/model-data.mjs build` regenerates those two
-alone. `node src/model-guide.mjs --write` renders `guide.md` and `picks.json` into `docs/AUTHORING.md`; `--check` prints the
-problems. Nothing in a pick's scores is typed by hand.
+manifest entries, appends the `superseded` amendments and regenerates `index.json` and `measures.json`; `node
+src/model-data.mjs build` regenerates those two alone. `node src/model-guide.mjs --write` renders `guide.md` and
+`picks.json` into `docs/AUTHORING.md`; `--check` prints the problems; `--sync` sets every board cell's `q`, `e`, `s`,
+`dominated` and `rows`, every ladder's `q` and `rows`, `asOf` and `data` in `picks.json` from `measures.json`, then
+writes and checks; `--drift` prints what `--sync` would move and which checks would then fail, and writes nothing.
+Nothing in a pick's scores is typed by hand.
+
+**Picks behind the data (D110).** `picks.json` has `data: {batches, amendments}`: how many batches and amendments
+there were when its scores were taken. When there are more now (a run at depth `data`, or an import not yet synced),
+`--check` and `npm test` build the scores from the first that many batches and amendments and check the picks against
+those, so the guide stays valid and unchanged until a run at depth `update` or `council` syncs and reviews it;
+`swarm models --kind` then says the picks are older than the boards. After `--sync`, a pick the new rows pushed under
+Q7 or made dominated fails check 3 until it is settled: the workflow's proposal (or the council's plan) must settle
+each, and where no change is agreed the applier keeps the pick with a `despite` that states the fact, and Fitz is
+asked.
 
 **The checks** (`validatePicks`, run by `npm test`): every cited id resolves to a row that is `ok` and not superseded;
 every cell's model is in the catalog with an effort it takes; a pick names its quality row in its text and is Q7 or more
 and not dominated unless it has `despite`; a weak cell is Q4 or lower unless it has `because`; every cell's scores and
-every effort ladder equal `measures.json`; the section is at most 12,500 bytes and 34 lines and equals the render. A
+every effort ladder equal `measures.json` (or the scores of the data state the picks record); the section is at most 12,500 bytes and 34 lines and equals the render. A
 picked model the catalog later marks `removed` is not a failure; `swarm models --gaps` reports it.
 
 **Open questions for Fitz**, each with the plan's recommendation (inferred), none applied (D109): keep muse's default

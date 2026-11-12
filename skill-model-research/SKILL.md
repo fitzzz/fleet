@@ -23,7 +23,9 @@ node "$S/models/research/prepare.mjs" --work <folder> [--models <id,id>|unmeasur
   nothing to do: tell the user what it printed and stop; start nothing.
 - `--models unmeasured`: every listed model with no quality row. `--models <ids>`: exactly those (catalog ids).
 - `--depth update` (the default): gather, check, import, then one proposal to the picks and the guide, checked by
-  another vendor; only the changes both agree on are applied. `data`: the rows only, no pick changes. `council`:
+  another vendor; only the changes both agree on are applied. `data`: the rows only: `models/picks.json`,
+  `models/guide.md` and the guide in `docs/AUTHORING.md` stay byte for byte, and what the new rows would move in the
+  picks is flagged in the result (a later `update` run reviews it). `council`:
   four models analyse, a second research round, four designs ranked blind, one decision. Run `council` only when
   the user asks for it.
 - `--sources`: some of `slopalytics`, `video`, `artificialanalysis`, `benchmarks`, `vendors`, `our-runs`,
@@ -39,7 +41,7 @@ agent-work own swarm-model-research-<YYYY-MM-DD>          # <folder> is ~/.local
 ARGS=$(node "$S/models/research/prepare.mjs" --work <folder> <the same options as in 1>)
 node "$S/models/research/prepare.mjs" brief --args "$ARGS"   # writes <folder>/BRIEF.md
 cp "$S/models/catalog.json" <folder>/catalog.json
-node "$S/src/model-data.mjs" export --to <folder>/prior/rows.jsonl
+node "$S/src/model-data.mjs" export --to <folder>/prior/rows.jsonl   # makes <folder>/prior/
 ```
 
 Write `<folder>/request.md`: the user's own words for this run, verbatim, and the scope from step 1. Every agent reads
@@ -58,6 +60,7 @@ its own worktree of `$S`; every other agent works in `<folder>`.
 ## 4. Report
 
 The result has `branch`, `worktree`, `rowsAdded`, `picksChanged`, `questions` and `flagged`. Tell the user, briefly:
-the rows added per source, what was flagged, the picks that changed, the questions for them, and the change to
-the guide (`git -C <worktree> diff main -- docs/AUTHORING.md`). The branch is merged only after the user approves;
+the rows added per source, earlier rows a new row replaced (`imported.superseded`), what was flagged, the picks
+that changed, scores the new rows moved (`imported.scoresMoved`; at depth `data` they are not applied), the questions
+for them, and the change to the guide (`git -C <worktree> diff main -- docs/AUTHORING.md`). The branch is merged only after the user approves;
 do not merge, push or install it yourself.
