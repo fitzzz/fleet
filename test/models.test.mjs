@@ -275,11 +275,12 @@ async function ntfyStand() {
   return { url: `http://127.0.0.1:${server.address().port}/t`, posts, close: () => server.close() };
 }
 
-test('the news names each new and removed model per runner, and says nothing is measured for them', () => {
+test('the news names each new and removed model per runner, says nothing is measured for them, and how to gather it for new ones', () => {
   assert.equal(newsMessage({}, {}), null);
   const news = newsMessage({ codex: ['gpt-9'], muse: ['muse-a', 'muse-b'] }, { agy: ['gemini-1'] });
   assert.equal(news.title, 'swarm: 3 new, 1 removed models');
-  assert.equal(news.body, 'codex: new gpt-9\nagy: no longer listed gemini-1\nmuse: new muse-a, muse-b\nNo performance data exists for the new ones yet.');
+  assert.equal(news.body, 'codex: new gpt-9\nagy: no longer listed gemini-1\nmuse: new muse-a, muse-b\nNo performance data exists for the new ones yet. To gather it: /swarm-model-research in a swarm lead; nothing starts by itself.');
+  assert.equal(newsMessage({}, { agy: ['gemini-1'] }).body, 'agy: no longer listed gemini-1\nNo performance data exists for them yet.');
   assert.equal(mergeCatalog(null, { codex: listing('gpt-1') }, '2026-01-01').added.codex, undefined);
 });
 
@@ -293,7 +294,7 @@ test('refresh: one ntfy push when models were added or removed, none when nothin
     assert.equal((await refresh({ ...config, discover: () => ({ codex: listing('gpt-1', 'gpt-3') }) })).outcome, 'applied');
     assert.equal(stand.posts.length, 1);
     assert.equal(stand.posts[0].title, 'swarm: 1 new, 1 removed models');
-    assert.equal(stand.posts[0].body, 'codex: new gpt-3\ncodex: no longer listed gpt-2\nNo performance data exists for the new ones yet.');
+    assert.equal(stand.posts[0].body, 'codex: new gpt-3\ncodex: no longer listed gpt-2\nNo performance data exists for the new ones yet. To gather it: /swarm-model-research in a swarm lead; nothing starts by itself.');
     assert.match(readFileSync(options.logFile, 'utf8'), /ntfy push sent: swarm: 1 new, 1 removed models: codex: new gpt-3 \| codex: no longer listed gpt-2/);
     // Only effort changes: a change, but no model came or went, so no push.
     const changed = listing('gpt-1', 'gpt-3');

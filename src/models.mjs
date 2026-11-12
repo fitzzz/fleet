@@ -330,7 +330,8 @@ export function describeModel(id, m, usableEfforts) {
   return `  ${id}  [${bits.join('; ')}]  say: ${m.spoken.join(', ')}`;
 }
 
-// The push for models that came or went (D89): what each CLI gained or lost, and that nothing is measured for them yet.
+// The push for models that came or went (D89): what each CLI gained or lost, that nothing is measured for them yet, and,
+// for new ones, how to gather that data (D108); nothing starts by itself.
 export function newsMessage(added, removed) {
   const count = (by) => Object.values(by).reduce((n, ids) => n + ids.length, 0);
   const lines = RUNNERS.flatMap((runner) => [
@@ -339,5 +340,5 @@ export function newsMessage(added, removed) {
   ]).filter(Boolean);
   if (!lines.length) return null;
   const parts = [count(added) && `${count(added)} new`, count(removed) && `${count(removed)} removed`].filter(Boolean);
-  return { title: `swarm: ${parts.join(', ')} model${count(added) + count(removed) === 1 ? '' : 's'}`, tags: 'sparkles', body: `${lines.join('\n')}\nNo performance data exists for ${count(added) ? 'the new ones' : 'them'} yet.` };
+  return { title: `swarm: ${parts.join(', ')} model${count(added) + count(removed) === 1 ? '' : 's'}`, tags: 'sparkles', body: `${lines.join('\n')}\nNo performance data exists for ${count(added) ? 'the new ones yet. To gather it: /swarm-model-research in a swarm lead; nothing starts by itself.' : 'them yet.'}` };
 }
