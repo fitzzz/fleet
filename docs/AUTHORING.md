@@ -146,6 +146,15 @@ answer in 5 min, refused rm -f …; it carried on"), with nothing to do. Anythin
 or ask the user. A worker cannot start a nested workflow; `swarm run` refuses
 from inside one.
 
+**A failed agent.** When an agent of the script fails and swarm will not restart it (its restarts, account moves
+and continues are spent, or nothing could start it), you get one `state="failed"` notice while the run goes on: the
+agent, its reason, and what `agent()` gave the script (`null`, or an error, which `parallel()` and `pipeline()` turn
+into `null`). `swarm retry` does not take a failed agent. To run it again, `swarm stop <id>` and then
+`swarm resume <id>`: that ends the agents still running and runs them again, runs the failed one again with what
+follows it in its lane, and takes what has returned from the cache. Or do its part yourself, or tell the user. None
+is sent for a helper (its asker is told), and a failure the script ends on is in the end message only. A script that
+deals with failed agents itself sets `handlesFailures: true` in `meta`, and then none is sent.
+
 ## Script shape
 
 ```js
@@ -163,6 +172,8 @@ return routes;
 
 `meta` must come first and contain only literals, so swarm can list and check a script without running
 it. Top-level `await` and `return` work. The returned value must be JSON and becomes the run's result.
+Optional `handlesFailures: true` says the script deals with failed agents itself, so the lead is not told of each
+one mid-run (see "A failed agent" above); a resume with `--script` takes the new script's.
 
 Make `meta.name` a few key words saying what this run is about, a shorthand for the experiment, such as
 `result-area-models`, not a generic `review`. Herdr's sidebar names the run's engine terminal after it

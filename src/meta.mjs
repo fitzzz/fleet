@@ -74,6 +74,10 @@ function checkMeta(meta) {
       throw new ScriptError(`meta.${field} must be a string`);
     }
   }
+  // The script deals with its own failed agents, so the lead is not told of each one (D84).
+  if (meta.handlesFailures !== undefined && typeof meta.handlesFailures !== 'boolean') {
+    throw new ScriptError('meta.handlesFailures must be true or false');
+  }
   if (meta.phases !== undefined) {
     if (!Array.isArray(meta.phases)) throw new ScriptError('meta.phases must be an array');
     for (const phase of meta.phases) {

@@ -431,6 +431,7 @@ async function cmdRun(argv) {
     name: meta.name,
     description: meta.description,
     phases: meta.phases ?? [],
+    ...(meta.handlesFailures ? { handlesFailures: true } : {}),
     cwd,
     lead,
     // The person's own words, as the lead passed them, for the summary the lead writes at the end.
@@ -564,6 +565,8 @@ async function relaunch(runDir, o) {
       name: meta.name,
       description: meta.description,
       phases: meta.phases ?? [],
+      // Left out of run.json when false, as at a first launch (D84).
+      handlesFailures: meta.handlesFailures || undefined,
       scriptSha256: createHash('sha256').update(source).digest('hex'),
     });
   } else {

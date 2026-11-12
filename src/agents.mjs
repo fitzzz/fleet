@@ -2350,6 +2350,7 @@ export class Fleet {
     if (state !== 'done') this.#journalTokens(rec, true);
     // A helper's failure is its asker's to handle, so the script's failures() leaves it out (engine.mjs).
     if (rec.row.error) this.failures.push({ label: rec.row.label, reason: rec.row.error, ...(rec.parent ? { helper: true } : {}) });
+    if (state === 'failed') this.#tellFailed(rec, Boolean(rejectWith));
     if (rec.holdsSlot) {
       rec.holdsSlot = false;
       if (rec.lender) {
@@ -2376,6 +2377,20 @@ export class Fleet {
     }
     if (rejectWith) rec.reject(rejectWith);
     else rec.resolve(value);
+  }
+
+  // A script's agent that failed after all of swarm's own restarts, moves and continues: the lead hears of it now,
+  // not only in the end message (D84). Not a helper's, which is its asker's (D51), nor in a run whose meta says its
+  // script handles failures itself. A failure the script then ends on is never typed: the run's end, a few
+  // microtasks on, stops the sender before its first hc call returns, and the end message carries it.
+  #tellFailed(rec, rejected) {
+    if (rec.parent || this.stopping || this.run.handlesFailures) return;
+    const label = escapeNotice(rec.row.label);
+    const got = rejected ? 'The script\'s agent() call threw with this reason (a parallel() or pipeline() slot gets null)' : 'The script got null for it';
+    this.hooks.tellLead(`<swarm:attention run="${this.run.id}" agent="${label}" state="failed">
+Agent "${label}" (index ${rec.index}) failed, and swarm will not restart it: ${escapeBody(rec.row.error)}
+${got}. swarm retry does not take a failed agent. To run it again: swarm stop ${this.run.id}, then swarm resume ${this.run.id}; that ends the agents still running and runs them again, runs this one again with what follows it in its lane, and takes what has returned from the cache. Or do its part yourself, or tell the user. What it left: ${this.#dir(rec)}
+</swarm:attention>`);
   }
 
   async #teardown(rec, { capture = true, force = false, confirm = false } = {}) {
