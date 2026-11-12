@@ -593,3 +593,27 @@ test('a stop during a returned agent\'s teardown leaves it done, not stopped: it
   assert.equal(await value, 'kept');
   assert.equal(fleet.recs[0].row.state, 'done');
 });
+
+// Run wf_c27ca1d429f4 (r5-flake) met the cap and failed 404 calls over 32 minutes with nobody told (D85): the lead hears
+// once at 90% of it and once at the first call refused for it, and never again in that launch.
+test('the agent() cap: the lead is told once at 90% and once at the first refused call', async () => {
+  const { fleet } = harness({}, { config: { limits: { calls: 10 } } });
+  const told = [];
+  fleet.hooks.tellLead = (text) => told.push(text);
+  fleet.concurrency = 0;
+  for (let i = 1; i <= 8; i++) fleet.call(`p${i}`, {}, false);
+  assert.deepEqual(told, []);
+  fleet.call('p9', {}, false);
+  assert.equal(told.length, 1);
+  assert.equal(told[0], `<swarm:attention run="wf_abcdef123456" state="agent-cap">
+This run has made 9 of the 10 agent() calls one launch may make, cached ones included. Every call past 10 fails at once: agent() throws "more than 10 agent() calls in one run", and a parallel() or pipeline() slot gets null.
+A resume does not reset the count: it runs the script from the start, and every cached call counts again. Work past the cap needs a new run (swarm run) for what is left.
+</swarm:attention>`);
+  fleet.call('p10', {}, false);
+  assert.equal(told.length, 1);
+  assert.throws(() => fleet.call('p11', {}, false), /more than 10 agent\(\) calls/);
+  assert.equal(told.length, 2);
+  assert.match(told[1], /^<swarm:attention run="wf_abcdef123456" state="agent-cap">\nThis run has made all 10 agent\(\) calls one launch may make, cached ones included, and refused the next\. Every agent\(\) call from now on fails at once: .* The agents already started carry on\.\nA resume does not reset the count/);
+  assert.throws(() => fleet.call('p12', {}, false), /more than 10 agent\(\) calls/);
+  assert.equal(told.length, 2);
+});

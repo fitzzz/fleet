@@ -26,6 +26,8 @@ export const shellWord = (text) => (/^[\w/.,:@%+=-]+$/.test(text) ? text : `'${t
 export const swarmCommand = (kind, swarm = SWARM_BIN) => (kind === 'agy' ? `${shellWord(process.execPath)} ${shellWord(swarm)}` : shellWord(swarm));
 
 export const MAX_CALLS = 1000;
+// The share of MAX_CALLS at which the lead is told the run nears it (D85).
+const CAP_NEAR = 0.9;
 // Helpers have a cap of their own, so however much agents ask, the script's own agent() never meets MAX_CALLS for it (D53).
 export const MAX_HELPERS = 1000;
 export const MAX_INVALID = 5;
@@ -861,6 +863,8 @@ export class Fleet {
   #stopper = new AbortController();
   // The script's own agent() calls, and the helpers, counted apart (D53).
   #calls = 0;
+  // Whether the lead was told of the first call refused for the cap (D85).
+  #capRefusedTold = false;
   // The synchronous stretch of the script the current agent() call is in, ended by the next microtask (D79).
   #burst = null;
   #helpers = 0;
@@ -911,9 +915,13 @@ export class Fleet {
     }
     const validate = rawOpts.schema ? compileSchema(rawOpts.schema) : null;
     const maxCalls = this.config.limits?.calls ?? MAX_CALLS;
-    if (this.#calls >= maxCalls) throw new RangeError(`more than ${maxCalls} agent() calls in one run`);
+    if (this.#calls >= maxCalls) {
+      this.#tellCap(maxCalls, true);
+      throw new RangeError(`more than ${maxCalls} agent() calls in one run`);
+    }
     if (this.stopping) return new Promise(() => {});
     this.#calls++;
+    if (this.#calls === Math.ceil(maxCalls * CAP_NEAR)) this.#tellCap(maxCalls, false);
 
     const lane = this.lanes.current();
     const lanePrev = lane.prev;
@@ -2390,6 +2398,20 @@ export class Fleet {
     this.hooks.tellLead(`<swarm:attention run="${this.run.id}" agent="${label}" state="failed">
 Agent "${label}" (index ${rec.index}) failed, and swarm will not restart it: ${escapeBody(rec.row.error)}
 ${got}. swarm retry does not take a failed agent. To run it again: swarm stop ${this.run.id}, then swarm resume ${this.run.id}; that ends the agents still running and runs them again, runs this one again with what follows it in its lane, and takes what has returned from the cache. Or do its part yourself, or tell the user. What it left: ${this.#dir(rec)}
+</swarm:attention>`);
+  }
+
+  // The script's agent() cap (D85): once when this launch reaches CAP_NEAR of it, once at the first call refused for it.
+  // Every call counts, cached ones too, so a resume that makes the same calls meets it at the same place.
+  #tellCap(maxCalls, refused) {
+    if (this.stopping || (refused && this.#capRefusedTold)) return;
+    if (refused) this.#capRefusedTold = true;
+    const made = refused
+      ? `has made all ${maxCalls} agent() calls one launch may make, cached ones included, and refused the next. Every agent() call from now on`
+      : `has made ${this.#calls} of the ${maxCalls} agent() calls one launch may make, cached ones included. Every call past ${maxCalls}`;
+    this.hooks.tellLead(`<swarm:attention run="${this.run.id}" state="agent-cap">
+This run ${made} fails at once: agent() throws "more than ${maxCalls} agent() calls in one run", and a parallel() or pipeline() slot gets null.${refused ? ' The agents already started carry on.' : ''}
+A resume does not reset the count: it runs the script from the start, and every cached call counts again. Work past the cap needs a new run (swarm run) for what is left.
 </swarm:attention>`);
   }
 

@@ -155,6 +155,11 @@ follows it in its lane, and takes what has returned from the cache. Or do its pa
 is sent for a helper (its asker is told), and a failure the script ends on is in the end message only. A script that
 deals with failed agents itself sets `handlesFailures: true` in `meta`, and then none is sent.
 
+**The `agent()` cap.** One launch of a run may make 1000 `agent()` calls, cached ones included (helpers are counted
+apart). You get one `state="agent-cap"` notice when a launch has made 900 of them, and one when it refuses the first
+call past 1000; from then on every `agent()` call throws at once. A resume does not reset the count, since it runs
+the script from the start and every cached call counts again: work past the cap needs a new run.
+
 ## Script shape
 
 ```js
