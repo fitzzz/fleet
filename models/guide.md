@@ -13,4 +13,4 @@ Measured picks, data of {{asOf}}. An id such as `bm-1272` is an evidence row; `s
 
 {{table}}
 
-**Not in the data, so never assume:** quality on the `fast` or `ultrafast` tier; Muse Wonder and Wonder Full at medium or below, which includes muse's default (`muse-wonder-1.0` medium); what a muse or agy step costs in quota; Mythos at any effort; Carbon after its first weeks, and its API price doubles on 2026-12-01 (ve-604..607).
+**Not in the data, so never assume:** quality on the `fast` or `ultrafast` tier; Muse Wonder and Wonder Full at medium or below, which includes muse's default (`muse-wonder-1.0` medium); what a muse or agy step costs in quota; Mythos 5.2 beyond two quality scores at max with safeguards off (bm-1875, bm-1877): no other effort, no cost, no time; Carbon after its first weeks, and its API price doubles on 2026-12-01 (ve-604..607).

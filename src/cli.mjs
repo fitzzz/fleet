@@ -9,7 +9,7 @@ import { AGY_REFUSED, ConfigError, EFFORTS, SWARM_BIN, MAX_INVALID, swarmCommand
 import { CONTROL_LIMIT_MS, HcError, coreAnswers, hc, hcJson, socketForbidden } from './hc.mjs';
 import { ScriptError, checkScript, scanAgentModels } from './meta.mjs';
 import { CATALOG_PATH, RUNNERS, describeModel, discoverAll, mergeCatalog, modelFlag, readCatalog as readModelCatalog, today, vendorOfModel, writeCatalog } from './models.mjs';
-import { DataError, KINDS, boardsFile, fullId, index as modelIndex, manifest as dataManifest, measures as readMeasures, modelsDir, picksFile, rowById, rows as batchRows, shortId } from './model-data.mjs';
+import { DataError, KINDS, boardsFile, dataState, fullId, index as modelIndex, manifest as dataManifest, measures as readMeasures, modelsDir, picksFile, rowById, shortId, vendorFactRows } from './model-data.mjs';
 import { ENGINE_LOST, endStatus, notTypable, sendToLead, sweep } from './notify.mjs';
 import { BUILTIN_STEP_DOWN, DEFAULT_EFFORT, FALLBACK_MODELS, codexLeadTerminal, detectLead, leadDefault, terminalVendor } from './lead.mjs';
 import { listSaved, readsAsPath, saveWorkflow } from './registry.mjs';
@@ -1106,8 +1106,14 @@ function modelsByKind(o, catalog) {
     const cells = m.cells.filter((c) => shown(c.model));
     return { id: b.id, name: b.name, benchmark: b.benchmark, variant: m.variant, caveat: b.caveat, axes: m.axes, metrics: { quality: b.quality, cost: b.cost, time: b.time }, best: m.best, medianCost: m.medianCost, medianMinutes: m.medianMinutes, cellCount: m.cells.length, hidden: m.cells.length - cells.length, cells, conflicts: m.conflicts };
   });
-  if (o.json) return printJson({ kind: o.kind, asOf: doc.asOf, picks: pickRows, boards: out });
+  // Rows imported since the picks were last reviewed (picks.json `data`): the picks keep the scores they were made with.
+  const now = picks?.data && dataManifest() ? dataState() : null;
+  const picksBehind = now && (picks.data.batches < now.batches || picks.data.amendments < now.amendments)
+    ? `The picks are of ${picks.asOf}, before the newest rows (data of ${doc.asOf}): their scores are as measured then, and the boards below are current. /swarm-model-research at depth update reviews them.`
+    : null;
+  if (o.json) return printJson({ kind: o.kind, asOf: doc.asOf, picks: pickRows, picksBehind, boards: out });
   const lines = [];
+  if (picksBehind) lines.push(picksBehind, '');
   if (pickRows) {
     for (const p of pickRows) {
       lines.push(`Picks for ${o.kind}${p.variant ? ` (${p.variant})` : ''}, from ${join(modelsDir(), 'picks.json')}:`);
@@ -1159,13 +1165,11 @@ function modelLookup(o, catalog) {
   }
   const prices = [];
   if (dataManifest()) {
-    for (const prefix of ['vendors', 'r2-quota-units']) {
-      if (!dataManifest().batches.some((b) => b.prefix === prefix)) continue;
-      for (const r of batchRows(prefix)) {
-        if (r.model_id === id && (r.family === 'price' || r.family === 'quota')) prices.push({ id: r.id, short: shortId(r.id), family: r.family, metric: r.metric, value: r.value, unit: r.unit, effort: r.effort ?? null, check: r.check, superseded: Boolean(r.superseded) });
-      }
+    for (const r of vendorFactRows()) {
+      if (r.model_id === id) prices.push({ id: r.id, short: shortId(r.id), family: r.family, metric: r.metric, value: r.value, unit: r.unit, effort: r.effort ?? null, check: r.check, superseded: Boolean(r.superseded) });
     }
   }
+  prices.sort((a, b) => (a.family === 'price' ? 0 : 1) - (b.family === 'price' ? 0 : 1));
   const priceIds = new Set(prices.map((p) => p.id));
   const scheduled = (boardDoc?.scheduled ?? []).filter((s) => s.rows.some((r) => priceIds.has(fullId(r) ?? r)));
   const picks = picksFile();

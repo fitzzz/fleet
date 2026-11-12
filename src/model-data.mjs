@@ -5,10 +5,12 @@
 // renderer and the research workflow can all use it.
 //
 //   node src/model-data.mjs import --from <rows.jsonl> --date <YYYY-MM-DD> [--notes <dir>] [--cite <prefix>=<code>]... [--evidence <dir>]
+//     a row with no `family` gets one from familyOf; a checked row that `replaces` an earlier one supersedes it
 //   node src/model-data.mjs build
+//   node src/model-data.mjs family --rows <rows.jsonl>     prints each row's id and the family the rule gives it
 //   node src/model-data.mjs export --to <file>
 import { createHash } from 'node:crypto';
-import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -31,6 +33,26 @@ export const BUILTIN_CITES = {
 
 export const KINDS = ['plan', 'implement', 'large-repo', 'review', 'verify', 'research', 'extract', 'judge', 'synthesize', 'browser', 'general'];
 const CHECKS = ['ok', 'wrong', 'unverifiable', 'unchecked'];
+
+// What a row's number is about. index.json counts rows per family, and the lookups read it: a model is measured when
+// it has a `quality` row, and `swarm models <id>` lists its `price` and `quota` rows.
+export const FAMILIES = ['quality', 'cost', 'time', 'tokens', 'price', 'quota', 'ops', 'meta'];
+
+// The family of a row, from its metric and unit: the rule the first research run's merge used (its merge_rows.py),
+// tried in this order, so later runs' rows land in the same families. What nothing else claims is a quality score.
+export function familyOf(row) {
+  const m = String(row.metric ?? '').toLowerCase();
+  const u = String(row.unit ?? '').toLowerCase();
+  const has = (...words) => words.some((w) => m.includes(w));
+  if (has('credit', 'quota', 'weekly', 'allowance', 'five-hour', '5-hour', 'usage versus', 'subscription', 'reset', 'refresh') || /\bplans?\b/.test(m) || u.includes('credit') || u.includes('weekly limit')) return 'quota';
+  if (has('price') || u.includes('/1m') || u.includes('per 1m') || m === 'cache hit discount') return 'price';
+  if (['date', 'status', 'description', 'text', 'level'].includes(u) || !m || has('context window', 'context limit', 'maximum', 'knowledge cutoff', 'effort availability', 'effort advice', 'review behavior', 'catalog', 'default')) return 'meta';
+  if (has('time', 'duration', 'speed', 'wall') || ['s', 'seconds', 'minutes', 'hours', 'tokens/s', '% faster'].includes(u) || u.startsWith('unspecified by site')) return 'time';
+  if (u.startsWith('usd') || has('cost', 'spend')) return 'cost';
+  if (u.includes('token') || has('token')) return 'tokens';
+  if (has('failure rate', 'restart', 'retry', 'interruption', 'completion rate', 'agent count', 'turns', 'published runs', 'share', 'retry cohort', 'agents with recorded retries', 'lines of rust', 'cache read')) return 'ops';
+  return 'quality';
+}
 const UNIT = { minutes: 1, s: 1 / 60, hours: 60 };
 
 export class DataError extends Error {}
@@ -76,13 +98,22 @@ const batches = () => manifest()?.batches ?? [];
 // { bm: 'benchmarks', ... } from the manifest.
 export const citeCodes = () => Object.fromEntries(batches().map((b) => [b.cite, b.prefix]));
 
-// The corrections of amendments.jsonl, by full row id, in file order.
+// How much data there is: MANIFEST.json and amendments.jsonl only grow, so the first `batches` batches with the first
+// `amendments` corrections are the data as it was then. picks.json records this as `data`, and a reader given such a
+// state (`at`) sees only that much.
+export const dataState = () => {
+  amendments();
+  return { batches: batches().length, amendments: state().amendmentCount };
+};
+
+// The corrections of amendments.jsonl, by full row id, in file order; each knows its place in the file (`n`).
 function amendments() {
   const s = state();
   if (s.amendments === undefined) {
     s.amendments = new Map();
     const path = join(s.dir, 'amendments.jsonl');
     const text = existsSync(path) ? readFileSync(path, 'utf8') : '';
+    let n = 0;
     text.split('\n').forEach((line, i) => {
       if (!line.trim()) return;
       let a;
@@ -94,16 +125,17 @@ function amendments() {
       if (!a?.id || !a.field) throw new DataError(`${path} line ${i + 1}: an amendment needs an id and a field`);
       const id = fullId(a.id) ?? a.id;
       if (!s.amendments.has(id)) s.amendments.set(id, []);
-      s.amendments.get(id).push(a);
+      s.amendments.get(id).push({ ...a, n: n++ });
     });
+    s.amendmentCount = n;
   }
   return s.amendments;
 }
 
-const amend = (row) => {
+const amend = (row, at = null) => {
   const list = amendments().get(row.id);
   if (!list) return row;
-  for (const a of list) row[a.field] = a.now;
+  for (const a of list) if (!at || a.n < at.amendments) row[a.field] = a.now;
   return row;
 };
 
@@ -146,23 +178,39 @@ function batchLines(entry) {
 }
 
 // Every row of one batch, amendments applied, in line order.
-export function* rows(prefix) {
+export function* rows(prefix, at = null) {
   const entry = batches().find((b) => b.prefix === prefix || b.cite === prefix);
   if (!entry) throw new DataError(`no batch "${prefix}" in ${join(dataDir(), 'MANIFEST.json')}`);
-  for (const line of batchLines(entry).lines) yield amend(JSON.parse(line));
+  for (const line of batchLines(entry).lines) yield amend(JSON.parse(line), at);
 }
 
-// Every row, batches in manifest order.
-export function* allRows() {
-  for (const b of batches()) yield* rows(b.prefix);
+// Every row, batches in manifest order; with `at`, the data as it was at that state.
+export function* allRows(at = null) {
+  for (const b of batches().slice(0, at?.batches)) yield* rows(b.prefix, at);
 }
 
-// One row by a short or full id, amendments applied; null when unknown.
-export function rowById(id) {
+// The price and quota rows of the vendors' own facts, from every batch that holds them: a row whose source is
+// `vendors`, and the vendors and r2-quota-units batches of any run (vendors.20261113 as well as vendors).
+const VENDOR_FACTS = ['vendors', 'vendors-b', 'r2-quota-units'];
+export function* vendorFactRows() {
+  for (const b of batches()) {
+    const whole = VENDOR_FACTS.includes(b.prefix.replace(/\.\d{8}$/, ''));
+    for (const line of batchLines(b).lines) {
+      if (!line.includes('"price"') && !line.includes('"quota"')) continue;
+      const row = amend(JSON.parse(line));
+      if ((row.family === 'price' || row.family === 'quota') && (whole || row.source === 'vendors')) yield row;
+    }
+  }
+}
+
+// One row by a short or full id, amendments applied; null when unknown, or when it came after the state `at`.
+export function rowById(id, at = null) {
   const full = fullId(id);
   if (!full) return null;
   const prefix = splitId(full)[1];
-  const entry = batches().find((b) => b.prefix === prefix);
+  const place = batches().findIndex((b) => b.prefix === prefix);
+  if (at && place >= at.batches) return null;
+  const entry = batches()[place];
   const batch = batchLines(entry);
   if (!batch.at) {
     batch.at = new Map();
@@ -172,7 +220,7 @@ export function rowById(id) {
     });
   }
   const i = batch.at.get(full);
-  return i === undefined ? null : amend(JSON.parse(batch.lines[i]));
+  return i === undefined ? null : amend(JSON.parse(batch.lines[i]), at);
 }
 
 export const boardsFile = () => readJsonOrNull(join(modelsDir(), 'boards.json'));
@@ -295,6 +343,8 @@ export function importRows({ from, date, notes = null, cite = {}, evidence = nul
   const taken = new Set(old.batches.flatMap((b) => [b.prefix, b.cite]));
   const groups = new Map();
   const seen = new Set();
+  const warnings = [];
+  let filled = 0;
   readFileSync(from, 'utf8').split('\n').forEach((line, i) => {
     if (!line.trim()) return;
     let row;
@@ -310,10 +360,34 @@ export function importRows({ from, date, notes = null, cite = {}, evidence = nul
     const prior = old.batches.find((b) => b.prefix === m[1]);
     if (prior) throw new DataError(`${from} line ${i + 1}: the id ${row.id} belongs to ${prior.file}, which is never rewritten; new rows need a new prefix such as ${m[1]}.${date.replaceAll('-', '')}`);
     if (!groups.has(m[1])) groups.set(m[1], { lines: [], rows: [] });
+    // The family is what the index and the lookups read. A row that has none gets the rule's; one that says null
+    // (the merge could not tell) or names no known family is kept as it is and reported.
+    if (row.family === undefined) {
+      row.family = familyOf(row);
+      line = JSON.stringify(row);
+      filled++;
+    } else if (!FAMILIES.includes(row.family)) warnings.push(`${row.id}: family ${JSON.stringify(row.family)} is not one of ${FAMILIES.join(', ')}, so it counts toward no family`);
     groups.get(m[1]).lines.push(line);
     groups.get(m[1]).rows.push(row);
   });
   if (!groups.size) throw new DataError(`${from} has no rows`);
+  if (filled) warnings.push(`${filled} row(s) had no family and got one from their metric and unit`);
+
+  // A checked row that names the earlier row it `replaces` supersedes it when it is the same measurement (model,
+  // effort, benchmark and metric). Anything else stays beside the earlier row, as a conflict on its board.
+  const superseding = [];
+  for (const row of [...groups.values()].flatMap((g) => g.rows)) {
+    if (!row.replaces) continue;
+    const prior = rowById(row.replaces);
+    const differs = prior && ['model_id', 'effort', 'benchmark', 'metric', ...(prior.model_id ? [] : ['model_named'])].filter((k) => (prior[k] ?? null) !== (row[k] ?? null));
+    const taken = prior && superseding.find((a) => a.id === prior.id);
+    if (!prior) warnings.push(`${row.id}: replaces ${row.replaces}, which is not a row; nothing is superseded`);
+    else if (row.check !== 'ok') warnings.push(`${row.id}: replaces ${shortId(prior.id)} but is checked '${row.check}', so the earlier row stays active`);
+    else if (differs.length) warnings.push(`${row.id}: replaces ${shortId(prior.id)} but differs in ${differs.join(', ')}, so both stay active (a conflict where a board reads them)`);
+    else if (prior.superseded) warnings.push(`${row.id}: replaces ${shortId(prior.id)}, which is already superseded (${prior.superseded})`);
+    else if (taken) warnings.push(`${row.id}: replaces ${shortId(prior.id)}, which ${taken.now} already replaces in this import`);
+    else superseding.push({ id: prior.id, date, by: 'import', field: 'superseded', was: prior.superseded ?? false, now: row.id, why: `${row.id} is the same measurement (model, effort, benchmark, metric), read again${row.captured ? ` on ${row.captured}` : ''}` });
+  }
   const entries = [];
   for (const [prefix, g] of groups) {
     const code = cite[prefix] ?? BUILTIN_CITES[prefix];
@@ -335,8 +409,8 @@ export function importRows({ from, date, notes = null, cite = {}, evidence = nul
     delete e.bytes;
   }
   const all = [...old.batches, ...entries];
+  appendFileSync(join(dir, 'amendments.jsonl'), superseding.map((a) => `${JSON.stringify(a)}\n`).join(''));
   writeJson(join(dir, 'MANIFEST.json'), { schema: 1, asOf: all.reduce((top, b) => (b.captured > top ? b.captured : top), ''), batches: all }, 1);
-  if (!existsSync(join(dir, 'amendments.jsonl'))) writeFileSync(join(dir, 'amendments.jsonl'), '');
   const copied = [];
   if (notes) {
     const to = join(dir, 'notes', date);
@@ -346,11 +420,12 @@ export function importRows({ from, date, notes = null, cite = {}, evidence = nul
       copied.push(f);
     }
   }
-  return { batches: entries.map(({ file, rows: n }) => ({ file, rows: n })), notes: copied, written: build() };
+  return { batches: entries.map(({ file, rows: n }) => ({ file, rows: n })), notes: copied, superseded: superseding.map((a) => ({ id: a.id, by: a.now })), warnings, written: build() };
 }
 
 // --- export: every row, amendments applied, in data order. A row no amendment touches is written as it was stored.
 export function exportRows(to) {
+  mkdirSync(dirname(resolve(to)), { recursive: true });
   const fd = openSync(to, 'w');
   let n = 0;
   try {
@@ -374,7 +449,7 @@ function main(argv) {
   const [command, ...rest] = argv;
   const { values } = parseArgs({
     args: rest,
-    options: { from: { type: 'string' }, date: { type: 'string' }, notes: { type: 'string' }, cite: { type: 'string', multiple: true }, evidence: { type: 'string' }, to: { type: 'string' } },
+    options: { from: { type: 'string' }, date: { type: 'string' }, notes: { type: 'string' }, cite: { type: 'string', multiple: true }, evidence: { type: 'string' }, to: { type: 'string' }, rows: { type: 'string' } },
     strict: true,
   });
   if (command === 'import') {
@@ -387,14 +462,23 @@ function main(argv) {
     const got = importRows({ from: values.from, date: values.date, notes: values.notes ?? null, cite, evidence: values.evidence ?? null });
     for (const b of got.batches) process.stdout.write(`wrote ${b.file} (${b.rows} rows)\n`);
     if (got.notes.length) process.stdout.write(`copied notes: ${got.notes.join(', ')}\n`);
+    for (const a of got.superseded) process.stdout.write(`superseded ${shortId(a.id)}: replaced by ${a.by}\n`);
+    for (const w of got.warnings) process.stdout.write(`flagged: ${w}\n`);
     for (const f of got.written) process.stdout.write(`wrote ${f}\n`);
   } else if (command === 'build') {
     for (const f of build()) process.stdout.write(`wrote ${f}\n`);
   } else if (command === 'export') {
     if (!values.to) throw new DataError('export needs --to <file>');
     process.stdout.write(`wrote ${exportRows(values.to)} rows to ${values.to}\n`);
+  } else if (command === 'family') {
+    if (!values.rows) throw new DataError('family needs --rows <rows.jsonl>');
+    for (const line of readFileSync(values.rows, 'utf8').split('\n')) {
+      if (!line.trim()) continue;
+      const row = JSON.parse(line);
+      process.stdout.write(`${row.id}\t${familyOf(row)}\n`);
+    }
   } else {
-    throw new DataError('usage: node src/model-data.mjs import --from <rows.jsonl> --date <YYYY-MM-DD> [--notes <dir>] [--cite <prefix>=<code>]... | build | export --to <file>');
+    throw new DataError('usage: node src/model-data.mjs import --from <rows.jsonl> --date <YYYY-MM-DD> [--notes <dir>] [--cite <prefix>=<code>]... | build | export --to <file> | family --rows <rows.jsonl>');
   }
 }
 

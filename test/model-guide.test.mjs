@@ -1,22 +1,27 @@
-// The model guide (D100): its render, the section in docs/AUTHORING.md, and each check of validatePicks.
+// The model guide (D100): its render and each check of validatePicks, on the frozen guide, picks, rows and scores of
+// the first research run (test/fixtures/model-guide/); and the guide as it is now (models/guide.md, models/picks.json,
+// docs/AUTHORING.md) against the committed data, which later runs change.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { parse } from 'acorn';
-import { CITE_CODES, END, MAX_BYTES, START, citations, citedIds, renderGuide, replaceSection, sectionOf, validatePicks } from '../src/model-guide.mjs';
+import { CITE_CODES, END, MAX_BYTES, START, checkInputs, citations, citedIds, renderGuide, replaceSection, sectionOf, syncPicks, validatePicks } from '../src/model-guide.mjs';
 import { CATALOG_PATH, readCatalog } from '../src/models.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
 const FIX = join(import.meta.dirname, 'fixtures', 'model-guide');
 const read = (...p) => readFileSync(join(...p), 'utf8');
-const guideMd = read(ROOT, 'models', 'guide.md');
-const picksText = read(ROOT, 'models', 'picks.json');
+// The first run's guide: its prose, picks and the section they render to.
+const guideMd = read(FIX, 'guide.md');
+const picksText = read(FIX, 'picks.json');
 const picks = () => JSON.parse(picksText);
 const expected = read(FIX, 'GUIDE.expected.md');
-const authoring = read(ROOT, 'docs', 'AUTHORING.md');
+const authoring = `# A document\n\n${expected}\n## Running\n`;
+// The guide as it is now.
+const live = { guideMd: read(ROOT, 'models', 'guide.md'), picks: () => JSON.parse(read(ROOT, 'models', 'picks.json')), authoring: read(ROOT, 'docs', 'AUTHORING.md') };
 const rows = JSON.parse(read(FIX, 'cited-rows.json'));
 const measures = JSON.parse(read(FIX, 'measures.expected.json'));
 const catalog = readCatalog(CATALOG_PATH);
@@ -24,13 +29,19 @@ const rowById = (id) => rows[id] ?? null;
 const opts = (more = {}) => ({ catalog, cite: CITE_CODES, rowById, measures, authoring, ...more });
 const kind = (p, name, variant = null) => p.kinds.find((k) => k.kind === name && k.variant === variant);
 
-test('the guide renders to the expected bytes, and docs/AUTHORING.md holds exactly that section', () => {
+test('the first run\'s guide renders to the expected bytes', () => {
   assert.equal(renderGuide(guideMd, picks()), expected);
   assert.ok(expected.startsWith(`${START}\n## Choosing the model and effort for each step\n`));
   assert.ok(expected.endsWith(`\n${END}\n`));
   assert.equal(sectionOf(authoring), expected);
+});
+
+test('docs/AUTHORING.md holds exactly the section models/guide.md and models/picks.json render to', () => {
+  const section = renderGuide(live.guideMd, live.picks());
+  assert.ok(section.startsWith(`${START}\n## Choosing the model and effort for each step\n`));
+  assert.equal(sectionOf(live.authoring), section);
   // It sits after the browser rule and before Running, with a blank line on each side.
-  assert.ok(authoring.includes(`open a browser on its own.\n\n${expected}\n## Running\n`));
+  assert.ok(live.authoring.includes(`open a browser on its own.\n\n${section}\n## Running\n`));
 });
 
 test('validatePicks finds no problem with the fixture rows and measures', () => {
@@ -43,14 +54,16 @@ test('every row the guide and the picks name is in the fixture, and nothing more
   assert.deepEqual([...ids].sort(), Object.keys(rows).sort());
 });
 
-test('the ids cited anywhere in docs/AUTHORING.md are all in the fixture, ok and not superseded', () => {
-  const ids = citedIds(authoring, CITE_CODES);
+test('the ids cited anywhere in docs/AUTHORING.md are rows of the committed data, ok and not superseded', async () => {
+  const { cite, rowById: liveRow } = await checkInputs(live.picks(), live.guideMd);
+  const ids = citedIds(live.authoring, cite);
   assert.ok(ids.length > 150);
   for (const id of ids) {
     assert.equal(typeof id, 'string', `a range in AUTHORING.md does not read: ${JSON.stringify(id)}`);
-    assert.ok(rows[id], `${id} is cited in AUTHORING.md and is not in the fixture`);
-    assert.equal(rows[id].check, 'ok');
-    assert.ok(!rows[id].superseded);
+    const row = liveRow(id);
+    assert.ok(row, `${id} is cited in AUTHORING.md and is not a row`);
+    assert.equal(row.check, 'ok', id);
+    assert.ok(!row.superseded, id);
   }
 });
 
@@ -133,7 +146,27 @@ test('replaceSection swaps only the text between the markers', () => {
   assert.throws(() => replaceSection('no markers\n', 'x'), /markers/);
 });
 
+test('syncPicks sets every cell\'s scores and rows and every ladder from the measures, and moves no pick', () => {
+  const p = picks();
+  assert.deepEqual(syncPicks(p, measures, { batches: 16, amendments: 0 }), [], 'the first run\'s picks already hold its scores');
+  assert.deepEqual(p, picks());
+  const stale = picks();
+  const cell = kind(stale, 'implement').quality.cells[0];
+  Object.assign(cell, { q: 3, dominated: true, rows: { quality: 'benchmarks-1' } });
+  stale.ladders[0].q = [1, 1, 1, 1, 1];
+  stale.ladders[0].rows = [];
+  delete stale.data;
+  const moved = syncPicks(stale, { ...measures, asOf: '2026-12-01' }, { batches: 17, amendments: 2 });
+  assert.deepEqual(moved, [
+    `implement quality: ${cell.model} ${cell.effort} on ${cell.board} Q10 E4 S4, was Q3 E4 S4`,
+    `ladder aa-index claude-fable-5-2: ${picks().ladders[0].q.join(' ')}, was 1 1 1 1 1`,
+  ]);
+  assert.deepEqual(stale, { ...picks(), asOf: '2026-12-01', data: { batches: 17, amendments: 2 } });
+  assert.deepEqual(validatePicks(stale, guideMd, opts({ authoring: null })), []);
+});
+
 test('the pattern examples name measured cells, not low effort, and each one parses', () => {
+  const { authoring } = live;
   const patterns = authoring.slice(authoring.indexOf('\n## Patterns\n'), authoring.indexOf('\n## Profiles: mixing vendors\n'));
   assert.ok(patterns.length > 1000);
   assert.ok(!patterns.includes("effort: 'low'"));
@@ -150,18 +183,25 @@ test('the skill points at the guide', () => {
 test('--check passes on the repository, and fails with the problem on a doctored picks file', () => {
   const ok = spawnSync(process.execPath, [join(ROOT, 'src', 'model-guide.mjs'), '--check'], { encoding: 'utf8', env: { ...process.env, SWARM_MODELS_DIR: '' } });
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
-  assert.match(ok.stdout, /^ok: 309 rows cited; the section is 12299 bytes, 31 lines$/m);
+  assert.match(ok.stdout, /^ok: \d+ rows cited; the section is \d+ bytes, \d+ lines$/m);
 
+  // The first run's guide with one score doctored, in a folder of its own, against a document that holds its section.
   const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'mg-'));
-  cpSync(join(ROOT, 'models', 'guide.md'), join(dir, 'guide.md'));
+  cpSync(join(FIX, 'guide.md'), join(dir, 'guide.md'));
+  writeFileSync(join(dir, 'AUTHORING.md'), authoring);
   const p = picks();
   kind(p, 'implement').economical.cells[0].q = 5;
   writeFileSync(join(dir, 'picks.json'), JSON.stringify(p));
-  const bad = spawnSync(process.execPath, [join(ROOT, 'src', 'model-guide.mjs'), '--check'], { encoding: 'utf8', env: { ...process.env, SWARM_MODELS_DIR: dir } });
+  const bad = spawnSync(process.execPath, [join(ROOT, 'src', 'model-guide.mjs'), '--check', '--doc', join(dir, 'AUTHORING.md')], { encoding: 'utf8', env: { ...process.env, SWARM_MODELS_DIR: dir } });
   assert.equal(bad.status, 1);
   assert.match(bad.stdout, /check 3: .*gpt-6.1-terra max\) is Q5, under Q7/);
   assert.match(bad.stdout, /check 8: the section in docs\/AUTHORING.md differs/);
   assert.match(bad.stdout, /check 6 skipped: .*measures.json is missing/);
+  // --sync and --drift need the measures.
+  const sync = spawnSync(process.execPath, [join(ROOT, 'src', 'model-guide.mjs'), '--sync', '--doc', join(dir, 'AUTHORING.md')], { encoding: 'utf8', env: { ...process.env, SWARM_MODELS_DIR: dir } });
+  assert.equal(sync.status, 2);
+  assert.match(sync.stderr, /measures\.json is missing/);
+  assert.deepEqual(JSON.parse(read(dir, 'picks.json')), p);
 });
 
 test('--write rewrites only the section of the document it is given', () => {
@@ -170,16 +210,16 @@ test('--write rewrites only the section of the document it is given', () => {
   writeFileSync(doc, `# Top\n\n${START}\nstale\n${END}\n\n## Running\n`);
   const run = spawnSync(process.execPath, [join(ROOT, 'src', 'model-guide.mjs'), '--write', '--doc', doc], { encoding: 'utf8', env: { ...process.env, SWARM_MODELS_DIR: '' } });
   assert.equal(run.status, 0, run.stdout + run.stderr);
-  assert.equal(read(doc), `# Top\n\n${expected}\n## Running\n`);
+  assert.equal(read(doc), `# Top\n\n${renderGuide(live.guideMd, live.picks())}\n## Running\n`);
 });
 
-// After the model-data item is merged: the same checks against the committed batches and models/measures.json.
-test('the guide checks against the real batches and measures', { skip: !(existsSync(join(ROOT, 'src', 'model-data.mjs')) && existsSync(join(ROOT, 'models', 'data', 'MANIFEST.json'))) && 'src/model-data.mjs or models/data/MANIFEST.json is not in this checkout' }, async () => {
-  const data = await import('../src/model-data.mjs');
-  const cite = data.citeCodes();
-  const found = new Map();
-  for (const { id } of citations(picks(), guideMd, cite)) if (id && !found.has(id)) found.set(id, await data.rowById(id));
-  const real = existsSync(join(ROOT, 'models', 'measures.json')) ? JSON.parse(read(ROOT, 'models', 'measures.json')) : null;
-  assert.ok(real, 'models/measures.json exists beside the batches');
-  assert.deepEqual(validatePicks(picks(), guideMd, { catalog, cite, rowById: (id) => found.get(id) ?? null, measures: real, authoring }), []);
+// The guide as it is now, against the committed batches: at the data state its picks record (D110), which is the whole
+// of the data unless rows were imported with no pick reviewed yet.
+test('the guide checks against the committed batches and measures', async () => {
+  const p = live.picks();
+  assert.ok(Number.isInteger(p.data?.batches) && Number.isInteger(p.data?.amendments), 'models/picks.json records the data its scores came from');
+  const { cite, rowById: liveRow, measures: liveMeasures, now } = await checkInputs(p, live.guideMd);
+  assert.ok(liveMeasures, 'models/measures.json exists beside the batches');
+  assert.ok(p.data.batches <= now.batches && p.data.amendments <= now.amendments, 'the picks cannot be of more data than there is');
+  assert.deepEqual(validatePicks(p, live.guideMd, { catalog, cite, rowById: liveRow, measures: liveMeasures, authoring: live.authoring }), []);
 });

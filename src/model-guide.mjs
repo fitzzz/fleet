@@ -4,6 +4,10 @@
 // says why; every score equals the one computed from the rows (models/measures.json); the section stays small.
 //   node src/model-guide.mjs --write   replaces the section between the markers, then checks
 //   node src/model-guide.mjs --check   prints the problems and exits 1 when there are any
+//   node src/model-guide.mjs --sync    copies the scores, rows and ladders the data measures now into picks.json, then --write
+//   node src/model-guide.mjs --drift   prints what --sync would move and the checks that would then fail; writes nothing
+// picks.json records how much data its scores were taken from (`data`: the batches and amendments there were). While
+// the data is ahead of that (rows imported with no pick reviewed yet), the checks run against the data as it was then.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -251,53 +255,117 @@ export function validatePicks(picks, guideMd, { catalog = null, cite = CITE_CODE
   return problems;
 }
 
+// --- Sync: the derived fields of picks.json (each board cell's q, e, s, dominated and rows, each ladder's q and rows,
+// asOf and `data`) set from the measures, in place. Nothing else changes: no pick is added, dropped or moved, so a
+// pick the new scores make unacceptable is left for validatePicks to name. Returns one line per cell or ladder moved.
+export function syncPicks(picks, measures, data = null) {
+  const boards = measures.boards ?? {};
+  const find = (board, model, effort) => boards[board]?.cells?.find((x) => x.model === model && (x.effort ?? null) === (effort ?? null));
+  const moved = [];
+  for (const k of picks.kinds ?? []) {
+    for (const col of COLUMNS) {
+      for (const c of k[col]?.cells ?? []) {
+        const m = c.board && find(c.board, c.model, c.effort);
+        if (!m) continue;
+        const was = scores(c);
+        const rows = Object.fromEntries(Object.entries(m.rows).filter(([, id]) => id));
+        if (['q', 'e', 's', 'dominated'].every((key) => same(c[key], m[key])) && same(c.rows, rows)) continue;
+        Object.assign(c, { q: m.q, e: m.e, s: m.s, dominated: m.dominated, rows });
+        moved.push(`${k.variant ? `${k.kind}/${k.variant}` : k.kind} ${col}: ${c.model} ${c.effort ?? '-'} on ${c.board} ${scores(c)}${m.dominated ? ' dominated' : ''}, was ${was}`);
+      }
+    }
+  }
+  for (const l of picks.ladders ?? []) {
+    if (!boards[l.board]) continue;
+    const q = LADDER_EFFORTS.map((e) => find(l.board, l.model, e)?.q ?? null);
+    const rows = LADDER_EFFORTS.map((e) => find(l.board, l.model, e)?.rows?.quality ?? null);
+    if (same(l.efforts, LADDER_EFFORTS) && same(l.q, q) && same(l.rows, rows)) continue;
+    const show = (list) => list.map((v) => v ?? '-').join(' ');
+    moved.push(`ladder ${l.board} ${l.model}: ${show(q)}, was ${show(l.q ?? [])}`);
+    Object.assign(l, { efforts: [...LADDER_EFFORTS], q, rows });
+  }
+  if (measures.asOf) picks.asOf = measures.asOf;
+  if (data) picks.data = data;
+  return moved;
+}
+
 // --- Command line.
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
 
-// The rows to check against: the committed batches through src/model-data.mjs when they are there, else the fixture.
-async function rowSource(picks, guideMd, say) {
+// What to check the picks against: the committed batches through src/model-data.mjs and models/measures.json. When
+// the picks record an earlier state of the data (`data`) than there is now, the rows and the scores are those of that
+// state, and `behind` says so. Without the data, the fixture rows.
+export async function checkInputs(picks, guideMd, say = () => {}) {
   const modelData = join(ROOT, 'src', 'model-data.mjs');
   const dir = process.env.SWARM_MODELS_DIR || join(ROOT, 'models');
+  const measuresPath = join(dir, 'measures.json');
+  let measures = existsSync(measuresPath) ? readJson(measuresPath) : null;
   if (existsSync(modelData) && existsSync(join(dir, 'data', 'MANIFEST.json'))) {
     const data = await import(pathToFileURL(modelData).href);
+    const now = data.dataState();
+    const at = picks.data && (picks.data.batches < now.batches || picks.data.amendments < now.amendments) ? picks.data : null;
+    if (at && data.boardsFile()) measures = data.buildMeasures(undefined, data.allRows(at));
     const cite = data.citeCodes();
     const found = new Map();
-    for (const { id } of citations(picks, guideMd, cite)) if (id && !found.has(id)) found.set(id, await data.rowById(id));
-    return { cite, rowById: (id) => found.get(id) ?? null };
+    const rowById = (id) => {
+      if (!found.has(id)) found.set(id, data.rowById(id, at));
+      return found.get(id);
+    };
+    if (!measures) say(`check 6 skipped: ${measuresPath} is missing (node src/model-data.mjs build makes it)`);
+    return { cite, rowById, measures, now, behind: at ? `the picks are of the data's first ${at.batches} batch(es) and ${at.amendments} amendment(s), and it now has ${now.batches} and ${now.amendments}: checked against the data as it was then (node src/model-guide.mjs --drift shows what the newer rows move, --sync applies it)` : null };
   }
+  if (!measures) say(`check 6 skipped: ${measuresPath} is missing (node src/model-data.mjs build makes it)`);
   const fixture = join(ROOT, 'test', 'fixtures', 'model-guide', 'cited-rows.json');
   say(`check 1 uses the fixture rows (${fixture}): src/model-data.mjs or ${join(dir, 'data', 'MANIFEST.json')} is missing`);
   const rows = readJson(fixture);
-  return { cite: CITE_CODES, rowById: (id) => rows[id] ?? null };
+  return { cite: CITE_CODES, rowById: (id) => rows[id] ?? null, measures, now: null, behind: null };
 }
 
 export async function main(argv = process.argv.slice(2), { out = (s) => process.stdout.write(s), err = (s) => process.stderr.write(s) } = {}) {
-  const mode = argv.find((a) => a === '--write' || a === '--check');
+  const mode = argv.find((a) => ['--write', '--check', '--sync', '--drift'].includes(a));
   const docAt = argv.indexOf('--doc');
   if (!mode || (docAt >= 0 && !argv[docAt + 1])) {
-    err('usage: node src/model-guide.mjs --write|--check [--doc <path to AUTHORING.md>]\n');
+    err('usage: node src/model-guide.mjs --write|--check|--sync|--drift [--doc <path to AUTHORING.md>]\n');
     return 2;
   }
   const dir = process.env.SWARM_MODELS_DIR || join(ROOT, 'models');
   const doc = docAt >= 0 ? resolve(argv[docAt + 1]) : join(ROOT, 'docs', 'AUTHORING.md');
   const guideMd = readFileSync(join(dir, 'guide.md'), 'utf8');
-  const picks = readJson(join(dir, 'picks.json'));
+  let picks = readJson(join(dir, 'picks.json'));
   const say = (line) => out(`${line}\n`);
+  const catalog = readCatalog(process.env.SWARM_MODEL_CATALOG || CATALOG_PATH);
 
   let authoring = readFileSync(doc, 'utf8');
-  if (mode === '--write') {
+  if (mode === '--sync' || mode === '--drift') {
+    // Against the data as it is now: models/measures.json, which import and build keep current.
+    const measuresPath = join(dir, 'measures.json');
+    if (!existsSync(measuresPath)) {
+      err(`${measuresPath} is missing (node src/model-data.mjs build makes it)\n`);
+      return 2;
+    }
+    const current = await checkInputs({ ...picks, data: null }, guideMd);
+    const moved = syncPicks(picks, current.measures, current.now);
+    for (const line of moved) say(`moved: ${line}`);
+    if (!moved.length) say('no score, row or ladder of the picks differs from the data');
+    if (mode === '--drift') {
+      const after = validatePicks(picks, guideMd, { catalog, cite: current.cite, rowById: current.rowById, measures: current.measures });
+      for (const p of after) say(`would fail: ${p}`);
+      say(`${moved.length} moved, ${after.length} check(s) would fail; nothing written`);
+      return 0;
+    }
+    writeFileSync(join(dir, 'picks.json'), `${JSON.stringify(picks, null, 1)}\n`);
+    picks = readJson(join(dir, 'picks.json'));
+  }
+  if (mode === '--write' || mode === '--sync') {
     const next = replaceSection(authoring, renderGuide(guideMd, picks));
     if (next !== authoring) writeFileSync(doc, next);
     say(next === authoring ? `${doc}: the section is already current` : `${doc}: the section is rewritten`);
     authoring = next;
   }
 
-  const measuresPath = join(dir, 'measures.json');
-  const measures = existsSync(measuresPath) ? readJson(measuresPath) : null;
-  if (!measures) say(`check 6 skipped: ${measuresPath} is missing (node src/model-data.mjs build makes it)`);
-  const catalog = readCatalog(process.env.SWARM_MODEL_CATALOG || CATALOG_PATH);
   if (!catalog) say('check 2 skipped: the model catalog does not read');
-  const { cite, rowById } = await rowSource(picks, guideMd, say);
+  const { cite, rowById, measures, behind } = await checkInputs(picks, guideMd, say);
+  if (behind) say(behind);
   const problems = validatePicks(picks, guideMd, { catalog, cite, rowById, measures, authoring });
   for (const p of problems) say(p);
   if (problems.length) say(`${problems.length} problem(s)`);

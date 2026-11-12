@@ -1712,6 +1712,32 @@
 "task_kind": "research",
 "captured": "2026-11-12"
 },
+"benchmarks-1875": {
+"id": "benchmarks-1875",
+"check": "ok",
+"model_id": "claude-mythos-5-2",
+"effort": "max",
+"metric": "resolution rate",
+"value": 70.5,
+"unit": "%",
+"benchmark": "Terminal-Bench 4.0",
+"family": "quality",
+"task_kind": "implement",
+"captured": "2026-11-12"
+},
+"benchmarks-1877": {
+"id": "benchmarks-1877",
+"check": "ok",
+"model_id": "claude-mythos-5-2",
+"effort": "max",
+"metric": "resolution rate",
+"value": 75.3,
+"unit": "%",
+"benchmark": "Terminal-Bench-Science 0.1",
+"family": "quality",
+"task_kind": "research",
+"captured": "2026-11-12"
+},
 "benchmarks-840": {
 "id": "benchmarks-840",
 "check": "ok",
