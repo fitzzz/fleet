@@ -60,7 +60,6 @@ swarm run ./review.js --request "<the person's words>"   # always pass what they
 swarm run ./review.js --args '{"focus":"auth"}'   # returns at once, prints runId and paths
 swarm run review-changes                          # a saved workflow, by name
 swarm run - < script.js                           # from stdin
-swarm run ./review.js --accounts claude=a@x.com,b@x.com --accounts codex=c@x.com
 ```
 
 `run` returns immediately with `{"status":"async_launched","runId",...}`. Keep working. When the run
@@ -114,7 +113,7 @@ swarm skip <id> <index>       # that agent() returns null
 swarm retry <id> <index>      # restart that agent with the same key
 swarm approve <id> <index>    # answer Yes, once, to the permission prompt it waits on
 swarm deny <id> <index> [reason]  # answer No; the reason goes to the agent, which does it another way
-swarm resume <id> [--script path] [--wait] [--json]   # keeps the first launch's --request, --args, --cwd, --concurrency, --keep-agents, --accounts
+swarm resume <id> [--script path] [--wait] [--json]   # keeps the first launch's --request, --args, --cwd, --concurrency, --keep-agents
 swarm rerun <id>              # the panel's Re-run: types /swarm or $swarm <request> into the lead again
 swarm check <path>            # meta and determinism scan, runs nothing
 swarm save <id> [--name N] [--user|--project]
@@ -148,7 +147,7 @@ answer in 5 min, refused rm -f …; it carried on"), with nothing to do. Anythin
 or ask the user. A worker cannot start a nested workflow; `swarm run` refuses
 from inside one.
 
-**A failed agent.** When an agent of the script fails and swarm will not restart it (its restarts, account moves
+**A failed agent.** When an agent of the script fails and swarm will not restart it (its restarts, waits
 and continues are spent, or nothing could start it), you get one `state="failed"` notice while the run goes on: the
 agent, its reason, and what `agent()` gave the script (`null`, or an error, which `parallel()` and `pipeline()` turn
 into `null`). `swarm retry` does not take a failed agent. To run it again, `swarm stop <id>` and then
@@ -167,9 +166,9 @@ notice per provider per wait, and only when the wait is long: 30 minutes or more
 (`recovery.limitNoticeMs`). Waits of one provider, on any model, that follow each other within 5 minutes count as one
 wait, so an extension adds no notice; a shorter wait is only logged (`[label] ... waiting until <time>`). It says
 until when the agents wait and that they then carry on; `swarm skip <id> <index>` drops one. When there is nothing to
-wait for (no account or pool left and no known reset under 24 h, or the run's waits used up), the agents fail and the
+wait for (the pool used up with no known reset under 24 h, or the run's waits used up), the agents fail and the
 script gets `null`: you get one notice for that per provider, also with `handlesFailures`, and no `state="failed"`
-notice for each of those agents. Tell the user; once an account can start, `swarm stop` and `swarm resume` run them again.
+notice for each of those agents. Tell the user; once the pool can serve again, `swarm stop` and `swarm resume` run them again.
 
 ## Script shape
 
@@ -216,8 +215,8 @@ terminals by their `swarm.*` labels.
 | `setTimeout`, `clearTimeout`, `console` | Provided. `console` goes to `log`. |
 
 `opts` fields: `label`, `phase`, `schema`, `isolation: 'worktree'`, `profile`, `runner`, `model`,
-`effort`, `tier`, `sandbox`, `cwd`, `stallMs`, `toolStallMs`, `permissions`, `readOnly`, `accounts` (see
-Accounts), `helpers` (see Helpers). `stallMs` is how long an agent may write nothing to its
+`effort`, `tier`, `sandbox`, `cwd`, `stallMs`, `toolStallMs`, `permissions`, `readOnly`, `accounts` (ignored,
+see Accounts), `helpers` (see Helpers). `stallMs` is how long an agent may write nothing to its
 transcript before it is restarted: default 600000, or `SWARM_STALL_MS` when the run was launched, and 0
 switches it off. `toolStallMs` is the same for a tool in flight, where nothing has to be happening at all, in the transcript or in
 the processes under the agent: default 1800000, or `SWARM_TOOL_STALL_MS`, and 0 switches it off. A build that prints or computes keeps it
@@ -239,10 +238,8 @@ Codex's sandbox: a cloned repository could otherwise start its own programs. You
 A `readOnly` agent takes none of that folder's hooks and no MCP servers at all.
 
 **Folders Claude has never seen.** Claude Code asks "Is this a project you created or one you trust?" in a folder
-that neither it nor a folder above it was trusted in. On this machine your home folder is trusted, and agent-accounts trusts each
-agent's folder before it starts, so swarm agents have not met it; an agent started some other way could. On the
-proxy's pool agent-accounts does not run, so only the trusted home folder covers them: a Claude agent in a folder
-outside your home, such as one under `/tmp`, could be asked.
+that neither it nor a folder above it was trusted in. On this machine your home folder is trusted, which covers
+agents in folders under it: a Claude agent in a folder outside your home, such as one under `/tmp`, could be asked.
 Claude Code then asks about each MCP server from a `.mcp.json` in the working folder or any folder above it
 ("New MCP server found in this project"), and nobody answers. swarm declines those servers for every Claude agent,
 with no prompt, read from those files at each start: they run outside any sandbox, and a folder's own
@@ -331,11 +328,10 @@ A new attempt (a restart or a retry) starts clean.
 |---|---|
 | It delivered with `swarm return` | the string, or the validated object (checked in the dialect the schema's `$schema` names: 2020-12, 2019-09, otherwise draft-07; `format` is not checked, see below) |
 | The same call has a result in the journal (resume) | the stored value, row state `cached` |
-| It stalled or exited and a restart then returned, it moved account or waited out a usage limit, or it continued after an API error or busy servers | the value; you only see it in the log and the row |
+| It stalled or exited and a restart then returned, it waited out a usage limit, or it continued after an API error or busy servers | the value; you only see it in the log and the row |
 | Skipped | `null`, and the journal records it failed |
 | An API error it could not get past (status `error` for 30 s, or an error row at the end of a turn) through its continues: each waits (30 s, or on the pool while its status is not live, the `retry_after_seconds` it gives, at most 10 min) and carries on its conversation; 6 in a row with no reply between, 21 in all, or on the pool a model it does not serve said twice while live. Off the pool, a model the vendor says does not exist (Claude, Codex, muse) fails at once, not continued | `null`, logged `[label] failed: <reason> (still failing after 5 continues in a row)` and flagged |
-| A usage limit, rejected login or refused start with no account left and no known reset under 24 h | `null`, logged `[label] failed: <reason>` |
-| Its start ended with an error on every account that can start | `null` at once, logged `[label] failed: could not start on any account (<a>, <b>): exited <code>: <reason>` |
+| A usage limit or rejected login with no known reset under 24 h | `null`, logged `[label] failed: <reason>` |
 | It stalled, got stuck in a tool, exited or could not start on all 6 attempts, or you ran `swarm retry` until the budget ran out | rejects, naming the reason, for example `agent stalled on all 6 attempts`; the journal records it failed |
 | It stalled after its one retry for a throttled turn | rejects |
 | Text agent still gave no return after the one nudge | its captured screen text, flagged in the log and the row |
@@ -393,90 +389,32 @@ and none after the run has ended. `attention.txt` in the run folder has them all
 
 ## Accounts
 
-Agents run on agent-accounts by default. With nothing named, each provider's plan is agent-accounts' own
-choice, read from `agent-accounts list --json` at every launch and resume: its default account for that
-provider (`defaults`), then its other accounts that may start (not `spawnable: false`, not
-`login: needs_reauth`, not a `:main` alias), in its order. So a usage limit moves an agent on to the next
-account without anyone naming one. The launch notice says which: `Accounts: claude claude:a@x.com
-(agent-accounts, then 3 more); codex ...`. If agent-accounts is missing, its list fails, or it has no
-account for a provider, that provider runs on its native login and the run log says so once
-(`accounts: codex on native login: <why>`).
+Claude and Codex agents run on the proxy's pool (CLIProxyAPI; `"accounts": "pool"` in `~/.config/swarm/config.json`,
+set on every machine here): the proxy picks the account for each request. Each agent runs as the bare `claude` or
+`codex`, whose own settings point at the proxy; swarm holds no key and no URL. agy and muse run on their own logins.
 
-To choose yourself, name accounts before a run, primary first, one `--accounts` per provider, or set
-`accounts` in `config.json`. Ids are agent-accounts ids such as `claude:a@x.com`; under a provider the prefix may
-be left out, so `--accounts claude=a@x.com,b@x.com` is the same plan. A provider you name gets exactly
-those; a provider you do not name still gets agent-accounts' choice. The named plan is stored with the
-run, so a resume keeps it. An unknown id, the wrong provider or a `:main` alias is refused at launch, and
-so is a named plan when agent-accounts cannot be read. An account with `spawnable: false` or
-`login: needs_reauth` is skipped with a log line; if that leaves a provider with no account, the `agent()`
-calls that reach it reject. A custom runner always runs on its own login, which the log says once if you
-named its provider, because agent-accounts would start the vendor's program in place of the runner's.
-swarm finds the CLI at `SWARM_AGENT_ACCOUNTS`, else `agent-accounts` on `PATH`. A list that does not
-answer within 30 s counts as unreadable; during a run the last good list carries on.
-
-One agent can have accounts of its own: `agent(prompt, { profile: 'cx', accounts: ['c@x.com', 'd@x.com'] })`,
-primary first, all of the agent's own provider (the `codex:` prefix may be left out here too). It starts and moves only within that list; every other agent keeps
-the run's plan. So builders on one set of Codex accounts and a checker on another fit in one run. A limit is
-still marked per account, so an agent on its own list and one on the run's plan that share an account both see
-it. An unknown id, another provider's account, a `:main` alias, a custom runner, or a run where
-agent-accounts could not be read make that `agent()` call reject before anything starts. The list is not part
-of the cache key.
-
-Each start takes the first account in plan order that is not exhausted in this run and is below 95% in
-every window that applies to its model. When a running agent hits a usage limit or has its login
-rejected, the engine marks the account exhausted until its reset, closes the agent, and resumes the same
-conversation on the next account: same attempt, no budget used, logged as `[label] moved from <a> to
-<b>: <reason>`. Other agents on that account run on until they hit the limit themselves; new starts skip
-it. A start that ends with an error before the agent does anything, which is what a refusal by
-agent-accounts looks like, moves the same way but leaves the account only for that attempt; its reason
-is the error line from its screen (`[label] launch on <a> exited 1: Error ...`). If that happens on every
-account that can start, the launch itself is broken: the agent gives `null` at once, logged `failed:
-could not start on any account (<a>, <b>): <reason>`. With no account left, agents wait in state `limit` for the earliest reset under 24 h (at most two
-such waits a run for each kind of reset), and they carry on from the start of the
-plan; you are told only of a long wait (see "Usage limits" above). With no known reset under 24 h, `agent()` gives `null`, and you are told. `swarm status` and `state.json` show each
-agent's `account` and `moves`. The lead is never moved.
-
-### On the proxy's pool
-
-With `"accounts": "pool"` in `config.json`, a local proxy (CLIProxyAPI) picks the account for each request, and
-swarm never calls agent-accounts: no list read, no `agent-accounts run`, no `AGENT_ACCOUNTS_*` variables, for agents,
-restarts, nudges and Codex's MCP listing alike. Each agent runs as the bare `claude` or `codex`, whose own settings
-point at the proxy; swarm holds no key and no URL. The default, `"agent-accounts"` or no `accounts` key, is
-everything above, unchanged. A value that is neither, nor a plan, is refused when the config is read.
-
-```json
-{"accounts": "pool"}
-```
-
-Two optional paths go under `pool`, as absolute paths: `statusCommand`, the pool's status command (default
-`$HOME/Bahamut/bin/cliproxy-pool-status`), and `codexWorktreeRoots`, the file of repositories whose linked worktrees
-Codex agents may write git metadata in (default `$HOME/Bahamut/experiences/cliproxy/codex-worktree-roots.json`).
-
-- **Named accounts are ignored, never refused.** `--accounts`, a plan in the config and `agent(prompt, { accounts })`
-  each give one `flagged:` log line, since the proxy cannot pin an account.
-- **Only new runs.** A run keeps the route it began on for its whole life, resumes included, whatever `config.json`
-  says later. A run begun on agent-accounts (any `run.json` with no `accountSource`) stays on agent-accounts after
-  the switch, and one begun on the pool stays on it (Fitz, 2026-11-10).
+- **Do not name accounts.** `--accounts`, an account list in the config and `agent(prompt, { accounts })` are
+  ignored, each with one `flagged:` log line, since the proxy cannot pin an account. agy and muse refuse `accounts`.
 - **What shows.** The launch notice says `Accounts: claude and codex on the pool, which picks the account for each
-  request`. The panel's account column is blank (not `native`), and `state.json` has `accountSource: "pool"`.
-- **A usage limit.** Each provider's pool counts as one account. On a limit, swarm runs the status command once
-  (`--json`, no `--model`) and, if it is live and says that provider, or only this agent's model, is used up,
-  waits in state `limit` until its earliest reset, then resumes the same conversation with "Your session stopped at
-  a usage limit and waited for it to reset. Continue where you left off, and deliver your result with the same
-  command." Same attempt, no budget used. The caps are those above: 24 h, two waits of each kind per provider
-  and model. A status that says an account can serve waits one margin (30 s) and tries again, so a limit that
-  keeps coming back ends after two waits. A status that is not live (the proxy could not be reached, or its quota
-  readings are stale) is not taken as used up: swarm waits for the reset the agent's transcript gave, else for the
-  status's `retry_after_seconds`. A status command that fails does the same with the transcript's reset. With no
-  time anywhere, the agent gives `null` as it would on a native login, and the log says why.
-- **Codex in a linked worktree.** A Codex agent whose folder is a linked worktree of a repository listed in
-  `codexWorktreeRoots` (`git rev-parse --git-common-dir` must be exactly a listed `git_common_dirs` entry) gets
-  `--add-dir <that worktree's own metadata folder>`, `<common dir>/worktrees/<name>`, so it can commit. Only a
-  workspace-write start or resume: never readOnly, `permissions: 'bypass'`, another `sandbox`, a runner whose
-  command line picks a profile or permissions, or a folder whose Codex config sets `default_permissions`. A missing or
-  unreadable roots file means no grants, said once in the log.
-- **Folder trust.** Codex is trusted per session as before. Claude agents get nothing new: on this machine your
-  home folder is trusted, so folders under it do not ask.
+  request`. The panel's account column is blank, and `state.json` has `accountSource: "pool"`.
+- **A usage limit.** Each provider's pool counts as one account. On a limit, swarm runs the pool's status command once
+  and, if it is live and says that provider, or only this agent's model, is used up, waits in state `limit` until
+  its earliest reset under 24 h, then resumes the same conversation with "Your session stopped at a usage limit and
+  waited for it to reset. Continue where you left off, and deliver your result with the same command." Same attempt,
+  no budget used; at most two waits of each kind per provider and model, and you are told only of a long one (see
+  "Usage limits" above). A status that says an account can serve waits 30 s and tries again, so a limit that keeps
+  coming back ends after two waits. A status that is not live (the proxy could not be reached, or its readings are
+  stale) is not taken as used up: swarm waits for the reset the agent's transcript gave, else the status's
+  `retry_after_seconds`. With no time anywhere, `agent()` gives `null`, the log says why, and you are told.
+- **Codex in a linked worktree.** A Codex agent whose folder is a linked worktree of a repository listed in the
+  pool's `codexWorktreeRoots` file (`git rev-parse --git-common-dir` must be exactly a listed `git_common_dirs` entry)
+  gets `--add-dir <common dir>/worktrees/<name>`, so it can commit. Only a workspace-write start or resume: never
+  readOnly, `permissions: 'bypass'`, another `sandbox`, a runner whose command line picks a profile or permissions, or
+  a folder whose Codex config sets `default_permissions`. A missing or unreadable roots file means no grants, said
+  once in the log.
+- **Paths.** Under `pool` in `config.json`, as absolute paths: `statusCommand` (default
+  `$HOME/Bahamut/bin/cliproxy-pool-status`) and `codexWorktreeRoots` (default
+  `$HOME/Bahamut/experiences/cliproxy/codex-worktree-roots.json`).
 
 ## Helpers
 
@@ -512,7 +450,7 @@ from another attempt of the agent (a terminal kept by `--keep-agents`) is passed
   else `medium`. Medium suits a plain lookup; the brief tells the agent to ask for more when the helper has to
   reason about what it reads.
 - **What it is.** A swarm agent like any other, in its own terminal: `readOnly`, in the asker's working
-  folder (its worktree too), on the run's Claude accounts, with the same recovery. It knows only the question.
+  folder (its worktree too), on the pool like any Claude agent, with the same recovery. It knows only the question.
   Neither vendor's own subagents are used: Claude agents have no `Agent` tool, and Codex agents run with
   its `multi_agent` features off. One route is left open: a Claude skill with `context: fork` may still start
   an in-process subagent, since the `Skill` tool stays allowed. It would run outside swarm's rows, caps and
@@ -526,7 +464,7 @@ from another attempt of the agent (a terminal kept by `--keep-agents`) is passed
   the concurrency by at most one helper per agent, and only while every slot is taken. An agent's stall
   timers do not run while its `swarm helper` waits for a helper that has not ended; a command cut off for 30 s
   no longer pauses them.
-- **Limits.** A helper never waits for a usage reset: with no Claude account left it fails at once, and the
+- **Limits.** A helper never waits for a usage reset: at a limit it fails at once, and the
   agent's command says why and when the earliest reset is, so the agent does that part itself. A blocked
   helper waits for a person, like any agent.
 - **Rows.** Each helper is a row labelled `<label>/helper-<n>`, with `parent` (its agent's index) and `depth`
@@ -759,11 +697,10 @@ An `agent()` call resolves in this order: `opts.profile`, else the default above
 `opts.runner`, else the vendor of `opts.model`, else yours). `opts.model`, `opts.effort` and `opts.tier`
 override on top. `model: 'opus'`, `'sonnet'` or `'haiku'` with no runner selects Claude. An effort the vendor does not have is rejected instead of ignored:
 Claude takes `low medium high xhigh max`, Codex `minimal low medium high xhigh max`, agy `low medium high xhigh max`, muse `none minimal low medium high xhigh max`. Codex's and muse's `ultra` is refused: Codex's may start agents of its own, outside swarm's control (D80). Tier is `standard`,
-`fast` or `ultrafast`. Which tiers a model offers depends on the account's plan. Ultrafast on `gpt-6.1-sol`
-needs a `promax` account here, and a `pro` account drops it with only a startup warning. So each row has
-`tierApplied`, what the agent actually got, and the log flags a difference. Plan accounts accordingly.
-On the proxy's pool (`"accounts": "pool"`) a tier is asked for, not guaranteed: the proxy picks the account for each
-request with no regard to its plan, so a `pro` account can serve an ultrafast request as default, and Codex's rollout
+`fast` or `ultrafast`. Which tiers a model offers depends on the account's plan: ultrafast on `gpt-6.1-sol`
+needs a `promax` account, and a `pro` account drops it with only a startup warning. Each row has `tierApplied`, what
+the agent actually got, and the log flags a difference. On the pool a tier is asked
+for, not guaranteed: the proxy picks the account for each request with no regard to its plan, so a `pro` account can serve an ultrafast request as default, and Codex's rollout
 still names the tier asked. The run logs it once (`<label>: flagged: tier ultrafast asked, not guaranteed: …`), the
 agents run as usual, and the panel's tier column reads `⚑ ultrafast, not guaranteed`, or `⚑ ultrafast → <tier>` when the
 rollout names another.

@@ -180,6 +180,12 @@ test('--skill prints the reference and profiles lists the merged config', TIMEOU
   const skill = await p.run(['--skill']);
   assert.match(skill.stdout, /opt-in/i);
   assert.match(skill.stdout, /agentDetail/);
+  // Agents run on the proxy's pool, so what a lead reads says nothing of agent-accounts (D93, stated by Fitz).
+  const skillFile = readFileSync(join(import.meta.dirname, '..', 'skill', 'SKILL.md'), 'utf8');
+  for (const text of [skill.stdout, skillFile]) {
+    assert.doesNotMatch(text, /agent-accounts/i);
+    assert.doesNotMatch(text, /--accounts \w+=/, 'no --accounts example');
+  }
   const { profiles, runners } = JSON.parse((await p.run(['profiles', '--json'])).stdout);
   assert.deepEqual(Object.keys(profiles).sort(), ['fake', 'opus', 'sol']);
   assert.equal(runners.codex.command[1], '--no-daemon');

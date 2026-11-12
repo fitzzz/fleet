@@ -7,7 +7,7 @@ description: Run a JavaScript workflow script that drives a fleet of live termin
 
 This skill drives the `swarm` command. Run `swarm --skill` and follow what it prints before you write a
 script. It is the full reference: when a workflow is appropriate, the script API, outcomes, recovery
-(`stallMs`, `toolStallMs`, restarts), account failover (`--accounts`), and how to mix vendors.
+(`stallMs`, `toolStallMs`, restarts), usage limits on the proxy's pool, and how to mix vendors.
 
 A user who invoked this skill with a task has asked for a workflow: write the script, `swarm check` it,
 `swarm run` it, tell them it started, and keep working until its `<swarm:end>` arrives.
@@ -56,13 +56,10 @@ prompt, with the command and the reason. Judge it, and answer it yourself when i
 words and carries on). Do not type into its terminal for these. Unanswered, it is refused for you: by Claude Code
 after about 2 minutes, by swarm after 5; a `state="permission-ended"` notice then needs nothing from you.
 
-**Accounts.** Agents run on agent-accounts by default: its default account per provider, then its other
-enabled ones, so a usage limit moves an agent on by itself. `--accounts` overrides that per provider, and `agent(prompt, { accounts: ['a@x.com', ...] })` gives one agent
-its own list, primary first, which it starts and moves within. With `"accounts": "pool"` in
-`~/.config/swarm/config.json`, a local proxy picks the account per request instead: agent-accounts is never called,
-named accounts are ignored with a `flagged:` log line (do not treat that as an error), and an agent at a usage
-limit waits for the pool's reset and carries on (see Accounts in `swarm --skill`). The key applies to new runs only:
-a run, and every resume of it, stays on the route it began on.
+**Accounts.** Claude and Codex agents run on the proxy's pool: the proxy picks the account for each request. Do not
+name accounts: `--accounts` and `agent(prompt, { accounts })` are ignored with a `flagged:` log line (not an error).
+An agent at a usage limit waits for the pool's reset and carries on (see Accounts in `swarm --skill`). agy and muse
+run on their own logins.
 
 **Models.** An `agent()` with no `model` or `profile` gets a default that swarm enforces. A
 `claude-fable-5-2` lead gets `claude-opus-5-5` agents, a `gpt-6-astra` lead gets `gpt-6.1-sol`, any other
@@ -76,7 +73,7 @@ Claude, agy or muse agent given one runs without it, and the run logs that once.
 
 **Commands.** `swarm --help` lists every command; `swarm <command> --help` gives one command's options.
 `swarm resume` takes only `--script`, `--wait` and `--json`: the first launch's `--request`, `--args`, `--cwd`,
-`--concurrency`, `--keep-agents` and `--accounts` stay.
+`--concurrency` and `--keep-agents` stay.
 
 **Browser work at `medium` or lower.** Any agent that drives a browser (agent-browser, Playwright, end-to-end or
 manual checks) runs at `effort: 'medium'` or lower, on every model. A `high`/`xhigh`/`max` step that needs browser

@@ -26,7 +26,7 @@ The goal is always as much feature parity between the four runners as each vendo
 | Built-in runner, default agent model | ✅ `claude-opus-5-5`, medium | ✅ `gpt-6.1-sol` | ✅ `gemini-4-carbon-medium` | ✅ `muse-wonder-1.0`, medium |
 | Effort levels | low to max | minimal to max; `ultra` refused (D80) | low to max | none to max; `ultra` refused (D80) |
 | Tier (ultrafast etc.) | ⚠️ none exists; noted in the run | ✅ on the pool, not guaranteed | ⚠️ ignored, noted | ⚠️ ignored, noted |
-| Accounts: the proxy pool, or agent-accounts | ✅ | ✅ | ❌ own login only; accounts are refused at the call | ❌ own login only |
+| Accounts: the proxy's pool, which picks the account per request (D66, D93) | ✅ | ✅ | ❌ own login only; accounts are refused at the call | ❌ own login only |
 | Read-only agents (`readOnly`) | ✅ enforced by its sandbox | ✅ enforced by its sandbox | ✅ enforced by permission rules | ⚠️ by instruction only, flagged in the run |
 | Agent's memory off | ✅ auto and org memory | ✅ memories feature off | has no memory | ✅ |
 | Agent's `swarm return` / `swarm helper` work at the first call | ✅ | ✅ | ✅ through node's own path, as agy's shell has no node (D83) | ✅ |
