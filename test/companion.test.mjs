@@ -667,14 +667,14 @@ test('companion: an agent\'s helpers are folded under its row until its count is
   // The agent rows in the order they are drawn.
   const walk = (node) => [...(/^row-r1-\d+$/.test(node?.elementId ?? '') ? [Number(node.elementId.slice(7))] : []), ...(node?.kids ?? []).flatMap(walk)];
   const ids = () => walk(pane.render());
-  assert.deepEqual(ids(), [0, 1], 'helpers start folded, and are not listed in their phase');
+  assert.deepEqual(ids(), [1, 0], 'helpers start folded, and are not listed in their phase; newest first (D94)');
   assert.match(texts(byId(pane.render(), 'phase-r1-Build')).join(' '), /0\/2/, 'the phase counts its agents, not their helpers');
   const toggle = byId(pane.render(), 'helpers-r1-0');
   assert.match(texts(toggle).join(''), /\+2 helpers/);
   assert.equal(byId(pane.render(), 'helpers-r1-1'), null, 'an agent with no helpers has no count');
   click(pane.render(), 'helpers-r1-0', cx);
   assert.deepEqual(peeked, [], 'the count does not peek at the agent');
-  assert.deepEqual(ids(), [0, 2, 3, 1], 'shown right under their agent, before the next agent');
+  assert.deepEqual(ids(), [1, 0, 3, 2], 'shown right under their agent, newest first');
   const helper = texts(byId(pane.render(), 'row-r1-2')).join(' ');
   assert.match(helper, /helper-1/);
   assert.doesNotMatch(helper, /builder\/helper-1/, 'its agent is the row above, so only its own name shows');
@@ -684,7 +684,7 @@ test('companion: an agent\'s helpers are folded under its row until its count is
   click(pane.render(), 'row-r1-2', cx);
   assert.deepEqual(peeked.map(([, args]) => args.terminal), ['t11'], 'a live helper peeks at its own terminal');
   click(pane.render(), 'helpers-r1-0', cx);
-  assert.deepEqual(ids(), [0, 1]);
+  assert.deepEqual(ids(), [1, 0]);
 });
 
 // Tokens and time (D51), in the panel's own short forms: the header has the run's total, each row its own.
@@ -728,7 +728,7 @@ test('companion: a blocked or failed helper shows under its working agent withou
   const { pane, cx, settle, shown } = companionFor({ exec: statusExec(() => status) });
   await settle();
   const walk = (node) => [...(/^row-r1-\d+$/.test(node?.elementId ?? '') ? [Number(node.elementId.slice(7))] : []), ...(node?.kids ?? []).flatMap(walk)];
-  assert.deepEqual(walk(pane.render()), [0, 2, 3, 1, 4], 'helpers that need someone open their agent\'s helpers');
+  assert.deepEqual(walk(pane.render()), [1, 4, 0, 3, 2], 'helpers that need someone open their agent\'s helpers');
   assert.ok(byId(pane.render(), 'answer-r1-2'), 'the blocked helper\'s Answer button shows');
   assert.ok(byId(pane.render(), 'skip-r1-2'));
   assert.match(shown(), /Allow Bash\?/);
@@ -736,12 +736,12 @@ test('companion: a blocked or failed helper shows under its working agent withou
   // Folded by hand: it stays folded, and the count carries what is waiting.
   click(pane.render(), 'helpers-r1-0', cx);
   click(pane.render(), 'helpers-r1-1', cx);
-  assert.deepEqual(walk(pane.render()), [0, 1]);
+  assert.deepEqual(walk(pane.render()), [1, 0]);
   assert.equal(byId(pane.render(), 'answer-r1-2'), null);
   assert.match(texts(byId(pane.render(), 'helpers-r1-0')).join(' '), /\+2 helpers.*1 needs you/);
   assert.match(texts(byId(pane.render(), 'helpers-r1-1')).join(' '), /\+1 helper.*1 failed/);
   click(pane.render(), 'helpers-r1-0', cx);
-  assert.deepEqual(walk(pane.render()), [0, 2, 3, 1]);
+  assert.deepEqual(walk(pane.render()), [1, 0, 3, 2]);
 });
 
 // A run whose engine died: its rows never get an endedAt, and their time must not keep counting.
@@ -1155,11 +1155,11 @@ test('companion: a big live run is drawn in Parts of 4 lines; the clock draws on
   const renders = () => Object.fromEntries(Object.entries(pane.parts).map(([key, part]) => [key, part.renders]));
   const drawn = (from) => { texts(root); const now = renders(); return Object.keys(now).filter((key) => now[key] !== from[key]).sort(); };
 
-  // impl-99 is line 101 (a pad, the phase row, then the agents): the last line of Part 25.
+  // Newest first (D94): impl-99 is line 2 (a pad, the phase row, then the agents from the newest), in Part 0.
   let from = renders();
   cx.tick(1);
   await settle();
-  assert.deepEqual(drawn(from), ['r1 25'], 'the clock draws the one Part whose agent\'s time is running');
+  assert.deepEqual(drawn(from), ['r1 0'], 'the clock draws the one Part whose agent\'s time is running');
 
   // The same status again is the same object: nothing is planned or drawn for it.
   const before = pane.runs.r1;
@@ -1169,7 +1169,7 @@ test('companion: a big live run is drawn in Parts of 4 lines; the clock draws on
   assert.equal(pane.runs.r1, before, 'a look that prints the same text keeps the run as it was');
   assert.deepEqual(drawn(from), [], 'and draws nothing');
 
-  // impl-10 (line 12, in Part 3) gets more tokens, in the same width; the next look sees it and the tick after draws
+  // impl-10 (line 91, in Part 22) gets more tokens, in the same width; the next look sees it and the tick after draws
   // it: its Part and the clock's.
   s = bigRun({ 10: { tokens: 2000 } });
   from = renders();
@@ -1177,7 +1177,7 @@ test('companion: a big live run is drawn in Parts of 4 lines; the clock draws on
   await settle();
   cx.tick(1);
   await settle();
-  assert.deepEqual(drawn(from), ['r1 25', 'r1 3'], 'a move draws its own Part, and the clock the running one');
+  assert.deepEqual(drawn(from), ['r1 0', 'r1 22'], 'a move draws its own Part, and the clock the running one');
   assert.match(texts(root).join('\n'), /impl-10\n[^]*?2k/, 'the move shows');
 
   // A click on a row in a Part still acts: the working agent's row peeks at its terminal.
@@ -1284,22 +1284,23 @@ test('companion: a phase opened or closed in a Part has the list follow at once,
 test('companion: a Part off screen is not drawn; scrolled to, it shows the run as it is now and its rows act', async () => {
   let s = bigRun();
   const { pane, cx, settle } = companionFor({ exec: statusExec(() => s) });
-  globalThis.herdrStub.listRange = { start: 0, end: 3 };
+  // Scrolled down to the oldest agents; newest first (D94), the working impl-99 is line 2, in Part 0, off screen.
+  globalThis.herdrStub.listRange = { start: 21, end: 24 };
   await settle();
   texts(pane.render());
   const drawn = () => Object.keys(pane.parts).filter((key) => pane.parts[key].renders > 0).sort();
-  assert.deepEqual(drawn(), ['r1 0', 'r1 1', 'r1 2'], 'only the Parts on screen are drawn');
-  // impl-90 (line 92, Part 22) gets more tokens while it is off screen.
-  s = bigRun({ 90: { tokens: 2000 } });
+  assert.deepEqual(drawn(), ['r1 21', 'r1 22', 'r1 23'], 'only the Parts on screen are drawn');
+  // impl-99 gets more tokens while it is off screen.
+  s = bigRun({ 99: { tokens: 2000 } });
   cx.tick(3);
   await settle();
   cx.tick(1);
   texts(pane.render());
-  assert.deepEqual(drawn(), ['r1 0', 'r1 1', 'r1 2'], 'a move off screen draws nothing');
-  globalThis.herdrStub.listRange = { start: 21, end: 26 };
+  assert.deepEqual(drawn(), ['r1 21', 'r1 22', 'r1 23'], 'a move off screen draws nothing');
+  globalThis.herdrStub.listRange = { start: 0, end: 3 };
   const root = pane.render();
-  assert.match(texts(root).join('\n'), /impl-90\n[^]*?2k/, 'scrolled to, the Part shows the move');
-  assert.ok(pane.parts['r1 22'].renders > 0);
+  assert.match(texts(root).join('\n'), /impl-99\n[^]*?2k/, 'scrolled to, the Part shows the move');
+  assert.ok(pane.parts['r1 0'].renders > 0);
   const ran = [];
   globalThis.herdrStub.run = (name, args) => ran.push([name, args]);
   click(root, 'row-r1-99', cx);
@@ -1408,4 +1409,33 @@ test('companion: Dismiss takes a finished run off the panel at once', async () =
   assert.equal(draws.n, 1, 'the panel is drawn again at once');
   assert.equal(byId(pane.render(), 'head-old'), null, 'gone without a tick');
   assert.ok(byId(pane.render(), 'dismiss-new'), 'the other run stays');
+});
+
+// Fitz, 2026-11-12, of portal-v2's r5-wire run, whose Ruling phase listed 50 agents with the working one at the bottom: "i dont
+// like that new agents go to the bottom, it should be newest on top... cause i have to constantly scroll down" (D94). In each
+// phase the newest agent is first; a helper stays right under its asker, its helpers newest first too.
+test('companion: in each phase the newest agent is on top, a new one comes in above the rest, and helpers stay under their asker', async () => {
+  const row = (over) => ({ phase: 'Ruling', state: 'done', runner: 'claude', runnerKind: 'claude', model: 'claude-sonnet-5-5', effort: 'low', depth: 1, terminal: null, ...over });
+  const agents = [
+    row({ index: 0, label: 'request1' }),
+    row({ index: 1, label: 'ruling1', state: 'working', terminal: 't1' }),
+    row({ index: 2, label: 'other', phase: 'Submit' }),
+    row({ index: 3, label: 'ruling1/h1', parent: 1, depth: 2 }),
+    row({ index: 4, label: 'ruling1/h2', parent: 1, depth: 2 }),
+  ];
+  let s = runStatus({ status: 'running', endedAt: null, counts: { running: 1 }, phases: [{ title: 'Ruling', state: 'running' }, { title: 'Submit', state: 'done' }], agents });
+  const { pane, cx, settle } = companionFor({ exec: statusExec(() => s) });
+  await settle();
+  const walk = (node) => [...(/^row-r1-\d+$/.test(node?.elementId ?? '') ? [Number(node.elementId.slice(7))] : []), ...(node?.kids ?? []).flatMap(walk)];
+  assert.deepEqual(walk(pane.render()), [1, 0], 'Ruling, newest first; Submit is folded, as all its agents are done');
+  click(pane.render(), 'helpers-r1-1', cx);
+  assert.deepEqual(walk(pane.render()), [1, 4, 3, 0], 'its helpers right under it, newest first');
+  // A new agent in the phase comes in at the top, not at the bottom.
+  s = runStatus({ ...s, agents: [...agents, row({ index: 5, label: 'request2', state: 'working', terminal: 't5' })], counts: { running: 2 } });
+  cx.tick(3);
+  await settle();
+  cx.tick(1);
+  assert.deepEqual(walk(pane.render()), [5, 1, 4, 3, 0]);
+  click(pane.render(), 'phase-r1-Submit', cx);
+  assert.deepEqual(walk(pane.render()), [5, 1, 4, 3, 0, 2], 'each phase keeps its own agents, in the phases\' order');
 });

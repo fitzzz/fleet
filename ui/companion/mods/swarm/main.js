@@ -247,7 +247,10 @@ function runIndex(s) {
   const indexes = new Set(s.agents.map((a) => a.index));
   index = { rows: new Map(), helpers: new Map(), flags: new Map() };
   // Helpers go under the agent that asked for them, not in their phase's list. One whose agent's row was trimmed stands alone.
-  for (const a of s.agents) {
+  // Newest first, in a phase and under an asker: s.agents is in call order (the engine's index), so it is walked from its
+  // end (D94; Fitz, 2026-11-12: "it should be newest on top... cause i have to constantly scroll down").
+  for (let i = s.agents.length - 1; i >= 0; i--) {
+    const a = s.agents[i];
     const [map, key] = indexes.has(a.parent) ? [index.helpers, a.parent] : [index.rows, a.phase ?? ""];
     if (!map.has(key)) map.set(key, []);
     map.get(key).push(a);
