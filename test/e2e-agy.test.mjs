@@ -6,6 +6,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { META, finished, launch, project, promptFor, readJournal, readLines, returns, turn } from './harness.mjs';
+import { swarmCommand } from '../src/agents.mjs';
 
 const TIMEOUT = { timeout: 180000 };
 const lit = (value) => JSON.stringify(value);
@@ -163,6 +164,20 @@ test('agy: a sign-in shown for a moment at the start tells the lead nothing, one
   const told = existsSync(join(launched.runDir, 'attention.txt')) ? readFileSync(join(launched.runDir, 'attention.txt'), 'utf8') : '';
   assert.match(told, /agent="lasts"[\s\S]*\(auth: Sign in required\)/);
   assert.doesNotMatch(told, /agent="blip"/);
+});
+
+test('agy: an agent calls swarm through node\'s own path, in its brief and its allow rules, as agy\'s shell has no node (D83)', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(returns('ok')))}, { profile: 'ag', label: 'n', helpers: true });`);
+  const { result } = await finished(launched);
+  assert.equal(result.value, 'ok');
+  const command = swarmCommand('agy');
+  assert.ok(command.startsWith(`${process.execPath} `), command);
+  const brief = readFileSync(join(launched.runDir, 'agents', '0', 'brief.md'), 'utf8');
+  assert.ok(brief.includes(`${command} return <<'SWARM_EOF'`) && brief.includes(`${command} helper <<'SWARM_EOF'`), brief);
+  const start = readLines(join(p.dir, 'argv.jsonl')).find((s) => s.as === 'agy');
+  const allow = JSON.parse(start.argv[start.argv.indexOf('--settings') + 1]).permissions.allow;
+  assert.deepEqual(allow.filter((rule) => rule.startsWith('command(')), [`command(${command} return)`, `command(${command} helper)`]);
 });
 
 test('agy: accounts are refused at the call, since agy runs on its own login', TIMEOUT, async () => {

@@ -5,7 +5,7 @@ import { cpus } from 'node:os';
 import { basename, delimiter, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { PROVIDERS, PlanError, checkPlan, defaultPlan, parsePlanFlags, qualifyPlan, readCatalog } from './accounts.mjs';
-import { ConfigError, EFFORTS, SWARM_BIN, MAX_INVALID, PKG_ROOT, compileSchema, configPath, helperId, loadConfig, nameWithSuffix, shellWord, terminalName } from './agents.mjs';
+import { ConfigError, EFFORTS, SWARM_BIN, MAX_INVALID, swarmCommand, PKG_ROOT, compileSchema, configPath, helperId, loadConfig, nameWithSuffix, shellWord, terminalName } from './agents.mjs';
 import { CONTROL_LIMIT_MS, HcError, coreAnswers, hc, hcJson, socketForbidden } from './hc.mjs';
 import { ScriptError, checkScript } from './meta.mjs';
 import { ENGINE_LOST, endStatus, notTypable, sendToLead, sweep } from './notify.mjs';
@@ -934,7 +934,8 @@ function cmdReturn(argv) {
   if (failures >= MAX_INVALID) fail(`${MAX_INVALID} invalid returns: this agent has been failed. Stop.`);
   const reject = (why) => {
     appendFileSync(invalidPath, `${JSON.stringify(why)}\n`);
-    fail(`${why}\nInvalid return ${failures + 1} of ${MAX_INVALID}. Fix it and call: ${shellWord(SWARM_BIN)} return --json`);
+    // Called as `<node> bin/swarm` (an agy agent, D83), argv0 is node's path: the fix is told in the form that worked.
+    fail(`${why}\nInvalid return ${failures + 1} of ${MAX_INVALID}. Fix it and call: ${swarmCommand(process.argv0.includes('/') ? 'agy' : '')} return --json`);
   };
   if (!o.json) reject('this agent must return JSON: call with --json and the object on stdin');
   let value;

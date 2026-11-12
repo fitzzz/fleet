@@ -6,7 +6,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { after, test } from 'node:test';
 import * as accounts from '../src/accounts.mjs';
 import { AccountPool, PlanError, accountArgv, accountEnv, checkPlan, defaultPlan, parsePlanFlags, poolReset, readCatalog, readPoolStatus, writerLockHeld } from '../src/accounts.mjs';
-import { CODEX_AGENT_INSTRUCTIONS, ConfigError, buildHcRunArgv, launchExcerpt, buildRunnerArgv, claudeFolderServers, codexPermissionsChosen, codexWorktreeGrant, compileSchema, framePrompt, harvestResults, loadConfig, nameWithSuffix, resolveProfile, runnerProvider, shellWord, terminalName } from '../src/agents.mjs';
+import { CODEX_AGENT_INSTRUCTIONS, ConfigError, buildHcRunArgv, launchExcerpt, buildRunnerArgv, claudeFolderServers, codexPermissionsChosen, codexWorktreeGrant, compileSchema, framePrompt, harvestResults, loadConfig, nameWithSuffix, resolveProfile, runnerProvider, shellWord, swarmCommand, terminalName } from '../src/agents.mjs';
 import { hc, followEvents } from '../src/hc.mjs';
 import { Journal, fold, readRows } from '../src/journal.mjs';
 import { codexLeadMarks, leadDefault, pickCodexLead } from '../src/lead.mjs';
@@ -192,7 +192,7 @@ test('the return command still runs when swarm sits in a path with spaces or quo
   writeFileSync(swarm, `#!/bin/sh\nprintf '%s|' "$@" > ${JSON.stringify(got)}\ncat >> ${JSON.stringify(got)}\n`, { mode: 0o755 });
   for (const schema of [{ type: 'object' }, undefined]) {
     // The lines the agent is told to type, as it would type them.
-    const lines = framePrompt('x', { schema, swarm }).split('\n');
+    const lines = framePrompt('x', { schema, swarm: swarmCommand('', swarm) }).split('\n');
     const from = lines.findIndex((l) => l.includes('<<\'SWARM_EOF\''));
     const typed = lines.slice(from, from + 3).map((l) => l.replace(/^ {2}/, '')).join('\n');
     execFileSync('sh', ['-c', typed]);

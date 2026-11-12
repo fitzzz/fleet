@@ -19,6 +19,11 @@ export const PKG_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const SWARM_BIN = join(PKG_ROOT, 'bin', 'swarm');
 // A path as an agent types it into a shell: as it is when nothing in it needs quoting, else in single quotes.
 export const shellWord = (text) => (/^[\w/.,:@%+=-]+$/.test(text) ? text : `'${text.replace(/'/g, "'\\''")}'`);
+// How an agent calls swarm. agy runs its agents' commands with its login shell's PATH, whatever PATH it is started with
+// (measured: a PATH hc kept was gone in agy's shell), and there node is mise's node/latest, a symlink agy's sandbox
+// does not show, so bin/swarm's `env node` failed and every agy agent's first swarm command exited 127 (D83). An agy
+// agent calls node by its own path instead.
+export const swarmCommand = (kind, swarm = SWARM_BIN) => (kind === 'agy' ? `${shellWord(process.execPath)} ${shellWord(swarm)}` : shellWord(swarm));
 
 export const MAX_CALLS = 1000;
 // Helpers have a cap of their own, so however much agents ask, the script's own agent() never meets MAX_CALLS for it (D53).
@@ -205,7 +210,7 @@ const agySettings = ({ cwd, agentDir, swarm, commands, readOnly }) => JSON.strin
   permissions: {
     allow: [
       `read_file(${PKG_ROOT})`, `read_file(${NODE_DIR})`,
-      ...new Set(commands.flatMap((command) => [`command(${shellWord(swarm)} ${command})`, `command(${swarm} ${command})`])),
+      ...commands.map((command) => `command(${swarmCommand('agy', swarm)} ${command})`),
       // readOnly (from the consultant's run, D70): a deny beats an allow, so the folder is read-only and its own takes writes.
       ...(readOnly ? [`write_file(${agentDir})`] : []),
     ],
@@ -520,8 +525,7 @@ export const nameWithSuffix = (base, n) => (n < 2 ? base : `${base.slice(0, 32 -
 
 // helpers: {max, effort} when this agent may ask for helpers. helper: this agent is one, asked for by another agent.
 // byInstruction: a readOnly agent whose vendor cannot be made read-only for it (muse, D71): it is told, not held.
-export function framePrompt(prompt, { schema, swarm: path = SWARM_BIN, readOnly = false, byInstruction = false, helpers = null, helper = false }) {
-  const swarm = shellWord(path);
+export function framePrompt(prompt, { schema, swarm = shellWord(SWARM_BIN), readOnly = false, byInstruction = false, helpers = null, helper = false }) {
   const help = helpers
     ? [
         `- You have helpers: cheaper agents (Claude Sonnet) that read and search for you and answer in text. Use one for a lookup, a search, or reading many files to answer a narrow question, and keep your own effort for the work itself. Ask with:`,
@@ -2027,8 +2031,8 @@ export class Fleet {
   async #spawn(rec, dir, { account, known, start }) {
     let prompt = start.resumePrompt;
     if (!known) {
-      const byInstruction = runnerKind(rec.resolved.runner, this.config.runners[rec.resolved.runner]) === 'muse';
-      const framed = framePrompt(rec.prompt, { schema: rec.opts.schema, readOnly: rec.opts.readOnly, byInstruction, helpers: canHelp(rec), helper: Boolean(rec.parent) });
+      const kind = runnerKind(rec.resolved.runner, this.config.runners[rec.resolved.runner]);
+      const framed = framePrompt(rec.prompt, { schema: rec.opts.schema, swarm: swarmCommand(kind), readOnly: rec.opts.readOnly, byInstruction: kind === 'muse', helpers: canHelp(rec), helper: Boolean(rec.parent) });
       writeOwn(dir, 'brief.md', framed);
       prompt = Buffer.byteLength(framed) > MAX_ARGV_PROMPT ? `Read and follow ${join(dir, 'brief.md')}` : framed;
     }
@@ -2504,7 +2508,7 @@ export class Fleet {
   }
 
   async #sendNudge(rec) {
-    const command = `${shellWord(SWARM_BIN)} return${rec.validate ? ' --json' : ''}`;
+    const command = `${swarmCommand(runnerKind(rec.resolved.runner, this.config.runners[rec.resolved.runner]))} return${rec.validate ? ' --json' : ''}`;
     const what = rec.validate ? `the JSON object matching the schema in ${join(this.#dir(rec), 'schema.json')}` : 'your result as text';
     const text = `You ended your turn without delivering a result. Run this command now with ${what} on stdin: ${command}`;
     const attempt = rec.attempt;

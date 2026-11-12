@@ -6,7 +6,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { AGY_AGENT, EFFORTS, PKG_ROOT, SWARM_BIN, buildRunnerArgv, loadConfig, ownUsageReset, resolveProfile, runnerProvider } from '../src/agents.mjs';
+import { AGY_AGENT, EFFORTS, PKG_ROOT, buildRunnerArgv, loadConfig, ownUsageReset, resolveProfile, runnerProvider, swarmCommand } from '../src/agents.mjs';
 import { approveKeys, codexDenyKeys, readPermissionPrompt } from '../src/permissions.mjs';
 import { TranscriptWatch, agyTranscript, readAgyLog } from '../src/progress.mjs';
 
@@ -54,14 +54,14 @@ test('agy argv: auto mode, its own folder, its log, the swarm-worker agent, sett
   assert.deepEqual(settings.trustedWorkspaces, ['/w']);
   assert.equal(settings.artifactReviewPolicy, 'always-proceed');
   assert.deepEqual(settings.permissions.allow.slice(0, 2), [`read_file(${PKG_ROOT})`, `read_file(${join(process.execPath, '..', '..')})`]);
-  assert.ok(settings.permissions.allow.includes(`command(${SWARM_BIN} return)`));
+  assert.ok(settings.permissions.allow.includes(`command(${swarmCommand('agy')} return)`));
   assert.ok(!settings.permissions.allow.some((a) => a.includes('helper')));
   assert.equal(settings.permissions.deny, undefined);
   // A bare family gets --effort; a resume names its conversation; helpers are allowed when it has them.
   const bare = buildRunnerArgv(resolveProfile({ runner: 'agy', model: 'gemini-4-carbon', effort: 'high' }, config), {}, config, { runDir: '/r', agentDir: '/r/agents/0', cwd: '/w', prompt: 'p', resumeId: 'c0730f50-0000-4000-8000-000000000000', helpers: true });
   assert.deepEqual(bare.slice(1, 5), ['--model', 'gemini-4-carbon', '--effort', 'high']);
   assert.deepEqual(bare.slice(-4), ['--conversation', 'c0730f50-0000-4000-8000-000000000000', '-i', 'p']);
-  assert.ok(settingsOf(bare).permissions.allow.includes(`command(${SWARM_BIN} helper)`));
+  assert.ok(settingsOf(bare).permissions.allow.includes(`command(${swarmCommand('agy')} helper)`));
   // bypass skips its prompts; a git grant is one more folder.
   const bypass = buildRunnerArgv({ ...resolved, permissions: 'bypass' }, {}, config, { runDir: '/r', agentDir: '/r/agents/0', cwd: '/w', prompt: 'p', gitGrant: '/repo/.git/worktrees/x' });
   assert.ok(bypass.includes('--dangerously-skip-permissions'));
