@@ -69,8 +69,8 @@ Run state in `~/.local/state/swarm` and any `~/.config/swarm/config.json` are le
 `swarm models` lists the model ids each runner accepts (`models/catalog.json`, D89). A nightly job keeps it current:
 `bin/swarm-models-refresh`, run at 00:00 by the systemd user timer `swarm-models-refresh.timer`, which `./install.sh`
 writes into `~/.config/systemd/user` and enables only when `hostname` is `omarchy-threadripper`. It commits only the
-catalog, from its own worktree `~/.herdr/worktrees/swarm/models-nightly`, and logs to `~/.local/state/swarm/models-refresh.log`. When models were added or removed it also sends one ntfy push,
-the same route a run's pushes use (`SWARM_NTFY`, or `ntfy.url` in `~/.config/swarm/config.json`).
+catalog, from its own worktree `~/.herdr/worktrees/swarm/models-nightly`, and logs to `~/.local/state/swarm/models-refresh.log`. When models were added or removed it also sends one ntfy push
+(`SWARM_NTFY`, or `ntfy.url` in `~/.config/swarm/config.json`; see below).
 To restore on Threadripper: clone this repository and run `./install.sh`; `systemctl --user list-timers swarm-models-refresh`
 shows it. To run it now: `systemctl --user start swarm-models-refresh.service`. `./install.sh --uninstall` removes the units.
 
@@ -120,17 +120,16 @@ outcomes and patterns. `workflows/review-changes.js` is a complete built-in exam
 Run state lives in `$XDG_STATE_HOME/swarm/runs/<runId>/`; `state.json` there is a compact snapshot for
 UIs, always under 1 MiB. Configuration is `~/.config/swarm/config.json`.
 
-Push notifications through [ntfy](https://ntfy.sh) are off until `config.json` names a topic:
+Push notifications through [ntfy](https://ntfy.sh) carry critical alerts only, and are off until
+`config.json` names a topic:
 
 ```json
 {"ntfy": {"url": "https://ntfy.sh/<your-topic>"}}
 ```
 
-Each run then sends one push when it starts (or is resumed), one when each phase is finished, and one at
-the end with the lead's `swarm summary`, or the run's own words if no summary comes within
-`recovery.summaryWaitMs` (default 10 minutes). `SWARM_NTFY=<url>` overrides the key at `swarm run` and
-`swarm resume`, and `SWARM_NTFY=` turns pushes off. A push that fails is never retried and never holds up
-the run; it is noted in the run's log and in `ntfy.jsonl`. See D46 in [docs/DESIGN.md](docs/DESIGN.md).
+Today the one alert is the nightly model refresh's, when models were added or removed. A run sends no push:
+not at its start, its phases or its end. `SWARM_NTFY=<url>` overrides the key, and `SWARM_NTFY=` turns pushes
+off. A push that fails is never retried; the refresh logs it. See D90 in [docs/DESIGN.md](docs/DESIGN.md).
 
 [docs/DESIGN.md](docs/DESIGN.md) records the decisions and the file formats.
 

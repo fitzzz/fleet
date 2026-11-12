@@ -1,5 +1,4 @@
 import { spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
 import { readFileSync, appendFileSync, watch, existsSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,7 +8,6 @@ import { followEvents } from './hc.mjs';
 import { Journal, fold, readRows } from './journal.mjs';
 import { Lanes } from './keys.mjs';
 import { buildEnd, deliver, attentionSender, modelsLine } from './notify.mjs';
-import { Pushes } from './ntfy.mjs';
 import { runInSandbox } from './sandbox.mjs';
 import { StateWriter, readJson, releaseLock, takeLock, writeJsonAtomic } from './state.mjs';
 
@@ -38,8 +36,6 @@ process.on('exit', dropLock);
 
 const engineTerminal = process.env.HC_TERMINAL_ID ?? run.engineTerminal;
 run.engineTerminal = engineTerminal;
-// This launch, for its one end push (D46): a resumed engine can be given an address an earlier launch had.
-run.launch = randomBytes(6).toString('hex');
 
 const startedAt = Date.now();
 // What agents that name no model get was settled at launch, from the lead's model (D19).
@@ -105,7 +101,6 @@ function startPhase(title) {
   }
   if (phase.state !== 'running') {
     phase.state = 'running';
-    pushes.running(title);
     addEvent({ type: 'phase', index: phase.index, title });
   }
   markState();
@@ -159,8 +154,6 @@ const state = new StateWriter(file('state.json'), () => ({
 }));
 
 const attention = attentionSender(runDir, run.notify === false ? null : run.lead);
-const pushes = new Pushes({ run, runDir, log, resumed: Boolean(launched) });
-const checkPhases = () => pushes.check(phases, fleet.recs.map((r) => r.row));
 const lanes = new Lanes();
 const fleet = new Fleet({
   run,
@@ -189,7 +182,6 @@ const fleet = new Fleet({
       if (stateChanged) {
         const { index, label, state: word, terminal, attempt, blockedKind, phase } = rec.row;
         addEvent({ type: 'agent', index, label, state: word, terminal, attempt, blockedKind, phase });
-        checkPhases();
       }
       markState();
     },
@@ -241,7 +233,6 @@ async function finish(finalStatus, value, error, reason) {
   if (ending) return;
   ending = true;
   decided = { finalStatus, value, error, reason };
-  pushes.close();
   attention.stop();
   const open = await fleet.stopRemaining(reason);
   const unfinished = open.filter((r) => r.row.state !== 'done');
@@ -255,7 +246,6 @@ async function finish(finalStatus, value, error, reason) {
   // which ends this send (deliver), and this launch with it.
   dropLock();
   await deliver(runDir, run.notify === false ? null : run.lead, { engine: engineTerminal });
-  await pushes.drain();
   process.exit(0);
 }
 
@@ -299,9 +289,8 @@ writeJsonAtomic(file('run.json'), run);
 {
   const notifier = join(dirname(fileURLToPath(import.meta.url)), 'notify.mjs');
   const { HC_SCOPE, ...env } = process.env;
-  spawn(process.execPath, [notifier, runDir, engineTerminal, String(process.pid), String(config.recovery.summaryWaitMs)], { detached: true, stdio: ['pipe', 'ignore', 'ignore'], env }).unref();
+  spawn(process.execPath, [notifier, runDir, engineTerminal, String(process.pid)], { detached: true, stdio: ['pipe', 'ignore', 'ignore'], env }).unref();
 }
-pushes.start();
 
 process.on('unhandledRejection', (reason) => log(`unhandled rejection in the script: ${reason?.message ?? reason}`));
 
@@ -377,7 +366,6 @@ const host = {
     }
     currentPhase = title;
     startPhase(title);
-    checkPhases();
   },
   log,
   setTimeout(fn, ms) {

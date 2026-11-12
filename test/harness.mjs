@@ -280,11 +280,10 @@ export const rowWhen = (launched, index, word) => until(() => {
   return row?.state === word && row;
 }, `agent ${index} ${word}`);
 
-// A stand-in for ntfy.sh on this machine, so no test reaches the network (D46). Each request is kept with
-// its headers, an RFC 2047 title decoded. `hold` leaves every request unanswered: an ntfy that hangs.
-export async function ntfyStub({ hold = false } = {}) {
+// A stand-in for ntfy.sh on this machine, so no test reaches the network (D90). Each request is kept with
+// its headers, an RFC 2047 title decoded.
+export async function ntfyStub() {
   const requests = [];
-  const held = new Set();
   const decode = (value) => value?.replace(/=\?UTF-8\?B\?([A-Za-z0-9+/=]*)\?=/g, (_, b64) => Buffer.from(b64, 'base64').toString('utf8')) ?? null;
   const server = createServer((req, res) => {
     let body = '';
@@ -293,12 +292,10 @@ export async function ntfyStub({ hold = false } = {}) {
     req.on('end', () => {
       const row = {
         at: Date.now(), method: req.method, path: req.url, title: decode(req.headers.title), rawTitle: req.headers.title ?? null,
-        tags: req.headers.tags ?? null, priority: req.headers.priority ?? null, body, closedAt: null,
+        tags: req.headers.tags ?? null, priority: req.headers.priority ?? null, body,
       };
       requests.push(row);
-      if (!hold) return res.end('{}');
-      held.add(res);
-      req.socket.on('close', () => (row.closedAt = Date.now()));
+      res.end('{}');
     });
   });
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
@@ -307,9 +304,7 @@ export async function ntfyStub({ hold = false } = {}) {
     url,
     requests,
     env: { SWARM_NTFY: url },
-    ends: () => requests.filter((r) => / (completed|failed|stopped) · /.test(r.title ?? '')),
     close: () => new Promise((done) => {
-      for (const res of held) res.destroy();
       server.closeAllConnections();
       server.close(() => done());
     }),

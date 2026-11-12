@@ -23,7 +23,7 @@ const defaults = () => ({
   // The catalog's own tests; any other swarm test is the lead's to run.
   test: (cwd) => spawnSync('npm', ['test', '--', 'test/models.test.mjs'], { cwd, encoding: 'utf8' }),
   push: true,
-  // Where the news of new models goes: ntfy, as for a run's pushes (D46).
+  // Where the news of new models goes: ntfy, which carries critical alerts only (D90).
   ntfy: () => ntfyUrl(loadConfig()),
   notify: push,
 });

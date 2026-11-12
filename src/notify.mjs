@@ -3,7 +3,6 @@ import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CONTROL_LIMIT_MS, coreAnswers, hc, hcJson } from './hc.mjs';
 import { readRows } from './journal.mjs';
-import { pushEnd } from './ntfy.mjs';
 import { terminalVendor } from './lead.mjs';
 import { readJson, releaseDeadLock } from './state.mjs';
 
@@ -313,7 +312,7 @@ async function engineFinished(engine) {
 // The engine's watcher: started detached at launch, reading a pipe only the engine holds, so it
 // wakes however the engine ended. SIGKILL gives the engine no chance to do any of this, and
 // hc kill escalates to SIGKILL within a second, too short for the engine to do it either.
-async function afterEngine(runDir, engine, pid, summaryWaitMs) {
+async function afterEngine(runDir, engine, pid) {
   // Left by an engine that could not release it. From another pid namespace (a Codex lead's sandbox)
   // the lock file is all swarm can read, so one left behind would show the run live for good.
   releaseDeadLock(runDir, pid);
@@ -329,13 +328,11 @@ async function afterEngine(runDir, engine, pid, summaryWaitMs) {
     await deliver(runDir, run.notify === false ? null : run.lead, { engine, takeOver: true });
   }
   if (up && (await coreAnswers())) await hc(['rm', engine], { limitMs: CONTROL_LIMIT_MS }).catch(() => {});
-  // Last, so a wait for the lead's summary keeps nothing of the launch open in Herdr (D46).
-  await pushEnd(runDir, engine, summaryWaitMs);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const [runDir, engine, pid, summaryWaitMs] = process.argv.slice(2);
+  const [runDir, engine, pid] = process.argv.slice(2);
   process.stdin.on('error', () => {});
-  process.stdin.on('close', () => afterEngine(runDir, engine, Number(pid), Number(summaryWaitMs ?? 0)).finally(() => process.exit(0)));
+  process.stdin.on('close', () => afterEngine(runDir, engine, Number(pid)).finally(() => process.exit(0)));
   process.stdin.resume();
 }
