@@ -30,7 +30,7 @@ The goal is always as much feature parity between the four runners as each vendo
 | Read-only agents (`readOnly`) | ✅ enforced by its sandbox | ✅ enforced by its sandbox | ✅ enforced by permission rules | ⚠️ by instruction only, flagged in the run |
 | Agent's memory off | ✅ auto and org memory | ✅ memories feature off | has no memory | ✅ |
 | Agent's `swarm return` / `swarm helper` work at the first call | ✅ | ✅ | ✅ through node's own path, as agy's shell has no node (D83) | ✅ |
-| Permission prompts sent to the lead (approve/deny) | ✅ | ✅ | ✅ | ✅ |
+| Permission prompts sent to the lead (approve/deny) | ✅ | ✅ | ✅ | ✅ shell commands, also one stage at a time (D91); its prompts for network, file, tool and memory access are in its binary, not seen or read |
 | Tokens, and the model that ran, on the agent's row | ✅ | ✅ | ✅ from its log; flagged when agy swaps in its default model | ✅ |
 | Stall, stuck-in-a-tool and background-task handling | ✅ | ✅ | ✅ | ✅ |
 | Resume when the terminal dies | ✅ same session | ✅ same thread | ✅ same conversation | ✅ same session |

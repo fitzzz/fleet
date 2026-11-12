@@ -160,6 +160,56 @@ test('a muse approval prompt is read once its keys are live, approved by y and r
   assert.equal(readPermissionPrompt(long, 'muse').command, 'echo one\necho two\necho eight');
 });
 
+// One stage of a command, as swarm's lead saved it from run wf_e8d0aa698c52 (its script cut there), and as hc read
+// showed it in run wf_45e3a4fd462a (D91).
+const STAGE_SAVED = `Would you like to run the following command?
+
+  $ cat > /tmp/a1.py << 'PY'
+  │ import json, collections
+  │ ... (a python script) ...
+  │ PY
+  │ python3 /tmp/a1.py 2>&1 | head -n 250
+  Stage 1/3
+  Current argv: ["cat"]
+
+⟩ 1. Allow this stage once (y)
+  2. Abort the entire command (esc)
+Change approval defaults in /permissions`;
+const STAGE_LIVE = `◆ Calling tools (8s · esc to interrupt)
+${'─'.repeat(60)}
+Would you like to run the following command?
+  $ cat > /tmp/swarm-stage-probe-a.txt << 'EOF'
+  │ hello a
+  │ EOF
+  │ wc -c /tmp/swarm-stage-probe-a.txt | head -n 1
+  Stage 1/3
+  Current argv: ["cat"]
+⟩ 1. Allow this stage once (y)
+  2. Abort the entire command (esc)
+Change approval defaults in /permissions
+${'─'.repeat(60)}
+  muse-ember-1.0 · low · ~/w · Launch overrides · Swarm Stage Probe A`;
+
+test('a muse stage prompt is read with its stage, approved by y for that stage and refused by Esc, never an always', () => {
+  const saved = readPermissionPrompt(STAGE_SAVED, 'muse');
+  assert.equal(saved.command, 'cat > /tmp/a1.py << \'PY\'\nimport json, collections\n... (a python script) ...\nPY\npython3 /tmp/a1.py 2>&1 | head -n 250\n(stage 1 of 3, which runs ["cat"])');
+  assert.deepEqual(approveKeys(saved), ['y']);
+  assert.deepEqual(codexDenyKeys(saved), ['esc']);
+  const live = readPermissionPrompt(STAGE_LIVE, 'muse');
+  assert.equal(live.command, 'cat > /tmp/swarm-stage-probe-a.txt << \'EOF\'\nhello a\nEOF\nwc -c /tmp/swarm-stage-probe-a.txt | head -n 1\n(stage 1 of 3, which runs ["cat"])');
+  // Stage 2 of the same command is another prompt.
+  assert.notEqual(readPermissionPrompt(STAGE_LIVE.replace('Stage 1/3', 'Stage 2/3'), 'muse').command, live.command);
+  // Long details are cut on the screen with notes of the binary's own, which are not part of the command.
+  const cutShort = STAGE_LIVE.replace('  Stage 1/3', '  ... skipped stage details continue\n  Stage 1/3').replace('  Current argv: ["cat"]', '  Current argv: ["cat"]\n  ... current argv details continue');
+  assert.equal(readPermissionPrompt(cutShort, 'muse').command, live.command);
+  // An always option, as its binary has one (allow_local_prefix), is never what approve or deny press.
+  const always = readPermissionPrompt(STAGE_LIVE.replace('  2. Abort the entire command (esc)', '  2. Always allow outside the sandbox in this workspace: /x/bin/cat (p)\n  3. Abort the entire command (esc)'), 'muse');
+  assert.deepEqual([approveKeys(always), codexDenyKeys(always)], [['y'], ['esc']]);
+  // Without its stage line, or with only one of its two options, it is not a prompt swarm knows.
+  assert.equal(readPermissionPrompt(STAGE_LIVE.replace('  Stage 1/3\n', ''), 'muse'), null);
+  assert.equal(readPermissionPrompt(STAGE_LIVE.replace('  2. Abort the entire command (esc)\n', ''), 'muse'), null);
+});
+
 // `muse usage --json` as it printed on 2026-11-11 (build/usage), nothing used up.
 const MUSE_USAGE = {"allowance":{"asOfMs":1794410552123,"source":"mint","tier":"Muse Code Power Usage","weekly":{"resetsAtMs":1794787200000,"usedPercent":14},"window":{"resetsAtMs":1794418994000,"usedPercent":28}},"hint":null,"reason":null,"schemaVersion":1};
 

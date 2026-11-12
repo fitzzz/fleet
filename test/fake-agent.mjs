@@ -336,7 +336,7 @@ async function callReturn(step) {
 // and the agent stays in its turn. With autoBlockMs it refuses by itself, as Claude Code does when nobody answers.
 // Codex: y or 1 is Yes; 3 or Esc ends the turn, and the next line typed is the person's answer. Each outcome is a
 // line in logTo. step.permission: { vendor, command, reason, autoBlockMs, logTo }.
-async function permissionPrompt({ vendor = as ?? 'claude', command = 'rm -f "$OUT"/*', reason = 'Dangerous rm operation on possibly-empty variable path', autoBlockMs = null, logTo = null }) {
+async function permissionPrompt({ vendor = as ?? 'claude', command = 'rm -f "$OUT"/*', reason = 'Dangerous rm operation on possibly-empty variable path', autoBlockMs = null, logTo = null, stages = null }) {
   const outcome = (what, extra = {}) => {
     if (logTo) appendFileSync(logTo, `${JSON.stringify({ outcome: what, command, ...extra })}\n`);
     process.stdout.write(`\x1b[2J\x1b[H${what}\r\n`);
@@ -355,10 +355,22 @@ async function permissionPrompt({ vendor = as ?? 'claude', command = 'rm -f "$OU
     status('blocked', { kind: 'permission' });
     await sleep(400);
     from = allInput.length;
-    process.stdout.write(`\x1b[2J\x1b[H◇ Calling tools\r\nWould you like to run the following command?\r\n  $ ${command}\r\n⟩ 1. Yes, proceed (y)\r\n  2. No, and tell Muse Code what to do differently (esc)\r\nChange approval defaults in /permissions\r\n`);
+    // stages: [argv, ...], a command asked for one stage at a time (D91, seen live): y allows a stage, and the next one
+    // that asks is drawn at once, with no status change; Esc aborts the whole command, as muse's No does.
+    let stage = 0;
+    const draw = () => process.stdout.write(stages
+      ? `\x1b[2J\x1b[H◇ Calling tools\r\nWould you like to run the following command?\r\n  $ ${command.split('\n').join('\r\n  │ ')}\r\n  Stage ${stage + 1}/${stages.length}\r\n  Current argv: ${JSON.stringify(stages[stage])}\r\n⟩ 1. Allow this stage once (y)\r\n  2. Abort the entire command (esc)\r\nChange approval defaults in /permissions\r\n`
+      : `\x1b[2J\x1b[H◇ Calling tools\r\nWould you like to run the following command?\r\n  $ ${command}\r\n⟩ 1. Yes, proceed (y)\r\n  2. No, and tell Muse Code what to do differently (esc)\r\nChange approval defaults in /permissions\r\n`);
+    draw();
     for (;;) {
       const keys = await next();
+      if (stages && keys === 'y' && ++stage < stages.length) {
+        outcome(`stage ${stage} allowed`);
+        draw();
+        continue;
+      }
       if (keys === 'y' || keys === '1') return outcome('approved'), status('working');
+      if (stages && keys === '2') continue;
       if (keys === '2' || keys === '\x1b') {
         // Refused: the model is told and carries on in the same turn, and text sent now joins it (measured).
         process.stdout.write('\x1b[2J\x1b[H◆ Ran command — denied\r\n  └ approval aborted\r\n');

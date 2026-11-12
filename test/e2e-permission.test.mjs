@@ -122,3 +122,41 @@ test('a blocked agent swarm does not recognise keeps the old message, and approv
   writeFileSync(gate, 'go');
   assert.equal((await finished(launched)).result.value, 'x');
 });
+
+// muse's prompt for one stage of a command (D91, seen in runs wf_e8d0aa698c52 and wf_45e3a4fd462a): each stage that asks
+// is a prompt of its own, approved by y; a refusal is Esc, "Abort the entire command", and the agent carries on.
+const STAGED = "cat > /tmp/probe.txt << 'EOF'\nhello\nEOF\nwc -c /tmp/probe.txt | head -n 1";
+const STAGES = [['cat'], ['wc', '-c', '/tmp/probe.txt']];
+
+test('muse: a stage prompt names its stage; each stage is approved on its own, the next one asked as it comes', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const { log, source } = asking(p, 'muse', { command: STAGED, stages: STAGES });
+  const launched = await launch(p, source);
+  const first = await pending(launched);
+  assert.equal(first.command, `${STAGED}\n(stage 1 of 2, which runs ["cat"])`);
+  assert.equal((await p.run(['approve', launched.runId, '0'])).code, 0);
+  // Stage 2 is drawn at once with no status change: swarm looks again and asks again, never on stage 1's answer.
+  const second = await until(() => readState(launched.runDir)?.agents[0]?.permission?.command?.endsWith('(stage 2 of 2, which runs ["wc","-c","/tmp/probe.txt"])') && readState(launched.runDir).agents[0].permission, 'the second stage to be asked');
+  assert.notEqual(second.id, first.id);
+  await until(() => attention(launched).split('state="permission"').length === 3, 'a notice for each stage');
+  assert.equal((await p.run(['approve', launched.runId, '0'])).code, 0);
+  const { result } = await finished(launched);
+  assert.equal(result.value, 'carried on');
+  assert.deepEqual(readLines(log).map((r) => r.outcome), ['stage 1 allowed', 'approved']);
+});
+
+test('muse: swarm deny on a stage prompt presses Esc to abort the command, then sends the reason, and the agent carries on', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const { log, source } = asking(p, 'muse', { command: STAGED, stages: STAGES });
+  const launched = await launch(p, source);
+  await pending(launched);
+  const answered = await p.run(['deny', launched.runId, '0', 'print it with echo instead']);
+  assert.equal(answered.code, 0, answered.stderr);
+  const { result, state } = await finished(launched);
+  assert.equal(result.value, 'carried on');
+  const [only, ...more] = readLines(log);
+  assert.equal(more.length, 0);
+  assert.equal(only.outcome, 'denied');
+  assert.match(only.text, /Refused by the person running this workflow: print it with echo instead\./);
+  assert.equal(state.agents[0].lastPermission.outcome, 'refused by the lead');
+});

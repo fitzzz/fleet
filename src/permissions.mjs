@@ -159,6 +159,23 @@ function readAgy(lines, statusMsg) {
 //   Change approval defaults in /permissions
 // A long command shows its first and last rows around "… N command rows omitted". y approves; 2 refuses it, and its model
 // is told so and carries on in the same turn. It gives no reason and no status message.
+//
+// A command of several stages can ask for one stage at a time (seen in run wf_e8d0aa698c52, muse 1.4.15; D91):
+//   Would you like to run the following command?
+//     $ cat > /tmp/a1.py << 'PY'
+//     │ import json, collections
+//     │ PY
+//     │ python3 /tmp/a1.py 2>&1 | head -n 250
+//     Stage 1/3
+//     Current argv: ["cat"]
+//   ⟩ 1. Allow this stage once (y)
+//     2. Abort the entire command (esc)
+//   Change approval defaults in /permissions
+// y allows that stage only; Esc aborts the whole command. Its binary also has "... current argv details continue" and
+// "... skipped stage details continue" for long details, and an always option (allow_local_prefix), never pressed.
+const MUSE_STAGE = /^Stage (\d+)\/(\d+)$/;
+const MUSE_ARGV = /^Current argv: (.*)$/;
+const MUSE_ELIDED = /^(… \d+ command rows? omitted|\.\.\. (current argv|skipped stage) details continue)$/;
 function readMuse(lines) {
   let q = -1;
   for (let i = lines.length - 1; i >= 0; i--) if (/^\s*Would you like to run the following command\?\s*$/.test(lines[i])) { q = i; break; }
@@ -166,12 +183,22 @@ function readMuse(lines) {
   let o = q + 1;
   while (o < lines.length && !OPTION.test(lines[o])) o++;
   const opts = options(lines, o);
-  const yes = opts.find((x) => /^Yes, proceed \(y\)$/.test(x.label));
-  const no = opts.find((x) => /^No, and tell Muse Code what to do differently\b/.test(x.label));
-  if (!yes || !no || !/^\s*Change approval defaults in \/permissions/.test(lines[o + opts.length] ?? '')) return null;
-  const body = lines.slice(q + 1, o).map((l) => l.trim()).filter((l) => l && !/^… \d+ command rows? omitted$/.test(l));
-  const command = body.join('\n').replace(/^\$ /, '');
-  return { vendor: 'muse', tool: 'shell', command: cut(command), reason: null, question: lines[q].trim(), options: opts, blocksInMs: null };
+  if (!/^\s*Change approval defaults in \/permissions/.test(lines[o + opts.length] ?? '')) return null;
+  const whole = opts.some((x) => /^Yes, proceed \(y\)$/.test(x.label)) && opts.some((x) => /^No, and tell Muse Code what to do differently\b/.test(x.label));
+  const staged = opts.some((x) => x.label === 'Allow this stage once (y)') && opts.some((x) => x.label === 'Abort the entire command (esc)');
+  if (!whole && !staged) return null;
+  const body = lines.slice(q + 1, o).map((l) => l.trim()).filter((l) => l && !MUSE_ELIDED.test(l));
+  const at = body.findIndex((l) => MUSE_STAGE.test(l));
+  if (staged && at < 0) return null;
+  const shown = (at < 0 ? body : body.slice(0, at)).map((l) => l.replace(/^│ ?/, ''));
+  let command = shown.join('\n').replace(/^\$ /, '');
+  // Each stage is a prompt of its own, so the stage is part of what is asked: an answer to one is never pressed on the next.
+  if (staged) {
+    const [, n, of] = MUSE_STAGE.exec(body[at]);
+    const argv = body.slice(at + 1).map((l) => MUSE_ARGV.exec(l)?.[1]).find(Boolean);
+    command += `\n(stage ${n} of ${of}${argv ? `, which runs ${argv}` : ''})`;
+  }
+  return { vendor: 'muse', tool: 'shell', command: cut(command), reason: null, question: lines[q].trim(), options: opts, blocksInMs: null, stage: staged };
 }
 
 // The prompt on this screen, or null when it is not one swarm knows. vendor: 'claude', 'codex', 'agy' or 'muse'.
@@ -187,11 +214,11 @@ export function readPermissionPrompt(screen, vendor, statusMsg = '') {
 // The same prompt as before: a screen that now asks about something else is not answered on the earlier one's behalf.
 export const samePrompt = (a, b) => Boolean(a && b && a.vendor === b.vendor && a.question === b.question && a.command === b.command);
 
-// The keys that pick Yes, once. Claude: its digit. Codex: its letter (y). Never an "always allow" option.
+// The keys that pick Yes, once. Claude: its digit. Codex and muse: the letter (y). Never an "always allow" option.
 export function approveKeys(prompt) {
   if (prompt.vendor === 'claude') return [String(prompt.options.find((o) => o.label === 'Yes').n)];
   if (prompt.vendor === 'agy') return ['1'];
-  const yes = prompt.options.find((o) => /^Yes, proceed\b/.test(o.label));
+  const yes = prompt.options.find((o) => /^(Yes, proceed|Allow this stage once)\b/.test(o.label));
   return [/\((\w)\)$/.exec(yes.label)?.[1] ?? String(yes.n)];
 }
 
@@ -214,6 +241,8 @@ export const claudeOnNo = (screen) => {
 // Codex: "No, and tell Codex what to do differently" by its digit. Codex ends the turn there and waits for the
 // person's words, so the reason goes as the next message.
 export function codexDenyKeys(prompt) {
+  // muse's stage prompt: "Abort the entire command (esc)" (D91).
+  if (prompt.vendor === 'muse' && prompt.stage) return ['esc'];
   if (prompt.vendor === 'muse') return [String(prompt.options.find((o) => /^No, and tell Muse Code/.test(o.label)).n)];
   if (prompt.vendor === 'agy') return [String(prompt.options.find((o) => /^No, (cancel|deny access)$/.test(o.label)).n)];
   return [String(prompt.options.find((o) => /^No, and tell Codex/.test(o.label)).n)];

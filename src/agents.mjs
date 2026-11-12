@@ -2828,7 +2828,13 @@ ${deadline} Its stall timer is off until then.
         await keys(codexDenyKeys(shown));
       }
       const status = async () => (await hcJson(['get', terminal], { limitMs: CONTROL_LIMIT_MS }).catch(() => null))?.status?.state ?? null;
-      if (!(await seen(status, (state) => state !== null && state !== 'blocked', 10000))) {
+      // Off the prompt: no longer blocked, or blocked on another one, as a command of several stages asks for its next
+      // stage at once (D91).
+      const off = async () => {
+        const state = await status();
+        return state !== null && (state !== 'blocked' || !samePrompt(readPermissionPrompt(await read(), ask.vendor, rec.row.statusMsg), ask));
+      };
+      if (!(await seen(off, Boolean, 10000))) {
         rec.deniedTurn = false;
         return fail(`answered agent ${rec.index}'s prompt, but it still shows blocked. Look at it: hc read ${terminal}`);
       }
@@ -2846,7 +2852,18 @@ ${deadline} Its stall timer is off until then.
     } finally {
       rec.answering = false;
       rec.reasonPending = false;
+      if (!rec.ask && !rec.closing) this.#nextPrompt(rec, terminal);
     }
+  }
+
+  // Still blocked once a prompt was answered: the next one (a command's next stage, D91) came while it was being
+  // answered, when a blocked status is not looked at, or with no status change at all. Both the terminal's status and
+  // the row's must say blocked (the row's can trail; one that still says working gets the blocked status as usual).
+  async #nextPrompt(rec, terminal) {
+    const status = (await hcJson(['get', terminal], { limitMs: CONTROL_LIMIT_MS }).catch(() => null))?.status;
+    if (status?.state !== 'blocked' || rec.row.state !== 'blocked' || rec.terminal !== terminal || rec.ask || rec.answering || rec.closing) return;
+    rec.blockedTold = true;
+    await this.#seeBlocked(rec, status);
   }
 
   // Status error that stayed for the whole grace period. The transcript says what kind it was.
