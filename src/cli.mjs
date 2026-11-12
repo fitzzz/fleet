@@ -1097,12 +1097,30 @@ const COMMANDS = {
   paths: cmdPaths,
 };
 
+// A muse lead (its shell sets MUSE_SESSION_ID, measured): muse asks the person before every swarm command, since each
+// runs outside its sandbox, until they pick "Always allow outside the sandbox in this workspace" for it. muse keeps
+// that in its approval-policy.json, as sandbox_escalation_prefixes of {argv_prefix, workspace_root} (read from muse
+// 1.4.15's binary, not seen written, D82). The alert stays unless swarm run and swarm summary are both allowed here.
+function museAlert(cwd) {
+  if (!process.env.MUSE_SESSION_ID) return '';
+  let rules = [];
+  try {
+    const home = process.env.XDG_CONFIG_HOME || join(process.env.HOME ?? '', '.config');
+    rules = JSON.parse(readFileSync(join(home, 'muse', 'approval-policy.json'), 'utf8')).sandbox_escalation_prefixes ?? [];
+  } catch {}
+  const allowed = (sub) => rules.some(({ argv_prefix: argv = [], workspace_root: root = '' }) => basename(String(argv[0] ?? '')) === 'swarm'
+    && (argv.length === 1 || argv[1] === sub) && (cwd === root || cwd.startsWith(`${root}/`)));
+  if (allowed('run') && allowed('summary')) return '';
+  const text = '⚠️  muse lead: each swarm command runs outside muse\'s sandbox, so muse asks you to approve it every time. When it asks, choose "Always allow outside the sandbox in this workspace" (p), once for swarm run and once for swarm summary, and it stops asking in this folder.';
+  return `${text}\n\n`;
+}
+
 // `swarm --skill | head` is a normal way to read: a reader that stops early is not an error.
 process.stdout.on('error', (e) => process.exit(e.code === 'EPIPE' ? 0 : 1));
 
 const [command, ...rest] = process.argv.slice(2);
 try {
-  if (command === '--skill') process.stdout.write(readFileSync(join(PKG_ROOT, 'docs', 'AUTHORING.md'), 'utf8'));
+  if (command === '--skill') process.stdout.write(museAlert(process.cwd()) + readFileSync(join(PKG_ROOT, 'docs', 'AUTHORING.md'), 'utf8'));
   else if (command === '--version' || command === '-V') process.stdout.write(`${VERSION}\n`);
   else if (!command || command === '--help' || command === '-h' || (command === 'help' && !rest.length)) process.stdout.write(USAGE);
   else if (command === 'help') {

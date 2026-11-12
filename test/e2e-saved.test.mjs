@@ -185,6 +185,23 @@ test('--skill prints the reference and profiles lists the merged config', TIMEOU
   assert.equal(runners.codex.command[1], '--no-daemon');
 });
 
+test('--skill starts with a muse lead\'s warning until swarm run and swarm summary are always allowed in its folder (D82)', TIMEOUT, async () => {
+  const p = project();
+  const WARN = /^⚠️ {2}muse lead: .*"Always allow outside the sandbox in this workspace"/;
+  const skill = async (env) => (await p.run(['--skill'], { env })).stdout;
+  assert.doesNotMatch(await skill({}), /⚠️/, 'not a muse lead');
+  assert.match(await skill({ MUSE_SESSION_ID: 's1' }), WARN, 'no approval-policy.json yet');
+  const policy = join(p.env.XDG_CONFIG_HOME, 'muse', 'approval-policy.json');
+  mkdirSync(join(p.env.XDG_CONFIG_HOME, 'muse'), { recursive: true });
+  const allow = (...subs) => writeFileSync(policy, JSON.stringify({ sandbox_escalation_prefixes: subs.map((sub) => ({ argv_prefix: ['/x/bin/swarm', sub], workspace_root: p.work })) }));
+  allow('run');
+  assert.match(await skill({ MUSE_SESSION_ID: 's1' }), WARN, 'summary still asks');
+  allow('run', 'summary');
+  const quiet = await skill({ MUSE_SESSION_ID: 's1' });
+  assert.doesNotMatch(quiet, /⚠️/);
+  assert.match(quiet, /agentDetail/);
+});
+
 test('the built-in review-changes runs both reviewers through pipeline and verify, read-only', TIMEOUT, async () => {
   const one = { file: 'a.js', line: 3, severity: 'P2', title: 'first', evidence: 'because' };
   const two = { file: 'b.js', line: 9, severity: 'P1', title: 'second', evidence: 'also' };

@@ -20,6 +20,10 @@ once. If its output says `"notify":true`, do not start `codex-job`, `swarm watch
 types `<swarm:end>` into your terminal when the run ends, and that starts your next turn. Tell the user it started
 and end your turn. Only with `"notify":false` is nothing typed; then follow it with `codex-job` and `swarm watch <id>`.
 
+**muse leads, first.** Before anything else, run `swarm --skill`. If its first line starts with ⚠️, put that line,
+word for word and in bold, at the very top of your first reply to the user, before you write or run anything: muse
+will ask them to approve each swarm command until they allow it once.
+
 **agy and muse leads.** Your shell's sandbox hides swarm and Herdr's core: agy's cannot see `swarm` at all, and
 muse's cannot reach the core's socket. So run every `swarm` command outside it from the first try: from agy, with
 `BypassSandbox` set to true; from muse, with `sandbox_permissions: "require_escalated"`. The person is asked for each one
