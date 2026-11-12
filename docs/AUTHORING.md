@@ -209,7 +209,7 @@ terminals by their `swarm.*` labels.
 | `shuffle(items, seed)` | A new array in an order fixed by `seed` (a number or a string). The same seed always gives the same order, so a resume still hits the cache. Different seeds give different orders. |
 | `failures()` | `[{label, reason}]`: what has failed so far, one row per failure, sorted by label. See below. |
 | `report(text)` | The script's own words on the outcome, for the panel when no lead writes a summary (a saved workflow started from the popup). The last call wins; it goes to `result.json` as `report`. The value the script returns is unchanged. |
-| `phase(title)`, `log(message)` | Progress shown in status and in the UI. |
+| `phase(title)`, `log(message)` | Progress shown in status and in the UI. `phase()` closes the phase named before it. An agent's `phase` option opens that phase without naming it the current one; such a phase is closed once the script has called `phase()` since it opened and all its agents have finished, else at the run's end (D92). |
 | `args` | JSON copy of `--args`. |
 | `budget` | `{total:null, spent(){return 0}, remaining(){return Infinity}}`. Inert; present for portability. |
 | `workflow()` | Throws: not in this version. |
