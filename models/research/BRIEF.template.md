@@ -1,0 +1,55 @@
+# Brief: data for choosing models in swarm workflows ({{date}})
+
+Read this whole file first. Your own step's task is in your prompt; this file is the shared context.
+
+## What swarm is
+swarm (`{{repo}}`) runs workflow scripts that drive many AI agents at once, each a terminal session of one of four CLIs: **Claude Code** (Anthropic's Claude models), **Codex** (OpenAI's GPT models), **agy** (Google Antigravity's CLI; swarm runs only its Gemini models) and **muse** (Meta's Muse Code; Muse models). A *lead* agent writes the script and picks, per step, the runner, model and effort (e.g. `agent(prompt, { runner: 'codex', model: '<id>', effort: 'max' })`). What a lead reads is `swarm --skill`, which prints `docs/AUTHORING.md`; its section "Choosing the model and effort for each step" is generated from `models/guide.md` and `models/picks.json`.
+
+## The goal (Fitz, the person; his words for this run are in `request.md` beside this file, read them)
+A lead invoking swarm should know which model, effort and CLI to use for each step of the workflow it designs, from conclusive data: the trade-offs between cost, time and quality of output, where more effort stops paying (diminishing returns), and which models are good at which kinds of work. The knowledge reaches leads compressed (the skill must stay small), the raw data is kept, and this research re-runs when new models come out.
+
+This run gathers for the models named in your prompt only. Their exact ids and efforts are in `{{work}}/catalog.json` (a copy of swarm's `models/catalog.json`, built from each CLI's own model list). Record models exactly as each source names them. Every earlier row is in `{{work}}/prior/rows.jsonl`.
+
+## Cost means two things (Fitz: "yes both")
+- **API dollars**, from public prices, as the comparable number.
+- **Subscription quota**: Fitz's agents run on subscriptions (a Claude pool and a Codex pool through a local proxy, agy and muse on their own logins), so what a run really spends is tokens against weekly and 5-hour limits. Our own runs give tokens per agent.
+
+## Quality matters most (Fitz)
+"i dont want to judge our history on (wow sol medium was so cheap and fast, it must be perfect) ... quality of output is important". Cheap and fast with no quality evidence is **unknown quality**, never good. Every claim that a model is good at something must cite data.
+
+## Time matters too (Fitz)
+"but what about speed?" Record the time a source gives for a task (wall time, duration per trial, time to first token, output speed) beside its quality and cost, under the same model and effort.
+
+## Kinds of work in swarm workflows
+Use these names for `task_kind` where a source or a run lets you tell (else null): `plan` (design, specs), `implement` (code changes), `large-repo` (work in big codebases), `review` (code review, finding bugs), `verify` (checking claims or findings, refuting), `research` (lookups, reading, web), `extract` (pulling data out, classification, formatting), `judge` (ranking alternatives), `synthesize` (merging results, writing), `browser` (driving a browser), `general`.
+
+## The three scores
+swarm turns the rows into three 1 to 10 scores per model and effort on a board (one benchmark, named in `models/boards.json` with the exact metric names it reads): **Q**, tenths of the board's best quality; **E** and **S**, 5 at the board's median dollar cost or time, one more per halving and one less per doubling. They are computed by `buildMeasures` in `src/model-data.mjs` (the method is in `docs/DESIGN.md`, "Model research"), shown side by side, never summed and never compared across boards; a cell another matches or beats on all three is `dominated`. So a row counts toward a score only when its `benchmark` and `metric` match a board's names exactly and its `model_id` is set: copy those names from `{{work}}/prior/rows.jsonl` for a board that already exists, and say in `note` when a source has renamed one.
+
+## Folder layout (the work folder is {{work}})
+- `raw/<source>/`: the raw evidence you saved: page HTML, JSON responses, screenshots, video frames, transcripts, scripts you ran. Never commit these to a repository.
+- `rows/<source>.jsonl`: every number you gathered, one JSON object per line (the row format below).
+- `checks/<source>.jsonl` and `checks/<source>.md`: a checker's verdict per row, and its summary.
+- `data/`: this run's merged, checked rows (built after the checks); they are imported into swarm's `models/data/` on a branch.
+- `prior/rows.jsonl`: every earlier row, read only.
+- `council1/`, `council2/`, `blind/`, `propose/`, `final/`: later steps. `keys/` holds what would unblind a step: never read it unless your task says so.
+
+## The row format (one line of JSONL per number)
+```json
+{"id":"artificialanalysis.{{stamp}}-17","source":"artificialanalysis","url":"https://...","captured":"{{date}}","model_named":"<as the source writes it>","model_id":null,"effort":"max","metric":"cost per Intelligence Index task","value":26.54,"unit":"USD","better":"lower","benchmark":"Artificial Analysis Intelligence Index v5.0.1","task_kind":null,"evidence":"raw/artificialanalysis/<file>.html","how":"read","note":""}
+```
+- `id`: `<source>.<yyyymmdd>-<n>` with this run's date, unique. `model_named`: exactly as the source writes it. `model_id`: the catalog id only when certain, else null. `effort`: the effort or reasoning level the number was measured at, if the source says; else null.
+- `value`: a number where the source gives one (else a short string); `unit`; `better`: `higher`, `lower` or null.
+- `evidence`: the path under the work folder of the file that shows this number (a screenshot, the saved HTML or JSON, a video frame), so a checker can see it without going back to the web.
+- `how`: `read` (copied from the source) or `computed` (you calculated it; say how in `note`).
+- Record the source's test conditions in `note` when it states them (harness, scaffold, date, version, sample size).
+- A number that changed since an earlier row: a new row, with "replaces <earlier id>" in `note`. Earlier rows are never edited.
+
+## Rules
+- **Never guess** a number, a model name or a mapping. If you cannot read it, say so. Label what you measured and what you inferred.
+- **Flag, never drop.** If a number looks wrong, keep it and say why in `note` (or in your check verdict). Only Fitz decides to throw data away.
+- **Browsers:** only headless (headless Chromium, Playwright, or `curl` to the JSON a page loads). Never open a visible window on Fitz's screen. Fitz's rule: browser work runs at medium effort or lower, so an agent above medium never drives a browser; if you are above medium and a page needs one, list it in your result's `needsBrowser`.
+- **Read only** outside the work folder: never write to the swarm checkout `{{repo}}` (a builder works in its own worktree), `~/.claude*`, `~/.codex`, `~/.gemini`, `~/.config/muse`, `~/Bahamut` or `~/.local/state/swarm`. Never sign up for anything or use an API key.
+- **Do not start other AI agents or send prompts to models** to measure them; this research reads published data and our own run records.
+- Work efficiently: Fitz wants this done in hours. Do what your step asks thoroughly, and stop.
+- Do not name your own model or vendor in anything you write for later steps (council members are judged blind).
