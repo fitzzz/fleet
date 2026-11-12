@@ -13,7 +13,6 @@ import { agentKey, canonicalOpts, helperKey } from './keys.mjs';
 import { TranscriptWatch, agyHome, agyTranscript, findMuseSession, museHome, readAgyLog, claudeProjectsDir, codexSqliteHome, codexThreadId, findClaudeTranscript, findCodexRollout, processesUnder, secondsSinceBoot, toolWorked } from './progress.mjs';
 import { DEFAULT_EFFORT, FALLBACK_MODELS } from './lead.mjs';
 import { modelFlag, readCatalog as readModelCatalog } from './models.mjs';
-import { KINDS, kindFlag, readPicks } from './kinds.mjs';
 import { approveKeys, claudeAmending, claudeDenyMoves, claudeOnNo, codexDenyKeys, readPermissionPrompt, samePrompt } from './permissions.mjs';
 import { configHome, readJson, writeJsonAtomic } from './state.mjs';
 
@@ -252,7 +251,7 @@ const TIERS = { standard: 'default', fast: 'priority', ultrafast: 'ultrafast' };
 const CLAUDE_ALIASES = ['fable', 'opus', 'sonnet', 'haiku'];
 const SANDBOXES = ['read-only', 'workspace-write', 'danger-full-access'];
 const PERMISSIONS = ['default', 'bypass'];
-const KNOWN_OPTS = ['label', 'phase', 'schema', 'isolation', 'profile', 'runner', 'model', 'effort', 'tier', 'sandbox', 'cwd', 'stallMs', 'toolStallMs', 'permissions', 'readOnly', 'accounts', 'helpers', 'kind'];
+const KNOWN_OPTS = ['label', 'phase', 'schema', 'isolation', 'profile', 'runner', 'model', 'effort', 'tier', 'sandbox', 'cwd', 'stallMs', 'toolStallMs', 'permissions', 'readOnly', 'accounts', 'helpers'];
 // Accepted so Claude Code workflow scripts run unchanged; they have no effect here.
 const IGNORED_OPTS = ['agentType', 'disallowedTools', 'bashCommandClamp'];
 
@@ -592,7 +591,7 @@ export function compileSchema(schema) {
   return new Dialect({ allErrors: true, strict: false }).compile(rest);
 }
 
-export function checkOpts(opts) {
+function checkOpts(opts) {
   if (opts === null || typeof opts !== 'object' || Array.isArray(opts)) throw new TypeError('agent() opts must be an object');
   for (const key of Object.keys(opts)) {
     if (!KNOWN_OPTS.includes(key) && !IGNORED_OPTS.includes(key)) {
@@ -602,7 +601,6 @@ export function checkOpts(opts) {
   for (const key of ['label', 'phase', 'profile', 'runner', 'model', 'effort', 'tier', 'sandbox', 'cwd', 'permissions']) {
     if (opts[key] !== undefined && typeof opts[key] !== 'string') throw new TypeError(`agent(): ${key} must be a string`);
   }
-  if (opts.kind !== undefined && !KINDS.includes(opts.kind)) throw new TypeError(`agent(): unknown kind "${opts.kind}". Known: ${KINDS.join(', ')}`);
   if (opts.readOnly !== undefined && typeof opts.readOnly !== 'boolean') throw new TypeError('agent(): readOnly must be true or false');
   if (opts.accounts !== undefined && !(Array.isArray(opts.accounts) && opts.accounts.length && opts.accounts.every((id) => typeof id === 'string' && id))) {
     throw new TypeError('agent(): accounts must be a list of account ids, primary first, such as ["codex:a@x.com"]');
@@ -868,8 +866,6 @@ export class Fleet {
   #inFlight = new Set();
   #spawning = 0;
   #loggedOnce = new Set();
-  // models/picks.json, read at the first call that names a kind: { picks }, picks null when there is none (D105).
-  #picks = null;
   #mcpLists = new Map();
   #stopper = new AbortController();
   // The script's own agent() calls, and the helpers, counted apart (D53).
@@ -898,13 +894,6 @@ export class Fleet {
     // A model the runner's catalog does not have is flagged, never refused (D89, G48): said once per model.
     const unknown = runnerKind(resolved.runner, this.config.runners[resolved.runner]) === 'custom' ? null : modelFlag(this.modelCatalog ??= readModelCatalog(), runnerKind(resolved.runner, this.config.runners[resolved.runner]), resolved.model);
     if (unknown) this.#logOnce(`agent(): ${unknown}`);
-    // A model and effort models/picks.json measures as weak for the step's kind, or a browser step above medium: flagged,
-    // never refused (D105, G48); said once per kind, model and effort.
-    if (rawOpts.kind) {
-      this.#picks ??= { picks: readPicks() };
-      const weak = kindFlag(this.#picks.picks, this.modelCatalog ??= readModelCatalog(), rawOpts.kind, resolved.model, resolved.effort);
-      if (weak) this.#logOnce(`agent(): ${weak}`);
-    }
     if (rawOpts.sandbox !== undefined && runnerKind(resolved.runner, this.config.runners[resolved.runner]) !== 'codex') {
       this.hooks.log(`agent(): sandbox has no effect on ${resolved.runner}`);
     }
@@ -1060,7 +1049,7 @@ export class Fleet {
       row: {
         index, label, phase, state: 'queued', terminal: null, runner: resolved.runner, runnerKind: runnerKind(resolved.runner, this.config.runners[resolved.runner]),
         model: resolved.model ?? null, effort: resolved.effort ?? null, tier: resolved.tier ?? null, tierApplied: null, permissions: resolved.permissions ?? 'default',
-        ranModel: null, ranEffort: null, readOnly: opts.readOnly === true, kind: opts.kind ?? null, depth, ...(parent ? { parent: parent.index } : {}),
+        ranModel: null, ranEffort: null, readOnly: opts.readOnly === true, depth, ...(parent ? { parent: parent.index } : {}),
         // startedAt is this attempt's; firstStartedAt this launch's first, which its time counts from. tokens is null until known.
         attempt: 0, queuedAt: now, startedAt: null, firstStartedAt: null, endedAt: null, lastChangeAt: now, statusMsg: '', tokens: before,
         blockedKind: null, worktree: null, branch: null, error: null, account: null, moves: [],
@@ -1399,7 +1388,7 @@ export class Fleet {
     // attempt its result belongs to, and the worktree it was given.
     this.journal.append({
       type: 'starting', key: rec.key, index: rec.index, attempt: rec.attempt, label: rec.row.label,
-      worktree: rec.row.worktree, branch: rec.row.branch, baseCommit: rec.baseCommit, schema: rec.opts.schema ?? null, kind: rec.row.kind,
+      worktree: rec.row.worktree, branch: rec.row.branch, baseCommit: rec.baseCommit, schema: rec.opts.schema ?? null,
       ...(rec.lanePrev !== undefined ? { lanePrev: rec.lanePrev } : {}),
       // A helper names its asker's key, its effort and its question's start, for a resume that takes the asker from the cache.
       ...(rec.parent ? { parentKey: rec.parent.key, effort: rec.row.effort, promptPreview: rec.row.promptPreview } : {}),
