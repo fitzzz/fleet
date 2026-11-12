@@ -145,6 +145,8 @@ test('unnamed agents: the lead default, else Opus, or Sol for codex, all at medi
   assert.deepEqual(pick({ model: 'sonnet' }), { runner: 'claude', model: 'sonnet', effort: 'medium', tier: undefined });
   assert.deepEqual(pick({ model: 'gpt-6.1-terra', effort: 'low' }), { runner: 'codex', model: 'gpt-6.1-terra', effort: 'low', tier: undefined });
   assert.deepEqual(pick({ profile: 'sol' }), { runner: 'codex', model: 'gpt-6.1-sol', effort: 'xhigh', tier: 'ultrafast' });
+  // Codex's ultra may start agents of its own (D80): refused.
+  assert.throws(() => pick({ runner: 'codex', effort: 'ultra' }), /effort "ultra" is not used in swarm: Codex's ultra may start agents of its own/);
   assert.deepEqual(pick({ profile: 'opus' }), { runner: 'claude', model: 'claude-opus-5-5', effort: 'medium', tier: undefined });
   const fable = { ...none, leadDefault: { runner: 'claude', model: 'claude-opus-5-5' } };
   const astra = { ...none, leadDefault: { runner: 'codex', model: 'gpt-6.1-sol' } };

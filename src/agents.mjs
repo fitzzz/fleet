@@ -226,9 +226,9 @@ const MUSE_FLAGS = [
 
 export const EFFORTS = {
   claude: ['low', 'medium', 'high', 'xhigh', 'max'],
-  codex: ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
+  codex: ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
   agy: ['low', 'medium', 'high', 'xhigh', 'max'],
-  muse: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
+  muse: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
 };
 // The vendors that run on accounts, agent-accounts' or the proxy's pool (D66). The others run on their own login.
 const ACCOUNT_VENDORS = ['claude', 'codex'];
@@ -384,6 +384,11 @@ export function resolveProfile(opts, config) {
     const asked = opts.effort ?? base.effort;
     if (level && asked !== undefined && asked !== level) throw new Error(`model "${resolved.model}" has effort ${level} in its name; effort "${asked}" cannot be asked of it. Name the model without its level to pick one`);
     if (level) resolved.effort = level;
+  }
+  // Ultra is not used in swarm (stated by Fitz, 2026-11-12, D80): Codex's "may proactively use multiple agents", which
+  // swarm would not see, count or stop; muse's is the same level, behind a closed experiment (it runs xhigh).
+  if (resolved.effort === 'ultra' && (kind === 'codex' || kind === 'muse')) {
+    throw new Error(`effort "ultra" is not used in swarm: ${kind === 'codex' ? 'Codex\'s ultra may start agents of its own, which swarm cannot see, count or stop' : 'muse\'s ultra is the same level, and runs as xhigh today'}. Use max, or run more agents through parallel()`);
   }
   if (resolved.effort !== undefined && !EFFORTS[kind].includes(resolved.effort)) {
     throw new Error(`unknown effort "${resolved.effort}" for ${kind}. Allowed: ${EFFORTS[kind].join(' ')}`);

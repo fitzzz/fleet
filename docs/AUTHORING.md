@@ -731,7 +731,7 @@ merges over them:
 An `agent()` call resolves in this order: `opts.profile`, else the default above (its runner is
 `opts.runner`, else the vendor of `opts.model`, else yours). `opts.model`, `opts.effort` and `opts.tier`
 override on top. `model: 'opus'`, `'sonnet'` or `'haiku'` with no runner selects Claude. An effort the vendor does not have is rejected instead of ignored:
-Claude takes `low medium high xhigh max`, Codex `minimal low medium high xhigh max ultra` (current gpt-6 models list `low` to `ultra` in ~/.codex/models_cache.json), agy `low medium high xhigh max`, muse `none minimal low medium high xhigh max ultra`. Tier is `standard`,
+Claude takes `low medium high xhigh max`, Codex `minimal low medium high xhigh max`, agy `low medium high xhigh max`, muse `none minimal low medium high xhigh max`. Codex's and muse's `ultra` is refused: Codex's may start agents of its own, outside swarm's control (D80). Tier is `standard`,
 `fast` or `ultrafast`. Which tiers a model offers depends on the account's plan. Ultrafast on `gpt-6.1-sol`
 needs a `promax` account here, and a `pro` account drops it with only a startup warning. So each row has
 `tierApplied`, what the agent actually got, and the log flags a difference. Plan accounts accordingly.
