@@ -33,7 +33,7 @@ Checked from a fresh `git clone` with no `node_modules`: on this machine with an
 machine (Node 26, npm 11, hc 0.1.18, herdr-app 0.1.13) with `--no-app` and then `--app-only --key`. `npm ci`
 fetches 6 packages (3.7 MB); the scripts keep their executable bits.
 
-This is swarm's own setup. It creates three links and installs the Companion UI:
+This is swarm's own setup. It creates its links and installs the Companion UI:
 
 | Path | What |
 |---|---|
@@ -41,6 +41,9 @@ This is swarm's own setup. It creates three links and installs the Companion UI:
 | `~/.claude/skills/swarm` | link to `skill/`, so Claude Code has `/swarm` (`$CLAUDE_CONFIG_DIR` moves it) |
 | `~/.codex/skills/swarm` | link to `skill/`, so Codex has `$swarm` (`$CODEX_HOME` moves it) |
 | `~/.gemini/config/skills/swarm` | link to `skill/`, agy's global skills folder, so an agy lead has the swarm skill. muse needs none: it reads `~/.claude/skills` |
+| `~/.claude/skills/swarm-model-research` | link to `skill-model-research/`, so a Claude Code lead (and muse) has `/swarm-model-research` (D106) |
+| `~/.codex/skills/swarm-model-research` | link to `skill-model-research/`, so Codex has `$swarm-model-research` |
+| `~/.gemini/config/skills/swarm-model-research` | link to `skill-model-research/`, for an agy lead |
 | `~/.config/herdr-app/mods/swarm`, `swarm-bar`, `swarm-start` | the Companion mods, copied |
 | `~/.config/herdr-app/layouts/swarm.json` | the base layout (`--base`, default `main`) plus the tab-bar slot |
 | `~/.config/herdr-app/.swarm-companion.sha256` | its record of the Companion files it wrote, so it replaces and removes only those |
@@ -73,6 +76,24 @@ catalog, from its own worktree `~/.herdr/worktrees/swarm/models-nightly`, and lo
 (`SWARM_NTFY`, or `ntfy.url` in `~/.config/swarm/config.json`; see below).
 To restore on Threadripper: clone this repository and run `./install.sh`; `systemctl --user list-timers swarm-models-refresh`
 shows it. To run it now: `systemctl --user start swarm-models-refresh.service`. `./install.sh --uninstall` removes the units.
+
+## Model research
+
+Which model and effort to give each step comes from measured data, not from the model's name. `swarm --skill`
+prints a generated guide, "Choosing the model and effort for each step": per kind of work (`implement`, `review`,
+`research` and eight more), a Best quality, an Economical and a Fastest pick, each with Q, E and S scores from 1 to 10
+for quality, economy and speed on one benchmark (D100 to D102). A script names the step's kind with
+`agent(prompt, { kind: 'review', ... })`, and the run log flags a measured weak choice (D105).
+
+`swarm models --kind <kind>` lists every measured cell of that kind with its scores and evidence rows,
+`swarm models <model id>` one model's effort ladder, price and quota, `swarm models --row <id>` one evidence row,
+and `swarm models --gaps` what has no data. The data is in `models/`: 94,402 rows from benchmarks, vendors and
+swarm's own runs, gathered and checked on 2026-11-12, kept whole in `models/data/` (D103).
+
+To gather data for new models, run `/swarm-model-research` (`$swarm-model-research` in Codex) in a lead. It works out
+what changed first and starts nothing when nothing did, and ends on a branch for review; it never merges (D106). The
+nightly model refresh's push about a new model says so (D108). [docs/DESIGN.md](docs/DESIGN.md), section "Model
+research", has the method and the checks.
 
 ## Use
 
