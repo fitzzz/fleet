@@ -37,7 +37,8 @@ even if you now run another model, since it is part of each such agent's cache k
 `{ runner: 'codex', model: 'gpt-6.1-terra', effort: 'low' }`. The step-down map is `stepDown` in
 `~/.config/swarm/config.json`; `swarm profiles` prints it.
 
-Default to omitting `model`: the default above is almost always right. Set it only when you are highly
+Default to omitting `model`: the default above is almost always right. When you do name one, take its id and efforts from
+`swarm models` (`--json` for a script); never guess an id from what the person says ("terra 6.1" is `gpt-6.1-terra`: the list's `say:` names map them). `swarm check` and `swarm run` flag a model that is not in it. Set it only when you are highly
 confident a different tier fits the task; when unsure, omit it. For `effort`, use `low` for cheap
 mechanical stages such as listing, extracting, formatting or a simple fix, and higher tiers only for the
 hardest verify or judge stages. This is the same advice Claude Code's Workflow tool gives. The one
@@ -119,6 +120,7 @@ swarm check <path>            # meta and determinism scan, runs nothing
 swarm save <id> [--name N] [--user|--project]
 swarm saved                   # what can be run by name
 swarm profiles
+swarm models                  # the model ids, efforts, tiers and spoken names of each runner
 swarm <command> --help        # that command's options; also swarm help <command>
 ```
 

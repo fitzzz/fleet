@@ -1,0 +1,109 @@
+// The nightly model refresh (D89): finds each CLI's models again and, only if the catalog changed, commits just
+// models/catalog.json from its own worktree and brings main up to it. It never edits the main checkout in place
+// (AGENTS.md): main moves only by `git merge --ff-only` of a tested commit, and not at all while it has edits.
+import { spawnSync } from 'node:child_process';
+import { appendFileSync, existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadConfig } from './agents.mjs';
+import { discoverAll, mergeCatalog, newsMessage, today } from './models.mjs';
+import { ntfyUrl, push } from './ntfy.mjs';
+import { stateHome } from './state.mjs';
+
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const CATALOG = 'models/catalog.json';
+const BRANCH = 'models-nightly';
+
+const defaults = () => ({
+  repo: REPO,
+  worktree: join(homedir(), '.herdr', 'worktrees', 'swarm', 'models-nightly'),
+  logFile: join(stateHome(), 'swarm', 'models-refresh.log'),
+  discover: () => discoverAll(),
+  // The catalog's own tests; any other swarm test is the lead's to run.
+  test: (cwd) => spawnSync('npm', ['test', '--', 'models'], { cwd, encoding: 'utf8' }),
+  push: true,
+  // Where the news of new models goes: ntfy, as for a run's pushes (D46).
+  ntfy: () => ntfyUrl(loadConfig()),
+  notify: push,
+});
+
+async function tell(o, news, log) {
+  let url = null;
+  try {
+    url = o.ntfy();
+  } catch (e) {
+    log(`no ntfy push: ${e.message}`);
+    return;
+  }
+  const why = url ? await o.notify(url, news) : 'no ntfy url (SWARM_NTFY, or ntfy.url in config.json)';
+  log(why === null ? `ntfy push sent: ${news.title}: ${news.body.replace(/\n/g, ' | ')}` : `ntfy push not sent: ${why}: ${news.title}`);
+}
+
+export async function refresh(options = {}) {
+  const o = { ...defaults(), ...options };
+  mkdirSync(dirname(o.logFile), { recursive: true });
+  const log = (line) => appendFileSync(o.logFile, `${new Date().toISOString()} ${line}\n`);
+  const git = (cwd, ...args) => {
+    const out = spawnSync('git', args, { cwd, encoding: 'utf8' });
+    if (out.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${(out.stderr || out.stdout).trim()}`);
+    return out.stdout;
+  };
+  try {
+    let old = null;
+    try {
+      old = JSON.parse(git(o.repo, 'show', `main:${CATALOG}`));
+    } catch {
+      log(`no catalog on main yet; making the first one`);
+    }
+    const found = o.discover();
+    const merged = mergeCatalog(old, found, o.date ?? today());
+    for (const note of merged.notes) log(note);
+    if (!merged.changed) {
+      log('no model changed; nothing written');
+      return { outcome: 'unchanged' };
+    }
+    // Its own worktree, from main as it is now, so the main checkout is never half-written.
+    if (existsSync(o.worktree)) git(o.repo, 'worktree', 'remove', '--force', o.worktree);
+    git(o.repo, 'worktree', 'prune');
+    git(o.repo, 'worktree', 'add', '-B', BRANCH, o.worktree, 'main');
+    if (!existsSync(join(o.worktree, 'node_modules')) && existsSync(join(o.repo, 'node_modules'))) symlinkSync(join(o.repo, 'node_modules'), join(o.worktree, 'node_modules'));
+    mkdirSync(join(o.worktree, 'models'), { recursive: true });
+    writeFileSync(join(o.worktree, CATALOG), `${JSON.stringify(merged.catalog, null, 2)}\n`);
+    const tested = o.test(o.worktree);
+    if (tested.status !== 0) {
+      log(`the catalog tests failed, so nothing was committed; the new catalog is left in ${o.worktree}:\n${(tested.stdout || '') + (tested.stderr || '')}`.trim());
+      return { outcome: 'tests-failed' };
+    }
+    git(o.worktree, 'add', CATALOG);
+    const news = newsMessage(merged.added, merged.removed);
+    git(o.worktree, 'commit', '-m', `models: refresh the catalog (${merged.notes.join('; ') || 'changed'})\n\nCo-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`, '--', CATALOG);
+    log(`committed ${git(o.worktree, 'rev-parse', '--short', 'HEAD').trim()}: ${merged.notes.join('; ')}`);
+    // Once, and only for models that came or went, and only now that the catalog holds them: a night whose tests failed
+    // leaves the news for the night they pass, so it is not told twice.
+    if (news) await tell(o, news, log);
+    const branch = git(o.repo, 'rev-parse', '--abbrev-ref', 'HEAD').trim();
+    if (branch !== 'main') {
+      log(`the main checkout is on ${branch}, not main; the commit stays on ${BRANCH}`);
+      return { outcome: 'committed' };
+    }
+    if (git(o.repo, 'status', '--porcelain', '--untracked-files=no').trim()) {
+      log(`the main checkout has uncommitted edits; main was not moved, the commit stays on ${BRANCH}`);
+      return { outcome: 'committed' };
+    }
+    if (spawnSync('git', ['merge-base', '--is-ancestor', 'main', BRANCH], { cwd: o.repo }).status !== 0) {
+      log(`main moved while this ran, so the commit is not a fast-forward and was not applied; it stays on ${BRANCH}`);
+      return { outcome: 'committed' };
+    }
+    git(o.repo, 'merge', '--ff-only', BRANCH);
+    log('main fast-forwarded');
+    if (o.push) {
+      git(o.repo, 'push', 'origin', 'main');
+      log('pushed origin main');
+    }
+    return { outcome: 'applied' };
+  } catch (e) {
+    log(`failed: ${e.message}`);
+    return { outcome: 'failed', error: e.message };
+  }
+}

@@ -12,6 +12,7 @@ import { CONTROL_LIMIT_MS, HcError, hc, hcJson } from './hc.mjs';
 import { agentKey, canonicalOpts, helperKey } from './keys.mjs';
 import { TranscriptWatch, agyHome, agyTranscript, findMuseSession, museHome, readAgyLog, claudeProjectsDir, codexSqliteHome, codexThreadId, findClaudeTranscript, findCodexRollout, processesUnder, secondsSinceBoot, toolWorked } from './progress.mjs';
 import { DEFAULT_EFFORT, FALLBACK_MODELS } from './lead.mjs';
+import { modelFlag, readCatalog as readModelCatalog } from './models.mjs';
 import { approveKeys, claudeAmending, claudeDenyMoves, claudeOnNo, codexDenyKeys, readPermissionPrompt, samePrompt } from './permissions.mjs';
 import { configHome, readJson, writeJsonAtomic } from './state.mjs';
 
@@ -204,7 +205,7 @@ const AGY_AGENT_DEFINITION = [
 // The effort is part of an agy model's id (gemini-4-carbon-medium); --effort is only for a family's bare name.
 const AGY_LEVEL = /-(low|medium|high|xhigh|max)$/;
 // Stated by Fitz on 2026-11-11: agy's Claude and GPT models are not run, as they have runners of their own.
-const AGY_REFUSED = /^(claude|gpt)-/;
+export const AGY_REFUSED = /^(claude|gpt)-/;
 // node's install folder (…/node/26.13.0), which the bin/swarm script needs inside agy's sandbox.
 const NODE_DIR = dirname(dirname(process.execPath));
 const agySettings = ({ cwd, agentDir, swarm, commands, readOnly }) => JSON.stringify({
@@ -889,6 +890,9 @@ export class Fleet {
       if (rawOpts[key] !== undefined) this.hooks.log(`agent(): ${key} has no effect in swarm`);
     }
     const resolved = resolveProfile(rawOpts, this.config);
+    // A model the runner's catalog does not have is flagged, never refused (D89, G48): said once per model.
+    const unknown = runnerKind(resolved.runner, this.config.runners[resolved.runner]) === 'custom' ? null : modelFlag(this.modelCatalog ??= readModelCatalog(), runnerKind(resolved.runner, this.config.runners[resolved.runner]), resolved.model);
+    if (unknown) this.#logOnce(`agent(): ${unknown}`);
     if (rawOpts.sandbox !== undefined && runnerKind(resolved.runner, this.config.runners[resolved.runner]) !== 'codex') {
       this.hooks.log(`agent(): sandbox has no effect on ${resolved.runner}`);
     }

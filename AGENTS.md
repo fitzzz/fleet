@@ -39,6 +39,7 @@ The goal is always as much feature parity between the four runners as each vendo
 | API errors are continued, not failed (D77) | ✅ fake-agent tests only | ✅ fake-agent tests, from a live failure | ✅ and busy servers wait 60 s (D76) | ✅ fake-agent tests only |
 | A mistyped model | ✅ off the pool, fails at once (D88; fake-agent tests, from its binary's words); on the pool, at the 2nd error while the pool is live | ✅ same (D88; fake-agent tests; on the pool from a live failure) | ⚠️ agy runs its default model instead; flagged | ✅ fails at once (D88; its words seen live) |
 | Helpers (Claude Sonnet lookups) | ✅ | ✅ | ✅ (wf_fa62fdab8c9b) | ✅ (wf_fa62fdab8c9b) |
+| Model list (`swarm models`): the ids, efforts and tiers each CLI accepts, refreshed nightly (D89) | ✅ read from the model table inside its program (no listing command exists), so it can break on a Claude Code update | ✅ `codex debug models` | ✅ `agy models`; the nightly run needs agy signed in | ⚠️ its model catalog cache, which muse rewrites when a session starts, so it is as fresh as muse's last start (no listing command; `muse model-profile show` accepts any name) |
 | **As a lead:** the lead's model detected | ✅ | ✅ | ✅ from its open log | ✅ from its open session |
 | Lead step-down (agents get a cheaper model) | ✅ Fable to Opus | ✅ Astra to Sol | ✅ same family at medium; a lead on agy's Claude or GPT models (never run by swarm) gets the default | ✅ wonder-full to wonder |
 | `<swarm:end>` / `<swarm:attention>` reach the lead | ✅ | ✅ | ✅ | ✅ |

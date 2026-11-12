@@ -5,9 +5,10 @@ import { cpus } from 'node:os';
 import { basename, delimiter, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { PROVIDERS, PlanError, checkPlan, defaultPlan, parsePlanFlags, qualifyPlan, readCatalog } from './accounts.mjs';
-import { ConfigError, EFFORTS, SWARM_BIN, MAX_INVALID, swarmCommand, PKG_ROOT, compileSchema, configPath, helperId, loadConfig, nameWithSuffix, shellWord, terminalName } from './agents.mjs';
+import { AGY_REFUSED, ConfigError, EFFORTS, SWARM_BIN, MAX_INVALID, swarmCommand, PKG_ROOT, compileSchema, configPath, helperId, loadConfig, nameWithSuffix, shellWord, terminalName } from './agents.mjs';
 import { CONTROL_LIMIT_MS, HcError, coreAnswers, hc, hcJson, socketForbidden } from './hc.mjs';
-import { ScriptError, checkScript } from './meta.mjs';
+import { ScriptError, checkScript, scanAgentModels } from './meta.mjs';
+import { CATALOG_PATH, RUNNERS, describeModel, discoverAll, mergeCatalog, modelFlag, readCatalog as readModelCatalog, vendorOfModel, writeCatalog } from './models.mjs';
 import { ENGINE_LOST, endStatus, notTypable, sendToLead, sweep } from './notify.mjs';
 import { ntfyUrl, sendEnd } from './ntfy.mjs';
 import { BUILTIN_STEP_DOWN, DEFAULT_EFFORT, FALLBACK_MODELS, codexLeadTerminal, detectLead, leadDefault, terminalVendor } from './lead.mjs';
@@ -88,6 +89,15 @@ const SPECS = {
   },
   saved: { about: 'what can be run by name', options: { json: JSON_OUT } },
   check: { args: '<path>', positionals: 1, about: 'meta and determinism scan; runs nothing' },
+  models: {
+    about: 'the model ids each runner accepts, their efforts, tiers and spoken names; take ids from here',
+    options: {
+      runner: { type: 'string', value: 'R', about: 'only this runner: claude, codex, agy or muse' },
+      all: { type: 'boolean', about: 'also the models swarm does not offer: unlisted ones, removed ones, and agy\'s Claude and GPT models' },
+      refresh: { type: 'boolean', about: "find the models again now, from each CLI, and rewrite this checkout's models/catalog.json (the nightly job commits it)" },
+      json: JSON_OUT,
+    },
+  },
   profiles: { about: 'profiles, the step-down map, the fallbacks and the effort default', options: { json: JSON_OUT } },
   paths: { about: 'where runs and the config live', options: { json: JSON_OUT } },
 };
@@ -402,6 +412,8 @@ async function cmdRun(argv) {
   const config = loadConfig();
   const { source } = readRunSource(o._[0], cwd);
   const meta = checkScript(source);
+  // Flagged, never refused (D89): the model may be one the catalog has not caught up with.
+  for (const line of unknownModels(source)) process.stderr.write(`${line}\n`);
   // config.accounts is a plan, or the name of where accounts come from (D66).
   const configPlan = typeof config.accounts === 'string' ? {} : config.accounts;
   const checked = await checkedAccounts({ ...configPlan, ...parsePlanFlags(o.accounts) }, undefined, config);
@@ -1020,7 +1032,19 @@ function cmdCheck(argv) {
   const path = resolve(o._[0]);
   if (!existsSync(path)) fail(`no such script: ${path}`);
   const meta = checkScript(readFileSync(path, 'utf8'));
-  printJson({ ok: true, name: meta.name, description: meta.description, whenToUse: meta.whenToUse ?? null, phases: meta.phases ?? [] });
+  const flagged = unknownModels(readFileSync(path, 'utf8'));
+  for (const line of flagged) process.stderr.write(`${line}\n`);
+  printJson({ ok: true, name: meta.name, description: meta.description, whenToUse: meta.whenToUse ?? null, phases: meta.phases ?? [], ...(flagged.length ? { flagged } : {}) });
+}
+
+// The flagged: lines for the literal agent() models in a script that its runner's catalog does not have (D89).
+export function unknownModels(source) {
+  const catalog = readModelCatalog();
+  if (!catalog) return [];
+  return scanAgentModels(source).flatMap(({ line, runner, model }) => {
+    const flag = modelFlag(catalog, runner ?? vendorOfModel(model), model);
+    return flag ? `line ${line}: ${flag}` : [];
+  });
 }
 
 // Where swarm keeps things, so a UI never has to guess XDG_STATE_HOME or the config path.
@@ -1029,6 +1053,39 @@ function cmdPaths(argv) {
   const paths = { runs: runsRoot(), config: configPath(), version: VERSION };
   if (o.json) return printJson(paths);
   process.stdout.write(`runs    ${paths.runs}\nconfig  ${paths.config}\n`);
+}
+
+function cmdModels(argv) {
+  const o = args(argv, 'models');
+  if (o.runner !== undefined && !RUNNERS.includes(o.runner)) fail(`unknown runner "${o.runner}". Known: ${RUNNERS.join(', ')}`);
+  if (o.refresh) {
+    const found = discoverAll();
+    const merged = mergeCatalog(readModelCatalog(), found);
+    for (const note of merged.notes) process.stderr.write(`${note}\n`);
+    if (merged.changed) writeCatalog(merged.catalog);
+    process.stderr.write(merged.changed ? `wrote ${CATALOG_PATH}\n` : 'no model changed\n');
+  }
+  const catalog = readModelCatalog();
+  if (!catalog) fail(`no model catalog at ${CATALOG_PATH} (or SWARM_MODEL_CATALOG); swarm models --refresh makes one`);
+  const runners = RUNNERS.filter((r) => !o.runner || r === o.runner);
+  // What swarm runs: unlisted and removed models, and agy's Claude and GPT models, are for --all.
+  const offered = (runner, id, m) => o.all || (m.listed !== false && !m.removed && !(runner === 'agy' && AGY_REFUSED.test(id)));
+  if (o.json) {
+    const out = {};
+    for (const r of runners) {
+      const { models, ...rest } = catalog.runners[r];
+      out[r] = { ...rest, swarmEfforts: EFFORTS[r], models: Object.fromEntries(Object.entries(models).filter(([id, m]) => offered(r, id, m))) };
+    }
+    return printJson({ schema: catalog.schema, runners: out });
+  }
+  for (const r of runners) {
+    const { models, version, command } = catalog.runners[r];
+    process.stdout.write(`${r}  (${version}; from ${command})\n`);
+    for (const [id, m] of Object.entries(models).filter(([model, entry]) => offered(r, model, entry))) {
+      process.stdout.write(`${describeModel(id, m, EFFORTS[r])}${m.removed ? `  REMOVED ${m.removed}` : m.listed === false ? '  unlisted' : ''}\n`);
+    }
+  }
+  process.stdout.write(`The default of each runner is in swarm profiles. An agy model's effort is in its name. Not seen here is not refused: swarm flags an unknown model, never blocks it.\n`);
 }
 
 function cmdProfiles(argv) {
@@ -1097,6 +1154,7 @@ const COMMANDS = {
   save: cmdSave,
   saved: cmdSaved,
   check: cmdCheck,
+  models: cmdModels,
   profiles: cmdProfiles,
   paths: cmdPaths,
 };

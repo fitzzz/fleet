@@ -159,3 +159,25 @@ export function renameMeta(source, newName) {
   const prop = metaNode.properties.find((p) => (p.key.name ?? p.key.value) === 'name');
   return source.slice(0, prop.value.start) + JSON.stringify(newName) + source.slice(prop.value.end);
 }
+
+// The literal runner and model of each agent() / agentDetail() call whose options are an object literal, for the
+// model catalog's flag (D89). A model or runner that is not a plain string is not seen, and a call that names a
+// profile and no runner is skipped, as the profile holds the runner.
+export function scanAgentModels(source) {
+  const { ast } = parseScript(source);
+  const found = [];
+  const text = (node) => (node?.type === 'Literal' && typeof node.value === 'string' ? node.value : node?.type === 'TemplateLiteral' && !node.expressions.length ? node.quasis[0].value.cooked : null);
+  walk(ast.body.slice(1), (node) => {
+    if (node.type !== 'CallExpression' || node.callee.type !== 'Identifier' || !['agent', 'agentDetail'].includes(node.callee.name)) return;
+    const opts = node.arguments[1];
+    if (opts?.type !== 'ObjectExpression') return;
+    const get = (name) => opts.properties.find((p) => p.type === 'Property' && !p.computed && (p.key.name ?? p.key.value) === name)?.value;
+    const model = text(get('model'));
+    if (model === null) return;
+    const runner = text(get('runner'));
+    if (runner === null && get('runner') !== undefined) return;
+    if (runner === null && get('profile') !== undefined) return;
+    found.push({ line: node.loc.start.line, runner, model });
+  });
+  return found;
+}

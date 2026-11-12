@@ -64,6 +64,16 @@ To update the UI after a pull, run it again. To remove everything it made:
 
 Run state in `~/.local/state/swarm` and any `~/.config/swarm/config.json` are left for you to delete.
 
+## Model catalog
+
+`swarm models` lists the model ids each runner accepts (`models/catalog.json`, D89). A nightly job keeps it current:
+`bin/swarm-models-refresh`, run at 00:00 by the systemd user timer `swarm-models-refresh.timer`, which `./install.sh`
+writes into `~/.config/systemd/user` and enables only when `hostname` is `omarchy-threadripper`. It commits only the
+catalog, from its own worktree `~/.herdr/worktrees/swarm/models-nightly`, and logs to `~/.local/state/swarm/models-refresh.log`. When models were added or removed it also sends one ntfy push,
+the same route a run's pushes use (`SWARM_NTFY`, or `ntfy.url` in `~/.config/swarm/config.json`).
+To restore on Threadripper: clone this repository and run `./install.sh`; `systemctl --user list-timers swarm-models-refresh`
+shows it. To run it now: `systemctl --user start swarm-models-refresh.service`. `./install.sh --uninstall` removes the units.
+
 ## Use
 
 ```sh

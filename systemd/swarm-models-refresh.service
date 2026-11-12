@@ -1,0 +1,8 @@
+# swarm-managed: written by swarm's install.sh from systemd/swarm-models-refresh.service; edit that file, not this one.
+[Unit]
+Description=swarm: refresh the model catalog from the four CLIs (D89)
+
+[Service]
+Type=oneshot
+# mise exec puts node and the claude, codex, agy and muse programs on PATH, as the login shell has them.
+ExecStart=/usr/bin/mise exec -- @SWARM@/bin/swarm-models-refresh
