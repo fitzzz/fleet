@@ -1,5 +1,6 @@
 // What the lead is told mid-run besides a blocked agent and a permission prompt: an agent of the script that failed for
-// good (D84). Driven through the fake agent, with a fake lead that logs what is typed into it.
+// good (D84), and a usage-limit wait only when it is long or nothing can be waited for (D87; the agent() cap, D85, is in
+// fleet.test.mjs). Driven through the fake agent, with a fake lead that logs what is typed into it.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -94,5 +95,72 @@ test('a helper that fails is its asker\'s to handle: no notice to the lead', TIM
   const { result, state } = await finished(launched);
   assert.match(result.value, /^ERR swarm: no answer, because the helper failed/);
   assert.equal(state.agents[1].state, 'failed');
+  assert.equal(count(attentionTxt(launched), 'failed'), 0);
+});
+
+// Usage limits (D87), through a fake agent-accounts.
+const A = 'claude:a@example.com';
+const soon = (ms) => new Date(Date.now() + ms).toISOString();
+const spentUntil = (resets_at) => ({ kind: 'weekly', label: '7d', used_percent: 100, resets_at });
+const limited = (tag, resumes) => promptFor({ fresh: [...start, { limit: 'model' }], resumes }, tag);
+const carriesOn = (tag) => [{ status: 'working' }, { return: `after ${tag}` }, { status: 'done' }];
+
+test('a long usage-limit wait is told once per provider, however many models wait and however often it is extended', TIMEOUT, async () => {
+  const p = project({ vendors: true, recovery: { limitNoticeMs: 1000 } });
+  const fake = fakeAccounts(p, [{ id: A, windows: [spentUntil(soon(2500))] }]);
+  const input = p.scratch('lead.log');
+  const lead = await startLead(p, [{ logInput: input }, { status: 'idle' }]);
+  // "one" meets the limit again as soon as its wait ends, which extends the wait; "two" waits on another model.
+  const one = limited('one', [[{ status: 'working' }, { limit: 'model' }], carriesOn('one')]);
+  const two = limited('two', [carriesOn('two')]);
+  const launched = await launch(p, `${META()}return await parallel([
+  () => agent(${lit(one)}, { label: 'one', stallMs: 10000 }),
+  () => agent(${lit(two)}, { label: 'two', model: 'claude-fable-5-1', stallMs: 10000 }),
+]);`, ['--accounts', `claude=${A}`], { env: { ...fake.env, HC_TERMINAL_ID: lead } });
+  const { result, state } = await finished(launched);
+  assert.deepEqual(result.value, ['after one', 'after two']);
+  // Three waits: one's, two's on its own model, and one's again once its first ended.
+  const waits = state.logs.filter((l) => / no claude account left; waiting until /.test(l.message)).map((l) => l.message);
+  assert.equal(waits.length, 3, waits.join('\n'));
+  await until(() => endsIn(input) === 1, 'the end message');
+  const typed = readFileSync(input, 'utf8');
+  assert.equal(count(input, 'limit'), 1, typed);
+  assert.match(typed, new RegExp(`<swarm:attention run="${launched.runId}" state="limit" provider="claude">\nNo claude account is left in this run, so its agents wait until \\S+Z, \\d+ s in all, and then carry on\\. Agent "(one|two)" was the first\\. To drop one: swarm skip ${launched.runId} <index>\\.\n</swarm:attention>`));
+  assert.equal(count(attentionTxt(launched), 'limit'), 1);
+  await hc(['kill', lead]);
+});
+
+test('no account left and nothing to wait for: the lead is told once per provider, and the agents failed of it get no notice each', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const fake = fakeAccounts(p, [{ id: A }]);
+  const input = p.scratch('lead.log');
+  const lead = await startLead(p, [{ logInput: input }, { status: 'idle' }]);
+  const gate = p.scratch('gate');
+  const launched = await launch(p, `${META()}return await parallel([
+  () => agent(${lit(limited('one', [carriesOn('one')]))}, { label: 'one', stallMs: 10000 }),
+  () => agent(${lit(limited('two', [carriesOn('two')]))}, { label: 'two', stallMs: 10000 }),
+  () => agent(${lit(waitingFor(gate))}, { profile: 'fake', label: 'other', stallMs: 0 }),
+]);`, ['--accounts', `claude=${A}`], { env: { ...fake.env, HC_TERMINAL_ID: lead } });
+  await until(() => rowState(launched, 0) === 'failed' && rowState(launched, 1) === 'failed', 'both to fail');
+  await until(() => count(input, 'limit') === 1, 'the limit notice');
+  writeFileSync(gate, 'go');
+  const { result } = await finished(launched);
+  assert.deepEqual(result.value, [null, null, 'waited']);
+  await until(() => endsIn(input) === 1, 'the end message');
+  const typed = readFileSync(input, 'utf8');
+  assert.equal(count(input, 'limit'), 1, typed);
+  assert.equal(count(input, 'failed'), 0, typed);
+  assert.match(typed, new RegExp(`state="limit" provider="claude">\nNo claude account is left in this run, and swarm will not wait for it: no account left and no known reset\\. Agent "(one|two)" \\(index [01]\\) failed for it and the script got null, as does any other claude agent that finds no account to start on\\. Tell the user; once one can start, swarm stop ${launched.runId} and then swarm resume ${launched.runId} run the failed agents again\\.\n</swarm:attention>`));
+  await hc(['kill', lead]);
+});
+
+test('nothing to wait for is told even when the script handles its failures', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const fake = fakeAccounts(p, [{ id: A }]);
+  const launched = await launch(p, `export const meta = { name: 'lanes', description: 'handles its own failures', handlesFailures: true };
+return { v: await agent(${lit(limited('one', [carriesOn('one')]))}, { label: 'one', stallMs: 10000 }) };`, ['--accounts', `claude=${A}`], { env: fake.env });
+  const { result } = await finished(launched);
+  assert.deepEqual(result.value, { v: null });
+  assert.equal(count(attentionTxt(launched), 'limit'), 1);
   assert.equal(count(attentionTxt(launched), 'failed'), 0);
 });

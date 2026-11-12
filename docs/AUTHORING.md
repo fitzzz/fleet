@@ -160,6 +160,15 @@ apart). You get one `state="agent-cap"` notice when a launch has made 900 of the
 call past 1000; from then on every `agent()` call throws at once. A resume does not reset the count, since it runs
 the script from the start and every cached call counts again: work past the cap needs a new run.
 
+**Usage limits.** When a provider's agents wait in state `limit` (see Accounts below), you get one `state="limit"`
+notice per provider per wait, and only when the wait is long: 30 minutes or more from its first start to its latest end
+(`recovery.limitNoticeMs`). Waits of one provider, on any model, that follow each other within 5 minutes count as one
+wait, so an extension adds no notice; a shorter wait is only logged (`[label] ... waiting until <time>`). It says
+until when the agents wait and that they then carry on; `swarm skip <id> <index>` drops one. When there is nothing to
+wait for (no account or pool left and no known reset under 24 h, or the run's waits used up), the agents fail and the
+script gets `null`: you get one notice for that per provider, also with `handlesFailures`, and no `state="failed"`
+notice for each of those agents. Tell the user; once an account can start, `swarm stop` and `swarm resume` run them again.
+
 ## Script shape
 
 ```js
@@ -421,8 +430,8 @@ agent-accounts looks like, moves the same way but leaves the account only for th
 is the error line from its screen (`[label] launch on <a> exited 1: Error ...`). If that happens on every
 account that can start, the launch itself is broken: the agent gives `null` at once, logged `failed:
 could not start on any account (<a>, <b>): <reason>`. With no account left, agents wait in state `limit` for the earliest reset under 24 h (at most two
-such waits a run for each kind of reset), you are told once, and they carry on from the start of the
-plan. With no known reset under 24 h, `agent()` gives `null`. `swarm status` and `state.json` show each
+such waits a run for each kind of reset), and they carry on from the start of the
+plan; you are told only of a long wait (see "Usage limits" above). With no known reset under 24 h, `agent()` gives `null`, and you are told. `swarm status` and `state.json` show each
 agent's `account` and `moves`. The lead is never moved.
 
 ### On the proxy's pool

@@ -28,6 +28,10 @@ export const swarmCommand = (kind, swarm = SWARM_BIN) => (kind === 'agy' ? `${sh
 export const MAX_CALLS = 1000;
 // The share of MAX_CALLS at which the lead is told the run nears it (D85).
 const CAP_NEAR = 0.9;
+// A usage-limit wait that starts this soon after the end of the last one of its provider extends it (D87): agents resume
+// at the end of a wait and meet a limit still in force on their first request, and no agent has taken over 3 minutes
+// from starting to working.
+const LIMIT_GAP_MS = 300000;
 // Helpers have a cap of their own, so however much agents ask, the script's own agent() never meets MAX_CALLS for it (D53).
 export const MAX_HELPERS = 1000;
 export const MAX_INVALID = 5;
@@ -266,7 +270,8 @@ const BUILTIN_CONFIG = {
   // permissionWaitMs: how long a permission prompt waits for the lead's swarm approve or deny before swarm refuses it (D56).
   // backgroundGraceMs: once the background commands an idle agent waits on have all ended, how long Claude Code has to
   // start its own new turn before swarm takes the turn end as one without a return (D59).
-  recovery: { throttleSleepMs: 45000, busyWaitMs: 60000, errorWaitMs: 30000, authSettleMs: 5000, errorGraceMs: 30000, limitMarginMs: 30000, listLimitMs: CONTROL_LIMIT_MS, listMemoMs: 30000, helperStartMs: 500, helperWaitMs: 30000, rolloutFlagMs: 120000, summaryWaitMs: 600000, permissionWaitMs: 300000, backgroundGraceMs: 10000 },
+  // limitNoticeMs: how long a provider's usage-limit wait must be, in all, before the lead is told of it (D87).
+  recovery: { throttleSleepMs: 45000, busyWaitMs: 60000, errorWaitMs: 30000, authSettleMs: 5000, errorGraceMs: 30000, limitMarginMs: 30000, listLimitMs: CONTROL_LIMIT_MS, listMemoMs: 30000, helperStartMs: 500, helperWaitMs: 30000, rolloutFlagMs: 120000, summaryWaitMs: 600000, permissionWaitMs: 300000, backgroundGraceMs: 10000, limitNoticeMs: 1800000 },
   // How many agent() calls, and how many helpers, one run may start. Tests shrink these; nothing else should need to.
   limits: { calls: MAX_CALLS, helpers: MAX_HELPERS },
   transcripts: {},
@@ -865,6 +870,8 @@ export class Fleet {
   #calls = 0;
   // Whether the lead was told of the first call refused for the cap (D85).
   #capRefusedTold = false;
+  // Each provider's current usage-limit wait, for its notice (D87).
+  #limitSpells = new Map();
   // The synchronous stretch of the script the current agent() call is in, ended by the next microtask (D79).
   #burst = null;
   #helpers = 0;
@@ -1452,23 +1459,52 @@ export class Fleet {
       return this.#close(rec, () => this.#endFailed(rec, `${rec.refusal ?? 'usage limit'}: no ${rec.accountKey} account is left in this run (${when}), and a helper does not wait`));
     }
     const wait = this.pool.waitFor(rec.accountKey, rec.resolved.model);
-    if (wait.declined) return this.#close(rec, () => this.#endFailed(rec, `${rec.refusal ?? 'usage limit'}: ${wait.declined}`));
+    if (wait.declined) {
+      this.#tellLimit(rec, null, wait.declined);
+      return this.#close(rec, () => this.#endFailed(rec, `${rec.refusal ?? 'usage limit'}: ${wait.declined}`));
+    }
     const at = new Date(wait.until).toISOString();
     const pooled = this.#pooled(rec);
     const own = !ACCOUNT_VENDORS.includes(rec.provider);
     const none = own ? `${rec.accountKey}'s own login is at a usage limit` : pooled ? `the ${rec.accountKey} pool is at a usage limit` : `no ${rec.accountKey} account left`;
     this.#update(rec, { state: 'limit', statusMsg: `${none}; waiting until ${at}`, terminal: null, blockedKind: null });
     this.hooks.log(`[${rec.row.label}] ${none}; waiting until ${at}`);
-    if (wait.first) {
-      const told = own ? `${rec.accountKey}'s own login is at a usage limit` : pooled ? `The ${rec.accountKey} pool is at a usage limit` : `No ${rec.accountKey} account is left in this run`;
-      this.hooks.tellLead(`<swarm:attention run="${this.run.id}" state="limit" provider="${rec.accountKey}">\n${told}, so its agents wait until ${at} and then carry on. Agent "${escapeNotice(rec.row.label)}" was the first. To drop one: swarm skip ${this.run.id} <index>.\n</swarm:attention>`, () => this.recs.some((r) => r.row.state === 'limit'));
-    }
+    if (wait.first) this.#tellLimit(rec, wait.until);
     const woke = await this.#pause(rec, wait.until - Date.now());
     if (!woke) return;
     rec.left.clear();
     // A retry starts over, as it does anywhere else. A start that is already fresh has nothing left to change.
     if (woke.op === 'retry' && start.resumePrompt && rec.conversation) return this.#restart(rec, 'user-retry');
     await this.#openTerminal(rec, start);
+  }
+
+  // Usage-limit notices (D87): one per provider per wait, and only for a long one. A wait is that provider's waits run
+  // together, whatever their model: one that starts within LIMIT_GAP_MS of the end of the last extends it. It is told
+  // when it first reaches recovery.limitNoticeMs from its first start; a shorter one is only logged. Nothing left to
+  // wait for is what the lead must act on, so that is told once per such spell, whatever handlesFailures says, and the
+  // agents that fail of it get no notice each (D84). until is the wait's end, null when declined.
+  #tellLimit(rec, until, declined = null) {
+    const now = Date.now();
+    let spell = this.#limitSpells.get(rec.accountKey);
+    if (!spell || now > spell.end + LIMIT_GAP_MS) {
+      spell = { start: now, end: now, first: rec.row.label, waitTold: false, declinedTold: false };
+      this.#limitSpells.set(rec.accountKey, spell);
+    }
+    spell.end = Math.max(spell.end, until ?? now);
+    const own = !ACCOUNT_VENDORS.includes(rec.provider);
+    const told = own ? `${rec.accountKey}'s own login is at a usage limit` : this.#pooled(rec) ? `The ${rec.accountKey} pool is at a usage limit` : `No ${rec.accountKey} account is left in this run`;
+    const head = `<swarm:attention run="${this.run.id}" state="limit" provider="${rec.accountKey}">`;
+    if (declined) {
+      rec.failTold = true;
+      if (spell.declinedTold) return;
+      spell.declinedTold = true;
+      this.hooks.tellLead(`${head}\n${told}, and swarm will not wait for it: ${declined}. Agent "${escapeNotice(rec.row.label)}" (index ${rec.index}) failed for it and the script got null, as does any other ${rec.accountKey} agent that finds no account to start on. Tell the user; once one can start, swarm stop ${this.run.id} and then swarm resume ${this.run.id} run the failed agents again.\n</swarm:attention>`);
+      return;
+    }
+    const length = spell.end - spell.start;
+    if (spell.waitTold || length < this.config.recovery.limitNoticeMs) return;
+    spell.waitTold = true;
+    this.hooks.tellLead(`${head}\n${told}, so its agents wait until ${new Date(spell.end).toISOString()}, ${minutes(length)} in all, and then carry on. Agent "${escapeNotice(spell.first)}" was the first. To drop one: swarm skip ${this.run.id} <index>.\n</swarm:attention>`, () => this.recs.some((r) => r.row.state === 'limit' && r.accountKey === rec.accountKey));
   }
 
   // Time between terminals, which a skip or a retry cuts short. Null when the agent is done with,
@@ -2392,7 +2428,7 @@ export class Fleet {
   // script handles failures itself. A failure the script then ends on is never typed: the run's end, a few
   // microtasks on, stops the sender before its first hc call returns, and the end message carries it.
   #tellFailed(rec, rejected) {
-    if (rec.parent || this.stopping || this.run.handlesFailures) return;
+    if (rec.parent || rec.failTold || this.stopping || this.run.handlesFailures) return;
     const label = escapeNotice(rec.row.label);
     const got = rejected ? 'The script\'s agent() call threw with this reason (a parallel() or pipeline() slot gets null)' : 'The script got null for it';
     this.hooks.tellLead(`<swarm:attention run="${this.run.id}" agent="${label}" state="failed">

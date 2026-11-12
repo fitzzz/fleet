@@ -177,7 +177,7 @@ return { one, two };`, ['--accounts', `claude=${A},${B}`], env);
   assert.deepEqual(fake.runs().map((r) => r.account).sort(), [A, A, B, B].sort());
 });
 
-test('plan exhausted: agents wait in state limit for the earliest reset, the lead hears once, then they carry on', TIMEOUT, async () => {
+test('plan exhausted: agents wait in state limit for the earliest reset, then carry on; a wait this short is logged, not told to the lead (D87)', TIMEOUT, async () => {
   const { p, fake, env } = setup([{ id: A, windows: [limitWindow(soon(1500))] }]);
   const input = p.scratch('lead.log');
   const lead = await startLead(p, [{ logInput: input }, { status: 'idle' }]);
@@ -194,8 +194,9 @@ test('plan exhausted: agents wait in state limit for the earliest reset, the lea
   assert.equal(journal.filter((r) => r.type === 'failed').length, 0);
   await until(() => existsSync(input) && readFileSync(input, 'utf8').includes('swarm:end'), 'the end end message');
   const typed = readFileSync(input, 'utf8');
-  assert.equal(typed.split('state="limit"').length - 1, 1, typed);
-  assert.match(typed, /No claude account is left/);
+  assert.equal(typed.split('state="limit"').length - 1, 0, typed);
+  assert.equal(existsSync(join(launched.runDir, 'attention.txt')), false);
+  assert.ok(logged(state, /^\[(one|two)\] no claude account left; waiting until /), JSON.stringify(state.logs));
   await hc(['kill', lead]);
 });
 

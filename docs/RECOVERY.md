@@ -335,7 +335,7 @@ status keys full ids and an agent may ask for `haiku`.
    (`usage limit: no account left and no known reset`), logged with why.
 
 Every wait goes through the same rule as accounts: under 24 h, at most two waits of each kind per provider and
-model, shared by the agents that wait, state `limit`, the lead told once. Then the same conversation resumes with
+model, shared by the agents that wait, state `limit`; the lead is told once per provider per wait, only of a long one (D87). Then the same conversation resumes with
 "Your session stopped at a usage limit and waited for it to reset. ..."; same attempt, none of the budget. A login
 rejected on the pool (`authentication_failed`) is not waited for, as before.
 
