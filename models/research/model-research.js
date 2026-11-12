@@ -1,0 +1,465 @@
+export const meta = {
+  name: 'model-research',
+  description: 'Re-runs swarm\'s model research for new or unmeasured models: each source is gathered and checked by another vendor, the new rows are merged and imported into models/data on a branch, and at depth update a proposal to the picks and the guide is verified by another vendor and applied; depth council adds a four-model council. Ends on a branch and never merges.',
+  whenToUse: 'Only through the swarm-model-research skill, with the args that models/research/prepare.mjs prints.',
+  phases: [
+    { title: 'Gather' }, { title: 'Check' }, { title: 'Merge' }, { title: 'Council 1' }, { title: 'Research 2' },
+    { title: 'Import' }, { title: 'Council 2' }, { title: 'Rank' }, { title: 'Decide' }, { title: 'Propose' },
+    { title: 'Verify' }, { title: 'Apply' }, { title: 'Review' }, { title: 'Cleanup' },
+  ],
+};
+
+// The models each step runs on. These defaults are the only place a model is named; prepare.mjs reads them from
+// this declaration and puts them into the args (--roles overrides), so a resume replays the same prompts.
+const DEFAULT_ROLES = {
+  gather: { model: 'claude-sonnet-5-5', effort: 'medium' },
+  gatherDeep: { runner: 'codex', model: 'gpt-6.1-terra', effort: 'max' },
+  check: [{ model: 'claude-sonnet-5-5', effort: 'high' }, { runner: 'codex', model: 'gpt-6.1-terra', effort: 'high' }],
+  graders: [{ model: 'claude-opus-5-5', effort: 'high' }, { runner: 'codex', model: 'gpt-6.1-terra', effort: 'max' }],
+  merge: { model: 'claude-sonnet-5-5', effort: 'high' },
+  clerk: { model: 'claude-sonnet-5-5', effort: 'medium' },
+  council: [
+    { key: 'astra', opts: { runner: 'codex', model: 'gpt-6-astra', effort: 'xhigh' } },
+    { key: 'fable', opts: { model: 'claude-fable-5-2', effort: 'xhigh' } },
+    { key: 'carbon', opts: { runner: 'agy', model: 'gemini-4-carbon-high' } },
+    { key: 'wonder', opts: { runner: 'muse', model: 'muse-wonder-full-1.0', effort: 'xhigh' } },
+  ],
+  decide: { model: 'claude-fable-5-2', effort: 'xhigh' },
+  propose: { model: 'claude-fable-5-2', effort: 'xhigh' },
+  verify: { runner: 'codex', model: 'gpt-6-astra', effort: 'xhigh' },
+  build: { opts: { model: 'claude-opus-5-5', effort: 'high' }, coauthor: 'Claude Opus 5.5 <noreply@anthropic.com>' },
+  review: { runner: 'codex', model: 'gpt-6-astra', effort: 'xhigh' },
+  cleanup: { opts: { model: 'claude-fable-5-2', effort: 'medium' }, coauthor: 'Claude Fable 5.2 <noreply@anthropic.com>' },
+};
+
+const A = args ?? {};
+if (!A.work || !A.repo || !A.date || !Array.isArray(A.models) || !A.models.length) {
+  return { failed: 'args missing: run this with the args that models/research/prepare.mjs prints (see the swarm-model-research skill)' };
+}
+const R = { ...DEFAULT_ROLES, ...(A.roles ?? {}) };
+const WORK = A.work;
+const DEPTH = A.depth ?? 'update';
+const STAMP = A.date.replaceAll('-', '');
+const SINCE = A.since ?? null;
+const BRIEF = `Read ${WORK}/BRIEF.md first, all of it, and ${WORK}/request.md (Fitz's own words). The work folder below is ${WORK}.`;
+const IN_SCOPE = A.models.map((m) => `${m.id} (${m.runner}${m.name && m.name !== m.id ? `, shown as "${m.name}"` : ''}${m.efforts?.length ? `; efforts ${m.efforts.join(', ')}` : ''})`).join('; ');
+const SCOPE = `Gather only for these models: ${A.models.map((m) => m.id).join(', ')}. In full: ${IN_SCOPE}.`;
+const PRIOR = `The data already held is ${WORK}/prior/rows.jsonl (every earlier row, with its check; ${SINCE ? `the newest is of ${SINCE}` : 'its date is unknown'}). Do not record a number again that is already there with the same value and conditions; when a source now shows a different value, add a new row and write "replaces <prior id>" in its note.`;
+const ids = (key) => `Row ids are "${key}.${STAMP}-<n>", n from 1.`;
+const flags = [];
+const flag = (line) => { flags.push(line); log(`flagged: ${line}`); };
+// A step whose agent fails gives null, as parallel() does, instead of stopping the run.
+const one = async (label, call) => {
+  try {
+    return await call();
+  } catch (e) {
+    flag(`${label}: ${e.message}`);
+    return null;
+  }
+};
+
+// Fitz's rule: browser work runs at medium effort or lower.
+const ABOVE_MEDIUM = ['high', 'xhigh', 'max', 'ultra'];
+function browserOpts(opts, label) {
+  if (ABOVE_MEDIUM.includes(opts.effort)) {
+    flag(`${label}: role effort ${opts.effort} lowered to medium, as browser work runs at medium or lower`);
+    return { ...opts, effort: 'medium' };
+  }
+  if (/-(high|xhigh|max)$/.test(opts.model ?? '')) flag(`${label}: the model ${opts.model} carries its effort in its id, above medium, and drives a browser`);
+  return opts;
+}
+// A checker, reviewer or verifier of another vendor than the one whose work it checks.
+const vendor = (opts) => opts.runner ?? 'claude';
+const otherThan = (opts) => R.check.find((c) => vendor(c) !== vendor(opts)) ?? R.check[0];
+
+const str = { type: 'string' };
+const GATHERED = {
+  type: 'object',
+  properties: {
+    rowsFile: str,
+    rows: { type: 'integer' },
+    models: { type: 'array', items: str, description: 'The in-scope models (as named) you have rows for.' },
+    summary: str,
+    gaps: { type: 'string', description: 'What you could not get, and why.' },
+    needsBrowser: { type: 'array', items: { type: 'object', properties: { url: str, what: str }, required: ['url', 'what'] } },
+  },
+  required: ['rowsFile', 'rows', 'models', 'summary', 'gaps', 'needsBrowser'],
+};
+const CHECKED = {
+  type: 'object',
+  properties: {
+    checked: { type: 'integer' }, ok: { type: 'integer' }, wrong: { type: 'integer' }, unverifiable: { type: 'integer' },
+    verdictsFile: str, summary: { type: 'string', description: 'Systematic problems, and anything the gatherer missed in its own evidence.' },
+  },
+  required: ['checked', 'ok', 'wrong', 'unverifiable', 'verdictsFile', 'summary'],
+};
+const DONE = { type: 'object', properties: { files: { type: 'array', items: str }, summary: str }, required: ['files', 'summary'] };
+const MERGED = { type: 'object', properties: { files: { type: 'array', items: str }, rows: { type: 'integer' }, summary: str }, required: ['files', 'rows', 'summary'] };
+const ANALYSIS = {
+  type: 'object',
+  properties: {
+    file: str,
+    headline: { type: 'string', description: 'The most important findings, each citing row ids.' },
+    requests: { type: 'array', maxItems: 5, items: { type: 'object', properties: { what: str, why: str, where: str }, required: ['what', 'why', 'where'] } },
+  },
+  required: ['file', 'headline', 'requests'],
+};
+const TASKS = {
+  type: 'object',
+  properties: {
+    tasks: {
+      type: 'array', maxItems: 8,
+      items: { type: 'object', properties: { key: { type: 'string', pattern: '^[a-z0-9-]+$' }, task: str, browser: { type: 'boolean' } }, required: ['key', 'task', 'browser'] },
+    },
+    dropped: { type: 'string', description: 'Requests merged or left out, and why.' },
+  },
+  required: ['tasks', 'dropped'],
+};
+const LETTERS = ['W', 'X', 'Y', 'Z'];
+const BLINDED = {
+  type: 'object',
+  properties: { moved: { type: 'array', items: str }, missing: { type: 'array', items: str } },
+  required: ['moved', 'missing'],
+};
+const RANKING = {
+  type: 'object',
+  properties: {
+    ranking: { type: 'array', items: { type: 'string', enum: LETTERS }, description: 'Every design present, best first.' },
+    entries: { type: 'array', items: { type: 'object', properties: { letter: { type: 'string', enum: LETTERS }, best: str, flaws: str, citationsChecked: str }, required: ['letter', 'best', 'flaws', 'citationsChecked'] } },
+  },
+  required: ['ranking', 'entries'],
+};
+const PLAN = {
+  type: 'object',
+  properties: {
+    basis: { type: 'string', enum: LETTERS },
+    why: str,
+    taken: { type: 'array', items: { type: 'object', properties: { from: { type: 'string', enum: LETTERS }, what: str }, required: ['from', 'what'] } },
+    items: {
+      type: 'array', minItems: 1, maxItems: 6,
+      items: { type: 'object', properties: { id: { type: 'string', pattern: '^[a-z0-9-]+$' }, title: str, files: { type: 'array', items: str }, brief: str }, required: ['id', 'title', 'files', 'brief'] },
+    },
+    questions: { type: 'array', items: str, description: 'Choices left to Fitz, each with a recommendation.' },
+    notes: str,
+  },
+  required: ['basis', 'why', 'taken', 'items', 'questions', 'notes'],
+};
+const IMPORTED = {
+  type: 'object',
+  properties: {
+    commits: str, rowsImported: { type: 'integer' }, batches: { type: 'array', items: str },
+    scoresMoved: { type: 'array', items: str, description: 'Picks whose scores the new rows moved, one line each; empty when none.' },
+    tests: str, notes: str,
+  },
+  required: ['commits', 'rowsImported', 'batches', 'scoresMoved', 'tests', 'notes'],
+};
+const CHANGE = {
+  type: 'object',
+  properties: {
+    id: { type: 'string', pattern: '^c[0-9]+$' }, kind: str, column: { type: 'string', enum: ['quality', 'economical', 'fastest', 'weak', 'evidence', 'prose'] },
+    was: str, now: str, rows: { type: 'array', items: str }, why: str,
+  },
+  required: ['id', 'kind', 'column', 'was', 'now', 'rows', 'why'],
+};
+const PROPOSAL = {
+  type: 'object',
+  properties: { changes: { type: 'array', items: CHANGE }, files: { type: 'array', items: str }, summary: str },
+  required: ['changes', 'files', 'summary'],
+};
+const VERDICTS = {
+  type: 'object',
+  properties: {
+    verdicts: { type: 'array', items: { type: 'object', properties: { id: str, agree: { type: 'boolean' }, why: str }, required: ['id', 'agree', 'why'] } },
+    citations: { type: 'object', properties: { checked: { type: 'integer' }, problems: { type: 'array', items: str } }, required: ['checked', 'problems'] },
+    summary: str,
+  },
+  required: ['verdicts', 'citations', 'summary'],
+};
+const BUILT = { type: 'object', properties: { commits: str, tests: str, notes: str }, required: ['commits', 'tests', 'notes'] };
+const APPLIED = { type: 'object', properties: { commits: str, applied: { type: 'array', items: str }, tests: str, notes: str }, required: ['commits', 'applied', 'tests', 'notes'] };
+const REVIEW = {
+  type: 'object',
+  properties: {
+    tests: str,
+    findings: { type: 'array', items: { type: 'object', properties: { severity: { type: 'string', enum: ['P1', 'P2', 'P3', 'P4'] }, where: str, problem: str, fix: str }, required: ['severity', 'where', 'problem', 'fix'] } },
+    summary: str,
+  },
+  required: ['tests', 'findings', 'summary'],
+};
+const CLEANED = {
+  type: 'object',
+  properties: {
+    outcomes: { type: 'array', items: { type: 'object', properties: { finding: str, outcome: { type: 'string', enum: ['fixed', 'not fixed'] }, why: str }, required: ['finding', 'outcome', 'why'] } },
+    tests: str, commits: str,
+  },
+  required: ['outcomes', 'tests', 'commits'],
+};
+
+const RUNS_SCOPE = SINCE ? `Only runs started on or after ${SINCE}, and only agents of the in-scope models.` : 'Only agents of the in-scope models.';
+const RUN_LAYOUT = `Each run folder holds run.json (the request, meta, lead, defaults), script.js, state.json (one row per agent: label, phase, runner, model, effort, tier, state, attempts, tokens, times, account), journal.jsonl, events.jsonl, and agents/<index>/ with brief.md (the agent's prompt), result.json (what it returned) and screen.txt. Read only.`;
+const where = (key) => `Rows to ${WORK}/rows/${key}.jsonl, evidence in ${WORK}/raw/${key}/. ${ids(key)}`;
+
+const SOURCES = [
+  {
+    key: 'slopalytics', who: 'gather', browser: true,
+    task: `Source: https://slopalytics.com/ (Theo's site): analytics on how each agent performs, each model at each reasoning level, on cost, tokens, usage, time, and effectiveness on kinds of tasks. The page is built by JavaScript (a plain fetch returns only its title). Get its data: first look for the JSON it loads (its script bundles, or the network requests of a headless Chromium or Playwright) and save those responses; else render it headless and save the DOM and full-page screenshots of every view, tab and filter. Capture every metric for every in-scope model and reasoning level, plus how the site measures (method, task set, dates). ${where('slopalytics')}`,
+  },
+  {
+    key: 'video', who: 'gather', browser: false,
+    task: `Source: videos that show models' results. First every video named in ${WORK}/request.md (a local file: read it in place, never copy the whole file). Then search Theo's (t3.gg) YouTube channel, and any channel request.md names, for videos ${SINCE ? `published since ${SINCE}` : 'recent enough to cover the in-scope models'} that compare in-scope models (large repositories such as T3 Rust and T3 Code, cost, time, tokens, success, quality).
+1. Transcript: the public YouTube captions (\`yt-dlp --skip-download --write-auto-subs --write-subs --sub-langs 'en.*' --sub-format vtt -o '${WORK}/raw/video/%(id)s' <url>\`). If there are none, install faster-whisper into a virtualenv inside ${WORK}/raw/video/ (nothing system-wide), extract the audio with ffmpeg and transcribe it. Say which you did.
+2. From the transcript, find every part that shows results, extract frames at those moments (\`ffmpeg -ss <t> -i <file> -frames:v 1 ...\`, several around each moment; for a video with no local file, download only those stretches with yt-dlp --download-sections) and read them.
+3. Record every number as a row, the frame as its evidence and the timestamp in note, plus what is said about how it was run (harness, tasks, effort levels).
+4. Search whether the data was published anywhere (a repository, a page, a post). If so, save it and add its rows to ${WORK}/rows/video-published.jsonl (${ids('video-published')}).
+${where('video')}`,
+  },
+  {
+    key: 'artificialanalysis', who: 'gather', browser: true,
+    task: `Source: https://artificialanalysis.ai. For every in-scope model and effort variant it lists (variants have pages of their own, /models/<slug>; find them from its models list), capture: the Intelligence Index and every benchmark score shown (per-benchmark values are rendered by JavaScript: get the JSON the page loads, or render it headless and read the charts' data), any coding or agentic index, output speed, time to first token, time per task, tokens used (answer and reasoning), price per 1M tokens (input, output, cache), cost per task, context window, release date. Do not use its API (it needs a key). ${where('artificialanalysis')}`,
+  },
+  {
+    key: 'benchmarks', who: 'gatherDeep', browser: false,
+    task: `Public benchmark results that bear on swarm's kinds of work, for every in-scope model and effort. Agentic coding and terminal work first: Terminal-Bench (every current version) and SWE-bench (Verified, Pro and others). Then whatever else covers our task kinds: tool use and long-horizon agents, code review and bug finding, research and browsing, instruction following, large-codebase work; and every board already in ${WORK}/prior/rows.jsonl (its "benchmark" field), so the new models land on the same boards. Prefer each benchmark's own leaderboard and the vendors' model or system cards. Record the version, date, harness or scaffold and effort setting of each score, since scores from different harnesses do not compare. Do not drive a browser: use curl and web search, and list pages that need a browser in needsBrowser. ${where('benchmarks')}`,
+  },
+  {
+    key: 'vendors', who: 'gatherDeep', browser: false,
+    task: `The vendors' own facts for every in-scope model: API price per 1M tokens (input, output, cached input, any long-context price, and any price change announced with its date), context window and maximum output, what each effort level does (documented thinking budgets or behaviour), speed tiers (such as Codex's fast and ultrafast) and their cost, release date; and the subscription plans Fitz's agents run on (Claude's Max plans, ChatGPT Pro, Google's plan for Antigravity, Muse's plan): their 5-hour and weekly limits and how fast a model or effort uses them, as far as published. Sources: the vendors' pricing and docs pages, and the CLIs' own help (\`claude --help\`, \`codex --help\`, \`agy --help\`, \`muse --help\`; never start a session). No browser: list pages that need one in needsBrowser. ${where('vendors')}`,
+  },
+  {
+    key: 'our-runs', who: 'gatherDeep', browser: false,
+    task: `swarm's own run records on this machine: ${A.runs}/. ${RUN_LAYOUT} ${RUNS_SCOPE} Write a script in ${WORK}/raw/our-runs/ that extracts one row per agent to ${WORK}/raw/our-runs/agents.jsonl: run id, date, request, label, phase, task_kind (classify from the label, phase and brief with rules you write down; null when unclear), runner, the model that ran (the vendor's records, as the run's Models line counts it) and the one asked, effort, tier, outcome, attempts and restarts, continues, wall time, tokens, helpers. Then aggregate per model x effort x task_kind: count, median and p90 wall time, median tokens, failure and restart rates. Write the aggregates as rows (source "our-runs", e.g. metric "median wall time per agent", unit "s", n and the date range in note), and ${WORK}/raw/our-runs/README.md on the method and caveats (task sizes differ between models, so time and tokens are not like for like). Cost and time only: say nothing about quality; another agent gathers quality signals. ${where('our-runs')}`,
+  },
+  {
+    key: 'our-quality', who: 'gatherDeep', browser: false,
+    task: `Quality signals already inside swarm's own runs: ${A.runs}/. ${RUN_LAYOUT} ${RUNS_SCOPE} Fitz: "i dont want to judge our history on (wow sol medium was so cheap and fast, it must be perfect) ... quality of output is important". With a script in ${WORK}/raw/our-quality/, find:
+1. Head-to-head results: runs where several models did the same task and a judge or a person ranked them (tournaments; "judge", "verdict", "winner", "place" in results). Map each entry to the model and effort that made it. One row per entry per comparison (metric "head-to-head place", the run id, the task and the field in note).
+2. Finders' precision: find-then-verify runs (findings, then verifiers or a triage marking each real or not). Per finder model and effort: findings, confirmed, refuted.
+3. Problems found in implementers' work: reviews of an implementer's commits; confirmed findings by severity per implementer model.
+4. Any other outcome a run records: a result flagged, a result the lead or a later agent found wrong, agents re-run.
+Then pick a stratified sample of up to 20 agents of the in-scope models (across efforts and task kinds; skip trivial ones) whose brief and result can be judged on their own. Write each to ${WORK}/raw/our-quality/sample/<n>/ as brief.md and result.json, with every model, vendor and run name removed from both, and the key (n to model, effort, run, label) to ${WORK}/keys/sample-key.json. Two graders will grade them blind. ${WORK}/raw/our-quality/README.md with the method and caveats. ${where('our-quality')}`,
+  },
+];
+
+const chosen = SOURCES.filter((s) => !A.sources || A.sources.includes(s.key));
+log(`depth ${DEPTH}; ${A.models.length} model(s): ${A.models.map((m) => m.id).join(', ')}; sources: ${chosen.map((s) => s.key).join(', ')}`);
+
+// ---- Gather and check: each source goes on to its check as soon as it is gathered.
+phase('Gather');
+const sources = await pipeline(
+  chosen,
+  (src) => {
+    const who = src.browser ? browserOpts(R[src.who], `gather:${src.key}`) : R[src.who];
+    return agent(`${BRIEF}\n\nYou gather the data for source "${src.key}".\n\n${src.task}\n\n${SCOPE}\n${PRIOR}\n\nReturn your result in the schema given.`,
+      { label: `gather:${src.key}`, phase: 'Gather', cwd: WORK, schema: GATHERED, ...who });
+  },
+  async (gathered, src) => {
+    let browsed = null;
+    if (gathered.needsBrowser.length) {
+      browsed = await one(`browse:${src.key}`, () => agent(`${BRIEF}\n\nThe gatherer for source "${src.key}" drove no browser and listed pages that need one:\n${JSON.stringify(gathered.needsBrowser, null, 1)}\nGet the data from those pages headless, as BRIEF says, and add rows to ${WORK}/rows/${src.key}-b.jsonl. ${ids(`${src.key}-b`)} Evidence in ${WORK}/raw/${src.key}/. ${SCOPE} Return your result in the schema given (needsBrowser: what still failed).`,
+        { label: `browse:${src.key}`, phase: 'Gather', cwd: WORK, schema: GATHERED, ...browserOpts(R.gather, `browse:${src.key}`) }));
+    }
+    let grades = null;
+    if (src.key === 'our-quality') {
+      grades = await parallel(R.graders.map((g, i) => () => agent(`${BRIEF}\n\nGrade, blind, each sample agent in ${WORK}/raw/our-quality/sample/<n>/: brief.md is what the agent was asked, result.json is what it returned. Never read ${WORK}/keys/ or try to find which run or model a sample came from. For each sample give 1 to 5, each with a one-line reason, for: did what was asked; correctness, as far as the result itself or the repository files it names (read only) let you check; completeness; precision (no padding, no invented claims). Write ${WORK}/raw/our-quality/grades-${i + 1}.jsonl, one line per sample: {"sample":<n>,"asked":..,"correct":..,"complete":..,"precise":..,"reasons":{..}}. Return the file and a short summary of how you graded.`,
+        { label: `grade:${i + 1}`, phase: 'Gather', cwd: WORK, schema: DONE, ...g })));
+    }
+    return { gathered, browsed, grades };
+  },
+  async (got, src) => {
+    const checked = await agent(`${BRIEF}\n\nYou check the data gathered for source "${src.key}". Its rows: ${WORK}/rows/${src.key}.jsonl${got.browsed ? ` and ${WORK}/rows/${src.key}-b.jsonl` : ''}; its evidence: ${WORK}/raw/${src.key}/. The gatherers' own reports:\n${JSON.stringify({ gathered: got.gathered, browsed: got.browsed }, null, 1)}\n\nFor every row (if there are over 400, every row of the newest models first, then at least 150 others chosen across the file; say which), open its evidence and confirm the value, unit, model, effort, metric and test conditions match what the evidence shows; check computed rows' arithmetic, and for scripts, re-run them or spot-check their output against the raw files. Also look for what the gatherer missed in its own saved evidence (in-scope models, metrics). Do not drive a browser; you may curl a URL to re-read it. Do not edit the rows. Write ${WORK}/checks/${src.key}.jsonl, one line per row checked: {"id":..,"verdict":"ok"|"wrong"|"unverifiable","correct":<the right value when wrong>,"note":..}, and ${WORK}/checks/${src.key}.md with your summary. Return your result in the schema given.`,
+      { label: `check:${src.key}`, phase: 'Check', cwd: WORK, schema: CHECKED, ...otherThan(R[src.who]) });
+    return { key: src.key, ...got, checked };
+  },
+);
+for (const f of failures()) flag(`${f.label}: ${f.reason}`);
+const gatheredKeys = sources.filter(Boolean).map((s) => s.key);
+log(`gathered and checked: ${gatheredKeys.join(', ') || 'none'}; missing: ${chosen.map((s) => s.key).filter((k) => !gatheredKeys.includes(k)).join(', ') || 'none'}`);
+if (gatheredKeys.length === 0) {
+  report('No source was gathered, so nothing was imported.');
+  return { branch: null, rowsAdded: 0, picksChanged: [], questions: [], flagged: flags, failed: 'no source was gathered' };
+}
+
+phase('Merge');
+const MERGE_RULES = `Keep every row; join each with its check verdict (fields check and check_note) and keep a wrong row's value with the checker's correction beside it in "corrected"; never overwrite a value. Set model_id from ${WORK}/catalog.json only where the mapping is certain. A row whose id is already in ${WORK}/prior/rows.jsonl is a mistake: keep it, and list it in CONFLICTS.md.`;
+const merged = await one('merge', () => agent(`${BRIEF}\n\nBuild the merged dataset of this run in ${WORK}/data/ from ${WORK}/rows/*.jsonl and ${WORK}/checks/*. ${MERGE_RULES}
+- ${WORK}/data/rows.jsonl: this run's rows only (the earlier rows stay in the repository), in the order of the source files, each file's lines in order.
+- ${WORK}/data/COVERAGE.md: a matrix of the in-scope models x efforts against metric families (dollar cost, quota/tokens, time, quality per task_kind), with row counts and sources, so gaps are plain to see.
+- ${WORK}/data/CONFLICTS.md: where sources disagree beyond their stated test conditions, this run's rows against each other and against ${WORK}/prior/rows.jsonl.
+- ${WORK}/data/OURS.md, when our-runs or our-quality was gathered: our own runs in brief, and the blind graders' grades (${WORK}/raw/our-quality/grades-*.jsonl) joined with ${WORK}/keys/sample-key.json per model and effort, with how far the graders agree.
+Return the files, the number of rows in rows.jsonl, and a short summary.`,
+  { label: 'merge', phase: 'Merge', cwd: WORK, schema: MERGED, ...R.merge }));
+if (!merged) return { branch: null, rowsAdded: 0, picksChanged: [], questions: [], flagged: flags, failed: 'the merge failed' };
+
+// ---- Council depth: each member analyses the data alone, then a second research round from their requests.
+let c1 = [];
+let analyses = [];
+let round2 = null;
+if (DEPTH === 'council') {
+  phase('Council 1');
+  c1 = shuffle(R.council, `council-1-${A.date}`).map((m, i) => ({ ...m, letter: 'ABCD'[i] }));
+  analyses = await parallel(c1.map((m) => () => agent(`${BRIEF}\n\nYou are one of a council of models analysing this data, each alone. This run's data is in ${WORK}/data/ (rows.jsonl, COVERAGE.md, CONFLICTS.md, OURS.md); the earlier rows are ${WORK}/prior/rows.jsonl; the checkers' notes are ${WORK}/checks/*.md; the raw evidence is in ${WORK}/raw/. The guide leads read today is the section between the model-guide markers in ${A.repo}/docs/AUTHORING.md, made from ${A.repo}/models/guide.md and ${A.repo}/models/picks.json; \`swarm models --kind <kind>\` shows each board's scored cells.
+Write your analysis to ${WORK}/council1/${m.letter}.md:
+- per kind of work, which models and efforts the data supports, and how strongly, new models against the current picks;
+- where more effort stops paying (diminishing returns), with numbers;
+- the trade-offs between dollar cost, subscription quota, time and quality;
+- where sources disagree, which to trust and why;
+- what the data cannot tell yet.
+Cite row ids for every claim; cheap and fast with no quality evidence is unknown quality, never good. Then list up to 5 research requests for the next round: data that would change a recommendation, and where to get it. Return your result in the schema given.`,
+    { label: `council1:${m.key}`, phase: 'Council 1', cwd: WORK, schema: ANALYSIS, ...m.opts })));
+  const requests = c1.map((m, i) => (analyses[i] ? { member: m.letter, requests: analyses[i].requests } : null)).filter(Boolean);
+  log(`council 1: ${requests.length} of ${c1.length} analyses; ${requests.reduce((n, r) => n + r.requests.length, 0)} research requests`);
+
+  phase('Research 2');
+  if (requests.some((r) => r.requests.length)) {
+    const plan2 = await one('research2:plan', () => agent(`${BRIEF}\n\nThe council asked for more data:\n${JSON.stringify(requests, null, 1)}\nMerge these into at most 8 research tasks: drop duplicates and anything the data already answers (check ${WORK}/data/COVERAGE.md, ${WORK}/data/rows.jsonl and ${WORK}/prior/rows.jsonl). Each task says what to get, for which models and efforts, where, and why it matters (the requesters' reasons), and whether it needs a browser. Do not do the research. Return your result in the schema given.`,
+      { label: 'research2:plan', phase: 'Research 2', cwd: WORK, schema: TASKS, ...R.merge }));
+    if (plan2?.tasks.length) {
+      const done2 = await pipeline(
+        plan2.tasks,
+        (t) => agent(`${BRIEF}\n\nResearch round 2, task "${t.key}": ${t.task}\nRows to ${WORK}/rows/r2-${t.key}.jsonl, evidence in ${WORK}/raw/r2-${t.key}/. ${ids(`r2-${t.key}`)} Set model_id from ${WORK}/catalog.json where the mapping is certain. ${PRIOR} Return your result in the schema given.`,
+          { label: `research2:${t.key}`, phase: 'Research 2', cwd: WORK, schema: GATHERED, ...(t.browser ? browserOpts(R.gather, `research2:${t.key}`) : R.gatherDeep) }),
+        (g, t) => agent(`${BRIEF}\n\nYou check the round-2 data for task "${t.key}" (${t.task}). Rows: ${WORK}/rows/r2-${t.key}.jsonl; evidence: ${WORK}/raw/r2-${t.key}/. The gatherer's report:\n${JSON.stringify(g, null, 1)}\nCheck every row against its evidence as a checker does (BRIEF): value, unit, model, effort, metric, conditions. Do not drive a browser; do not edit the rows. Write ${WORK}/checks/r2-${t.key}.jsonl and ${WORK}/checks/r2-${t.key}.md. Return your result in the schema given.`,
+          { label: `check2:${t.key}`, phase: 'Research 2', cwd: WORK, schema: CHECKED, ...otherThan(t.browser ? R.gather : R.gatherDeep) }),
+      );
+      const merged2 = await one('merge2', () => agent(`${BRIEF}\n\nAdd the round-2 rows (${WORK}/rows/r2-*.jsonl, checked in ${WORK}/checks/r2-*) into ${WORK}/data/ as the first merge did. ${MERGE_RULES} Update rows.jsonl, COVERAGE.md and CONFLICTS.md, and write ${WORK}/data/ROUND2.md: what the new data changed or settled, per council request (${JSON.stringify(requests)}). Return the files, the number of rows now in rows.jsonl, and a short summary.`,
+        { label: 'merge2', phase: 'Research 2', cwd: WORK, schema: MERGED, ...R.merge }));
+      round2 = { tasks: plan2.tasks.map((t) => t.key), done: done2.filter(Boolean).length, merged: merged2 };
+    }
+  }
+}
+
+// ---- Import: one builder in its own worktree of swarm adds this run's rows as new batches.
+phase('Import');
+const B = R.build;
+const COMMITS = (who) => `Commit, naming files (never \`git add -A\`), each message ending with "Co-Authored-By: ${who.coauthor}". Do not merge into main, push or install`;
+const TESTS = 'Run `npm ci` first. `npm test` runs on an isolated core; never `node --test`';
+const imported = await one('import', () => agentDetail(`${BRIEF}\n\nYou add this run's checked rows to swarm's model data. Your working folder is your own git worktree of swarm, on main: read its AGENTS.md first and follow it. ${TESTS}.
+1. Read models/data/MANIFEST.json. Choose a cite code for each new prefix (a row's prefix is its id without the last "-<n>"; this run's prefixes end in ".${STAMP}"): short, lowercase, unique against the manifest's codes, close to the source's own.
+2. \`node src/model-data.mjs import --from ${WORK}/data/rows.jsonl --date ${A.date} --notes ${WORK}/data --cite <prefix>=<code> ...\`. It refuses an id or a prefix that is already there; if it does, say which in notes and stop, without changing anything.
+3. \`npm test\`. The new rows can move the scores of existing picks (models/picks.json against the regenerated models/measures.json). If that is all that fails, copy each moved pick's q, e, s, dominated and rows from models/measures.json into models/picks.json, change nothing else in it (no pick added, dropped or moved), run \`node src/model-guide.mjs --write\` and \`npm test\` again; list each moved pick in scoresMoved as "<kind> <column>: <model> <effort> Q.. E.. S.. was Q.. E.. S..", and say in notes which picks the new scores now fail (under the acceptable Q, or dominated) and leave those as they are.
+4. ${COMMITS(B)}.
+Return your result in the schema given (rowsImported: the rows the import wrote).`,
+  { label: 'import', phase: 'Import', cwd: A.repo, isolation: 'worktree', schema: IMPORTED, ...B.opts }));
+if (!imported?.worktree || !imported.result) {
+  flag(imported?.worktree ? `import: no result; its worktree is ${imported.worktree} (branch ${imported.branch})` : 'import: left no worktree');
+  report(`The rows were gathered and merged in ${WORK}/data/, but the import did not finish${imported?.worktree ? `; its worktree is ${imported.worktree}` : ''}.`);
+  return { branch: imported?.branch ?? null, worktree: imported?.worktree ?? null, rowsAdded: 0, picksChanged: [], questions: [], flagged: flags, merged: merged.summary };
+}
+const { worktree: TREE, branch: BRANCH } = imported;
+const SWARM = `${TREE}/bin/swarm`;
+let picksChanged = [];
+let questions = [];
+let built = null;
+
+if (DEPTH === 'update') {
+  // ---- One proposal, checked by another vendor; only the changes both agree on are applied.
+  phase('Propose');
+  const proposal = await one('propose', () => agent(`${BRIEF}\n\nThis run's rows are imported on branch ${BRANCH}, in the worktree ${TREE} (read only for you). The picks per kind of work are ${TREE}/models/picks.json and the guide's prose ${TREE}/models/guide.md; the rendered guide is between the model-guide markers in ${TREE}/docs/AUTHORING.md, and ${TREE}/docs/DESIGN.md explains the scores (Q, E, S) and the checks a pick must pass. Take every score from \`${SWARM} models --kind <kind> --json\` and every row from \`${SWARM} models --row <id>\`; never type a score by hand.
+Draft the change the new data supports, for the in-scope models (${A.models.map((m) => m.id).join(', ')}): for each kind, whether one of them is now a Best quality, Economical or Fastest pick or a weak cell, and what in the prose no longer holds. Change nothing the new rows do not bear on. Every changed pick cites the rows of its score in its text. Write the whole proposed files to ${WORK}/propose/picks.json and ${WORK}/propose/guide.md, and one entry per change (ids c1, c2, ...) in the schema given, each with its rows and why.`,
+    { label: 'propose', phase: 'Propose', cwd: WORK, schema: PROPOSAL, ...R.propose }));
+  if (proposal?.changes.length) {
+    phase('Verify');
+    const verdicts = await one('verify', () => agent(`${BRIEF}\n\nA proposal changes swarm's model picks: ${WORK}/propose/picks.json and ${WORK}/propose/guide.md against ${TREE}/models/picks.json and ${TREE}/models/guide.md. Its changes:\n${JSON.stringify(proposal.changes, null, 1)}\nCheck every row it cites (\`${SWARM} models --row <id>\`: it exists, its check is ok, it is not superseded, and it says what the change says) and every score against \`${SWARM} models --kind <kind> --json\`. Then argue against each change: is there a cell that is better on the board, does another board disagree, is the evidence one source where the guide asks for more? Agree only with a change the data carries. Do not edit any file. Return one verdict per change id in the schema given.`,
+      { label: 'verify', phase: 'Verify', cwd: WORK, schema: VERDICTS, ...R.verify }));
+    const agreed = proposal.changes.filter((c) => verdicts?.verdicts.find((v) => v.id === c.id)?.agree === true);
+    const disputed = proposal.changes.filter((c) => !agreed.includes(c));
+    questions = disputed.map((c) => `${c.kind} ${c.column}: "${c.was}" -> "${c.now}" (${c.why}); the verifier: ${verdicts?.verdicts.find((v) => v.id === c.id)?.why ?? 'no verdict'}`);
+    if (!verdicts) flag('verify: no verdicts, so no change is applied');
+    if (agreed.length) {
+      phase('Apply');
+      built = await one('apply', () => agent(`${BRIEF}\n\nApply to this worktree's models/picks.json and models/guide.md the changes of ${WORK}/propose/ that the verifier agreed with, and only those:\n${JSON.stringify(agreed, null, 1)}\nLeave out these, which stay as they are now:\n${JSON.stringify(disputed.map((c) => c.id))}\nThen \`node src/model-guide.mjs --write\` and \`npm test\`; fix what the check names in your own edits (a citation, a score, the size cap), never by dropping a row or a check. ${COMMITS(B)}. Return your result in the schema given (applied: the change ids applied).`,
+        { label: 'apply', phase: 'Apply', cwd: TREE, schema: APPLIED, ...B.opts }));
+      picksChanged = built ? agreed.filter((c) => built.applied.includes(c.id)).map((c) => `${c.kind} ${c.column}: ${c.now}`) : [];
+      for (const c of agreed) if (built && !built.applied.includes(c.id)) questions.push(`${c.kind} ${c.column}: agreed but not applied: "${c.now}"`);
+    }
+  }
+}
+
+if (DEPTH === 'council') {
+  // ---- Each member designs the change; the designs are moved under letters before anyone ranks them.
+  phase('Council 2');
+  const c2 = shuffle(R.council, `council-2-${A.date}`).map((m, i) => ({ ...m, letter: LETTERS[i] }));
+  const designs = await parallel(c2.map((m) => () => agent(`${BRIEF}\n\nRound 2 of the council. This run's rows are imported on branch ${BRANCH}, in the worktree ${TREE} (read only for you): \`${SWARM} models --kind <kind>\` shows every board's scores with them. The round-1 analyses are ${WORK}/council1/*.md (read all of them); ${WORK}/data/ROUND2.md says what the second round added, if present.
+Design how swarm's model guide should change with this data: the picks per kind (models/picks.json), the prose (models/guide.md), new boards (models/boards.json), and anything else in swarm the data says should change, put as a question for Fitz when it changes a default. Write ${WORK}/council2/${m.key}/DESIGN.md and, separately, ${WORK}/council2/${m.key}/GUIDE.md: the exact guide text you propose. Every model recommendation cites row ids. Do not name your own model or vendor. Return the two files and a short summary in the schema given.`,
+    { label: `council2:${m.key}`, phase: 'Council 2', cwd: WORK, schema: DONE, ...m.opts })));
+  const blind = await one('blind', () => agent(`Run exactly this one command and return what it prints, in the schema given: \`node ${A.repo}/models/research/prepare.mjs blind --from ${WORK}/council2 --to ${WORK}/blind --keys ${WORK}/keys/council2.json --map ${c2.map((m) => `${m.letter}=${m.key}`).join(',')}\`. Do not read or open any other file.`,
+    { label: 'blind', phase: 'Council 2', cwd: WORK, schema: BLINDED, ...R.clerk }));
+  const present = c2.filter((m, i) => designs[i] && blind?.moved.includes(m.letter)).map((m) => m.letter);
+  log(`council 2: ${present.length} of ${c2.length} designs present`);
+  if (!present.length) {
+    report(`The rows are imported on branch ${BRANCH}; no council design arrived.`);
+    return { branch: BRANCH, worktree: TREE, rowsAdded: imported.result.rowsImported, picksChanged, questions, flagged: flags, designs: 0, failures: failures() };
+  }
+
+  phase('Rank');
+  const rankings = await parallel(c2.map((m) => () => agent(`${BRIEF}\n\nThe council's designs are in ${WORK}/blind/<letter>/ (DESIGN.md and GUIDE.md) for the letters ${present.join(', ')}. Never read ${WORK}/keys/, ${WORK}/council2/ or any run folder, and do not try to find out who wrote which. The data is ${WORK}/data/ and \`${SWARM} models\`. Rank all of them, best first, on: is every recommendation backed by the rows it cites (check a sample of citations with \`${SWARM} models --row <id>\`), how well a lead would pick models with it, how little every lead has to read, and the risk of building it. For each design, its best ideas and its flaws. Return your result in the schema given.`,
+    { label: `rank:${m.key}`, phase: 'Rank', cwd: WORK, schema: RANKING, ...m.opts })));
+  // Each member's vote for its own design is set aside; a missing ranking is reported, not filled in.
+  const points = Object.fromEntries(present.map((l) => [l, 0]));
+  c2.forEach((m, i) => {
+    const others = (rankings[i]?.ranking ?? []).filter((l) => l !== m.letter && l in points);
+    others.forEach((l, place) => { points[l] += others.length - 1 - place; });
+  });
+  const ranked = rankings.filter(Boolean).length;
+  const comments = c2.map((m, i) => rankings[i]?.entries.filter((e) => e.letter !== m.letter && e.letter in points)).filter(Boolean).flat();
+  log(`ranking points from ${ranked} of ${c2.length} rankings, own votes set aside: ${JSON.stringify(points)}`);
+
+  phase('Decide');
+  const plan = await one('decide', () => agent(`${BRIEF}\n\nYou make the final call. The council's designs: ${WORK}/blind/<letter>/ for ${present.join(', ')} (you are not told which model wrote which, and must not try to find out: never read ${WORK}/keys/ or ${WORK}/council2/). ${present.length} of ${c2.length} designs arrived and ${ranked} of ${c2.length} members ranked them, each one's vote for its own set aside. Points: ${JSON.stringify(points)} (higher is better). Their comments:\n${JSON.stringify(comments, null, 1)}\nThe data: this run's rows are imported on branch ${BRANCH} in ${TREE} (\`${SWARM} models --kind <kind>\`, \`--row <id>\`); the round-1 analyses ${WORK}/council1/.
+Choose the design to build on, take what is better from the others, and fix what the comments show is wrong. Write ${WORK}/final/PLAN.md: your decisions, each labelled stated (Fitz's words) or inferred, what you took from which design and why, and the work items. Work items: at most 6, built one after another in that worktree, each exact (files, data, tests, what \`npm test\` must show). The guide changes through models/picks.json and models/guide.md, rendered by \`node src/model-guide.mjs --write\`; every score comes from models/measures.json. A change to a default is a question for Fitz, not an item. Return the plan in the schema given.`,
+    { label: 'decide', phase: 'Decide', cwd: WORK, schema: PLAN, ...R.decide }));
+  if (!plan) {
+    report(`The rows are imported on branch ${BRANCH}; no decision was made.`);
+    return { branch: BRANCH, worktree: TREE, rowsAdded: imported.result.rowsImported, picksChanged, questions, flagged: flags, points, failures: failures() };
+  }
+  questions = plan.questions;
+
+  phase('Apply');
+  built = [];
+  for (const it of plan.items) {
+    built.push(await one(`build:${it.id}`, () => agent(`${BRIEF}\n\nYou implement one work item of the plan ${WORK}/final/PLAN.md: item "${it.id}" (${it.title}); its files: ${it.files.join(', ')}. ${it.brief}\nYour working folder is the worktree ${TREE} (branch ${BRANCH}), where earlier items may already be committed: read its AGENTS.md first and follow it. ${TESTS}. Change only your item's files; \`npm test\` must pass. ${COMMITS(B)}. Return your result in the schema given.`,
+      { label: `build:${it.id}`, phase: 'Apply', cwd: TREE, schema: BUILT, ...B.opts })));
+  }
+  picksChanged = plan.items.filter((it, i) => built[i]).map((it) => it.title);
+}
+
+// ---- Another vendor reviews the branch; one cleanup pass, and no further round.
+phase('Review');
+const review = await one('review', () => agent(`${BRIEF}\n\nReview the branch in this worktree (${BRANCH}): \`git log --oneline main..HEAD\` and \`git diff main...HEAD\`. It imports this research run's rows (${WORK}/data/)${DEPTH === 'update' ? ` and applies the agreed changes of ${WORK}/propose/` : DEPTH === 'council' ? ` and builds ${WORK}/final/PLAN.md` : ''}. Find the real problems: rows that differ from ${WORK}/data/rows.jsonl; guide text that misstates the data (check its row citations with \`${SWARM} models --row <id>\`); a score typed by hand; missing tests; the repository's AGENTS.md rules broken. ${TESTS}. Do not change any file. Return your findings in the schema given, each with its severity (P1 worst) and the fix you suggest.`,
+  { label: 'review', phase: 'Review', cwd: TREE, schema: REVIEW, ...R.review }));
+
+phase('Cleanup');
+let cleanup = null;
+if (review?.findings.length) {
+  cleanup = await one('cleanup', () => agent(`${BRIEF}\n\nA reviewer checked this branch (${BRANCH}). Its findings:\n${JSON.stringify(review.findings, null, 1)}\nDeal with them in one pass: fix each one you agree with; for one you do not, say why. There is no further review round after you, so leave the branch finished: ${TESTS}, and it must pass. ${COMMITS(R.cleanup)}. Return your result in the schema given.`,
+    { label: 'cleanup', phase: 'Cleanup', cwd: TREE, schema: CLEANED, ...R.cleanup.opts }));
+  for (const o of cleanup?.outcomes ?? []) if (o.outcome === 'not fixed') questions.push(`review finding not fixed: ${o.finding} (${o.why})`);
+}
+for (const f of failures()) if (!flags.some((line) => line.startsWith(`${f.label}: `))) flag(`${f.label}: ${f.reason}`);
+
+const rowsAdded = imported.result.rowsImported;
+report([
+  `Model research (${DEPTH}) for ${A.models.map((m) => m.id).join(', ')}: ${rowsAdded} rows imported on branch ${BRANCH} (${TREE}).`,
+  picksChanged.length ? `Changed: ${picksChanged.join('; ')}.` : 'No pick changed.',
+  imported.result.scoresMoved.length ? `Scores the new rows moved: ${imported.result.scoresMoved.join('; ')}.` : '',
+  questions.length ? `For Fitz: ${questions.join(' | ')}` : '',
+  flags.length ? `Flagged: ${flags.join(' | ')}` : '',
+  'Nothing is merged; the branch waits for Fitz.',
+].filter(Boolean).join('\n'));
+
+return {
+  branch: BRANCH,
+  worktree: TREE,
+  rowsAdded,
+  picksChanged,
+  questions,
+  flagged: flags,
+  sources: sources.filter(Boolean).map((s) => ({ key: s.key, rows: s.gathered.rows, gaps: s.gathered.gaps, checked: s.checked })),
+  merged: merged.summary,
+  imported: imported.result,
+  council1: c1.map((m, i) => ({ letter: m.letter, headline: analyses[i]?.headline ?? null })),
+  round2,
+  built,
+  review,
+  cleanup,
+};
