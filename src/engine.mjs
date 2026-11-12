@@ -68,6 +68,11 @@ const LOG_CUT = 500;
 const REPORT_LIMIT = 4000;
 const phases = (run.phases ?? []).map((p, index) => ({ index, title: p.title, detail: p.detail ?? '', state: 'pending' }));
 let currentPhase = null;
+// When each phase was last opened and when the script last called phase(), in one count, so it can tell a phase the
+// script has moved past (D92).
+let phaseCount = 0;
+let phaseCalled = 0;
+const openedAt = new Map();
 const logs = [];
 let status = 'running';
 let endedAt = null;
@@ -101,10 +106,26 @@ function startPhase(title) {
   }
   if (phase.state !== 'running') {
     phase.state = 'running';
+    openedAt.set(title, ++phaseCount);
     addEvent({ type: 'phase', index: phase.index, title });
   }
   markState();
   return phase;
+}
+
+// A phase opened only by its agents' phase option (the script never calls phase() with it) is done once the script
+// has called phase() since it opened and every one of its own agents has settled (D92). Before, only the phase the
+// script last named was closed, so one like it showed running until the run ended (run wf_e8d0aa698c52's "Check").
+// Its agents are the script's, as the panel counts them: a helper is its asker's (D51). One with agents still at work
+// stays running until they settle; in a script that never calls phase() nothing is closed before the end, so a phase
+// whose agents come in turns does not flicker.
+const SETTLED = new Set(['returned', 'done', 'cached', 'skipped', 'failed', 'stopped']);
+function closeMovedPast() {
+  const rows = fleet.recs.map((r) => r.row).filter((row) => row.parent === undefined);
+  for (const p of phases) {
+    if (p.state !== 'running' || p.title === currentPhase || !(phaseCalled > (openedAt.get(p.title) ?? 0))) continue;
+    if (rows.every((row) => row.phase !== p.title || SETTLED.has(row.state))) p.state = 'done';
+  }
 }
 
 const closePhases = () => {
@@ -182,6 +203,7 @@ const fleet = new Fleet({
       if (stateChanged) {
         const { index, label, state: word, terminal, attempt, blockedKind, phase } = rec.row;
         addEvent({ type: 'agent', index, label, state: word, terminal, attempt, blockedKind, phase });
+        closeMovedPast();
       }
       markState();
     },
@@ -365,7 +387,9 @@ const host = {
       if (previous && previous.title !== title) previous.state = 'done';
     }
     currentPhase = title;
+    phaseCalled = ++phaseCount;
     startPhase(title);
+    closeMovedPast();
   },
   log,
   setTimeout(fn, ms) {
