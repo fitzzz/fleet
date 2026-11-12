@@ -184,4 +184,7 @@ test('muse limit words: each of its binary\'s is a limit or a login, in a failed
   // Seen live (D73): an unknown model and no network are API errors.
   assert.match(failed('model `muse-bogus-1.0` does not exist or you lack access [request_id=85072bdd]').apiError, /does not exist/);
   assert.match(failed('network connection could not be opened within 15 seconds (after 4 provider attempts)').apiError, /network/);
+  // Only the first says the model does not exist (D88).
+  assert.equal(failed('model `muse-bogus-1.0` does not exist or you lack access [request_id=85072bdd]').apiErrorKind, 'model_not_found');
+  assert.equal(failed('network connection could not be opened within 15 seconds (after 4 provider attempts)').apiErrorKind, null);
 });

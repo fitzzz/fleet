@@ -385,7 +385,8 @@ export class TranscriptWatch {
   // included, plus its output. So about the conversation's size, not what it has spent. Null until a response.
   contextTokens = null;
   apiError = null;
-  // The vendor's own kind for that error, where it gives one (Codex's codex_error_info: model_not_found, D77).
+  // The vendor's own kind for that error, where it gives one: Codex's codex_error_info (model_not_found, D77), Claude
+  // Code's row error, and model_not_found for muse's words for a model that does not exist (D88).
   apiErrorKind = null;
   // A reply from the model since this watch began, so since this terminal's start: an API error after one is not one
   // in a row with the errors before it (D77).
@@ -509,10 +510,16 @@ export class TranscriptWatch {
         const resetAt = parseResetText(text) ?? (this.pool && kind === 'limit' ? parseRetryText(text) ?? this.#retryReset : null);
         // The limit's own name: "your weekly limit", "your Fable limit" (all seen in real rows).
         if (kind) this.signal = { kind, reason: text, resetAt, limitName: /\byour\s+(.+?)\s+limit\b/i.exec(text)?.[1] ?? null };
-        else this.apiError = text;
+        else {
+          this.apiError = text;
+          // "There's an issue with the selected model (…). It may not exist or you may not have access to it." is error
+          // model_not_found (Claude Code 2.1.322's binary; not seen live).
+          this.apiErrorKind = typeof row.error === 'string' ? row.error : null;
+        }
         return;
       }
       this.apiError = null;
+      this.apiErrorKind = null;
       this.replied = true;
       if (message?.model && !message.model.startsWith('<')) this.model = message.model;
       // Every content block of one API message has its own row, each with that message's usage.
@@ -577,6 +584,7 @@ export class TranscriptWatch {
       this.#agyCalls = [];
     } else if (row.type === 'PLANNER_RESPONSE') {
       this.apiError = null;
+      this.apiErrorKind = null;
       this.replied = true;
       // A reply after busy servers: agy got through by itself.
       if (this.signal?.kind === 'busy') this.signal = null;
@@ -609,7 +617,10 @@ export class TranscriptWatch {
       // "Our servers are experiencing high traffic right now, please try again in a minute." (agy 1.5.5's binary): the
       // agent waits a minute and carries on, as Fitz decided (D76).
       else if (/experiencing high traffic|try again in a minute/i.test(reason)) this.signal = { kind: 'busy', reason, resetAt: null };
-      else this.apiError = reason;
+      else {
+        this.apiError = reason;
+        this.apiErrorKind = null;
+      }
     }
   }
 
@@ -627,6 +638,7 @@ export class TranscriptWatch {
       if (event.kind === 'started') this.tools.clear();
       else if (event.kind === 'model_completed') {
         this.apiError = null;
+        this.apiErrorKind = null;
         this.replied = true;
         if (typeof event.model === 'string') this.model = event.model;
         const { input_tokens: input = 0, output_tokens: output } = event.usage ?? {};
@@ -641,7 +653,11 @@ export class TranscriptWatch {
         // usage to reset at ...", and "authentication failed" for a login it no longer takes.
         if (/usage limit|quota|rate.?limit|payment|wait for usage to reset/i.test(reason)) this.signal = { kind: 'limit', reason, resetAt: parseResetText(reason) };
         else if (/credential|not (signed|logged) in|sign in|log in|unauthori[sz]ed|\b401\b|authentication failed/i.test(reason)) this.signal = { kind: 'login', reason, resetAt: null };
-        else this.apiError = reason;
+        else {
+          this.apiError = reason;
+          // "model `muse-bogus-1.0` does not exist or you lack access" (seen live, run wf_3239f9887ec3; D88).
+          this.apiErrorKind = /\bmodel `[^`]*` does not exist\b/.test(reason) ? 'model_not_found' : null;
+        }
       }
     } else if (record.payload_type === 'runtime.session' && payload.kind === 'task') {
       if (['completed', 'failed', 'cancelled'].includes(event.kind) && event.task_id) this.#taskEnded(event.task_id);

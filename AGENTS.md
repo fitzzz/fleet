@@ -37,7 +37,7 @@ The goal is always as much feature parity between the four runners as each vendo
 | Usage limit | ✅ moves account, or waits for the pool's reset | ✅ same | ⚠️ waits for its reset (`agy /usage`); a real limit not seen yet | ⚠️ waits for its reset (`muse usage`); a real limit not seen yet |
 | Login failure | ✅ moves to another account | ✅ moves to another account | ⚠️ waits at its sign-in screen and the lead is told; the 1 s sign-in shown at every start is not told (D81) | ⚠️ waits at its sign-in screen and the lead is told |
 | API errors are continued, not failed (D77) | ✅ fake-agent tests only | ✅ fake-agent tests, from a live failure | ✅ and busy servers wait 60 s (D76) | ✅ fake-agent tests only |
-| A mistyped model | ⚠️ costs 5 continues, then fails | ✅ on the pool, fails at the 2nd error while the pool is live; elsewhere 5 continues | ⚠️ agy runs its default model instead; flagged | ⚠️ costs 5 continues, then fails |
+| A mistyped model | ✅ off the pool, fails at once (D88; fake-agent tests, from its binary's words); on the pool, at the 2nd error while the pool is live | ✅ same (D88; fake-agent tests; on the pool from a live failure) | ⚠️ agy runs its default model instead; flagged | ✅ fails at once (D88; its words seen live) |
 | Helpers (Claude Sonnet lookups) | ✅ | ✅ | ✅ (wf_fa62fdab8c9b) | ✅ (wf_fa62fdab8c9b) |
 | **As a lead:** the lead's model detected | ✅ | ✅ | ✅ from its open log | ✅ from its open session |
 | Lead step-down (agents get a cheaper model) | ✅ Fable to Opus | ✅ Astra to Sol | ✅ same family at medium; a lead on agy's Claude or GPT models (never run by swarm) gets the default | ✅ wonder-full to wonder |

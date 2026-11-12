@@ -66,3 +66,46 @@ test('continue: a reply between errors starts the count again, so an agent that 
   const counts = state.logs.filter((l) => l.message.startsWith('[r] API error:')).map((l) => /continue (\d) of 5/.exec(l.message)[1]);
   assert.deepEqual(counts, ['1', '2', '3', '4', '1', '2', '3', '4']);
 });
+
+// D88 (decided by Fitz): off the pool, an error the vendor says is a model that does not exist fails the agent at
+// once; an error that says anything else is still continued. Claude Code's words are its binary's (2.1.322), muse's
+// were seen live (run wf_3239f9887ec3), and Codex's kind is the one seen through the pool (wf_c27ca1d429f4); the
+// Codex message here is made up.
+const CLAUDE_TYPO = 'There\'s an issue with the selected model (claude-opux-5-5). It may not exist or you may not have access to it. Run /model to pick a different model.';
+const CODEX_TYPO = 'The model `gpt-6.1-terrra` does not exist or you do not have access to it.';
+const MUSE_TYPO = 'model `muse-bogus-1.0` does not exist or you lack access [request_id=871645b2]';
+const MUSE_NETWORK = 'network connection could not be opened within 15 seconds (after 4 provider attempts)';
+const NOT_CONTINUED = '(the model does not exist, so the agent is not continued)';
+
+test('continue: off the pool, a model the vendor says does not exist fails at once, Claude, Codex and muse alike, flagged (D88)', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const after = returns('should not run');
+  const claude = { fresh: [...start, { apiError: 'model_not_found', text: CLAUDE_TYPO }, { status: 'done' }], resume: after };
+  const codex = { fresh: [...start, { turnError: CODEX_TYPO, info: 'model_not_found' }, { status: 'error', msg: CODEX_TYPO }], resume: after };
+  const muse = { fresh: [...start, { apiError: 'failed', text: MUSE_TYPO }, { status: 'done' }], resume: after };
+  const launched = await launch(p, `${META()}return await parallel([
+  () => agent(${lit(promptFor(claude))}, { profile: 'cl', label: 'cl', stallMs: 10000 }),
+  () => agent(${lit(promptFor(codex))}, { profile: 'cx', label: 'cx', stallMs: 10000 }),
+  () => agent(${lit(promptFor(muse))}, { profile: 'mu', label: 'mu', stallMs: 10000 }),
+]);`);
+  const { result, state } = await finished(launched);
+  assert.deepEqual(result.value, [null, null, null]);
+  for (const [label, text] of [['cl', CLAUDE_TYPO], ['cx', CODEX_TYPO], ['mu', MUSE_TYPO]]) {
+    const row = state.agents.find((a) => a.label === label);
+    assert.equal(row.state, 'failed', label);
+    assert.equal(row.error, `${text} ${NOT_CONTINUED}`, label);
+    assert.ok(state.logs.some((l) => l.message === `${label}: flagged: gave up: ${text} ${NOT_CONTINUED}`), JSON.stringify(state.logs));
+    assert.ok(!state.logs.some((l) => l.message.startsWith(`[${label}] API error:`)), JSON.stringify(state.logs));
+  }
+  const starts = readLines(join(p.dir, 'argv.jsonl')).filter((s) => !s.argv.includes('mcp') && !s.argv.includes('-p'));
+  for (const as of ['claude', 'codex', 'muse']) assert.equal(starts.filter((s) => s.as === as).length, 1, as);
+});
+
+test('continue: off the pool, an error that does not say the model does not exist is still continued (D88)', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const muse = { fresh: [...start, { apiError: 'failed', text: MUSE_NETWORK }, { status: 'done' }], resume: returns('carried on') };
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(muse))}, { profile: 'mu', label: 'net', stallMs: 10000 });`);
+  const { result, state } = await finished(launched);
+  assert.equal(result.value, 'carried on');
+  assert.ok(state.logs.some((l) => l.message === `[net] API error: ${MUSE_NETWORK}. Waiting 0s, then continuing (continue 1 of 5 in a row)`), JSON.stringify(state.logs));
+});

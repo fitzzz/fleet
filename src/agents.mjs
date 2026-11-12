@@ -1938,7 +1938,8 @@ export class Fleet {
   // the retry_after_seconds it gives (a proxy restarting, D77), at most ten minutes; otherwise errorWaitMs (30 s). A
   // reply since its last continue starts the count again; the sixth in a row without one fails the agent with the
   // vendor's words, as does the twenty-first in all. A model the pool does not know, said twice in a row while its status was live both times, fails at
-  // the second: a proxy restarting is not live, and a typo would not clear.
+  // the second: a proxy restarting is not live, and a typo would not clear. Off the pool, a model the vendor says does
+  // not exist fails at once, as nothing there restarts under it (D88, decided by Fitz); any other error is continued.
   #carryOn(rec, { kind, reason }) {
     if (rec.closing || this.stopping) return;
     const busy = kind === 'busy';
@@ -1949,11 +1950,12 @@ export class Fleet {
       if (rec.watch?.replied) rec.continues = 0;
       rec.continues++;
       rec.continuesInAll++;
-      const missing = !busy && rec.watch?.apiErrorKind === 'model_not_found' && this.#pooled(rec);
+      const missing = !busy && rec.watch?.apiErrorKind === 'model_not_found';
       const giveUp = async (why) => {
         this.hooks.log(`${rec.row.label}: flagged: gave up: ${why}`);
         await this.#endFailed(rec, why);
       };
+      if (missing && !this.#pooled(rec)) return giveUp(`${reason} (the model does not exist, so the agent is not continued)`);
       if (rec.continues > CONTINUES) return giveUp(`${reason} (still failing after ${CONTINUES} continues in a row)`);
       if (rec.continuesInAll > CONTINUES_IN_ALL) return giveUp(`${reason} (still failing after ${CONTINUES_IN_ALL} continues)`);
       let ms = busy ? this.config.recovery.busyWaitMs : this.config.recovery.errorWaitMs;
