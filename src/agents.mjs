@@ -246,7 +246,9 @@ export const EFFORTS = {
 const ACCOUNT_VENDORS = ['claude', 'codex'];
 // Our word for each tier, and Codex's. Which of them a model offers depends on the account's plan.
 const TIERS = { standard: 'default', fast: 'priority', ultrafast: 'ultrafast' };
-const CLAUDE_ALIASES = ['opus', 'sonnet', 'haiku'];
+// Claude Code's aliases for its latest models (its --help: "an alias for the latest model (e.g. 'fable', 'opus', or
+// 'sonnet')"), so a model of these alone is Claude's.
+const CLAUDE_ALIASES = ['fable', 'opus', 'sonnet', 'haiku'];
 const SANDBOXES = ['read-only', 'workspace-write', 'danger-full-access'];
 const PERMISSIONS = ['default', 'bypass'];
 const KNOWN_OPTS = ['label', 'phase', 'schema', 'isolation', 'profile', 'runner', 'model', 'effort', 'tier', 'sandbox', 'cwd', 'stallMs', 'toolStallMs', 'permissions', 'readOnly', 'accounts', 'helpers'];

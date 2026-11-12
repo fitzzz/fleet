@@ -157,6 +157,9 @@ test('unnamed agents: the lead default, else Opus, or Sol for codex, all at medi
   assert.deepEqual(pick({ runner: 'claude' }, astra), { runner: 'claude', model: 'claude-opus-5-5', effort: 'medium', tier: undefined });
   assert.deepEqual(pick({ runner: 'codex' }, terra), { runner: 'codex', model: 'gpt-6.1-terra', effort: 'medium', tier: undefined });
   assert.deepEqual(pick({ model: 'haiku' }, fable), { runner: 'claude', model: 'haiku', effort: 'medium', tier: undefined });
+  // 'fable' is a Claude Code alias too: it picks a claude runner under a Codex lead, and no other runner takes it.
+  assert.deepEqual(pick({ model: 'fable' }, astra), { runner: 'claude', model: 'fable', effort: 'medium', tier: undefined });
+  assert.throws(() => pick({ runner: 'codex', model: 'fable' }), /model alias "fable" only works with a claude runner, not "codex"/);
   // A defaultProfile left in a config.json changes nothing, with or without a lead.
   const leftover = { ...config, defaultProfile: 'sol' };
   assert.deepEqual(pick({}, leftover), { runner: 'claude', model: 'claude-opus-5-5', effort: 'medium', tier: undefined });
