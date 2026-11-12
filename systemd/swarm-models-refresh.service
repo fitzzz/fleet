@@ -4,5 +4,7 @@ Description=swarm: refresh the model catalog from the four CLIs (D89)
 
 [Service]
 Type=oneshot
-# mise exec puts node and the claude, codex, agy and muse programs on PATH, as the login shell has them.
-ExecStart=/usr/bin/mise exec -- @SWARM@/bin/swarm-models-refresh
+# A login shell, so each CLI is the one swarm's agents run: there `codex` and `claude` are Bahamut's launchers, which
+# answer for the pool. Measured on 2026-11-12: under systemd's own PATH, Codex's plain program on its own login listed
+# other models (no ultrafast tier, a gpt-reserve, no gpt-5.5), and the catalog's tests stopped the commit (D89).
+ExecStart=/usr/bin/bash -lc 'exec "@SWARM@/bin/swarm-models-refresh"'

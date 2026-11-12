@@ -21,7 +21,7 @@ const defaults = () => ({
   logFile: join(stateHome(), 'swarm', 'models-refresh.log'),
   discover: () => discoverAll(),
   // The catalog's own tests; any other swarm test is the lead's to run.
-  test: (cwd) => spawnSync('npm', ['test', '--', 'models'], { cwd, encoding: 'utf8' }),
+  test: (cwd) => spawnSync('npm', ['test', '--', 'test/models.test.mjs'], { cwd, encoding: 'utf8' }),
   push: true,
   // Where the news of new models goes: ntfy, as for a run's pushes (D46).
   ntfy: () => ntfyUrl(loadConfig()),
