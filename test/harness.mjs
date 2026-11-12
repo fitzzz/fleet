@@ -80,7 +80,7 @@ export function project({ config = {}, runnerArgs = [], vendors = false, recover
       ...standIns,
       ...config.runners,
     },
-    recovery: { throttleSleepMs: 100, busyWaitMs: 100, errorWaitMs: 100, errorGraceMs: 200, limitMarginMs: 50, helperStartMs: 50, ...recovery },
+    recovery: { throttleSleepMs: 100, busyWaitMs: 100, errorWaitMs: 100, authSettleMs: 100, errorGraceMs: 200, limitMarginMs: 50, helperStartMs: 50, ...recovery },
     transcripts: { claudeProjects: join(dir, '.claude', 'projects'), codexHome: join(dir, '.codex'), agyHome: join(dir, '.gemini', 'antigravity-cli'), museHome: join(dir, '.local', 'share', 'muse') },
   };
   writeFileSync(join(cfg, 'swarm', 'config.json'), JSON.stringify(full));

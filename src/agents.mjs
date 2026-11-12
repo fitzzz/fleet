@@ -259,7 +259,7 @@ const BUILTIN_CONFIG = {
   // permissionWaitMs: how long a permission prompt waits for the lead's swarm approve or deny before swarm refuses it (D56).
   // backgroundGraceMs: once the background commands an idle agent waits on have all ended, how long Claude Code has to
   // start its own new turn before swarm takes the turn end as one without a return (D59).
-  recovery: { throttleSleepMs: 45000, busyWaitMs: 60000, errorWaitMs: 30000, errorGraceMs: 30000, limitMarginMs: 30000, listLimitMs: CONTROL_LIMIT_MS, listMemoMs: 30000, helperStartMs: 500, helperWaitMs: 30000, rolloutFlagMs: 120000, summaryWaitMs: 600000, permissionWaitMs: 300000, backgroundGraceMs: 10000 },
+  recovery: { throttleSleepMs: 45000, busyWaitMs: 60000, errorWaitMs: 30000, authSettleMs: 5000, errorGraceMs: 30000, limitMarginMs: 30000, listLimitMs: CONTROL_LIMIT_MS, listMemoMs: 30000, helperStartMs: 500, helperWaitMs: 30000, rolloutFlagMs: 120000, summaryWaitMs: 600000, permissionWaitMs: 300000, backgroundGraceMs: 10000 },
   // How many agent() calls, and how many helpers, one run may start. Tests shrink these; nothing else should need to.
   limits: { calls: MAX_CALLS, helpers: MAX_HELPERS },
   transcripts: {},
@@ -2593,6 +2593,12 @@ Look at it: hc read ${terminal}. Answer it: hc send --force ${terminal} "<answer
     const same = () => !rec.closing && !this.stopping && rec.terminal === terminal && rec.attempt === attempt;
     const still = () => same() && rec.row.state === 'blocked';
     let prompt = null;
+    // agy says "Sign in required" for about a second while its login loads at every start (measured, run
+    // wf_9fabcc6b784a): a sign-in is told only once it has lasted, as a real one does (D81).
+    if (status?.kind === 'auth') {
+      await sleep(this.config.recovery.authSettleMs);
+      if (!still()) return;
+    }
     if (status?.kind === 'permission' && ['claude', 'codex', 'agy', 'muse'].includes(vendor)) {
       // muse shows its prompt as "keys active in a moment" first, which is not answered (measured: about a second).
       for (let i = 0, tries = vendor === 'muse' ? 15 : 5; i < tries && !prompt && still(); i++) {

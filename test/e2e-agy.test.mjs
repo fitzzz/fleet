@@ -148,6 +148,23 @@ test('agy: servers busy six times in a row fail the agent with their words; the 
   assert.equal(starts(p).length, 6);
 });
 
+// D81: agy says "Sign in required" for about a second at every start while its login loads (run wf_9fabcc6b784a); a
+// sign-in is told only once it has lasted.
+test('agy: a sign-in shown for a moment at the start tells the lead nothing, one that lasts does', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const blip = [{ status: 'idle' }, { status: 'blocked', kind: 'auth', msg: 'Sign in required' }, { status: 'working' }, { return: 'went on' }, { status: 'done' }];
+  const lasts = [{ status: 'idle' }, { status: 'blocked', kind: 'auth', msg: 'Sign in required' }, { sleep: 1500 }, { status: 'working' }, { return: 'signed in' }, { status: 'done' }];
+  const launched = await launch(p, `${META()}return await parallel([
+  () => agent(${lit(promptFor(blip))}, { profile: 'ag', label: 'blip' }),
+  () => agent(${lit(promptFor(lasts))}, { profile: 'ag', label: 'lasts' }),
+]);`);
+  const { result } = await finished(launched);
+  assert.deepEqual(result.value, ['went on', 'signed in']);
+  const told = existsSync(join(launched.runDir, 'attention.txt')) ? readFileSync(join(launched.runDir, 'attention.txt'), 'utf8') : '';
+  assert.match(told, /agent="lasts"[\s\S]*\(auth: Sign in required\)/);
+  assert.doesNotMatch(told, /agent="blip"/);
+});
+
 test('agy: accounts are refused at the call, since agy runs on its own login', TIMEOUT, async () => {
   const p = project({ vendors: true });
   const launched = await launch(p, `${META()}return await agent('x', { profile: 'ag', accounts: ['a1'] });`);
