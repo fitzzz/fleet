@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { after, test } from 'node:test';
 import * as accounts from '../src/accounts.mjs';
-import { AccountPool, PlanError, USAGE_FRESH_MS, accountArgv, neutralText, accountEnv, checkPlan, defaultPlan, parsePlanFlags, poolReset, readCatalog, readPoolStatus, staleUsage, writerLockHeld } from '../src/accounts.mjs';
+import { AccountPool, PlanError, USAGE_FRESH_MS, accountArgv, launcherListFailure, neutralText, accountEnv, checkPlan, defaultPlan, parsePlanFlags, poolReset, readCatalog, readPoolStatus, staleUsage, writerLockHeld } from '../src/accounts.mjs';
 import { CODEX_AGENT_INSTRUCTIONS, ConfigError, buildHcRunArgv, launchExcerpt, buildRunnerArgv, claudeFolderServers, codexPermissionsChosen, codexWorktreeGrant, compileSchema, framePrompt, harvestResults, loadConfig, nameWithSuffix, resolveProfile, runnerProvider, outerClaudeMd, shellWord, swarmCommand, terminalName } from '../src/agents.mjs';
 import { hc, followEvents } from '../src/hc.mjs';
 import { Journal, fold, readRows } from '../src/journal.mjs';
@@ -1603,10 +1603,51 @@ test('pick on named accounts: only the account it would start must be able to; a
   await assert.rejects(gone.pick('claude', 'm', new Set()), /claude:a cannot start \(it is no longer listed\)/);
 });
 
-test('neutralText: the launcher\'s name and path become "the account launcher"', () => {
-  assert.equal(neutralText('agent-accounts: account paused'), 'the account launcher: account paused');
+test('neutralText: the launcher\'s name and path, in any spelling, become "the account launcher"', () => {
+  // The rest of the word goes with it, so a path's tail does, and so does a colon right after the name.
+  assert.equal(neutralText('agent-accounts: account paused'), 'the account launcher account paused');
   assert.equal(neutralText('/home/u/bin/agent-accounts list --json failed: x'), 'the account launcher list --json failed: x');
+  // The launcher's own error text (its cli.py) and a traceback's module path.
+  assert.equal(neutralText('claude: native executable resolves to an Agent Accounts launcher'), 'claude: native executable resolves to an the account launcher launcher');
+  assert.equal(neutralText('File "/usr/lib/agent_accounts/cli.py", line 594'), 'File the account launcher line 594');
+  assert.equal(neutralText('AGENT-ACCOUNTS failed'), 'the account launcher failed');
+  for (const text of ['Agent Accounts launcher', 'x/agent_accounts/cli.py', 'Agent-Accounts']) assert.doesNotMatch(neutralText(text), /agent[-_ ]accounts/i);
   assert.equal(neutralText('nothing to change'), 'nothing to change');
+  assert.equal(launcherListFailure('/x/bin/agent-accounts list --json failed: agent-accounts: locked', '/x/bin/agent-accounts'), 'the account launcher\'s list could not be read: failed: the account launcher locked');
+});
+
+// D119 (round 3): a rejected login plays no part in which account the rule picks; it refuses only the account picked.
+test('pick on named accounts: a rejected login refuses only the account the rule picks', async () => {
+  const at = (ms) => new Date(ms).toISOString();
+  const over = { usage: { windows: [{ kind: 'weekly', label: '7d', used_percent: 99, resets_at: at(Date.now() + 3600000) }] } };
+  const three = [catalogAccount('claude:a'), catalogAccount('claude:b'), catalogAccount('claude:c')];
+  // Terra's case: an agent left A and B at their limits; another agent's login was rejected on A. C is free: C starts.
+  const { pool } = poolOver(three, { claude: ['claude:a', 'claude:b', 'claude:c'] }, 10, { strict: true });
+  pool.exhaust('claude:a', Date.now() + 3600000);
+  pool.exhaust('claude:b', Date.now() + 7200000);
+  pool.exhaust('claude:a', null, true);
+  assert.equal(await pool.pick('claude', 'm', new Set(['claude:a', 'claude:b'])), 'claude:c');
+  // The same with no free account: none to pick, and the wait is for A's own usage reset, as before.
+  const { pool: two } = poolOver(three.slice(0, 2), { claude: ['claude:a', 'claude:b'] }, 10, { strict: true });
+  const resetA = Date.now() + 3600000;
+  two.exhaust('claude:a', resetA);
+  two.exhaust('claude:b', resetA + 3600000);
+  two.exhaust('claude:a', null, true);
+  assert.equal(await two.pick('claude', 'm', new Set()), null);
+  assert.equal(two.waitFor('claude').until, resetA + 10);
+  // Fable's (a): A at its usage limit and rejected, B free: B starts, A's rejection playing no part.
+  const { pool: a } = poolOver(three.slice(0, 2), { claude: ['claude:a', 'claude:b'] }, 10, { strict: true });
+  a.exhaust('claude:a', Date.now() + 3600000);
+  a.exhaust('claude:a', null, true);
+  assert.equal(await a.pick('claude', 'm', new Set()), 'claude:b');
+  // Fable's (b): A rejected and over the line, B under it: the rule picks B, so B starts.
+  const { pool: b } = poolOver([catalogAccount('claude:a', over), catalogAccount('claude:b')], { claude: ['claude:a', 'claude:b'] }, 10, { strict: true });
+  b.exhaust('claude:a', null, true);
+  assert.equal(await b.pick('claude', 'm', new Set()), 'claude:b');
+  // And when the rule does pick a rejected account, it is refused.
+  const { pool: first } = poolOver(three.slice(0, 2), { claude: ['claude:a', 'claude:b'] }, 10, { strict: true });
+  first.exhaust('claude:a', null, true);
+  await assert.rejects(first.pick('claude', 'm', new Set()), /claude:a cannot start \(its login was rejected\)/);
 });
 
 // D119, after agent-accounts' refresh timers went off (Bahamut 2e21e16): its stale flag says nothing of age, so a reading

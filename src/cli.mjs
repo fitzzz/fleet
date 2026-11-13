@@ -4,7 +4,7 @@ import { accessSync, appendFileSync, constants, copyFileSync, existsSync, mkdirS
 import { cpus } from 'node:os';
 import { basename, delimiter, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { PROVIDERS, PlanError, checkPlan, defaultPlan, neutralText, parsePlanFlags, qualifyPlan, readCatalog } from './accounts.mjs';
+import { PROVIDERS, PlanError, checkPlan, defaultPlan, launcherListFailure, parsePlanFlags, qualifyPlan, readCatalog } from './accounts.mjs';
 import { AGY_REFUSED, ConfigError, EFFORTS, SWARM_BIN, MAX_INVALID, swarmCommand, PKG_ROOT, compileSchema, configPath, helperId, loadConfig, nameWithSuffix, shellWord, terminalName } from './agents.mjs';
 import { CONTROL_LIMIT_MS, HcError, coreAnswers, hc, hcJson, socketForbidden } from './hc.mjs';
 import { ScriptError, checkScript, scanAgentModels } from './meta.mjs';
@@ -194,11 +194,16 @@ async function checkedAccounts(given, known, config, { strict = false } = {}) {
   let why = null;
   try {
     agentAccountsPath = findProgram('agent-accounts', process.env.SWARM_AGENT_ACCOUNTS || known);
+    // A program named outright that is not there is as missing as one not on PATH (D119).
+    if (strict && !existsSync(agentAccountsPath)) {
+      agentAccountsPath = null;
+      fail('the account launcher was not found');
+    }
     list = await readCatalog(agentAccountsPath, { limitMs: config.recovery.listLimitMs });
   } catch (e) {
     // A run on named accounts says what failed without the launcher's name or path (D93, D119).
     if (strict && !agentAccountsPath) throw new e.constructor('the account launcher was not found');
-    if (strict) throw new e.constructor(`the account launcher's list could not be read: ${neutralText(e.message.split(agentAccountsPath).join('the account launcher').replace(/^the account launcher list --json /, ''))}`);
+    if (strict) throw new e.constructor(launcherListFailure(e.message, agentAccountsPath));
     if (Object.keys(named).length || !(e instanceof PlanError || e instanceof UsageError)) throw e;
     why = e.message;
   }

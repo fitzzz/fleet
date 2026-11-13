@@ -17,6 +17,8 @@ case "$1" in
     provider=$2
     account=$4
     if [ "$3" != --account ] || [ "$5" != -- ]; then echo "usage: run PROVIDER --account ID -- ARGV"; exit 2; fi
+    # Every account asked for, MCP listings and refused ones included.
+    echo "$account" >> "$dir/asked.log"
     shift 5
     if [ "$AGENT_ACCOUNTS_ID" != "$account" ] || [ "$AGENT_ACCOUNTS_REQUIRED" != 1 ]; then
       echo "refused: the account id and AGENT_ACCOUNTS_REQUIRED must be set"; exit 78

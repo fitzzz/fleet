@@ -242,6 +242,39 @@ test('the attempt is journaled before hc run, so a result delivered before it an
   assert.deepEqual(rows.filter((r) => r.type === 'result').map((r) => [r.attempt, r.value]), [[1, 'before hc run answered']]);
 });
 
+// D119 (round 3): on a named account the starting row, journaled before hc run, names the account, so a result delivered
+// before hc run answered is harvested with it; a resume whose list no longer holds that account starts it again.
+test('named accounts: the starting row names the account before hc run, and a harvested result on it runs again when the list changes', async () => {
+  const gate = join(mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'gate-')), 'go');
+  const named = (id) => ({ planned: () => [id], pick: async () => id, canStart: () => true, stop() {} });
+  const { dir, fleet, calls, returned, write } = harness({}, { pool: named('claude:a'), config: claudeRunner(tmpdir()) });
+  Object.assign(fleet.run, { accountSource: 'named', accounts: { claude: ['claude:a'] }, agentAccountsPath: '/nowhere/launcher' });
+  write({ ...BASE, run: [{ out: { address: 't1' }, waitFile: gate }] });
+  const value = fleet.call('p', {}, false);
+  await until(() => calls('run').length === 1, 'hc run');
+  returned('before hc run answered');
+  // The engine dies here: this journal has a starting row with the account and no started row.
+  const rows = readRows(join(dir, 'journal.jsonl'));
+  // Opened before any check, so a failing one does not leave hc run waiting.
+  writeFileSync(gate, 'go');
+  assert.deepEqual(rows.map((r) => [r.type, r.account]), [['starting', 'claude:a']]);
+  fleet.onSnapshot([snapshotRow({ turn: 1, status: { state: 'done' } })]);
+  await value;
+  harvestResults(dir, rows, new Journal(join(dir, 'resumed.jsonl')));
+  assert.deepEqual(rows.filter((r) => r.type === 'result').map((r) => [r.value, r.account, r.harvested]), [['before hc run answered', 'claude:a', true]]);
+  // A resume from that journal with the run's list now [B]: the same call starts again, on B.
+  const again = harness({}, { pool: named('claude:b'), config: claudeRunner(tmpdir()) });
+  Object.assign(again.fleet.run, { accountSource: 'named', accounts: { claude: ['claude:b'] }, agentAccountsPath: '/nowhere/launcher' });
+  again.fleet.folded = fold(rows);
+  const rerun = again.fleet.call('p', {}, false);
+  await until(() => again.calls('run').length === 1, 'hc run again');
+  assert.ok(again.logs.some((l) => /: its stored result ran on claude:a, which is not among its accounts now \(claude:b\), so it runs again$/.test(l)), JSON.stringify(again.logs));
+  assert.deepEqual(readRows(join(again.dir, 'journal.jsonl')).filter((r) => r.type === 'starting').map((r) => r.account), ['claude:b']);
+  again.returned('on b');
+  again.fleet.onSnapshot([snapshotRow({ turn: 1, status: { state: 'done' } })]);
+  assert.equal(await rerun, 'on b');
+});
+
 test('events of a terminal nobody is starting are not held', async () => {
   const gate = join(mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'gate-')), 'go');
   const { fleet, calls, status, write, started } = harness();

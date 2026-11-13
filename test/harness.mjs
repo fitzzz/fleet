@@ -137,6 +137,7 @@ export function fakeAccounts(p, accounts, { defaults } = {}) {
     },
     env: { SWARM_AGENT_ACCOUNTS: path },
     runs: () => readLines(join(dir, 'runs.jsonl')),
+    asked: () => (existsSync(join(dir, 'asked.log')) ? readFileSync(join(dir, 'asked.log'), 'utf8').trim().split('\n') : []),
     listed: () => existsSync(join(dir, 'calls.log')),
   };
 }

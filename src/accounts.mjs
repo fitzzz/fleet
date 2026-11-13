@@ -66,8 +66,12 @@ export function defaultPlan(provider, { accounts, defaults }) {
 export const qualify = (provider, id) => (typeof id === 'string' && id && !id.includes(':') ? `${provider}:${id}` : id);
 export const qualifyPlan = (plan) => Object.fromEntries(Object.entries(plan).map(([provider, ids]) => [provider, Array.isArray(ids) ? ids.map((id) => qualify(provider, id)) : ids]));
 
-// A run on named accounts (D119) never shows a lead the launcher's own name (D93): its program, its path, its prefix.
-export const neutralText = (text) => String(text).replace(/\S*agent-accounts\b/g, 'the account launcher');
+// A run on named accounts (D119) never shows a lead the launcher's own name (D93): its program, its path, its prefix,
+// in any spelling.
+export const neutralText = (text) => String(text).replace(/\S*agent[-_ ]accounts\S*/gi, 'the account launcher');
+// readCatalog's error, for a run on named accounts: the program's path and its list command left out.
+export const launcherListFailure = (message, bin) =>
+  `the account launcher's list could not be read: ${neutralText(String(message).split(bin).join('the account launcher').replace(/^the account launcher list --json /, ''))}`;
 
 // Throws on what can never work. An account that cannot start today is left to pick(), which skips it; with startable,
 // as in a run on named accounts (D119), it is refused here, so no other account ever takes its place. neutral words
@@ -279,7 +283,7 @@ export class AccountPool {
       this.#readAt = Date.now();
     }).catch((e) => {
       if (!this.#catalog) throw e;
-      this.log(`accounts: keeping the last list: ${e.message}`);
+      this.log(`accounts: keeping the last list: ${this.strict ? launcherListFailure(e.message, this.bin) : e.message}`);
       this.#readAt = Date.now();
     }).finally(() => {
       this.#reading = null;
@@ -300,11 +304,11 @@ export class AccountPool {
     if (!ids.length) return free(`${provider}:native`) ? `${provider}:native` : null;
     const accounts = new Map((await this.#accounts()).map((a) => [a.id, a]));
     // On named accounts only the account it would start is asked whether it can: the first free one under the line in
-    // plan order, else the first free one, as below. One that cannot is refused, never passed over for another, and so
-    // is one whose login the vendor rejected, which is not skipped as used up (D119). Another in the list that cannot
-    // start does not matter until a move within the list comes to it.
+    // plan order, else the first free one, as below. One that cannot, or whose login the vendor rejected, is refused,
+    // never passed over for another (D119). The rejection plays no part in the choice: it matters only for the account
+    // the rule picks. Another in the list that cannot start does not matter until a move within the list comes to it.
     if (this.strict) {
-      const open = ids.filter((id) => this.#rejected.has(id) || free(id));
+      const open = ids.filter(free);
       const id = open.find((x) => belowLimit(accounts.get(x) ?? {}, model)) ?? open[0] ?? null;
       const why = id === null ? null : whyNotStartable(accounts.get(id)) ?? (this.#rejected.has(id) ? 'its login was rejected' : null);
       if (why) throw new PlanError(`accounts: ${id} cannot start (${why}); a run on named accounts does not put another in its place`);
@@ -367,12 +371,19 @@ export class AccountPool {
   // counts as brief only while that mark is the one in force: set when it is strictly later than what stood (or replaces
   // an unknown reset), and cleared by any other limit that sets or ties the key's mark, so on a tie the real reset wins.
   exhaust(id, until, login = false, model = null, brief = false) {
+    // On named accounts a rejected login is kept apart from the usage marks, which stand as they are: pick refuses it
+    // only when its rule picks that account (D119).
+    if (login && this.strict) {
+      this.#rejected.add(id);
+      return;
+    }
     if (login) this.#rejected.add(id);
-    const key = this.#rejected.has(id) ? id : markKey(id, model);
+    const rejected = !this.strict && this.#rejected.has(id);
+    const key = rejected ? id : markKey(id, model);
     const known = this.#exhausted.get(key) ?? 0;
     const standing = Math.max(known, key === id ? 0 : this.#exhausted.get(id) ?? 0);
     let mark = null;
-    if (this.#rejected.has(id)) mark = Infinity;
+    if (rejected) mark = Infinity;
     else if (Number.isFinite(until)) mark = known === Infinity || until >= known ? until : null;
     else if (standing <= Date.now()) mark = Infinity;
     if (mark === null) return;
