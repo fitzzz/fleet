@@ -1400,7 +1400,7 @@ function cmdProfiles(argv) {
 const USAGE = [
   `swarm ${VERSION}: dynamic workflows for herdr-core, any agent`,
   '',
-  ...[...Object.keys(SPECS).map((name) => [synopsis(name), SPECS[name].about]), ['swarm --skill [<topic> | models <kind> | all]', 'authoring reference for agents: the handbook, one page of it, one kind\'s model picks, or every page'], ['swarm --version', "swarm's version"]]
+  ...[...Object.keys(SPECS).map((name) => [synopsis(name), SPECS[name].about]), ['swarm --skill [<topic> | models <kind> | all | --help]', 'authoring reference for agents: the handbook, one page of it, one kind\'s model picks, or every page; --help lists the topics and kinds'], ['swarm --version', "swarm's version"]]
     .map(([line, about]) => (line.length < 40 ? `  ${line.padEnd(40)}${about}` : `  ${line}\n  ${' '.repeat(40)}${about}`)),
   '',
   "swarm <command> --help, or swarm help <command>: that command's options.",
@@ -1468,9 +1468,11 @@ function museAlert(cwd) {
 }
 
 // Lines before the skill when the model data may mislead (D104): a listed model newer than the data, or data over 45 days
-// old. A broken or missing data folder prints nothing: the skill must always print. `most` bounds the list of newer
-// models on a page (D118); the bare handbook lists them all.
-function dataAlert(now = today(), most = Infinity) {
+// old. A broken or missing data folder prints nothing: the skill must always print. With a `budget` in bytes (a page,
+// D118) at most five newer models are named, passing over an id too long to fit, and the rest counted; the bare
+// handbook names them all.
+const ALERT_MODELS = 5;
+function dataAlert(now = today(), budget = Infinity) {
   try {
     const asOf = dataManifest()?.asOf;
     if (!asOf) return '';
@@ -1479,25 +1481,41 @@ function dataAlert(now = today(), most = Infinity) {
     for (const runner of RUNNERS) {
       for (const [id, m] of Object.entries(catalog?.runners?.[runner]?.models ?? {})) if (offeredModel(runner, id, m) && m.firstSeen > asOf) newer.push(id);
     }
-    const lines = [];
-    const listed = newer.length > most ? `${newer.slice(0, most).join(', ')} and ${newer.length - most} more` : newer.join(', ');
-    if (newer.length) lines.push(`Model data of ${asOf} has nothing on: ${listed}. They are unmeasured, not better; see swarm models --gaps.`);
     const days = Math.round((Date.parse(now) - Date.parse(asOf)) / 86400000);
-    if (days > 45) lines.push(`Model data is ${days} days old (${asOf}); the picks below may be stale. /swarm-model-research refreshes it.`);
-    return lines.length ? `${lines.join('\n')}\n\n` : '';
+    const age = days > 45 ? `Model data is ${days} days old (${asOf}); the picks below may be stale. /swarm-model-research refreshes it.` : null;
+    const naming = (shown) => {
+      const more = newer.length - shown.length;
+      const list = !shown.length ? `${newer.length} newer models` : more ? `${shown.join(', ')} and ${more} more` : shown.join(', ');
+      return `Model data of ${asOf} has nothing on: ${list}. They are unmeasured, not better; see swarm models --gaps.`;
+    };
+    const text = (shown) => {
+      const lines = [...(newer.length ? [naming(shown)] : []), ...(age ? [age] : [])];
+      return lines.length ? `${lines.join('\n')}\n\n` : '';
+    };
+    if (budget === Infinity) return text(newer);
+    const shown = [];
+    for (const id of newer) {
+      if (shown.length === ALERT_MODELS) break;
+      if (Buffer.byteLength(text([...shown, id])) <= budget) shown.push(id);
+    }
+    return text(shown);
   } catch {
     return '';
   }
 }
 
 // swarm --skill (D118). Bare: the whole handbook, as it always was. <topic>: one page of it; models <kind>: that kind's
-// picks; all: every page once. Each reads files only: no herdr-core, no lead detection. The muse lead's warning comes
-// first, on the handbook and on all; the model-data lines on those and on the model pages, at most 5 models named.
-const ALERT_MODELS = 5;
+// picks; all: every page once. Each reads files only: no herdr-core, no lead detection. Every page printed starts with
+// the muse lead's warning when it applies (D82), then the model-data lines on the handbook, on all and on the model
+// pages; on a page those lines before it are held to ENVELOPE_BYTES. A failure prints a short error, never a page.
+const ENVELOPE_BYTES = 1200;
+const SKILL_USAGE = `usage: swarm --skill [<topic> | models <kind> | all]\nTopics: ${TOPICS.join(', ')}\nKinds: ${KINDS.join(', ')}`;
 function cmdSkill(rest) {
-  if (!rest.length) return process.stdout.write(museAlert(process.cwd()) + dataAlert() + readFileSync(join(PKG_ROOT, 'docs', 'AUTHORING.md'), 'utf8'));
+  const muse = museAlert(process.cwd());
+  if (!rest.length) return process.stdout.write(muse + dataAlert() + readFileSync(join(PKG_ROOT, 'docs', 'AUTHORING.md'), 'utf8'));
   const [topic, ...more] = rest;
-  const usage = `usage: swarm --skill [<topic> | models <kind> | all]\nTopics: ${TOPICS.join(', ')}\nKinds: ${KINDS.join(', ')}`;
+  if (topic === '--help' || topic === '-h') return process.stdout.write(`${SKILL_USAGE}\n`);
+  const room = (...before) => ENVELOPE_BYTES - Buffer.byteLength(before.join(''));
   const page = (text) => {
     try {
       return text();
@@ -1507,30 +1525,37 @@ function cmdSkill(rest) {
     }
   };
   if (topic === 'models' && more.length) {
-    if (more.length > 1) fail(`swarm --skill models takes one kind, not ${more.length} words.\n${usage}`);
+    if (more.length > 1) fail(`swarm --skill models takes one kind, not ${more.length} words.\n${SKILL_USAGE}`);
     const [kind] = more;
     if (!KINDS.includes(kind)) fail(`unknown kind "${kind}".\nKinds: ${KINDS.join(', ')}`);
     const picks = picksFile();
-    const text = picks && kindPage(picks, kind);
-    if (!text) fail(`no picks for ${kind}: ${join(modelsDir(), 'picks.json')} is missing or has no row for it. swarm models --kind ${kind} prints its boards.`);
+    const elsewhere = `\`swarm --skill models\` has every kind's picks with their roles, and \`swarm models --kind ${kind}\` its boards.`;
+    let text = null;
+    try {
+      text = picks && kindPage(picks, kind);
+    } catch (e) {
+      fail(`swarm --skill models ${kind}: nothing was printed: ${e.message}. ${elsewhere}`);
+    }
+    if (!text) fail(`no picks for ${kind}: ${join(modelsDir(), 'picks.json')} is missing or has no row for it. ${elsewhere}`);
     let behind = null;
     try {
       const doc = readMeasures();
       behind = doc && picksBehindData(picks, doc, `swarm models --kind ${kind} shows the boards as they are now`);
     } catch {}
-    // A page that cannot fit says so and where the rest is, rather than lose a pick or its role.
-    const fits = Buffer.byteLength(text) <= KIND_PAGE_BYTES;
-    const out = fits ? text : `# models ${kind}\n\nThis kind's picks do not fit on a short page. Read them with \`swarm models --kind ${kind}\`.\n`;
-    return process.stdout.write(dataAlert(today(), ALERT_MODELS) + (behind ? `${behind}\n\n` : '') + out);
+    const behindLines = behind ? `${behind}\n\n` : '';
+    // A page that cannot fit says so and where the whole row is, with its roles, rather than lose a pick or its role.
+    const out = Buffer.byteLength(text) <= KIND_PAGE_BYTES ? text
+      : `# models ${kind}\n\nThis kind's picks do not fit on a short page. Read its row, with every pick and its role, in \`swarm --skill models\`; \`swarm models --kind ${kind}\` has its boards.\n`;
+    return process.stdout.write(muse + dataAlert(today(), room(muse, behindLines)) + behindLines + out);
   }
-  if (more.length) fail(`swarm --skill takes one topic, or models and a kind.\n${usage}`);
+  if (more.length) fail(`swarm --skill takes one topic, or models and a kind.\n${SKILL_USAGE}`);
   if (topic === 'all') {
     const text = page(() => renderAll(readSource(PKG_ROOT), KINDS));
-    return process.stdout.write(museAlert(process.cwd()) + dataAlert(today(), ALERT_MODELS) + text);
+    return process.stdout.write(muse + dataAlert(today(), room(muse)) + text);
   }
-  if (!TOPICS.includes(topic)) fail(`unknown topic "${topic}".\n${usage}`);
+  if (!TOPICS.includes(topic)) fail(`unknown topic "${topic}".\n${SKILL_USAGE}`);
   const text = page(() => renderPage(readSource(PKG_ROOT), topic, KINDS));
-  process.stdout.write((topic === 'models' ? dataAlert(today(), ALERT_MODELS) : '') + text);
+  process.stdout.write(muse + (topic === 'models' ? dataAlert(today(), room(muse)) : '') + text);
 }
 
 // `swarm --skill | head` is a normal way to read: a reader that stops early is not an error.

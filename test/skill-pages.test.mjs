@@ -2,13 +2,13 @@
 // docs/AUTHORING.md alone; a wrong word prints a short error and the names; no route needs herdr-core.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { KINDS } from '../src/model-data.mjs';
-import { KIND_PAGE_BYTES, kindPage } from '../src/model-guide.mjs';
-import { PAGES, PageError, SEGMENTS, TOPICS, readSource, renderAll, renderPage, segmentsOf } from '../src/skill-pages.mjs';
+import { END, KIND_PAGE_BYTES, START, kindPage } from '../src/model-guide.mjs';
+import { PAGES, PageError, SEGMENTS, TOPICS, readSource, renderAll, renderPage, segmentsOf, undefinedSchemas } from '../src/skill-pages.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
 const SWARM = join(ROOT, 'bin', 'swarm');
@@ -24,10 +24,10 @@ const quietModels = () => {
   return dir;
 };
 
-const swarm = (args, env = {}) => {
+const swarm = (args, env = {}, { bin = SWARM, cwd } = {}) => {
   const childEnv = { ...process.env, ...env };
   if (!('MUSE_SESSION_ID' in env)) delete childEnv.MUSE_SESSION_ID;
-  return spawnSync(SWARM, args, { env: childEnv, encoding: 'utf8' });
+  return spawnSync(bin, args, { env: childEnv, encoding: 'utf8', cwd });
 };
 
 test('the handbook is cut into segments in file order, each line in exactly one, and every segment is on a page', () => {
@@ -40,6 +40,38 @@ test('the handbook is cut into segments in file order, each line in exactly one,
   assert.deepEqual(TOPICS, PAGES.filter((p) => p.role !== 'core').map((p) => p.name));
   assert.equal(new Set(PAGES.map((p) => p.name)).size, PAGES.length);
   assert.ok(!TOPICS.includes('all') && !TOPICS.includes('core'));
+});
+
+test('the model guide\'s two markers are both on the models page, and neither in the core', () => {
+  const segs = segmentsOf(DOC);
+  assert.ok(segs.models.startsWith(START), 'the models page starts at the generated part\'s start marker');
+  assert.ok(segs.models.includes(END));
+  const core = PAGES.find((p) => p.role === 'core').segments.map((x) => segs[x]).join('');
+  assert.ok(!core.includes('<!-- model-guide:'), 'no marker in the core');
+  const page = renderPage(DOC, 'models');
+  assert.equal(page.includes(START), page.includes(END), 'both markers or neither');
+  assert.ok(page.includes(START));
+});
+
+test('a page ends with where the things it refers to are, when they are on another page', () => {
+  assert.deepEqual(undefinedSchemas('const A = {};\nagent(x, { schema: A }); agent(y, { schema: B, x }); agent(z, { schema: B })'), ['B']);
+  const footer = (name) => /\*\*Not on this page:\*\* (.*)\n/.exec(renderPage(DOC, name))?.[1] ?? '';
+  assert.match(footer('agy'), /`swarm --skill permissions`.*closes the example in `swarm --skill mixed-vendor`/);
+  assert.match(footer('muse'), /closes the example in `swarm --skill mixed-vendor`/);
+  assert.match(footer('models'), /at the top of `swarm --skill`/);
+  assert.match(footer('profiles'), /"Which model your agents get", at the top of `swarm --skill`/);
+  assert.match(footer('api'), /`accounts` is ignored where the config sets the proxy's pool.*`swarm --skill accounts`/);
+  assert.match(footer('api'), /`failures\(\)`: `swarm --skill outcomes`/);
+  assert.match(footer('accounts'), /"Usage limits": `swarm --skill recovery`/);
+  assert.match(footer('recovery'), /`swarm --skill permissions`.*`swarm --skill accounts`/);
+  assert.match(footer('permissions'), /`swarm --skill recovery`/);
+  // Every schema an example names is defined on its page or named in the footer.
+  for (const p of PAGES.filter((x) => x.role === 'pattern' || x.name === 'patterns')) {
+    const text = renderPage(DOC, p.name);
+    for (const name of undefinedSchemas(text)) assert.ok(footer(p.name).includes(`\`${name}\``), `${p.name}: ${name}`);
+  }
+  assert.match(footer('fanout-and-synthesize'), /`FINDINGS`, `SUMMARY` are JSON schemas the step needs, which you write/);
+  assert.ok(!renderAll(DOC).includes('**Not on this page:**'), 'all holds every page, so it needs no pointers');
 });
 
 test('a missing source or a missing line start is an error naming it, never a page with a part left out', () => {
@@ -106,11 +138,102 @@ test('models <kind> prints each kind\'s four columns with their roles, under 3,0
   }
 });
 
+test('models <kind>: a row with a part missing or a bad placeholder is a short error with the role-complete route, never "none listed" or a stack', () => {
+  const picks = JSON.parse(readFileSync(join(ROOT, 'models', 'picks.json'), 'utf8'));
+  const run = (edit) => {
+    const dir = quietModels();
+    try {
+      const p = structuredClone(picks);
+      edit(p.kinds.find((k) => k.kind === 'review'));
+      writeFileSync(join(dir, 'picks.json'), JSON.stringify(p));
+      return swarm(['--skill', 'models', 'review'], { SWARM_MODELS_DIR: dir });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  for (const [edit, what] of [
+    [(k) => { delete k.stepUp; delete k.evidence; }, /has no evidence, stepUp/],
+    [(k) => { k.avoid.text = ''; }, /has no avoid/],
+    [(k) => { k.start.text += ' {9}'; }, /\{9\} names no cell/],
+  ]) {
+    const out = run(edit);
+    assert.equal(out.status, 1, out.stdout);
+    assert.equal(out.stdout, '');
+    assert.match(out.stderr, what);
+    assert.match(out.stderr, /`swarm --skill models` has every kind's picks with their roles, and `swarm models --kind review` its boards/);
+    assert.ok(!/\n\s+at /.test(out.stderr), 'no stack trace');
+  }
+  assert.throws(() => kindPage({ kinds: [{ kind: 'review', label: 'x', start: { text: 'a' } }] }, 'review'), /no evidence, stepUp, cheaper, avoid/);
+});
+
+test('models <kind>: a page over 3,000 bytes points to the whole row with its roles; picks behind the data say so after the data lines', () => {
+  const picks = JSON.parse(readFileSync(join(ROOT, 'models', 'picks.json'), 'utf8'));
+  const dir = quietModels();
+  try {
+    const p = structuredClone(picks);
+    p.kinds.find((k) => k.kind === 'review').label += ` ${'padding '.repeat(400)}`;
+    writeFileSync(join(dir, 'picks.json'), JSON.stringify(p));
+    const out = swarm(['--skill', 'models', 'review'], { SWARM_MODELS_DIR: dir });
+    assert.equal(out.status, 0, out.stderr);
+    assert.equal(out.stdout, "# models review\n\nThis kind's picks do not fit on a short page. Read its row, with every pick and its role, in `swarm --skill models`; `swarm models --kind review` has its boards.\n");
+    assert.match(swarm(['--skill', 'models', 'plan'], { SWARM_MODELS_DIR: dir }).stdout, /^# models plan: /, 'another kind is unaffected');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  const behind = scratch();
+  try {
+    mkdirSync(join(behind, 'data'));
+    writeFileSync(join(behind, 'data', 'MANIFEST.json'), JSON.stringify({ schema: 1, asOf: '2026-01-01', batches: [{ prefix: 'later', cite: 'lt' }] }));
+    writeFileSync(join(behind, 'picks.json'), JSON.stringify({ ...picks, data: { batches: 0, amendments: 0 } }));
+    writeFileSync(join(behind, 'measures.json'), JSON.stringify({ asOf: '2026-11-20' }));
+    const catalog = JSON.parse(readFileSync(join(ROOT, 'models', 'catalog.json'), 'utf8'));
+    for (const runner of Object.values(catalog.runners)) for (const m of Object.values(runner.models)) m.firstSeen = '2026-02-01';
+    writeFileSync(join(behind, 'catalog.json'), JSON.stringify(catalog));
+    const out = swarm(['--skill', 'models', 'review'], { SWARM_MODELS_DIR: behind, SWARM_MODEL_CATALOG: join(behind, 'catalog.json') }).stdout.split('\n');
+    assert.match(out[0], /^Model data of 2026-01-01 has nothing on: /, 'the data alert first');
+    assert.match(out[1], /^Model data is \d+ days old \(2026-01-01\)/);
+    assert.equal(out[2], '');
+    assert.match(out[3], /^The picks are of 2026-11-12, before the newest rows \(data of 2026-11-20\).*swarm models --kind review shows the boards as they are now/);
+    assert.equal(out[4], '');
+    assert.match(out[5], /^# models review: /);
+  } finally {
+    rmSync(behind, { recursive: true, force: true });
+  }
+});
+
+test('through the command, a missing or cut handbook exits 1 with the reason and prints nothing', () => {
+  const dir = scratch();
+  try {
+    for (const part of ['bin', 'src', 'package.json']) cpSync(join(ROOT, part), join(dir, part), { recursive: true });
+    symlinkSync(join(ROOT, 'node_modules'), join(dir, 'node_modules'));
+    const bin = join(dir, 'bin', 'swarm');
+    const models = quietModels();
+    const env = { SWARM_MODELS_DIR: models };
+    for (const args of [['api'], ['all'], ['models']]) {
+      const out = swarm(['--skill', ...args], env, { bin });
+      assert.equal(out.status, 1, args.join(' '));
+      assert.equal(out.stdout, '');
+      assert.match(out.stderr, new RegExp(`swarm --skill ${args.join(' ')}: its text is missing, so nothing was printed: cannot read .*docs/AUTHORING\\.md: ENOENT`));
+    }
+    mkdirSync(join(dir, 'docs'));
+    writeFileSync(join(dir, 'docs', 'AUTHORING.md'), DOC.replace('\n## Helpers', '\n## Helper agents'));
+    for (const args of [['resume'], ['all']]) {
+      const out = swarm(['--skill', ...args], env, { bin });
+      assert.equal(out.status, 1, args.join(' '));
+      assert.equal(out.stdout, '');
+      assert.match(out.stderr, /its text is missing, so nothing was printed: docs\/AUTHORING\.md has no line starting "## Helpers" \(segment helpers\)/);
+    }
+    assert.equal(swarm(['--skill', 'models', 'review'], env, { bin }).status, 0, 'models <kind> reads picks.json, not the handbook');
+    rmSync(models, { recursive: true, force: true });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a mistyped topic or kind, or a word too many, is a short error with the names, never the manual', () => {
   const cases = [
     [['--skill', 'nope'], /unknown topic "nope"/],
     [['--skill', 'Models'], /unknown topic "Models"/],
-    [['--skill', '--help'], /unknown topic "--help"/],
     [['--skill', 'models', 'reveiw'], /unknown kind "reveiw"/],
     [['--skill', 'models', 'review', 'extra'], /models takes one kind/],
     [['--skill', 'api', 'extra'], /takes one topic/],
@@ -124,6 +247,15 @@ test('a mistyped topic or kind, or a word too many, is a short error with the na
     assert.match(out.stderr, /Kinds: plan, implement, large-repo, review/);
     if (!/kind "/.test(out.stderr)) assert.match(out.stderr, /Topics: api, outcomes, models, .*mixed-vendor\n/);
     assert.ok(Buffer.byteLength(out.stderr) < 1000, `${args.join(' ')}: ${Buffer.byteLength(out.stderr)} bytes`);
+  }
+});
+
+test('--skill --help and -h print the usage, the topics and the kinds, and exit 0', () => {
+  for (const flag of ['--help', '-h']) {
+    const out = swarm(['--skill', flag]);
+    assert.equal(out.status, 0, flag);
+    assert.equal(out.stderr, '');
+    assert.match(out.stdout, /^usage: swarm --skill \[<topic> \| models <kind> \| all\]\nTopics: api, outcomes, models, .*mixed-vendor\nKinds: plan, implement, large-repo, review/);
   }
 });
 
@@ -158,7 +290,7 @@ test('bare --skill prints the handbook unchanged', () => {
   }
 });
 
-test('the warnings: muse\'s first, then the model data\'s, on the handbook and all; the data\'s alone on the model pages; at most five models named on a page', () => {
+test('the warnings: muse\'s first on every page, then the model data\'s on the handbook, all and the model pages; at most five models named on a page, within 1,200 bytes', () => {
   const dir = scratch();
   try {
     const day = (offset) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
@@ -173,9 +305,10 @@ test('the warnings: muse\'s first, then the model data\'s, on the handbook and a
     const MUSE = /^⚠️ {2}muse lead: /;
     const DATA = /^Model data of \S+ has nothing on: /;
     const AGE = /^Model data is 60 days old/;
+    const at = { cwd: dir };
 
     // The handbook names every newer model, as it always did.
-    const bare = swarm(['--skill'], muse).stdout.split('\n');
+    const bare = swarm(['--skill'], muse, at).stdout.split('\n');
     assert.match(bare[0], MUSE);
     assert.equal(bare[1], '');
     assert.match(bare[2], DATA);
@@ -183,7 +316,7 @@ test('the warnings: muse\'s first, then the model data\'s, on the handbook and a
     assert.ok(newer.length > 5, `the fixture makes ${newer.length} models newer`);
     assert.match(bare[3], AGE);
 
-    const all = swarm(['--skill', 'all'], muse).stdout;
+    const all = swarm(['--skill', 'all'], muse, at).stdout;
     const lines = all.split('\n');
     assert.match(lines[0], MUSE);
     assert.match(lines[2], new RegExp(`^Model data of \\S+ has nothing on: ${newer.slice(0, 5).join(', ')} and ${newer.length - 5} more\\. They`));
@@ -192,15 +325,64 @@ test('the warnings: muse\'s first, then the model data\'s, on the handbook and a
     assert.ok(Buffer.byteLength(lines.slice(0, 5).join('\n')) <= 1200, 'the lines before a page stay under 1,200 bytes');
 
     for (const args of [['--skill', 'models'], ['--skill', 'models', 'review']]) {
-      const out = swarm(args, muse).stdout.split('\n');
-      assert.match(out[0], DATA, args.join(' '));
-      assert.match(out[0], / and \d+ more\. They/);
-      assert.match(out[1], AGE);
-      assert.match(out[3], /^# models/);
+      const out = swarm(args, muse, at).stdout.split('\n');
+      assert.match(out[0], MUSE, args.join(' '));
+      assert.match(out[2], DATA, args.join(' '));
+      assert.match(out[2], / and \d+ more\. They/);
+      assert.match(out[3], AGE);
+      assert.match(out[5], /^# models/);
+      const plain = swarm(args, env, at).stdout.split('\n');
+      assert.match(plain[0], DATA, 'not a muse lead: the model-data lines lead');
     }
-    assert.ok(swarm(['--skill', 'api'], muse).stdout.startsWith('# api: '), 'no warning on another topic');
-    // Not a muse lead: the model-data lines lead.
-    assert.match(swarm(['--skill', 'all'], env).stdout, DATA);
+    // Every other topic: muse's warning, then the page; no model-data lines.
+    for (const topic of TOPICS.filter((t) => t !== 'models')) {
+      const out = swarm(['--skill', topic], muse, at).stdout.split('\n');
+      assert.match(out[0], MUSE, topic);
+      assert.equal(out[1], '');
+      assert.ok(out[2].startsWith(`# ${topic}: `), topic);
+      assert.ok(swarm(['--skill', topic], env, at).stdout.startsWith(`# ${topic}: `), `${topic}: no warning for a lead that is not muse`);
+    }
+
+    // muse's approvals: none or one of run and summary keeps the warning, both in this folder take it off every route.
+    const policy = (subs, root = dir) => writeFileSync(join(dir, 'muse', 'approval-policy.json'),
+      JSON.stringify({ sandbox_escalation_prefixes: subs.map((sub) => ({ argv_prefix: ['swarm', sub], workspace_root: root })) }));
+    mkdirSync(join(dir, 'muse'));
+    for (const [subs, root, warned] of [[['run'], dir, true], [['summary'], dir, true], [['run', 'summary'], join(dir, 'elsewhere'), true], [['run', 'summary'], dir, false]]) {
+      policy(subs, root);
+      for (const args of [[], ['api'], ['all'], ['models'], ['models', 'review']]) {
+        const first = swarm(['--skill', ...args], muse, at).stdout.split('\n')[0];
+        assert.equal(MUSE.test(first), warned, `${subs.join('+')} in ${root}: --skill ${args.join(' ')}`);
+      }
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the lines before a page stay within 1,200 bytes, even with a very long model id in the catalog', () => {
+  const dir = scratch();
+  try {
+    mkdirSync(join(dir, 'data'));
+    writeFileSync(join(dir, 'data', 'MANIFEST.json'), JSON.stringify({ schema: 1, asOf: '2026-01-01', batches: [] }));
+    copyFileSync(join(ROOT, 'models', 'picks.json'), join(dir, 'picks.json'));
+    const catalog = JSON.parse(readFileSync(join(ROOT, 'models', 'catalog.json'), 'utf8'));
+    for (const runner of Object.values(catalog.runners)) for (const m of Object.values(runner.models)) m.firstSeen = '2026-11-01';
+    const runner = catalog.runners.claude;
+    const template = Object.values(runner.models).find((m) => m.listed !== false && !m.removed);
+    const long = `x${'y'.repeat(1605)}`;
+    runner.models = { [long]: { ...template, firstSeen: '2026-11-01' }, ...runner.models };
+    writeFileSync(join(dir, 'catalog.json'), JSON.stringify(catalog));
+    const env = { SWARM_MODELS_DIR: dir, SWARM_MODEL_CATALOG: join(dir, 'catalog.json'), MUSE_SESSION_ID: 's1', XDG_CONFIG_HOME: dir };
+    const bare = swarm(['--skill'], env, { cwd: dir }).stdout;
+    assert.ok(bare.includes(long), 'the fixture lists the long id as newer, and the handbook names it');
+    for (const args of [['all'], ['models'], ['models', 'review']]) {
+      const out = swarm(['--skill', ...args], env, { cwd: dir }).stdout;
+      const envelope = out.slice(0, out.indexOf('\n# '));
+      assert.ok(Buffer.byteLength(envelope) <= 1200, `--skill ${args.join(' ')}: ${Buffer.byteLength(envelope)} bytes before the page`);
+      assert.ok(!envelope.includes(long), args.join(' '));
+      assert.match(envelope, /^Model data of 2026-01-01 has nothing on: (\S+, ){4}\S+ and \d+ more\. They are unmeasured/m, 'five that fit are named, the rest counted');
+      assert.match(envelope, /^⚠️ {2}muse lead: /);
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -227,8 +409,8 @@ test('no route reaches herdr-core or needs a known lead', () => {
 });
 
 test('a reader that stops early is not an error: swarm --skill | head', () => {
-  for (const args of ['', 'all']) {
-    const out = spawnSync('bash', ['-c', `"${SWARM}" --skill ${args} | head -c 100 >/dev/null; echo "\${PIPESTATUS[0]}"`], { encoding: 'utf8' });
+  for (const args of ['', 'all', 'api', 'models', 'models review']) {
+    const out = spawnSync('bash', ['-c', `"${SWARM}" --skill ${args} | head -c 10 >/dev/null; echo "\${PIPESTATUS[0]}"`], { encoding: 'utf8' });
     assert.equal(out.stdout.trim(), '0', `--skill ${args}: ${out.stderr}`);
     assert.equal(out.stderr, '');
   }

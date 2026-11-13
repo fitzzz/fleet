@@ -117,21 +117,24 @@ function table(picks) {
 }
 
 // One kind's picks as a short page (D118): the table's row, each column on its own line with the same text and roles,
-// so "first and in loops", "plus" and a step's order read as in the guide. null when the kind has no row.
+// so "first and in loops", "plus" and a step's order read as in the guide. null when the kind has no row. A row without
+// its evidence or one of its four columns is an error naming what is missing, never a page that reads "none listed",
+// since an empty column there could hide a role such as the final-review pair.
 export const KIND_PAGE_BYTES = 3000;
 export function kindPage(picks, kind) {
   const k = (picks.kinds ?? []).find((x) => x.kind === kind);
   if (!k) return null;
-  const ev = k.evidence;
-  const lines = [`# models ${kind}: where to start, data of ${picks.asOf}`, '', `${k.label}.`];
-  if (ev) lines.push(`Evidence, ${ev.strength}: ${column(ev)}.`);
-  lines.push('');
-  for (const col of COLUMNS) lines.push(`- **${COLUMN_TITLES[col]}:** ${k[col]?.text ? column(k[col]) : 'none listed'}.`);
-  lines.push('', `An id such as \`${firstRow(k) ?? 'aa-1880'}\` is an evidence row: \`swarm models --row <id>\` prints it.`,
+  const missing = ['evidence', ...COLUMNS].filter((col) => !k[col]?.text || (col === 'evidence' && !k[col].strength));
+  if (missing.length) throw new Error(`the ${kind} row of picks.json has no ${missing.join(', ')}`);
+  const lines = [`# models ${kind}: where to start, data of ${picks.asOf}`, '', `${k.label}.`, `Evidence, ${k.evidence.strength}: ${column(k.evidence)}.`, ''];
+  for (const col of COLUMNS) lines.push(`- **${COLUMN_TITLES[col]}:** ${column(k[col])}.`);
+  const text = lines.join('\n');
+  lines.push('', `An id such as \`${ROW_ID.exec(text)?.[0] ?? 'aa-1880'}\` is an evidence row: \`swarm models --row <id>\` prints it.`,
     `Every board, cell and reason for this kind: \`swarm models --kind ${kind}\`. The rules for choosing: \`swarm --skill models\`.`);
   return `${lines.join('\n')}\n`;
 }
-const firstRow = (k) => /\b([a-z0-9]+-\d+)\b/.exec(COLUMNS.map((c) => k[c]?.text ?? '').join(' '))?.[1] ?? null;
+// An evidence row's id as the guide writes it: a cite code and a number (aa-1880), so a model id is never taken for one.
+const ROW_ID = new RegExp(`\\b(?:${Object.keys(CITE_CODES).join('|')})-\\d+\\b`);
 
 export function renderGuide(guideMd, picks) {
   const facts = picks.facts ?? {};
