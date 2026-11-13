@@ -692,7 +692,7 @@ merges over them:
 {"stepDown": {"claude-fable-5-2": "claude-opus-5-5", "gpt-6-astra": "gpt-6.1-sol"},
  "profiles": {
    "opus": {"runner": "claude", "model": "claude-opus-5-5", "effort": "medium"},
-   "sol": {"runner": "codex", "model": "gpt-6.1-sol", "effort": "xhigh", "tier": "ultrafast"}}}
+   "sol": {"runner": "codex", "model": "gpt-6.1-sol", "effort": "medium", "tier": "ultrafast"}}}
 ```
 
 An `agent()` call resolves in this order: `opts.profile`, else the default above (its runner is

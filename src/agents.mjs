@@ -280,7 +280,7 @@ const BUILTIN_CONFIG = {
   transcripts: {},
   profiles: {
     opus: { runner: 'claude', model: 'claude-opus-5-5', effort: 'medium' },
-    sol: { runner: 'codex', model: 'gpt-6.1-sol', effort: 'xhigh', tier: 'ultrafast' },
+    sol: { runner: 'codex', model: 'gpt-6.1-sol', effort: 'medium', tier: 'ultrafast' },
   },
   runners: {
     claude: { command: ['claude'], args: [] },
