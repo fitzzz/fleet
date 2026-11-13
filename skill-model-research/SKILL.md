@@ -23,11 +23,13 @@ node "$S/models/research/prepare.mjs" --work <folder> [--models <id,id>|unmeasur
   nothing to do: tell the user what it printed and stop; start nothing.
 - `--models unmeasured`: every listed model with no quality row. `--models <ids>`: exactly those (catalog ids).
 - `--depth update` (the default): gather, check, import, then one proposal to the picks and the guide, checked by
-  another vendor; only the changes both agree on are applied. `data`: the rows only: `models/picks.json`,
-  `models/guide.md` and the guide in `docs/AUTHORING.md` stay byte for byte, and what the new rows would move in the
-  picks is flagged in the result (a later `update` run reviews it). `council`:
-  four models analyse, a second research round, four designs ranked blind, one decision. Run `council` only when
-  the user asks for it.
+  another vendor; only the changes both agree on are applied. The proposal follows the guide's method: effort is
+  decided only on boards that measured every effort, each kind starts at the default model at medium, and a pick at
+  xhigh or max needs a written reason; the verifier refuses an effort raised without a measured gain. `data`: the rows
+  only: `models/picks.json`, `models/guide.md` and the guide in `docs/AUTHORING.md` stay byte for byte, and what the
+  new rows would move in the picks is flagged in the result (a later `update` run reviews it). `council`: four models
+  analyse, a second research round, four designs ranked blind, one decision. Run `council` only when the user asks for
+  it.
 - `--sources`: some of `slopalytics`, `video`, `artificialanalysis`, `benchmarks`, `vendors`, `our-runs`,
   `our-quality` (default all). `--roles '<json>'` replaces a step's model (the defaults are `DEFAULT_ROLES` in
   `model-research.js`).
@@ -59,8 +61,10 @@ its own worktree of `$S`; every other agent works in `<folder>`.
 
 ## 4. Report
 
-The result has `branch`, `worktree`, `rowsAdded`, `picksChanged`, `questions` and `flagged`. Tell the user, briefly:
-the rows added per source, earlier rows a new row replaced (`imported.superseded`), what was flagged, the picks
-that changed, scores the new rows moved (`imported.scoresMoved`; at depth `data` they are not applied), the questions
-for them, and the change to the guide (`git -C <worktree> diff main -- docs/AUTHORING.md`). The branch is merged only after the user approves;
-do not merge, push or install it yourself.
+The result has `branch`, `worktree`, `rowsAdded`, `picksChanged`, `questions`, `flagged` and `efforts`. Tell the user,
+briefly: the rows added per source, earlier rows a new row replaced (`imported.superseded`), what was flagged, the
+picks per effort before and after the run (`efforts.before` and `efforts.after`, each the guide's line "The table's N
+picks by effort: ...", as printed; a rise in xhigh or max picks is flagged, never blocked), the picks that changed,
+scores the new rows moved (`imported.scoresMoved`; at depth `data` they are not applied), the questions for them, and
+the change to the guide (`git -C <worktree> diff main -- docs/AUTHORING.md`). The branch is merged only after the user
+approves; do not merge, push or install it yourself.
