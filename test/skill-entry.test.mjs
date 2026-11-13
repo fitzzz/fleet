@@ -2,7 +2,7 @@
 // ~/.local/share/agent-work/swarm-skill-slim/PLAN.md): skill/SKILL.md, then everything bare `swarm --skill` prints.
 // test/fixtures/skill-entry.json declares its sizes and where each part of the lead protocol is named, so a later
 // change to the entry shows here as a changed fixture, not as a silent drift. When a change is meant, update the
-// fixture in the same commit and say why.
+// fixture in the same commit and say why. Merge 2 (D118) did so once: an argument after --skill is now a route.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -31,14 +31,33 @@ const handbook = read('docs', 'AUTHORING.md');
 const skillFile = read('skill', 'SKILL.md');
 const generated = sectionOf(handbook);
 
-test('bare swarm --skill prints the whole handbook and nothing else, whatever follows it and whoever asks', () => {
+test('bare swarm --skill prints the whole handbook and nothing else, whoever asks', () => {
   const plain = swarm(['--skill']);
   assert.equal(plain.status, 0, plain.stderr);
   assert.equal(plain.stderr, '');
   assert.equal(plain.stdout, handbook);
-  // Today an argument after --skill is ignored (merge 2 gives it a meaning); recorded so that change shows.
-  assert.equal(swarm(['--skill', 'models']).stdout, handbook);
-  assert.equal(swarm(['--skill', 'no-such-topic', 'x']).stdout, handbook);
+});
+
+// At merge 1 an argument after --skill was ignored and printed the handbook; merge 2 (D118) gave it a meaning.
+test('an argument after swarm --skill is a route: a topic, models <kind> or all, and anything else is a short error', () => {
+  const { pages, kind, refused, errorMaxBytes } = FIXTURE.routes;
+  for (const [topic, start] of Object.entries(pages)) {
+    const out = swarm(['--skill', topic]);
+    assert.equal(out.status, 0, `${topic}: ${out.stderr}`);
+    assert.ok(out.stdout.startsWith(start), `--skill ${topic} starts with ${JSON.stringify(start)}`);
+    assert.notEqual(out.stdout, handbook, `--skill ${topic} is not the bare handbook`);
+  }
+  assert.ok(swarm(['--skill', 'models']).stdout.includes(generated), 'the models page carries the generated guide');
+  // A kind's page is rendered from the picks, so it reads the real model data (its data alerts may come first).
+  const one = swarm(['--skill', ...kind.args], { SWARM_MODELS_DIR: join(ROOT, 'models') });
+  assert.equal(one.status, 0, one.stderr);
+  assert.ok(one.stdout.startsWith(kind.heading) || one.stdout.includes(`\n${kind.heading}`), `--skill ${kind.args.join(' ')}`);
+  for (const args of refused) {
+    const out = swarm(['--skill', ...args], { SWARM_MODELS_DIR: join(ROOT, 'models') });
+    assert.equal(out.status, 1, `--skill ${args.join(' ')}`);
+    assert.equal(out.stdout, '', `--skill ${args.join(' ')} prints no page`);
+    assert.ok(out.stderr.length > 0 && bytes(out.stderr) <= errorMaxBytes, `--skill ${args.join(' ')}: a short error, never the manual`);
+  }
 });
 
 test('swarm --skill reads no lead: an unknown, undetected or missing lead and an unreachable core change nothing', () => {
