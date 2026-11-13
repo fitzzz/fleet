@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { KNOWN_OPTS } from '../src/config.mjs';
@@ -45,7 +46,7 @@ test('prepare: nothing to do when no listed model is newer than the data, and th
   assert.deepEqual(out.args.models, [{ id: 'gpt-new', runner: 'codex', name: 'GPT-New', efforts: ['low', 'high'] }]);
   assert.deepEqual(out.args, {
     work: '/w', repo: '/repo', runs: '/runs', date: '2026-12-22', since: '2026-11-12', depth: 'update',
-    models: out.args.models, sources: defaults.sources, roles: defaults.roles,
+    models: out.args.models, sources: defaults.sources.filter((k) => k !== 'own-evals'), roles: defaults.roles,
   });
 });
 
@@ -81,7 +82,8 @@ test('prepare: the same inputs give the same args, and the roles are the script\
   const argv = ['--work', '/w', '--depth', 'data', '--sources', 'benchmarks'];
   assert.equal(JSON.stringify(prepare({ ...base, argv })), JSON.stringify(prepare({ ...base, argv: [...argv] })));
   assert.deepEqual(Object.keys(defaults.roles).sort(), ['build', 'check', 'cleanup', 'clerk', 'council', 'decide', 'gather', 'gatherDeep', 'graders', 'merge', 'propose', 'review', 'verify']);
-  assert.deepEqual(defaults.sources, ['slopalytics', 'video', 'artificialanalysis', 'benchmarks', 'vendors', 'our-runs', 'our-quality']);
+  assert.deepEqual(defaults.sources, ['slopalytics', 'video', 'artificialanalysis', 'benchmarks', 'vendors', 'our-runs', 'our-quality', 'own-evals']);
+  assert.deepEqual(defaults.optIn, ['own-evals']);
 });
 
 test('prepare on the command line: exit 3 with nothing to do, the args JSON otherwise, exit 2 on a bad option', () => {
@@ -292,6 +294,34 @@ test('the workflow at depth data: gathers, checks by another vendor, merges, imp
   assert.match(run.reported, /Nothing is merged/);
   // The same args give the same prompts, so a resume hits the cache.
   assert.deepEqual((await runScript(args)).calls.map((c) => c.prompt), run.calls.map((c) => c.prompt));
+});
+
+test('own-evals: gathered only when named; the gatherer copies the eval\'s rows under the run\'s date, and a checker of another vendor re-scores them', async () => {
+  // Opt-in: not in the default sources, and no eval folder in the args unless it is named.
+  assert.ok(!prepare({ ...base, argv: ['--work', '/w', '--models', 'gpt-new'] }).args.sources.includes('own-evals'));
+  assert.equal(prepare({ ...base, argv: ['--work', '/w', '--models', 'gpt-new'] }).args.ownEvals, undefined);
+  const named = prepare({ ...base, argv: ['--work', '/w', '--models', 'gpt-new', '--sources', 'own-evals'] }).args;
+  assert.deepEqual(named.sources, ['own-evals']);
+  assert.equal(named.ownEvals, join(homedir(), '.local', 'share', 'agent-work', 'swarm-model-evals', 'eval'));
+  const args = prepare({ ...base, argv: ['--work', '/work', '--models', 'gpt-new', '--depth', 'data', '--sources', 'own-evals,vendors', '--own-evals', '/evals'] }).args;
+  assert.equal(args.ownEvals, '/evals');
+  const run = await runScript(args);
+  const call = (label) => run.calls.find((c) => c.opts.label === label);
+  const gather = call('gather:own-evals');
+  assert.match(gather.prompt, /`node \/evals\/rows\.mjs copy --stamp 20261222 --to \/work\/rows --prior \/work\/prior\/rows\.jsonl`/);
+  assert.match(gather.prompt, /\/work\/rows\/own-evals\.jsonl \(ids "own-evals\.20261222-<n>"\) and \/work\/rows\/own-evals-quota\.jsonl \(ids "r2-quota-units\.20261222-<n>"/);
+  assert.match(gather.prompt, /read nothing under \/evals\/keys/);
+  assert.equal(gather.opts.browser, undefined);
+  const check = call('check:own-evals');
+  assert.match(check.prompt, /^Read \/work\/BRIEF\.md first/);
+  assert.match(check.prompt, /`node \/evals\/rows\.mjs check --rows \/work\/rows\/own-evals\.jsonl --rows \/work\/rows\/own-evals-quota\.jsonl --out \/work\/checks\/own-evals\.jsonl`/);
+  assert.match(check.prompt, /with \/evals\/score\.mjs/);
+  assert.match(check.prompt, /Return your result in the schema given\.$/);
+  // The checker is of another vendor than the gatherer; the other sources keep the generic check.
+  assert.equal(gather.opts.runner, undefined);
+  assert.equal(check.opts.runner, 'codex');
+  assert.match(call('check:vendors').prompt, /You check the data gathered for source "vendors"/);
+  assert.deepEqual(run.labels.slice(-4), ['merge', 'import', 'review', 'cleanup']);
 });
 
 test('the workflow at depth data with rows that move the picks: nothing is applied, and what would move is flagged and reported', async () => {

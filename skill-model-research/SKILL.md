@@ -16,7 +16,7 @@ merge.
 
 ```
 swarm models --gaps
-node "$S/models/research/prepare.mjs" --work <folder> [--models <id,id>|unmeasured] [--depth data|update|council] [--sources <key,key>]
+node "$S/models/research/prepare.mjs" --work <folder> [--models <id,id>|unmeasured] [--depth data|update|council] [--sources <key,key>] [--own-evals <dir>]
 ```
 
 - With no `--models`, the scope is every listed model the catalog first saw after the data's date. Exit 3 means
@@ -31,7 +31,11 @@ node "$S/models/research/prepare.mjs" --work <folder> [--models <id,id>|unmeasur
   later `update` run reviews it). `council`: four models analyse, a second research round, four designs ranked blind,
   one decision. Run `council` only when the user asks for it.
 - `--sources`: some of `slopalytics`, `video`, `artificialanalysis`, `benchmarks`, `vendors`, `our-runs`,
-  `our-quality` (default all). `--roles '<json>'` replaces a step's model (the defaults are `DEFAULT_ROLES` in
+  `our-quality` (default all of these), and `own-evals`, which is gathered only when named: our own eval's rows
+  (`<eval>/out/`, written by its `rows.mjs`; `--own-evals <dir>` names the eval folder, by default
+  `~/.local/share/agent-work/swarm-model-evals/eval`). Its gatherer copies the rows under this run's date, and its
+  checker, of another vendor, re-runs the eval's scorers on the raw returns, so run it only while no eval agent is
+  running. `--roles '<json>'` replaces a step's model (the defaults are `DEFAULT_ROLES` in
   `model-research.js`).
 
 Show the user the models, sources and depth it chose, in one short list, then go on.

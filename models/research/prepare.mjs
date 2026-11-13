@@ -3,12 +3,13 @@
 // gather, from the model catalog, the data's MANIFEST.json and index.json, and prints the run's args, frozen so a
 // resume replays the same prompts; or it says there is nothing to do and starts nothing.
 //   node models/research/prepare.mjs --work <dir> [--models <id,id>|unmeasured] [--depth data|update|council]
-//                                    [--sources <key,key>] [--date YYYY-MM-DD] [--roles <json>]
+//                                    [--sources <key,key>] [--date YYYY-MM-DD] [--roles <json>] [--own-evals <dir>]
 //   node models/research/prepare.mjs brief --args <the args it printed>
 //   node models/research/prepare.mjs blind --from <dir> --to <dir> --keys <file> --map <letter>=<key>,...
 // The second form writes <work>/BRIEF.md from BRIEF.template.md; the third moves each council member's design folder
 // under a letter, for the blind ranking.
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -42,8 +43,11 @@ export function scriptDefaults(source = readFileSync(SCRIPT, 'utf8')) {
   const roles = declared('DEFAULT_ROLES');
   const sources = declared('SOURCES');
   if (!roles || !sources) throw new Error('model-research.js declares no DEFAULT_ROLES or SOURCES');
-  const keyOf = (el) => literal(el.properties.find((p) => (p.key.name ?? p.key.value) === 'key').value);
-  return { roles: literal(roles.init), sources: sources.init.elements.map(keyOf), rolesRange: [roles.start, roles.end] };
+  const field = (el, name) => el.properties.find((p) => (p.key.name ?? p.key.value) === name)?.value;
+  const keyOf = (el) => literal(field(el, 'key'));
+  // A source marked `optIn: true` is gathered only when --sources names it.
+  const optIn = sources.init.elements.filter((el) => field(el, 'optIn') && literal(field(el, 'optIn')) === true).map(keyOf);
+  return { roles: literal(roles.init), sources: sources.init.elements.map(keyOf), optIn, rolesRange: [roles.start, roles.end] };
 }
 
 // The models swarm offers (as plain `swarm models` lists them), each as {id, runner, name, efforts}.
@@ -60,18 +64,20 @@ function offered(catalog) {
 
 const measured = (index, id) => Object.values(index?.models?.[id] ?? {}).some((cell) => (cell?.family?.quality ?? 0) > 0);
 const list = (value) => value.split(',').map((s) => s.trim()).filter(Boolean);
+// Where our own eval keeps its rows (the own-evals source), unless --own-evals names another folder.
+export const OWN_EVALS = join(homedir(), '.local', 'share', 'agent-work', 'swarm-model-evals', 'eval');
 
 // { run: false, why } or { run: true, args }. Throws on an option it cannot use.
 export function prepare({ catalog, manifest, index, argv, today: date = today(), defaults = scriptDefaults(), repo = REPO, runs = runsRoot() }) {
   const { values: o } = parseArgs({
     args: argv,
-    options: { work: { type: 'string' }, models: { type: 'string' }, depth: { type: 'string' }, sources: { type: 'string' }, date: { type: 'string' }, roles: { type: 'string' } },
+    options: { work: { type: 'string' }, models: { type: 'string' }, depth: { type: 'string' }, sources: { type: 'string' }, date: { type: 'string' }, roles: { type: 'string' }, 'own-evals': { type: 'string' } },
     allowPositionals: false,
   });
   if (!o.work) throw new Error('--work <dir> is required: the research folder (agent-work own swarm-model-research-<date>)');
   const depth = o.depth ?? 'update';
   if (!DEPTHS.includes(depth)) throw new Error(`unknown depth "${depth}". Known: ${DEPTHS.join(', ')}`);
-  const sources = o.sources ? list(o.sources) : defaults.sources;
+  const sources = o.sources ? list(o.sources) : defaults.sources.filter((s) => !(defaults.optIn ?? []).includes(s));
   const unknownSource = sources.filter((s) => !defaults.sources.includes(s));
   if (unknownSource.length || !sources.length) throw new Error(`unknown source "${unknownSource.join(', ')}". Known: ${defaults.sources.join(', ')}`);
   const runDate = o.date ?? date;
@@ -103,7 +109,9 @@ export function prepare({ catalog, manifest, index, argv, today: date = today(),
     if (!models.length) return { run: false, why: `no listed model is newer than the data of ${since}` };
   }
   models = models.map(({ id, runner, name, efforts }) => ({ id, runner, name, efforts }));
-  return { run: true, args: { work: resolve(o.work), repo, runs, date: runDate, since, depth, models, sources, roles } };
+  const args = { work: resolve(o.work), repo, runs, date: runDate, since, depth, models, sources, roles };
+  if (sources.includes('own-evals')) args.ownEvals = resolve(o['own-evals'] ?? OWN_EVALS);
+  return { run: true, args };
 }
 
 // The brief every agent of the run reads first, with the run's folder, checkout and date in place.

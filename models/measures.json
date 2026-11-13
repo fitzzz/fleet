@@ -25636,6 +25636,139 @@
     }
    ],
    "conflicts": []
+  },
+  "own-judge": {
+   "name": "Own eval: judge pick",
+   "what": "judging three masked entries (plans, patches, review reports, audits) where one or two may carry a defect a script proves",
+   "unit": "%",
+   "decimals": 1,
+   "per": "set",
+   "efforts": "some",
+   "caveat": "One run of our own eval (swarm-model-evals), 30 sets; a cell is known to about 15 points. Cells with a gap are scored over the items they ran (n of N in each row's note); compare two cells only where compare.mjs says a difference is shown.",
+   "axes": [
+    "quality",
+    "cost",
+    "minutes"
+   ],
+   "best": 0,
+   "medianCost": null,
+   "medianMinutes": null,
+   "cells": [],
+   "conflicts": []
+  },
+  "own-judge-handon": {
+   "name": "Own eval: judge hand-on",
+   "what": "picking a winner of three sound entries and writing the hand-on: the points carried, wrong statements carried",
+   "unit": "%",
+   "decimals": 1,
+   "per": "set",
+   "efforts": "some",
+   "caveat": "One run of our own eval (swarm-model-evals), 10 sets; a cell is known to about 15 points. Cells with a gap are scored over the items they ran (n of N in each row's note); compare two cells only where compare.mjs says a difference is shown.",
+   "axes": [
+    "quality",
+    "cost",
+    "minutes"
+   ],
+   "best": 0,
+   "medianCost": null,
+   "medianMinutes": null,
+   "cells": [],
+   "conflicts": []
+  },
+  "own-verify": {
+   "name": "Own eval: verify",
+   "what": "verifying claims on real fix commits and report figures: holds, does not hold, or cannot tell",
+   "unit": "%",
+   "decimals": 1,
+   "per": "claim",
+   "efforts": "some",
+   "caveat": "One run of our own eval (swarm-model-evals), 36 claims; a cell is known to about 15 points. Cells with a gap are scored over the items they ran (n of N in each row's note); compare two cells only where compare.mjs says a difference is shown.",
+   "axes": [
+    "quality",
+    "cost",
+    "minutes"
+   ],
+   "best": 0,
+   "medianCost": null,
+   "medianMinutes": null,
+   "cells": [],
+   "conflicts": []
+  },
+  "own-extract": {
+   "name": "Own eval: extract",
+   "what": "extracting exact answers from generated company files (PDF, CSV, JSON, log, page, spreadsheet, image); 8 of 50 have no answer",
+   "unit": "%",
+   "decimals": 1,
+   "per": "file",
+   "efforts": "some",
+   "caveat": "One run of our own eval (swarm-model-evals), 10 files, 50 questions; a cell is known to about 15 points. Cells with a gap are scored over the items they ran (n of N in each row's note); compare two cells only where compare.mjs says a difference is shown.",
+   "axes": [
+    "quality",
+    "cost",
+    "minutes"
+   ],
+   "best": 0,
+   "medianCost": null,
+   "medianMinutes": null,
+   "cells": [],
+   "conflicts": []
+  },
+  "own-browser": {
+   "name": "Own eval: browser",
+   "what": "reading and acting in a local web app through a headless browser, checked against its database",
+   "unit": "%",
+   "decimals": 1,
+   "per": "task",
+   "efforts": "some",
+   "caveat": "One run of our own eval (swarm-model-evals), 12 tasks, medium at most; a cell is known to about 15 points. Cells with a gap are scored over the items they ran (n of N in each row's note); compare two cells only where compare.mjs says a difference is shown.",
+   "axes": [
+    "quality",
+    "cost",
+    "minutes"
+   ],
+   "best": 0,
+   "medianCost": null,
+   "medianMinutes": null,
+   "cells": [],
+   "conflicts": []
+  },
+  "own-largerepo": {
+   "name": "Own eval: large-repo",
+   "what": "24 keyed questions on each of two large repositories (traces, every place that writes X, which module decides Y, counts)",
+   "unit": "%",
+   "decimals": 1,
+   "per": "audit",
+   "efforts": "some",
+   "caveat": "One run of our own eval (swarm-model-evals), 2 audits of 24 questions; a cell is known to about 15 points. Cells with a gap are scored over the items they ran (n of N in each row's note); compare two cells only where compare.mjs says a difference is shown.",
+   "axes": [
+    "quality",
+    "cost",
+    "minutes"
+   ],
+   "best": 0,
+   "medianCost": null,
+   "medianMinutes": null,
+   "cells": [],
+   "conflicts": []
+  },
+  "own-contest": {
+   "name": "Own eval: planning contest",
+   "what": "plans for three merged changes, posed at the commit before: hazards covered by readers of three other vendors, files and symbols checked in code, head-to-head places from blind judges",
+   "unit": "%",
+   "decimals": 1,
+   "per": "entry",
+   "efforts": "some",
+   "caveat": "One run of our own eval (swarm-model-evals), 3 tasks; a cell is known to about 15 points. Cells with a gap are scored over the items they ran (n of N in each row's note); compare two cells only where compare.mjs says a difference is shown.",
+   "axes": [
+    "quality",
+    "cost",
+    "minutes"
+   ],
+   "best": 0,
+   "medianCost": null,
+   "medianMinutes": null,
+   "cells": [],
+   "conflicts": []
   }
  }
 }
