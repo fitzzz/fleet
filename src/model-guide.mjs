@@ -9,16 +9,17 @@
 //   node src/model-guide.mjs --sync    copies the values, rows and deltas the data measures now into picks.json, then --write
 //   node src/model-guide.mjs --drift   prints what --sync would move and the checks that would then fail; writes nothing
 // --write and --sync then regenerate docs/AUTHORING.md from docs/authoring/*.md (as node src/skill-pages.mjs --write
-// does), so the generated handbook moves with the section. `--doc <path>` names another file that holds the markers;
-// then only that file is written and checked. Each ends with the line counting the table's picks by effort, so a re-run
+// does), so the generated handbook moves with the section; a missing or empty segment stops them before anything is
+// written. `--doc <path>` names another file that holds the markers; then only that file is written and checked (a
+// path to docs/authoring/models.md itself is the same as no --doc). Each ends with the line counting the table's picks by effort, so a re-run
 // that drifts upward shows in its output.
 // picks.json records how much data its values were taken from (`data`: the batches and amendments there were). While
 // the data is ahead of that (rows imported with no pick reviewed yet), the checks run against the data as it was then.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CATALOG_PATH, readCatalog } from './models.mjs';
-import { CORPUS, HANDBOOK, writeHandbook } from './skill-pages.mjs';
+import { CORPUS, HANDBOOK, PageError, readSegments, writeHandbook } from './skill-pages.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -532,7 +533,27 @@ export async function main(argv = process.argv.slice(2), { out = (s) => process.
     return 2;
   }
   const dir = process.env.SWARM_MODELS_DIR || join(ROOT, 'models');
-  const doc = docAt >= 0 ? resolve(argv[docAt + 1]) : join(CORPUS(ROOT), 'models.md');
+  const primary = join(CORPUS(ROOT), 'models.md');
+  const doc = docAt >= 0 ? resolve(argv[docAt + 1]) : primary;
+  // The skill's own models segment, however it is named (a --doc path to it counts): the handbook is regenerated with it.
+  const real = (path) => {
+    try {
+      return realpathSync(path);
+    } catch {
+      return resolve(path);
+    }
+  };
+  const isPrimary = real(doc) === real(primary);
+  if (isPrimary && (mode === '--write' || mode === '--sync')) {
+    // Every segment must read before anything is written, so a missing or empty one stops the run with nothing changed.
+    try {
+      readSegments(ROOT);
+    } catch (e) {
+      if (!(e instanceof PageError)) throw e;
+      err(`${e.message}; nothing written\n`);
+      return 1;
+    }
+  }
   const guideMd = readFileSync(join(dir, 'guide.md'), 'utf8');
   let picks = readJson(join(dir, 'picks.json'));
   const say = (line) => out(`${line}\n`);
@@ -565,7 +586,7 @@ export async function main(argv = process.argv.slice(2), { out = (s) => process.
     if (next !== authoring) writeFileSync(doc, next);
     say(next === authoring ? `${doc}: the section is already current` : `${doc}: the section is rewritten`);
     // The generated handbook moves with its models segment; a --doc file elsewhere is written alone.
-    if (docAt < 0) say(`${HANDBOOK(ROOT)}: ${writeHandbook(ROOT) ? 'regenerated' : 'already current'}`);
+    if (isPrimary) say(`${HANDBOOK(ROOT)}: ${writeHandbook(ROOT) ? 'regenerated' : 'already current'}`);
     authoring = next;
   }
 
@@ -583,7 +604,7 @@ export async function main(argv = process.argv.slice(2), { out = (s) => process.
   return problems.length ? 1 : 0;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   main().then((code) => process.exit(code), (e) => {
     process.stderr.write(`${e.stack ?? e}\n`);
     process.exit(1);

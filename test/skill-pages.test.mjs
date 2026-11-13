@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { KINDS } from '../src/model-data.mjs';
 import { END, KIND_PAGE_BYTES, START, kindPage } from '../src/model-guide.mjs';
-import { GENERATED_LINE, PAGES, PageError, SEGMENTS, TOPICS, corpusProblems, handbookOf, joinSegments, readSegments, renderAll, renderPage, undefinedSchemas } from '../src/skill-pages.mjs';
+import { GENERATED_LINE, PAGES, PageError, SEGMENTS, TOPICS, corpusFiles, corpusProblems, handbookOf, joinSegments, readSegments, renderAll, renderPage, undefinedSchemas } from '../src/skill-pages.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
 const SWARM = join(ROOT, 'bin', 'swarm');
@@ -124,6 +124,16 @@ test('docs/AUTHORING.md is generated: its comment line, then the segments joined
     writeFileSync(join(dir, 'docs', 'authoring', 'stray.md'), 'text\n');
     assert.match(cli('--check').stdout, /docs\/authoring\/stray\.md is not a segment in SEGMENTS/);
     rmSync(join(dir, 'docs', 'authoring', 'stray.md'));
+    // A dotfile, such as an open editor's swap file, is not a stray segment.
+    writeFileSync(join(dir, 'docs', 'authoring', '.models.md.swp'), 'swap\n');
+    assert.equal(cli('--check').status, 0);
+    rmSync(join(dir, 'docs', 'authoring', '.models.md.swp'));
+    // Run through a symlink, the script still checks: a stale handbook is not a pass.
+    symlinkSync(join(dir, 'src', 'skill-pages.mjs'), join(dir, 'pages-link.mjs'));
+    writeFileSync(join(dir, 'docs', 'AUTHORING.md'), 'old\n');
+    const linked = spawnSync(process.execPath, [join(dir, 'pages-link.mjs'), '--check'], { encoding: 'utf8' });
+    assert.equal(linked.status, 1);
+    assert.match(linked.stdout, /docs\/AUTHORING\.md differs/);
     rmSync(join(dir, 'docs', 'AUTHORING.md'));
     assert.match(cli('--check').stdout, /docs\/AUTHORING\.md is missing/);
     assert.equal(cli('--write').status, 0);
@@ -136,7 +146,7 @@ test('docs/AUTHORING.md is generated: its comment line, then the segments joined
 
 test('every file in docs/authoring/ is a segment listed once, and every segment\'s file is there and not empty', () => {
   assert.equal(new Set(SEGMENTS).size, SEGMENTS.length, 'no segment listed twice');
-  const files = readdirSync(join(ROOT, 'docs', 'authoring')).sort();
+  const files = corpusFiles(ROOT);
   assert.deepEqual(files, SEGMENTS.map((n) => `${n}.md`).sort());
   for (const name of SEGMENTS) assert.ok(SEGS[name].trim().length > 0, `${name}.md is not empty`);
 });

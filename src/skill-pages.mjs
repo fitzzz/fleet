@@ -4,7 +4,7 @@
 // once. docs/AUTHORING.md is generated: a comment line, then every segment joined in order (`--write` makes it,
 // `--check` fails when it differs). Edit docs/authoring/<segment>.md, then run `node src/skill-pages.mjs --write`.
 // Every route reads the segment files, never AUTHORING.md. Reading a page needs no herdr-core and no lead.
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -94,12 +94,15 @@ export const joinSegments = (segs) => SEGMENTS.map((name) => segs[name]).join(''
 export const handbookOf = (segs) => `${GENERATED_LINE}
 ${joinSegments(segs)}`;
 
+// The files docs/authoring/ holds, without dotfiles (an editor's swap file, say), which are never segments.
+export const corpusFiles = (root) => readdirSync(CORPUS(root)).filter((f) => !f.startsWith('.')).sort();
+
 // What --check finds wrong: files in docs/authoring/ that are not segments, and an AUTHORING.md that is not the join.
 export function corpusProblems(root) {
   const want = handbookOf(readSegments(root));
   const problems = [];
   const listed = new Set(SEGMENTS.map((n) => `${n}.md`));
-  for (const f of readdirSync(CORPUS(root)).sort()) if (!listed.has(f)) problems.push(`docs/authoring/${f} is not a segment in SEGMENTS (src/skill-pages.mjs)`);
+  for (const f of corpusFiles(root)) if (!listed.has(f)) problems.push(`docs/authoring/${f} is not a segment in SEGMENTS (src/skill-pages.mjs)`);
   const have = existsSync(HANDBOOK(root)) ? readFileSync(HANDBOOK(root), 'utf8') : null;
   if (have !== want) problems.push(`docs/AUTHORING.md ${have === null ? 'is missing' : 'differs from docs/authoring/*.md joined'}; run node src/skill-pages.mjs --write`);
   return problems;
@@ -151,7 +154,7 @@ export function renderAll(segs, kinds = []) {
 
 // node src/skill-pages.mjs --write | --check
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const mode = process.argv[2];
   try {
     if (mode === '--write' && process.argv.length === 3) {

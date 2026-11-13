@@ -473,3 +473,55 @@ test('--write with no --doc rewrites docs/authoring/models.md and regenerates do
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// A copy of the repository's code, segments, handbook and models, to run the guide's commands against.
+const scratchRepo = () => {
+  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'mg-'));
+  cpSync(join(ROOT, 'src'), join(dir, 'src'), { recursive: true });
+  cpSync(join(ROOT, 'docs', 'authoring'), join(dir, 'docs', 'authoring'), { recursive: true });
+  cpSync(join(ROOT, 'docs', 'AUTHORING.md'), join(dir, 'docs', 'AUTHORING.md'));
+  cpSync(join(ROOT, 'models'), join(dir, 'models'), { recursive: true });
+  symlinkSync(join(ROOT, 'node_modules'), join(dir, 'node_modules'));
+  return dir;
+};
+
+test('--write and --sync with --doc naming docs/authoring/models.md itself regenerate docs/AUTHORING.md, as with no --doc', () => {
+  const dir = scratchRepo();
+  try {
+    const models = join(dir, 'docs', 'authoring', 'models.md');
+    const env = { ...process.env, SWARM_MODELS_DIR: join(dir, 'models') };
+    for (const mode of ['--write', '--sync']) {
+      writeFileSync(models, replaceSection(live.models, `${START}\nstale\n${END}\n`));
+      writeFileSync(join(dir, 'docs', 'AUTHORING.md'), 'old\n');
+      const run = spawnSync(process.execPath, [join(dir, 'src', 'model-guide.mjs'), mode, '--doc', models], { encoding: 'utf8', env });
+      assert.equal(run.status, 0, run.stdout + run.stderr);
+      assert.match(run.stdout, /docs\/authoring\/models\.md: the section is rewritten\n.*docs\/AUTHORING\.md: regenerated\n/);
+      assert.equal(read(dir, 'docs', 'AUTHORING.md'), read(ROOT, 'docs', 'AUTHORING.md'));
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--write and --sync stop with one line and write nothing when a segment file is missing', () => {
+  const dir = scratchRepo();
+  try {
+    const models = join(dir, 'docs', 'authoring', 'models.md');
+    const stale = replaceSection(live.models, `${START}\nstale\n${END}\n`);
+    writeFileSync(models, stale);
+    rmSync(join(dir, 'docs', 'authoring', 'agy.md'));
+    const picksBefore = read(dir, 'models', 'picks.json');
+    const env = { ...process.env, SWARM_MODELS_DIR: join(dir, 'models') };
+    for (const mode of ['--write', '--sync']) {
+      const run = spawnSync(process.execPath, [join(dir, 'src', 'model-guide.mjs'), mode], { encoding: 'utf8', env });
+      assert.equal(run.status, 1, run.stdout + run.stderr);
+      assert.match(run.stderr, /^cannot read .*docs\/authoring\/agy\.md: ENOENT; nothing written\n$/);
+      assert.equal(run.stdout, '');
+      assert.equal(read(models), stale);
+      assert.equal(read(dir, 'models', 'picks.json'), picksBefore);
+      assert.equal(read(dir, 'docs', 'AUTHORING.md'), read(ROOT, 'docs', 'AUTHORING.md'));
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
