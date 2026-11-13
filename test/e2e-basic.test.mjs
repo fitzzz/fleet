@@ -309,6 +309,26 @@ return 'ok';`));
   assert.equal(state.agents[0].error, null);
 });
 
+// The handbook's "What agent() can give you": a schema can allow false, 0, '' and null, and null is also what a failure
+// gives, so a bare null cannot be told from one, while filter((r) => r !== null) keeps every other valid value.
+test('falsy schema values come through; a valid null looks like a failure to parallel, pipeline and the filter', TIMEOUT, async () => {
+  const p = project();
+  const any = lit({ type: ['boolean', 'number', 'string', 'null'] });
+  const { result } = await finished(await launch(p, `${META()}
+const ask = (step, label) => agent(${lit('')} + step, { label, schema: ${any} });
+const got = await parallel([
+  () => ask(${lit(promptFor(returns(false)))}, 'false'),
+  () => ask(${lit(promptFor(returns(0)))}, 'zero'),
+  () => ask(${lit(promptFor(turn({ raw: '""', json: true })))}, 'empty'),
+  () => ask(${lit(promptFor(returns(null)))}, 'null'),
+  () => agent('x', { label: 'bad', runner: 'nope' }),
+]);
+const piped = await pipeline([0], () => ask(${lit(promptFor(returns(null), 'piped'))}, 'piped'), () => 'reached');
+return { got, kept: got.filter((r) => r !== null), dropped: got.filter(Boolean).length, piped, failed: failures().map((f) => f.label) };`));
+  assert.equal(result.status, 'completed');
+  assert.deepEqual(result.value, { got: [false, 0, '', null, null], kept: [false, 0, ''], dropped: 0, piped: [null], failed: ['parallel[4]'] });
+});
+
 test('state.json stays under 1 MiB for a huge error, description, phase and row phase; result.json keeps the error', TIMEOUT, async () => {
   const p = project();
   const size = (launched) => statSync(join(launched.runDir, 'state.json')).size;

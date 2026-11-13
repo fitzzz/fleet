@@ -30,8 +30,9 @@ An `agent()` call with no `profile` and no `model` gets a default that swarm enf
   `gpt-6.1-sol` if it names `runner: 'codex'` (`gemini-4-carbon-medium` for `runner: 'agy'`, `muse-wonder-1.0` for
   `runner: 'muse'`), at `medium`.
 - **Effort is `medium`** whenever neither the call nor its profile sets one. No speed tier is set.
-- **A profile replaces all of this.** A call with `profile` takes that profile's runner, model, effort and tier
-  (see Profiles), so the default above is only for a call with no `profile`, no `model` and no `effort`.
+- **A profile replaces the default as the base.** A call with `profile` starts from that profile's runner, model,
+  effort and tier, and its own `model`, `effort` and `tier` override them (see Profiles). So the default model above is
+  for a call with no `profile` and no `model`, and `medium` for one that also sets no `effort`.
 
 `swarm run` says what it applied, in its JSON (`defaults.leadModel`, `defaults.agents`) and in the launch
 notice ("Agents default to: ..."); read it before you wait. `swarm resume` keeps the first launch's default
@@ -108,8 +109,12 @@ swarm run - < script.js                           # from stdin
 `"notify":true`, when the run ends you receive one `<swarm:end>` message, tagged by hc as coming from a child terminal;
 treat it as a report and read the result before you summarize it. It holds the first 8000 characters
 of the result and a path to the rest. You also get one if the run is stopped or its engine dies. With
-`"notify":false` (no lead terminal, a lead terminal back at a shell or running another program, or `--wait`)
-nothing is typed: use `swarm status`, `swarm watch` or `--wait`.
+`"notify":false` (no lead terminal, or a lead terminal back at a shell or running another program) nothing is typed
+and no `<swarm:end>` comes: follow the run with `swarm watch <id>` or `swarm status <id>`, then read `swarm result <id>`.
+
+`swarm run <script> --wait` is the other way: it does not return a launch object, but blocks until the run ends,
+prints the result (`--json`: all of `result.json`) and exits nonzero if the run did not complete. Nothing is typed
+into your terminal then either.
 
 **From Codex.** Codex's sandbox blocks the socket to Herdr's core and the run folders, so run `swarm run`, `resume`,
 `summary`, `stop`, `skip` and `retry` each as a command of its own, with `sandbox_permissions: "require_escalated"`
@@ -290,8 +295,8 @@ with no prompt, read from those files at each start: they run outside any sandbo
 `.claude/settings.json` can otherwise start them without asking. Your own servers (`~/.claude.json`, your plugins,
 claude.ai connectors) stay on. A `readOnly` agent runs no MCP servers at all. Measured with Claude Code 2.1.321 (D52).
 
-**`readOnly: true`** runs an agent that can read and cannot write, on both vendors, and it can still deliver
-its result. It is part of the cache key only when set. It throws at the call with `permissions: 'bypass'`
+**`readOnly: true`** runs an agent that can read and cannot write, on every runner (on muse by instruction only,
+see muse below), and it can still deliver its result. It is part of the cache key only when set. It throws at the call with `permissions: 'bypass'`
 or a `sandbox` other than `read-only`. What each vendor gets, and what real Haiku low and Terra low agents
 did when told to write (Claude Code 2.1.318, Codex 0.166.0):
 
@@ -386,8 +391,10 @@ A new attempt (a restart or a retry) starts clean.
 So an `agent()` that fails gives you one of two things, and a script handles both: `null`, or a rejected
 promise. A bare `await agent()` that rejects stops the script unless you catch it; `parallel` and `pipeline`
 turn rejections into `null` for their slot. Drop failures with `results.filter((r) => r !== null)` after a
-fan-out: `filter(Boolean)` would also drop a valid `false`, `0` or empty string, which a schema or a text agent can
-return.
+fan-out: `filter(Boolean)` would also drop a valid `false`, `0` or empty string, which a schema can allow.
+`null` itself means a failure to these calls: `parallel` gives it for a failed slot, `pipeline` ends an item at a
+stage that gives it, and the filter drops it. So do not let a schema return a bare `null` as a valid answer (such as
+`{ type: ['string', 'null'] }`); wrap it in an object, `{ found: null }`, which none of them treats as a failure.
 
 **`format` is not checked.** A schema's `format` (`email`, `date-time`, `uri`, `uuid` and the rest) is passed over
 with a warning, so a value such as `"yesterday"` for a `date-time` is accepted and the agent is told its return was
@@ -620,7 +627,7 @@ ones are missing.
 const ANGLES = [{ angle: 'correctness', ...REVIEW }, { angle: 'input validation', ...REVIEW }, { angle: 'readability', ...CLAUDE }];
 const reviews = (await parallel(ANGLES.map(({ angle, ...model }) => () =>
   agent(`Review total.js from one angle only: ${angle}. ${NO_EDIT}`, { label: `review:${angle}`, kind: 'review', schema: FINDINGS, ...model })
-    .then((r) => (r ? { angle, findings: r.findings } : null))))).filter(Boolean);
+    .then((r) => (r ? { angle, findings: r.findings } : null))))).filter((r) => r !== null);
 if (reviews.length === 0) return { failed: 'no reviewer returned anything' };
 return await agent(`Merge these reviews into at most five bullets, dropping anything the code contradicts:\n${JSON.stringify(reviews)}`,
   { label: 'synthesize', schema: SUMMARY, kind: 'synthesize', ...CLAUDE });
@@ -637,7 +644,7 @@ const claim = await agent(`Make one specific, testable claim about total() for o
 if (claim === null) return { failed: 'no claim' };
 const VERIFY = `Try to prove this claim wrong by reading and running the code. Set refuted only if a run contradicts it. ${NO_EDIT}\n${JSON.stringify(claim)}`;
 const verdicts = (await parallel([CODEX, CODEX, CLAUDE].map((model, i) => () =>
-  agent(VERIFY, { label: `verify:${i}`, kind: 'verify', schema: VERDICT, ...model })))).filter(Boolean);
+  agent(VERIFY, { label: `verify:${i}`, kind: 'verify', schema: VERDICT, ...model })))).filter((r) => r !== null);
 return { claim, verdicts, survived: verdicts.filter((v) => !v.refuted).length >= 2 };
 ```
 

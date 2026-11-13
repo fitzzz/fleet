@@ -5,6 +5,7 @@
 // fixture in the same commit and say why.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,6 +17,7 @@ const SWARM = join(ROOT, 'bin', 'swarm');
 const read = (...parts) => readFileSync(join(ROOT, ...parts), 'utf8');
 const FIXTURE = JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures', 'skill-entry.json'), 'utf8'));
 const bytes = (text) => Buffer.byteLength(text, 'utf8');
+const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 const scratch = () => mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'se'));
 
 // swarm with no lead markers but the ones given, and with no model data, so no data alert, unless the env names some.
@@ -121,6 +123,10 @@ test('the entry\'s declared size: SKILL.md and the handbook\'s hand-written part
   const say = 'a change to what a lead reads; if it is meant, update test/fixtures/skill-entry.json in the same commit';
   assert.equal(bytes(skillFile), skillMd, `skill/SKILL.md: ${say}`);
   assert.equal(bytes(handbook) - bytes(generated), handWritten, `docs/AUTHORING.md outside the model guide: ${say}`);
+  // The same size can hide a changed meaning ("Always" for "Never "), so the hand-written text is pinned too.
+  assert.equal(sha256(skillFile), FIXTURE.sha256.skillMd, `skill/SKILL.md: ${say}`);
+  assert.equal(sha256(handbook.replace(generated, '')), FIXTURE.sha256.handWritten, `docs/AUTHORING.md outside the model guide: ${say}`);
+  // The baseline's size, kept for later merges to compare with; the generated part is not pinned (a refresh rewrites it).
   assert.equal(entry, skillMd + handWritten + generatedAtBaseline);
   // A model research refresh rewrites the generated part; its own --check holds it under MAX_BYTES.
   assert.ok(bytes(skillFile) + bytes(handbook) <= skillMd + handWritten + MAX_BYTES);
@@ -133,4 +139,13 @@ test('the lead protocol: each command, marker and call is named where the fixtur
   for (const command of FIXTURE.commands) assert.equal(swarm(['help', command]).status, 0, `swarm help ${command}`);
   const listed = [...swarm(['--help']).stdout.matchAll(/^ {2}swarm (\w+)/gm)].map((m) => m[1]);
   assert.deepEqual([...new Set(listed)].sort(), [...FIXTURE.commands].sort());
+});
+
+test('the lead protocol\'s contracts: each sentence a lead acts on is in its file, word for word', () => {
+  const flat = (text) => text.replace(/\s+/g, ' ');
+  const files = { 'skill/SKILL.md': skillFile, 'docs/AUTHORING.md': handbook };
+  assert.deepEqual(Object.keys(FIXTURE.contracts).sort(), Object.keys(files).sort());
+  for (const [file, sentences] of Object.entries(FIXTURE.contracts)) {
+    for (const sentence of sentences) assert.ok(flat(files[file]).includes(flat(sentence)), `${file} no longer says: ${sentence}`);
+  }
 });

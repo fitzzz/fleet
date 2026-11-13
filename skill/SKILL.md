@@ -10,7 +10,9 @@ script. It is the full reference: when a workflow is appropriate, the script API
 (`stallMs`, `toolStallMs`, restarts), accounts and usage limits, and how to mix vendors.
 
 A user who invoked this skill with a task has asked for a workflow: write the script, `swarm check` it,
-`swarm run` it, tell them it started, and keep working until its `<swarm:end>` arrives.
+`swarm run` it, and tell them it started. If its output says `"notify":true`, its `<swarm:end>` is typed into your
+terminal when it ends; carry on until then. With `"notify":false` nothing is typed: follow it with `swarm watch <id>`,
+then read `swarm result <id>`.
 
 **Codex leads.** This section overrides any instruction of yours to use `codex-job` for long work. Codex's sandbox
 blocks what swarm needs (the socket to Herdr's core, the run folders), so run `swarm run`, `resume`, `summary`,
@@ -58,15 +60,17 @@ after about 2 minutes, by swarm after 5; a `state="permission-ended"` notice the
 
 **Accounts.** On this deployment the config sets the pool (`"accounts": "pool"` in `~/.config/swarm/config.json`; it
 is not swarm's built-in default), so Claude and Codex agents run on the proxy's pool, which picks the account for each
-request. Do not name accounts: `--accounts` and `agent(prompt, { accounts })` are ignored with a `flagged:` log line (not an error).
-An agent at a usage limit waits for the pool's reset and carries on (see Accounts in `swarm --skill`). agy and muse
-run on their own logins.
+request. Do not name accounts. For Claude and Codex, `--accounts` and `agent(prompt, { accounts })` are ignored with a
+`flagged:` log line (not an error), and an agent at a usage limit waits for the pool's reset and carries on (see
+Accounts in `swarm --skill`). agy and muse run on their own logins: `agent()` with `accounts` on them throws, and at
+a usage limit they wait for their own login's reset.
 
-**Models.** An `agent()` with no `model` or `profile` gets a default that swarm enforces (a profile sets its own
-model, effort and tier, so leave it out too for the default). A
-`claude-fable-5-2` lead gets `claude-opus-5-5` agents, a `gpt-6-astra` lead gets `gpt-6.1-sol`, any other
-lead gets its own model, all at `medium` effort. An agent of the other vendor gets `claude-opus-5-5` or
-`gpt-6.1-sol` at medium. With no lead model known, an agent gets `claude-opus-5-5`, or `gpt-6.1-sol` if it names
+**Models.** An `agent()` with no `model` or `profile` gets a default that swarm enforces (a profile is a base of
+runner, model, effort and tier that the call's own `model`, `effort` and `tier` override, so leave it out too for the
+default). A `claude-fable-5-2` lead gets `claude-opus-5-5` agents, a `gpt-6-astra` lead gets `gpt-6.1-sol`, a
+`muse-wonder-full-1.0` lead `muse-wonder-1.0`, an agy lead its own model's family at medium (`gemini-4-carbon-high`
+gets `gemini-4-carbon-medium`), any other lead its own model, all at `medium` effort. An agent of another vendor
+gets that vendor's fallback (`claude-opus-5-5`, `gpt-6.1-sol`, `gemini-4-carbon-medium`, `muse-wonder-1.0`) at medium. With no lead model known, an agent gets `claude-opus-5-5`, or `gpt-6.1-sol` if it names
 `runner: 'codex'` (agy's `gemini-4-carbon-medium` for `runner: 'agy'`, `muse-wonder-1.0` for `runner: 'muse'`), at medium. A `gemini-*` model runs on agy, a `muse-*` one on muse;
 agy's own Claude and GPT models are refused, since those have their own runners. Override per agent
 with `model`, `effort`, `runner` or `profile`. The map is `stepDown` in `~/.config/swarm/config.json`;
