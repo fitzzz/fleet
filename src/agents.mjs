@@ -2002,8 +2002,8 @@ export class Fleet {
       const pooled = this.#pooled(rec);
       if (pooled && !login) {
         this.hooks.log(`[${rec.row.label}] usage limit on the ${rec.provider} pool: ${signal.reason}`);
-        const { until, model } = await this.#poolReset(rec, signal);
-        this.pool.exhaust(from, until, false, model);
+        const { until, model, brief = false } = await this.#poolReset(rec, signal);
+        this.pool.exhaust(from, until, false, model, brief);
       } else {
         const model = login ? null : await this.pool.limitScope(from, rec.resolved.model, signal.limitName);
         const resetAt = login ? null : signal.resetAt ?? await this.pool.knownReset(from, rec.resolved.model, Boolean(model)) ?? await this.#ownLoginReset(rec);
@@ -2090,7 +2090,7 @@ export class Fleet {
     if (read.usable) {
       const until = signal.resetAt ?? Date.now() + this.config.recovery.limitMarginMs;
       this.hooks.log(`[${label}] ${read.why}; trying again at ${new Date(until).toISOString()}`);
-      return { until, model: asked };
+      return { until, model: asked, brief: !signal.resetAt };
     }
     if (signal.resetAt) {
       this.hooks.log(`[${label}] ${read.why}; waiting for the reset its transcript gave, ${new Date(signal.resetAt).toISOString()}`);

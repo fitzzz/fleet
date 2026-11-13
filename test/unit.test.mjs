@@ -1386,42 +1386,67 @@ test('waitFor: the earliest reset, shared while it lasts, at most two of each ki
   assert.match(far.waitFor('claude').declined, /over 24 h away/);
 });
 
-// The flaky e2e-pool test (4 "trying again" lines, not 3): a limit that keeps coming back, each time with a reset just
-// ahead of when it was seen (the pool status says an account can serve: now + the margin). Between seeing it and
-// asking for the wait the agent's terminal is ended; when that took longer than the margin, the reset was already past
-// at the ask and was counted against the waits for resets past, so the run had three waits, not two. A wait is ahead or
-// past by when its limit was seen (seenAt).
-test('waitFor: a reset ahead when its limit was seen counts as ahead, however long the teardown before the wait took', () => {
+// The flaky e2e-pool test (4 "trying again" lines, not 3): a limit that keeps coming back, each time with the pool's
+// brief mark (its status says an account can serve: now + the margin). Between seeing it and asking for the wait the
+// agent's terminal is ended; when that took longer than the margin, the mark was already past at the ask and was
+// counted against the waits for resets past, so the run had three waits, not two. A brief mark is ahead or past by when
+// its limit was seen (seenAt).
+const withClock = (body) => {
   const real = Date.now;
-  let t = 1_800_000_000_000;
-  Date.now = () => t;
+  const clock = { t: 1_800_000_000_000 };
+  Date.now = () => clock.t;
   try {
-    const { pool } = poolOver([], { claude: ['claude:a'] }, 50);
-    const limit = (teardownMs) => {
-      const seenAt = t;
-      pool.exhaust('claude:a', seenAt + 50);
-      t += teardownMs;
-      const wait = pool.waitFor('claude', null, { seenAt });
-      if (wait.until) t = wait.until + 10;
-      return wait;
-    };
-    // As in the failing run: the first teardown took 67 ms, the next ones about 20.
-    assert.equal(limit(67).first, true);
-    assert.equal(limit(20).first, true);
-    assert.match(limit(20).declined, /already waited for 2 resets/);
-    // A reset already past when the limit was seen still counts as past, with its own two waits.
-    const { pool: stale } = poolOver([], { claude: ['claude:a'] }, 50);
-    for (const expect of [true, true, false]) {
-      const seenAt = t;
-      stale.exhaust('claude:a', seenAt - 1000);
-      const wait = stale.waitFor('claude', null, { seenAt });
-      assert.equal(Boolean(wait.first), expect, JSON.stringify(wait));
-      if (wait.until) t = wait.until + 10;
-    }
+    body(clock);
   } finally {
     Date.now = real;
   }
-});
+};
+
+test('waitFor: the pool\'s brief mark counts as ahead, however long the teardown before the wait took', () => withClock((clock) => {
+  const { pool } = poolOver([], { claude: ['claude:a'] }, 50);
+  const limit = (teardownMs) => {
+    const seenAt = clock.t;
+    pool.exhaust('claude:a', seenAt + 50, false, null, true);
+    clock.t += teardownMs;
+    const wait = pool.waitFor('claude', null, { seenAt });
+    if (wait.until) clock.t = wait.until + 10;
+    return wait;
+  };
+  // As in the failing run: the first teardown took 67 ms, the next ones about 20.
+  assert.equal(limit(67).first, true);
+  assert.equal(limit(20).first, true);
+  assert.match(limit(20).declined, /already waited for 2 resets/);
+}));
+
+// Terra's P2 on 1761a61: every other reset is judged when the wait is asked for, as on main e7c41a8, seenAt or not.
+test('waitFor: an ordinary reset that passes between seeing its limit and asking is past, as before', () => withClock((clock) => {
+  const { pool } = poolOver([], { claude: ['claude:a'] }, 50);
+  // Two resets ahead at the ask use up the waits for resets ahead.
+  for (let i = 0; i < 2; i++) {
+    pool.exhaust('claude:a', clock.t + 1000);
+    clock.t = pool.waitFor('claude', null, { seenAt: clock.t }).until + 10;
+  }
+  // Ahead when seen, past by the ask: a wait for a reset past, of which none is used yet.
+  for (const expect of [true, true, false]) {
+    const seenAt = clock.t;
+    pool.exhaust('claude:a', seenAt + 50);
+    clock.t += 200;
+    const wait = pool.waitFor('claude', null, { seenAt });
+    assert.equal(Boolean(wait.first), expect, JSON.stringify(wait));
+    if (wait.until) clock.t = wait.until + 10;
+  }
+  // The brief mark counts only when it is the one waited for: here an ordinary mark on another account comes first.
+  const { pool: two } = poolOver([], { claude: ['claude:a', 'claude:b'] }, 50);
+  for (let i = 0; i < 2; i++) {
+    two.exhaust('claude:b', clock.t + 1000);
+    clock.t = two.waitFor('claude', null, { seenAt: clock.t }).until + 10;
+  }
+  const seenAt = clock.t;
+  two.exhaust('claude:a', seenAt + 50, false, null, true);
+  two.exhaust('claude:b', seenAt + 40);
+  clock.t += 100;
+  assert.equal(two.waitFor('claude', null, { seenAt }).first, true, 'b\'s ordinary mark, past at the ask, is waited for with the past budget');
+}));
 
 test('knownReset: the latest reset among the windows at the limit that apply', async () => {
   const at = (ms) => new Date(ms).toISOString();

@@ -211,6 +211,8 @@ export class AccountPool {
   #exhausted = new Map();
   #rejected = new Set();
   #waits = new Map();
+  // The brief marks (see exhaust), by mark key: the time each was set to.
+  #brief = new Map();
   #catalog = null;
   #readAt = 0;
   #reading = null;
@@ -320,8 +322,9 @@ export class AccountPool {
   // on one account, so a later row never shortens what is known, and not knowing replaces nothing
   // that still stands. A rejected login has no reset to wait for. With a model, only that model is
   // held back on the account (see limitScope), and a mark on the whole account that still stands, which
-  // holds the model too, is one that not knowing does not replace.
-  exhaust(id, until, login = false, model = null) {
+  // holds the model too, is one that not knowing does not replace. brief is the pool's own short mark, set when its
+  // status says an account can serve (until now + limitMarginMs): waitFor judges it by when its limit was seen.
+  exhaust(id, until, login = false, model = null, brief = false) {
     if (login) this.#rejected.add(id);
     const key = this.#rejected.has(id) ? id : markKey(id, model);
     const known = this.#exhausted.get(key) ?? 0;
@@ -329,6 +332,7 @@ export class AccountPool {
     if (this.#rejected.has(id)) this.#exhausted.set(key, Infinity);
     else if (Number.isFinite(until)) this.#exhausted.set(key, known === Infinity ? until : Math.max(known, until));
     else if (standing <= Date.now()) this.#exhausted.set(key, Infinity);
+    if (brief && Number.isFinite(until)) this.#brief.set(key, until);
   }
 
   // By the list last read: an account that has gone from it, or that it says cannot start, cannot.
@@ -339,8 +343,9 @@ export class AccountPool {
   // Claude Code's rule for when none is left: the earliest known reset under 24 h, at most two
   // waits for resets ahead and two for resets already past. Waiters of a provider and model share one wait.
   // With peek, only when that would be: nothing is counted or shared (a helper never waits, D54). A reset is ahead or
-  // past by seenAt, when the limit was seen, not by when the wait is asked for: the agent's terminal is ended in
-  // between, and a reset just ahead (a pool that says an account can serve) must not turn past while it is.
+  // past by when the wait is asked for, except the pool's brief mark (see exhaust), when it is the one waited for: that
+  // one by seenAt, when its limit was seen. It is just ahead then, and the agent's terminal is ended before the ask, so
+  // a teardown longer than the margin would turn it past.
   waitFor(provider, model = null, { peek = false, seenAt = null } = {}) {
     const now = Date.now();
     const waitKey = markKey(provider, model);
@@ -349,11 +354,13 @@ export class AccountPool {
     // An account that can no longer start is not worth waiting for. A reset already past is: an
     // agent that left that account can go back to it.
     const ids = this.planned(provider).length ? this.planned(provider).filter((id) => this.canStart(id)) : [`${provider}:native`];
-    const at = Math.min(...ids.map((id) => this.#markedUntil(id, model) ?? Infinity));
+    const { id: heldBy, at } = ids.map((id) => ({ id, at: this.#markedUntil(id, model) ?? Infinity }))
+      .reduce((earliest, mark) => (mark.at < earliest.at ? mark : earliest), { id: null, at: Infinity });
     if (at === Infinity) return { declined: 'no account left and no known reset' };
     if (at - now > DAY_MS) return { declined: `no account left and the earliest reset, ${new Date(at).toISOString()}, is over 24 h away` };
     if (peek) return { until: Math.max(at, now) + this.marginMs, first: false };
-    const kind = at > (seenAt ?? now) ? 'ahead' : 'past';
+    const brief = [heldBy, markKey(heldBy, model)].some((key) => this.#exhausted.get(key) === at && this.#brief.get(key) === at);
+    const kind = at > (brief ? seenAt ?? now : now) ? 'ahead' : 'past';
     if (shared[kind] >= MAX_WAITS) return { declined: `no account left and this run already waited for ${MAX_WAITS} resets` };
     shared[kind]++;
     shared.until = Math.max(at, now) + this.marginMs;

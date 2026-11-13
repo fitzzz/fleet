@@ -1,10 +1,11 @@
 // The per-agent state machine, fed exact event sequences through a stub hc.
 import assert from 'node:assert/strict';
-import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, test as nodeTest } from 'node:test';
+import { AccountPool } from '../src/accounts.mjs';
 import { Fleet, harvestResults, resolveProfile } from '../src/agents.mjs';
 import { Journal, fold, readRows } from '../src/journal.mjs';
 import { Lanes, agentKey, canonicalOpts } from '../src/keys.mjs';
@@ -616,4 +617,66 @@ A resume does not reset the count: it runs the script from the start, and every 
   assert.match(told[1], /^<swarm:attention run="wf_abcdef123456" state="agent-cap">\nThis run has made all 10 agent\(\) calls one launch may make, cached ones included, and refused the next\. Every agent\(\) call from now on fails at once: .* The agents already started carry on\.\nA resume does not reset the count/);
   assert.throws(() => fleet.call('p12', {}, false), /more than 10 agent\(\) calls/);
   assert.equal(told.length, 2);
+});
+
+// The flaky e2e-pool test, made certain (merge of 1761a61): on the pool a limit that keeps coming back is waited on at
+// most twice. Each limit's status says an account can serve, so the pool marks it briefly (now + limitMarginMs); that
+// wait is ahead by when the limit was seen, however long the teardown before the wait is asked for. Every other reset
+// is judged when the wait is asked for (Terra's P2 on 1761a61). The clock is the real one plus what the test adds while
+// a teardown is held: the 1st teardown (a brief mark) and the 3rd (a real reset, 400 ms ahead) take 2 s by the clock,
+// the others are not held. Limits: 1 brief, slow (ahead: wait); 2 brief (ahead: wait); 3 a real reset, slow (past at
+// its ask: wait); 4 brief (ahead, none left: the agent fails). On main e7c41a8 the 1st was past and a 5th limit was
+// waited for; on 1761a61 the 3rd was ahead by when it was seen and declined.
+test('pool: a brief mark is ahead by when its limit was seen, through a slow teardown; any other reset by its own ask', async () => {
+  const projects = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'projects-'));
+  mkdirSync(join(projects, 'p'));
+  const recovery = { throttleSleepMs: 45000, busyWaitMs: 60000, errorWaitMs: 30000, authSettleMs: 5000, errorGraceMs: 30000, limitMarginMs: 1000, listLimitMs: 30000, listMemoMs: 30000, helperStartMs: 500, helperWaitMs: 30000, rolloutFlagMs: 120000, promptLookMs: 15000, permissionWaitMs: 300000, backgroundGraceMs: 10000, limitNoticeMs: 1800000 };
+  const pool = new AccountPool({ marginMs: 0 });
+  const provider = (over) => ({ accounts_total: 2, accounts_usable: 2, exhausted: false, earliest_reset: null, reason: 'available', ...over });
+  const usable = () => ({ schema_version: 1, live: true, providers: { claude: provider({}) }, models: {} });
+  const usedUp = () => ({ schema_version: 1, live: true, providers: { claude: provider({ accounts_usable: 0, exhausted: true, earliest_reset: new Date(Date.now() + 400).toISOString(), reason: 'quota' }) }, models: {} });
+  const statuses = [usable, usable, usedUp, usable, usable, usable];
+  let reads = 0;
+  pool.poolStatus = async () => statuses[reads++]();
+  const { dir, fleet, logs, calls, write } = harness({}, { pool, config: { runners: { claude: { kind: 'claude', command: ['stub'] } }, transcripts: { claudeProjects: projects }, recovery } });
+  fleet.run.accountSource = 'pool';
+  const held = (n) => join(dir, `kill-${n}`);
+  write({
+    ...BASE,
+    run: [1, 2, 3, 4, 5, 6].map((n) => ({ out: { address: `t${n}` } })),
+    kill: [{ waitFile: held(1), out: {} }, { out: {} }, { waitFile: held(3), out: {} }, { out: {} }],
+    get: [{ out: { state: 'finished', reported: true, status: { state: 'working' } } }],
+  });
+  const real = Date.now;
+  let added = 0;
+  Date.now = () => real() + added;
+  try {
+    const value = fleet.call('p', { label: 'p', model: 'claude-haiku-4-5', stallMs: 5000 }, false);
+    const rec = () => fleet.recs[0];
+    const limitRow = () => `${JSON.stringify({ type: 'assistant', uuid: `u${Math.random()}`, sessionId: rec().conversation?.id ?? rec().sessionId, isApiErrorMessage: true, error: 'rate_limit', apiErrorStatus: 429, message: { id: 'm', type: 'message', role: 'assistant', model: '<synthetic>', content: [{ type: 'text', text: 'All credentials for model claude-haiku-4-5 are cooling down' }], stop_reason: 'stop_sequence', usage: { input_tokens: 3, output_tokens: 0 } } })}\n`;
+    let settled = false;
+    value.finally(() => (settled = true)).catch(() => {});
+    for (let n = 1; !settled; n++) {
+      await until(() => settled || rec().terminal === `t${n}`, `terminal t${n}`);
+      if (settled) break;
+      appendFileSync(join(projects, 'p', `${rec().conversation?.id ?? rec().sessionId}.jsonl`), limitRow());
+      if (n === 1 || n === 3) {
+        await until(() => calls('kill').length >= n, `teardown ${n}`);
+        added += 2000;
+        writeFileSync(held(n), '');
+      }
+      await until(() => settled || calls('run').length > n, `start ${n + 1}`);
+    }
+    assert.equal(await value, null);
+  } finally {
+    Date.now = real;
+    for (const n of [1, 3]) writeFileSync(held(n), '');
+  }
+  const lines = (pattern) => logs.filter((l) => pattern.test(l));
+  assert.equal(lines(/^\[p\] the pool status says 2 of 2 claude accounts can serve claude-haiku-4-5; trying again at /).length, 3, logs.join('\n'));
+  assert.equal(lines(/^\[p\] the pool status says its claude accounts are used up until /).length, 1, logs.join('\n'));
+  assert.equal(lines(/^\[p\] the claude pool is at a usage limit; waiting until /).length, 3, 'two waits for brief marks, ahead, and one for the reset past at its ask');
+  assert.equal(calls('run').length, 4, 'four starts: the first and one after each wait');
+  assert.equal(fleet.recs[0].row.state, 'failed');
+  assert.match(fleet.recs[0].row.error ?? JSON.stringify(fleet.recs[0].row), /usage limit: no account left and this run already waited for 2 resets/);
 });
