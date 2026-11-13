@@ -67,8 +67,14 @@ test('docs/AUTHORING.md holds exactly the section models/guide.md and models/pic
   assert.ok(live.authoring.includes(`open a browser on its own.\n\n${section}\n## Running\n`));
 });
 
-test('models/picks.json and models/guide.md are the version 2 seed, synced: the same picks and values', () => {
+// Holds until a research run updates the picks (its --sync moves `data` on): from then on the guide is checked as it
+// is, by the tests of the live files above and below. Without this, every later update would fail here.
+test('models/picks.json and models/guide.md are the version 2 seed, synced: the same picks and values, until a later run updates them', (t) => {
   const { data, ...p } = live.picks();
+  if (data.batches !== 16 || data.amendments !== 0) {
+    t.skip(`the picks are of ${data.batches} batches and ${data.amendments} amendments, after the seed's 16 and 0`);
+    return;
+  }
   assert.deepEqual(p, picks());
   assert.equal(live.guideMd, guideMd);
   assert.equal(renderGuide(live.guideMd, live.picks()), expected);
@@ -186,6 +192,43 @@ test('check 7 fails on a cheaper pick that is neither cheaper nor faster than it
   list = problemsWith((p) => { const c = kind(p, 'general').cheaper.cells[0]; delete c.vs; delete c.delta; }, { measures: null });
   fails(7, list, /general cheaper cell 0 \(gpt-6.1-terra medium\) is a cheaper pick with no vs/);
   only(7, list);
+});
+
+test('a delta left behind when its vs is taken out is no evidence: checks 3, 6, 7 and 10 name it, and syncPicks drops it', () => {
+  const stepUp = (p) => { delete kind(p, 'general').stepUp.cells[0].vs; };
+  const cheaper = (p) => { delete kind(p, 'general').cheaper.cells[0].vs; };
+  // A step up keeps its old positive gain, which the guide would still print as "+4.0 for 1.6x $, 1.7x min".
+  let list = problemsWith(stepUp, { authoring: null });
+  fails(10, list, /general stepUp cell 0 \(gpt-6.1-sol high\): a delta with no vs to measure it against/);
+  fails(6, list, /general stepUp cell 0 \(gpt-6.1-sol high\) steps up with no vs and no because/);
+  fails(3, list, /general stepUp cell 0 \(gpt-6.1-sol high\): \{0:d\} needs vs/);
+  // The picks alone show it: no measures are needed.
+  fails(10, problemsWith(stepUp, { measures: null, authoring: null }), /general stepUp cell 0 \(gpt-6.1-sol high\): a delta with no vs/);
+  // A cheaper pick keeps its old ratios below 1.
+  list = problemsWith(cheaper, { authoring: null });
+  fails(10, list, /general cheaper cell 0 \(gpt-6.1-terra medium\): a delta with no vs to measure it against/);
+  fails(7, list, /general cheaper cell 0 \(gpt-6.1-terra medium\) is a cheaper pick with no vs/);
+  // A fact the prose quotes, and a pick with no board to be measured on.
+  fails(10, problemsWith((p) => { delete p.facts.opusHigh.vs; }, { authoring: null }), /fact opusHigh: a delta with no vs to measure it against/);
+  fails(10, problemsWith((p) => {
+    Object.assign(kind(p, 'verify').start.cells[1], { vs: { model: 'gpt-6.1-sol', effort: 'medium' }, delta: { points: 1 } });
+  }, { authoring: null }), /verify start cell 1 \(claude-opus-5-5 medium\): a delta with no board to measure it against/);
+
+  // syncPicks drops the leftovers, so the stale gain cannot render, and the checks still refuse the picks.
+  const p = picks();
+  stepUp(p);
+  cheaper(p);
+  assert.deepEqual(syncPicks(p, measures, { catalog }), [
+    'general stepUp cell 0 (gpt-6.1-sol high): its delta is dropped, with no vs to measure it against',
+    'general cheaper cell 0 (gpt-6.1-terra medium): its delta is dropped, with no vs to measure it against',
+  ]);
+  assert.ok(!('delta' in kind(p, 'general').stepUp.cells[0]) && !('delta' in kind(p, 'general').cheaper.cells[0]));
+  assert.throws(() => renderGuide(guideMd, p), /needs the cell's delta \(gpt-6\.1-sol high\)/);
+  list = validatePicks(p, guideMd, opts({ authoring: null }));
+  fails(6, list, /general stepUp cell 0 \(gpt-6.1-sol high\) steps up with no vs and no because/);
+  fails(7, list, /general cheaper cell 0 \(gpt-6.1-terra medium\) is a cheaper pick with no vs/);
+  fails(11, list, /the guide does not render/);
+  assert.deepEqual(list.filter((x) => x.startsWith('check 10:')), []);
 });
 
 test('check 8 fails on a pick its own runner beats on every axis, with no despite', () => {

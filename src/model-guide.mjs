@@ -256,8 +256,8 @@ function curveCells(cv, row, boards) {
   });
 }
 
-// Every board cell of the picks with where it is: the facts and each column's cells.
-function boardCells(picks) {
+// Every cell of the picks with where it is: the facts and each column's cells.
+function cellsOf(picks) {
   const out = [];
   for (const [name, c] of Object.entries(picks.facts ?? {})) out.push({ where: `fact ${name}`, cell: c });
   for (const k of picks.kinds ?? []) {
@@ -265,19 +265,31 @@ function boardCells(picks) {
       (k[col]?.cells ?? []).forEach((c, i) => out.push({ where: `${k.kind} ${col} cell ${i} (${c.model} ${c.effort ?? '-'})`, cell: c }));
     }
   }
-  return out.filter(({ cell }) => cell.board);
+  return out;
 }
+const boardCells = (picks) => cellsOf(picks).filter(({ cell }) => cell.board);
+
+// A cell's delta counts only with the `vs` cell of its board it is measured against. One left behind when `vs` was
+// taken out is a leftover, not evidence: --sync drops it and check 10 names it.
+const deltaOf = (c) => (c.board && c.vs && c.delta) || null;
+const leftoverDelta = (c) => present(c.delta) && !deltaOf(c);
 
 const shown = (c) => (present(c.quality) ? values(c) : '-');
 
 // --- Sync: the filled fields of picks.json (each board cell's quality, cost, minutes, decimals, rows, beatenBy and
-// delta; the curve's cells; asOf and `data`) set from the measures, in place. Nothing else changes: no pick is added,
-// dropped or moved, so a pick the new values no longer support is left for validatePicks to name. `beatenBy` needs the
-// model catalog, for each model's runner. Returns one line per cell or curve row moved.
+// delta; the curve's cells; asOf and `data`) set from the measures, in place, and a delta whose `vs` is gone dropped.
+// Nothing else changes: no pick is added, dropped or moved, so a pick the new values no longer support is left for
+// validatePicks to name. `beatenBy` needs the model catalog, for each model's runner. Returns one line per cell or
+// curve row moved.
 export function syncPicks(picks, measures, { data = null, catalog = null } = {}) {
   const boards = measures.boards ?? {};
   const runner = catalog ? runnersOf(catalog) : null;
   const moved = [];
+  for (const { where, cell } of cellsOf(picks)) {
+    if (!leftoverDelta(cell)) continue;
+    delete cell.delta;
+    moved.push(`${where}: its delta is dropped, with no ${cell.board ? 'vs' : 'board'} to measure it against`);
+  }
   for (const { where, cell } of boardCells(picks)) {
     const f = filled(cell, boards, runner);
     if (f.missing) continue;
@@ -306,7 +318,8 @@ export function syncPicks(picks, measures, { data = null, catalog = null } = {})
 //  cell cites a row; 4 a pick without a board is a proxy; 5 xhigh and max need because, a start above medium needs
 //  because, each kind starts at medium or lower; 6 a step up gains; 7 a cheaper pick is cheaper or faster; 8 a pick
 //  beaten by its own runner says despite; 9 a cell that does not pay is no pick; 10 the filled fields are the measured
-//  ones; 11 the section renders, is small, and is what docs/AUTHORING.md holds.
+//  ones, and a delta has the vs it is measured against; 11 the section renders, is small, and is what docs/AUTHORING.md
+//  holds.
 export function validatePicks(picks, guideMd, { catalog = null, cite = CITE_CODES, rowById = () => null, measures = null, authoring = null } = {}) {
   const problems = [];
   const say = (n, text) => problems.push(`check ${n}: ${text}`);
@@ -355,7 +368,7 @@ export function validatePicks(picks, guideMd, { catalog = null, cite = CITE_CODE
         // 3. Shown in its text, with the values its forms need; a board cell cites one of its rows there.
         if (!used.size) say(3, `${cell} is not shown in its text`);
         for (const f of used) {
-          if (['d', 'p'].includes(f) && !c.delta) say(3, `${cell}: {${i}:${f}} needs vs`);
+          if (['d', 'p'].includes(f) && !deltaOf(c)) say(3, `${cell}: {${i}:${f}} needs vs`);
           if (['v', 'q', 'b', 'c', 't'].includes(f) && !present(c.quality)) say(3, `${cell}: {${i}:${f}} needs a board`);
           if (f === 'c' && present(c.quality) && !present(c.cost)) say(3, `${cell}: {${i}:c} and the cell has no cost`);
           if (f === 't' && present(c.quality) && !present(c.minutes)) say(3, `${cell}: {${i}:t} and the cell has no minutes`);
@@ -380,16 +393,16 @@ export function validatePicks(picks, guideMd, { catalog = null, cite = CITE_CODE
           else if (!c.because) say(5, `${cell} starts above medium, with no because`);
         }
         // 6. A step up gains over the cell it steps from, or says why without one.
+        const d = deltaOf(c);
         if (col === 'stepUp') {
-          if (c.delta) {
-            if (!(c.delta.points > 0)) say(6, `${cell} steps up and gains ${c.delta.points} over ${c.vs?.model} ${c.vs?.effort}`);
+          if (d) {
+            if (!(d.points > 0)) say(6, `${cell} steps up and gains ${d.points} over ${c.vs.model} ${c.vs.effort}`);
           } else if (!c.because) say(6, `${cell} steps up with no vs and no because`);
         }
         // 7. A cheaper pick is cheaper or faster than its vs.
         if (col === 'cheaper' && c.board) {
-          const d = c.delta;
           if (!d) say(7, `${cell} is a cheaper pick with no vs`);
-          else if (!((present(d.cost) && d.cost < 1) || (present(d.time) && d.time < 1))) say(7, `${cell} is neither cheaper nor faster than ${c.vs?.model} ${c.vs?.effort}`);
+          else if (!((present(d.cost) && d.cost < 1) || (present(d.time) && d.time < 1))) say(7, `${cell} is neither cheaper nor faster than ${c.vs.model} ${c.vs.effort}`);
         }
         // 8. A pick its own runner beats on every axis says why it is kept.
         if (c.beatenBy && !c.despite) say(8, `${cell}: ${c.beatenBy.model} ${c.beatenBy.effort} beats it on every axis of ${c.board}, with no despite`);
@@ -398,7 +411,10 @@ export function validatePicks(picks, guideMd, { catalog = null, cite = CITE_CODE
     if (!efficientStart) say(5, `${k.kind} has no start pick at medium or lower`);
   }
 
-  // 10. Every filled field equals the measures: the cells, the facts and the curve.
+  // 10. Every filled field equals the measures: the cells, the facts and the curve. A delta is filled from a vs.
+  for (const { where, cell } of cellsOf(picks)) {
+    if (leftoverDelta(cell)) say(10, `${where}: a delta with no ${cell.board ? 'vs' : 'board'} to measure it against`);
+  }
   if (measures) {
     const boards = measures.boards ?? {};
     const runner = catalog ? runnersOf(catalog) : null;
