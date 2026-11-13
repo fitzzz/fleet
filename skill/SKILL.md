@@ -7,7 +7,7 @@ description: Run a JavaScript workflow script that drives a fleet of live termin
 
 This skill drives the `swarm` command. Run `swarm --skill` and follow what it prints before you write a
 script. It is the full reference: when a workflow is appropriate, the script API, outcomes, recovery
-(`stallMs`, `toolStallMs`, restarts), usage limits on the proxy's pool, and how to mix vendors.
+(`stallMs`, `toolStallMs`, restarts), accounts and usage limits, and how to mix vendors.
 
 A user who invoked this skill with a task has asked for a workflow: write the script, `swarm check` it,
 `swarm run` it, tell them it started, and keep working until its `<swarm:end>` arrives.
@@ -36,8 +36,8 @@ terminal when the run ends, which starts your next turn. Tell the user it starte
 (`result-area-models`, not `review`): Herdr's sidebar names the run's terminal after it. Give each agent a
 short `label` such as `propose:opus`; its terminal is named after it.
 
-**Request and summary.** Always pass the person's request verbatim: `swarm run <script> --request "<their
-words>"`. When `<swarm:end>` arrives, read the result, then run its summary line, `swarm summary <id> --launch <terminal> "<text>"`, before you
+**Request and summary.** Always pass the person's request in their own words: `swarm run <script> --request "<their
+words>"` (swarm trims blank space at its two ends). When `<swarm:end>` arrives, read the result, then run its summary line, `swarm summary <id> --launch <terminal> "<text>"`, before you
 reply: the panel shows it first. Work out what they wanted from their request and answer that in plain
 English, very briefly, keeping every detail that matters to them (the verdict, the number, the fix, the
 catch); technical terms only when the task was technical. Caveats go inside your sentences, not as
@@ -56,12 +56,14 @@ prompt, with the command and the reason. Judge it, and answer it yourself when i
 words and carries on). Do not type into its terminal for these. Unanswered, it is refused for you: by Claude Code
 after about 2 minutes, by swarm after 5; a `state="permission-ended"` notice then needs nothing from you.
 
-**Accounts.** Claude and Codex agents run on the proxy's pool: the proxy picks the account for each request. Do not
-name accounts: `--accounts` and `agent(prompt, { accounts })` are ignored with a `flagged:` log line (not an error).
+**Accounts.** On this deployment the config sets the pool (`"accounts": "pool"` in `~/.config/swarm/config.json`; it
+is not swarm's built-in default), so Claude and Codex agents run on the proxy's pool, which picks the account for each
+request. Do not name accounts: `--accounts` and `agent(prompt, { accounts })` are ignored with a `flagged:` log line (not an error).
 An agent at a usage limit waits for the pool's reset and carries on (see Accounts in `swarm --skill`). agy and muse
 run on their own logins.
 
-**Models.** An `agent()` with no `model` or `profile` gets a default that swarm enforces. A
+**Models.** An `agent()` with no `model` or `profile` gets a default that swarm enforces (a profile sets its own
+model, effort and tier, so leave it out too for the default). A
 `claude-fable-5-2` lead gets `claude-opus-5-5` agents, a `gpt-6-astra` lead gets `gpt-6.1-sol`, any other
 lead gets its own model, all at `medium` effort. An agent of the other vendor gets `claude-opus-5-5` or
 `gpt-6.1-sol` at medium. With no lead model known, an agent gets `claude-opus-5-5`, or `gpt-6.1-sol` if it names
@@ -92,6 +94,8 @@ shown under it in the panel. Off by default; give them to agents on a top model 
 
 **Script helpers.** `shuffle(items, seed)` gives judges a fair order that stays the same on a resume, and
 `failures()` returns `[{label, reason}]`, so a script can see why `parallel()` or `pipeline()` gave a `null`.
+A failed `agent()` gives `null` or rejects (a bare `await` that rejects stops the script unless caught). Drop failures
+with `filter((r) => r !== null)`: `filter(Boolean)` also drops a valid `false`, `0` or empty string.
 The `<swarm:end>` message has a `Models:` line saying what really ran; tell the user if it is not what you expected.
 
 **Patterns**, each with an example in `swarm --skill`: classify-and-act, fanout-and-synthesize, adversarial

@@ -35,12 +35,12 @@ const SPECS = {
   run: {
     args: '<name|path|->', positionals: 1, about: 'start a workflow: a saved name, a script path, or - for stdin',
     options: {
-      request: { type: 'string', value: 'TEXT', about: "the person's request, verbatim, for the summary at the end and swarm rerun" },
+      request: { type: 'string', value: 'TEXT', about: "the person's request, in their words (blank space at its ends is trimmed), for the summary at the end and swarm rerun" },
       args: { type: 'string', value: 'JSON', about: "the script's args" },
       cwd: { type: 'string', value: 'D', about: 'the folder the run works in (default: this one)' },
       concurrency: { type: 'string', value: 'N', about: 'agents at once, 1 to 256 (default: the config, else min(16, max(2, cpus-2)))' },
       'keep-agents': { type: 'boolean', about: "leave each agent's terminal open after it returns" },
-      accounts: { type: 'string', multiple: true, value: 'P=ID,ID', about: 'ignored, with a flagged line: agents run on the proxy\'s pool, which picks the account for each request' },
+      accounts: { type: 'string', multiple: true, value: 'P=ID,ID', about: 'with "accounts": "pool" in config.json, as this deployment sets (not the built-in default), ignored with a flagged line: the proxy\'s pool picks the account for each request' },
       wait: { type: 'boolean', about: 'block until the run ends and print its result' },
       json: { type: 'boolean', about: 'with --wait, print result.json (without --wait the output is JSON anyway)' },
     },
