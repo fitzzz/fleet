@@ -13,6 +13,9 @@ const start = [{ status: 'idle' }, { status: 'working' }];
 // As in run wf_bc26971308cf: a test run in the background, then the turn ends saying it will pick up later.
 const waits = (id) => [...start, { background: id }, { say: "The scoped run is still going; I'll pick up when it finishes." }, { status: 'done' }, { status: 'idle' }];
 const notice = (id) => `<task-notification>\n<task-id>${id}</task-id>\n<tool-use-id>toolu_${id}</tool-use-id>\n<status>completed</status>\n<summary>Background command "sleep 1000" completed (exit code 0)</summary>\n</task-notification>`;
+// As a real agent calls it, in its Bash tool: the timer is off while it runs, as `swarm return --json` with a schema
+// takes 220 to 390 ms on a loaded machine (measured), most of this file's window.
+const inBash = (step) => [{ toolOpen: 'ret' }, step, { toolClose: 'ret' }];
 const nudges = (path) => (existsSync(path) ? readFileSync(path, 'utf8').split('ended your turn').length - 1 : 0);
 const logged = (runDir, pattern) => (readState(runDir)?.logs ?? []).some((l) => pattern.test(l.message));
 
@@ -21,7 +24,7 @@ test('a turn that ends while its background command runs is not nudged; the comm
   const gate = p.scratch('gate');
   const input = p.scratch('input.log');
   // Claude Code's own wake-up: the notification is queued, a new turn starts, and the notification is its message.
-  const steps = [{ logInput: input }, ...waits('bz1yc1r26'), { waitFile: gate }, { taskEnded: 'bz1yc1r26' }, { status: 'working' }, { userSays: notice('bz1yc1r26') }, { return: { x: 1 } }, { status: 'done' }, { status: 'idle' }];
+  const steps = [{ logInput: input }, ...waits('bz1yc1r26'), { waitFile: gate }, { taskEnded: 'bz1yc1r26' }, { status: 'working' }, { userSays: notice('bz1yc1r26') }, ...inBash({ return: { x: 1 } }), { status: 'done' }, { status: 'idle' }];
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor(steps))}, ${lit({ profile: 'cl', label: 'build', schema: SCHEMA, stallMs: WINDOW })});`);
   const row = await until(() => {
     const seen = readState(launched.runDir)?.agents[0];

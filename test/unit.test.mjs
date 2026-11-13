@@ -2241,10 +2241,11 @@ test('pool transcript: Claude\'s 429 retries are work, not a limit; the row that
   const { path, add } = transcriptFile();
   const watch = new TranscriptWatch('claude', path, 0, { pool: true });
   add(claudeRetryRow(COOLING, 1), claudeRetryRow(COOLING, 2));
+  // The reset is fixed when the retry rows are read, so the lower bound is taken before that read.
+  const before = Date.now();
   assert.equal(watch.read(), true);
   assert.equal(watch.signal, null);
   assert.equal(watch.apiError, null);
-  const before = Date.now();
   add(claudeErrorRow('rate_limit', 'API Error: Request rejected (429) · rate limited', 429));
   watch.read();
   assert.equal(watch.signal.kind, 'limit');

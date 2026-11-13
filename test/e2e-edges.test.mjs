@@ -285,9 +285,13 @@ test('SWARM_STALL_MS on swarm resume replaces the window', TIMEOUT, async () => 
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor(scenario))}, { label: 'x' });`);
   await rowWhen(launched, 0, 'working');
   assert.equal((await p.run(['stop', launched.runId])).code, 0);
-  const out = await p.run(['resume', launched.runId], { env: { SWARM_STALL_MS: '200' } });
+  // Attempt 3 starts and calls `swarm return` under this window, which takes 100 to 260 ms on a loaded machine (measured);
+  // the run's own window is the default 600000.
+  const out = await p.run(['resume', launched.runId], { env: { SWARM_STALL_MS: '1000' } });
   assert.equal(out.code, 0, out.stderr);
-  assert.equal((await finished(JSON.parse(out.stdout), QUICK)).result.value, 'third');
+  const resumed = await finished(JSON.parse(out.stdout), QUICK);
+  assert.equal(resumed.result.value, 'third');
+  assert.equal(resumed.state.logs.filter((l) => /\[stall\] agent "x" stalled \(no progress for 1000ms\)/.test(l.message)).length, 1, JSON.stringify(resumed.state.logs));
 });
 
 // Two agents hitting different rows on one account

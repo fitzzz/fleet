@@ -148,8 +148,13 @@ test('stallMs 0 switches the timer off for that agent', TIMEOUT, async () => {
 
 test('SWARM_STALL_MS sets the window, opts.stallMs beats it, and 0 there switches it off', TIMEOUT, async () => {
   const p = project({ vendors: true });
-  const short = await finished(await launch(p, `${META()}return await agent(${lit(promptFor({ attempts: { 1: frozen, 2: returns('env window') } }))});`, [], { env: { SWARM_STALL_MS: '150' } }));
+  // Attempt 2 starts and calls `swarm return` under this window too, which takes 100 to 260 ms on a loaded machine
+  // (measured), so the window is 1000 ms, against a default of 600000.
+  const short = await finished(await launch(p, `${META()}return await agent(${lit(promptFor({ attempts: { 1: frozen, 2: returns('env window') } }))});`, [], { env: { SWARM_STALL_MS: '1000' } }));
   assert.equal(short.result.value, 'env window');
+  assert.ok(logged(short.state, /\[stall\] agent "agent-0" stalled \(no progress for 1000ms\)/), JSON.stringify(short.state.logs));
+  const [a, b] = short.journal.filter((r) => r.type === 'started');
+  assert.ok(b.at - a.at >= 1000, `restarted after ${b.at - a.at} ms`);
   const beaten = await finished(await launch(p, one([...start, { sleep: 500 }, { return: 'opts won' }, { status: 'done' }], { stallMs: 0 }), [], { env: { SWARM_STALL_MS: '150' } }));
   assert.equal(beaten.state.agents[0].attempt, 1);
   const off = await finished(await launch(p, `${META()}return await agent(${lit(promptFor([...start, { sleep: 500 }, { return: 'off' }, { status: 'done' }]))});`, [], { env: { SWARM_STALL_MS: '0' } }));
@@ -377,9 +382,11 @@ test('a custom runner that declares a transcript format gets the same signal', T
   const cfg = JSON.parse(readFileSync(cfgPath, 'utf8'));
   cfg.runners.mine = { kind: 'custom', transcript: 'claude', command: [FAKE, '--as', 'claude', '--fake-root', p.dir] };
   writeFileSync(cfgPath, JSON.stringify(cfg));
-  const { result, state } = await finished(await launch(p, one({ attempts: { 1: frozen, 2: returns('custom') } }, { runner: 'mine', stallMs: 200 })));
+  // Attempt 2 starts and calls `swarm return` under this window, which takes 100 to 260 ms on a loaded machine (measured).
+  const { result, state } = await finished(await launch(p, one({ attempts: { 1: frozen, 2: returns('custom') } }, { runner: 'mine', stallMs: 1000 })));
   assert.equal(result.value, 'custom');
   assert.equal(state.agents[0].attempt, 2);
+  assert.ok(logged(state, /\[stall\] agent "agent-0" stalled \(no progress for 1000ms\)/), JSON.stringify(state.logs));
 });
 
 test('blocked: no restart, and the lead is told once per blocked spell how to answer', TIMEOUT, async () => {
@@ -426,11 +433,16 @@ test('blocked with no lead to tell still leaves the attention message in attenti
 
 test('a return just before the window finishes normally though the status never left working', TIMEOUT, async () => {
   const p = project({ vendors: true });
-  const steps = [...start, { sleep: WINDOW * 0.7 }, { return: 'just in time' }, { freeze: true }];
-  const { result, state } = await finished(await launch(p, one(steps)));
+  // `swarm return` takes 100 to 260 ms on a loaded machine (measured), so the return is called with 1000 ms of the window left.
+  const window = 2000;
+  const steps = [...start, { sleep: window - 1000 }, { return: 'just in time' }, { freeze: true }];
+  const { result, state, journal } = await finished(await launch(p, one(steps, { stallMs: window })));
   assert.equal(result.value, 'just in time');
   assert.equal(state.agents[0].attempt, 1);
   assert.equal(state.agents[0].state, 'done');
+  // Taken up at the window's end, not before, as the status still says working.
+  const [started, returned] = ['started', 'result'].map((type) => journal.find((r) => r.type === type));
+  assert.ok(returned.at - started.at >= window, `finished after ${returned.at - started.at} ms`);
 });
 
 test('a throttled turn sleeps, restarts once, and gets its value', TIMEOUT, async () => {
