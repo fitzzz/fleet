@@ -367,6 +367,20 @@ test('the pattern examples use the defaults at medium, and xhigh or max only as 
   for (const code of blocks) assert.doesNotMatch(code.replace(/^const REVIEW = .*$/m, ''), /xhigh|\bmax\b|effort: '(low|high)'/, code);
 });
 
+// D99: the Profiles section's example reviews at the guide's review start and implements and fixes on the opus profile.
+test('the implement-and-review example reviews at the guide\'s review start and fixes on the default, each step with its kind', () => {
+  const example = /```js\n(export const meta = \{\n {2}name: 'implement-and-review'[\s\S]*?)```/.exec(live.authoring)?.[1];
+  assert.ok(example, 'the example is in docs/AUTHORING.md');
+  const calls = [...example.matchAll(/agent(?:Detail)?\([\s\S]*?\{([\s\S]*?)\}\s*\)/g)].map((m) => m[1]);
+  const opts = (label) => calls.find((c) => c.includes(`label: '${label}'`));
+  assert.match(opts('implement'), /kind: 'implement',[\s\S]*profile: 'opus'/);
+  assert.match(opts('codex-review'), /kind: 'review', model: 'gpt-6\.1-terra', effort: 'max'/);
+  assert.match(opts('fix'), /kind: 'implement',[\s\S]*profile: 'opus'/);
+  const starts = picksOf(live.picks()).filter(({ kind, column }) => kind === 'review' && column === 'start').map(({ cell }) => `${cell.model} ${cell.effort}`);
+  assert.ok(starts.includes('gpt-6.1-terra max'), starts.join(', '));
+  assert.doesNotMatch(example, /sonnet|profile: 'sol'/);
+});
+
 test('the advice above the guide sends a lead to the default first', () => {
   assert.match(live.authoring, /The default above suits most steps: it is the first pick of nearly every kind in the table below\. Leave it only as that table says, one level at a time, and for a reason\./);
   assert.doesNotMatch(live.authoring, /take the model and effort from that table/);

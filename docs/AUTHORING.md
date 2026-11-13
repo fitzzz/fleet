@@ -808,7 +808,8 @@ read-only, and the run logs `flagged: readOnly on muse is by instruction only` o
 when a slip would be harmless.
 
 The lead can be any vendor: the script does not care who launched it. Here a Claude lead writes a
-workflow in which the implementer is Claude and a Codex reviewer on the `sol` profile checks its work:
+workflow in which the implementer is Claude, on the `opus` profile, and a Codex reviewer at the guide's review start,
+Terra 6.1 max, checks its work (D99):
 
 ```js
 export const meta = {
@@ -826,6 +827,7 @@ const REVIEW = {
 phase('Implement');
 const built = await agentDetail(`Implement this and commit it: ${args.task}`, {
   label: 'implement',
+  kind: 'implement',
   profile: 'opus',
   isolation: 'worktree',
 });
@@ -835,14 +837,15 @@ if (built.result === null || !built.worktree) return { failed: 'the implementer 
 phase('Review');
 const review = await agent(
   `Review the last commit in this worktree against the task "${args.task}". List real problems only.`,
-  { label: 'codex-review', profile: 'sol', cwd: built.worktree, schema: REVIEW },
+  { label: 'codex-review', kind: 'review', model: 'gpt-6.1-terra', effort: 'max', cwd: built.worktree, schema: REVIEW },
 );
 
 phase('Fix');
 if (review?.problems.length) {
   await agent(`Fix these problems and commit:\n${review.problems.join('\n')}`, {
     label: 'fix',
-    model: 'sonnet',
+    kind: 'implement',
+    profile: 'opus',
     cwd: built.worktree,
   });
 }
