@@ -449,5 +449,5 @@ test('swarm models <id> shows score · $ · min per board and effort with each b
   assert.match(unknown.stderr, /unknown model "gpt-99"/);
   const two = models('opus', '--gaps');
   assert.equal(two.status, 1);
-  assert.match(two.stderr, /give one of --kind, --row, --gaps or a model id/);
+  assert.match(two.stderr, /give one of --summary, --kind, --row, --gaps or a model id/);
 });

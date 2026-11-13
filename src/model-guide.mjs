@@ -50,9 +50,9 @@ const need = (c, key, form) => {
   return c[key];
 };
 const quality = (c) => num(need(c, 'quality', 'q'), c.decimals ?? 1);
-const dollars = (c) => `$${num(need(c, 'cost', 'c'), c.cost >= 100 ? 0 : 2)}`;
-const minutes = (c) => `${num(need(c, 'minutes', 't'), c.minutes >= 10 ? 0 : 1)}m`;
-const values = (c) => [quality(c), ...(c.cost === null || c.cost === undefined ? [] : [dollars(c)]), ...(c.minutes === null || c.minutes === undefined ? [] : [minutes(c)])].join(' · ');
+export const dollars = (c) => `$${num(need(c, 'cost', 'c'), c.cost >= 100 ? 0 : 2)}`;
+export const minutes = (c) => `${num(need(c, 'minutes', 't'), c.minutes >= 10 ? 0 : 1)}m`;
+export const values = (c) => [quality(c), ...(c.cost === null || c.cost === undefined ? [] : [dollars(c)]), ...(c.minutes === null || c.minutes === undefined ? [] : [minutes(c)])].join(' · ');
 const points = (c) => {
   const s = num(need(c, 'delta', 'd').points, c.decimals ?? 1);
   return s.startsWith('-') ? s : `+${s}`;
@@ -63,16 +63,20 @@ const delta = (c) => {
   return points(c) + (x.length ? ` for ${x.join(', ')}` : '');
 };
 const cellName = (c) => (!c.effort || c.model.endsWith(`-${c.effort}`) ? `\`${c.model}\`` : `\`${c.model}\` ${c.effort}`);
-const FORMATS = { '': cellName, v: values, d: delta, p: points, q: quality, c: dollars, t: minutes, b: (c) => `${cellName(c)} ${values(c)}` };
+// The forms of a placeholder, with a cell named by `name`: the guide names it by its id, the summary (D97) by its name.
+const formsNaming = (name) => ({ '': name, v: values, d: delta, p: points, q: quality, c: dollars, t: minutes, b: (c) => `${name(c)} ${values(c)}` });
+const FORMATS = formsNaming(cellName);
 
 const PLACEHOLDER = /\{(\d+)(?::([vdpqctb]))?\}/g;
 const FACT = /\{\{f:([A-Za-z0-9]+)(?::([vdpqctb]))?\}\}/g;
 
-function column(col) {
+// A column's text with its {n} and {n:form} filled from its cells; `name` names a cell (by default its id, in backticks).
+export function column(col, name = null) {
+  const forms = name ? formsNaming(name) : FORMATS;
   return (col.text ?? '').replace(PLACEHOLDER, (whole, n, form) => {
     const c = (col.cells ?? [])[Number(n)];
     if (!c) throw new Error(`${whole} names no cell in "${col.text}"`);
-    return FORMATS[form ?? ''](c);
+    return forms[form ?? ''](c);
   });
 }
 

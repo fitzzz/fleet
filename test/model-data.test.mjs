@@ -390,7 +390,7 @@ test('swarm models <id> shows score · $ · min per board and effort, prices, a 
     assert.match(unknown.stderr, /unknown model "gpt-99"/);
     const two = swarm(['models', 'opus', '--gaps'], env);
     assert.equal(two.status, 1);
-    assert.match(two.stderr, /give one of --kind, --row, --gaps or a model id/);
+    assert.match(two.stderr, /give one of --summary, --kind, --row, --gaps or a model id/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

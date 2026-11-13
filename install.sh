@@ -6,6 +6,7 @@
 #   ~/.codex/skills/swarm          link to skill/, so $swarm      ($CODEX_HOME overrides ~/.codex)
 #   ~/.gemini/config/skills/swarm  link to skill/, for agy leads  (agy's global skills; muse reads ~/.claude/skills)
 #   the same three for skill-model-research/, as swarm-model-research: the skill that re-runs the model research (D106)
+#   and for skill-model-effectiveness-summary/, as swarm-model-effectiveness-summary: the skill that prints its summary (D97)
 #   the Companion UI in the Herdr app home                       ($HERDR_APP_HOME overrides ~/.config/herdr-app)
 #   only when `hostname` is omarchy-threadripper: the nightly model refresh (D89), a systemd user timer at 00:00
 #   (swarm-models-refresh.timer and .service in ~/.config/systemd/user, written from systemd/, enabled now)
@@ -44,6 +45,9 @@ LINKS=(
   "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/swarm-model-research" "$REPO/skill-model-research"
   "${CODEX_HOME:-$HOME/.codex}/skills/swarm-model-research" "$REPO/skill-model-research"
   "$HOME/.gemini/config/skills/swarm-model-research" "$REPO/skill-model-research"
+  "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/swarm-model-effectiveness-summary" "$REPO/skill-model-effectiveness-summary"
+  "${CODEX_HOME:-$HOME/.codex}/skills/swarm-model-effectiveness-summary" "$REPO/skill-model-effectiveness-summary"
+  "$HOME/.gemini/config/skills/swarm-model-effectiveness-summary" "$REPO/skill-model-effectiveness-summary"
 )
 # The nightly model refresh runs on Threadripper only, where swarm's main checkout is pushed from.
 UNITS=(swarm-models-refresh.service swarm-models-refresh.timer)

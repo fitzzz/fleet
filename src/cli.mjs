@@ -9,6 +9,7 @@ import { AGY_REFUSED, ConfigError, EFFORTS, SWARM_BIN, MAX_INVALID, swarmCommand
 import { CONTROL_LIMIT_MS, HcError, coreAnswers, hc, hcJson, socketForbidden } from './hc.mjs';
 import { ScriptError, checkScript, scanAgentModels } from './meta.mjs';
 import { CATALOG_PATH, RUNNERS, describeModel, discoverAll, mergeCatalog, modelFlag, readCatalog as readModelCatalog, today, vendorOfModel, writeCatalog } from './models.mjs';
+import { buildSummary, renderSummary } from './model-summary.mjs';
 import { DataError, KINDS, boardsFile, dataState, fullId, index as modelIndex, manifest as dataManifest, measures as readMeasures, modelsDir, picksFile, rowById, shortId, vendorFactRows } from './model-data.mjs';
 import { ENGINE_LOST, endStatus, notTypable, sendToLead, sweep } from './notify.mjs';
 import { BUILTIN_STEP_DOWN, DEFAULT_EFFORT, FALLBACK_MODELS, codexLeadTerminal, detectLead, leadDefault, terminalVendor } from './lead.mjs';
@@ -92,6 +93,7 @@ const SPECS = {
   models: {
     args: '[model]', positionals: [0, 1], about: 'the model ids each runner accepts, their efforts, tiers and spoken names; take ids from here. With a model id: its score, dollars and minutes per board and effort, its prices and the picks that name it',
     options: {
+      summary: { type: 'boolean', about: 'two tables from the current picks and data: each kind of work\'s picks, and each model\'s score, dollars and minutes on the composite index with the kinds that pick it (D97)' },
       kind: { type: 'string', value: 'K', about: `the picks for a kind of work, then each board's cells with score, dollars and minutes, every effort against its medium: ${KINDS.join(', ')}` },
       scores: { type: 'boolean', about: 'with --kind or a model id: also the 1 to 10 Q E S scores of each cell, and their anchors' },
       row: { type: 'string', value: 'ID', about: 'one row of the model research data, by short (bm-1272) or full (benchmarks-1272) id' },
@@ -1124,6 +1126,23 @@ const ROLE_TEXT = {
 };
 const CELLS_NOTE = "score · dollars · minutes are for one benchmark task or run: compare within a board. 'against its medium' is the score gained and the multiple of dollars and minutes. beaten by: that cell is at least as good on every axis and better on one.";
 
+// Rows imported since the picks were last reviewed (picks.json `data`): the picks keep the values they were made with.
+function picksBehindData(picks, doc, rest) {
+  const now = picks?.data && dataManifest() ? dataState() : null;
+  return now && (picks.data.batches < now.batches || picks.data.amendments < now.amendments)
+    ? `The picks are of ${picks.asOf}, before the newest rows (data of ${doc.asOf}): their values are as measured then, and ${rest}. /swarm-model-research at depth update reviews them.`
+    : null;
+}
+
+// swarm models --summary (D97): the two tables of skill-model-effectiveness-summary/, from the picks, the measures and the catalog.
+function modelsSummary(o, catalog) {
+  const doc = measuresNeeded();
+  const picks = needData(picksFile(), join(modelsDir(), 'picks.json'), 'it is committed with the model data (models/picks.json)');
+  const summary = buildSummary(picks, doc, catalog, { offered: offeredModel, picksBehind: picksBehindData(picks, doc, 'the by-model table is current') });
+  if (o.json) return printJson(summary);
+  process.stdout.write(renderSummary(summary));
+}
+
 // swarm models --kind K (PLAN section 7): the kind's picks, then each board in the order ladder, near, spot, its cells
 // grouped by model with efforts in order, each effort against the same model's medium on a ladder board.
 function modelsByKind(o, catalog) {
@@ -1148,11 +1167,7 @@ function modelsByKind(o, catalog) {
     return { id, role, ...board, metrics: boardsDoc.boards?.find((b) => b.id === id) ?? {}, cellCount: all.length, hidden: all.length - cells.length, cells };
   }));
   const fallback = roles.ladder?.length ? null : boardsDoc.fallbackLadder ?? null;
-  // Rows imported since the picks were last reviewed (picks.json `data`): the picks keep the values they were made with.
-  const now = picks?.data && dataManifest() ? dataState() : null;
-  const picksBehind = now && (picks.data.batches < now.batches || picks.data.amendments < now.amendments)
-    ? `The picks are of ${picks.asOf}, before the newest rows (data of ${doc.asOf}): their values are as measured then, and the boards below are current. /swarm-model-research at depth update reviews them.`
-    : null;
+  const picksBehind = picksBehindData(picks, doc, 'the boards below are current');
   if (o.json) return printJson({ kind: o.kind, asOf: doc.asOf, picksAsOf: picks?.asOf ?? null, picksBehind, picks: kindPicks, fallback, boards: boards.map(({ metrics, ...b }) => b) });
   const lines = [];
   if (picksBehind) lines.push(picksBehind, '');
@@ -1318,8 +1333,8 @@ function modelGaps(o, catalog, runners) {
 function cmdModels(argv) {
   const o = args(argv, 'models');
   if (o.runner !== undefined && !RUNNERS.includes(o.runner)) fail(`unknown runner "${o.runner}". Known: ${RUNNERS.join(', ')}`);
-  const lookups = [o.kind !== undefined && '--kind', o.row !== undefined && '--row', o.gaps && '--gaps', o._.length && 'a model id'].filter(Boolean);
-  if (lookups.length > 1) fail(`give one of --kind, --row, --gaps or a model id, not ${lookups.join(' and ')}`);
+  const lookups = [o.summary && '--summary', o.kind !== undefined && '--kind', o.row !== undefined && '--row', o.gaps && '--gaps', o._.length && 'a model id'].filter(Boolean);
+  if (lookups.length > 1) fail(`give one of --summary, --kind, --row, --gaps or a model id, not ${lookups.join(' and ')}`);
   if (lookups.length && o.refresh) fail('--refresh rewrites the catalog; run it on its own');
   if (o.row !== undefined) return rowLookup(o);
   if (o.refresh) {
@@ -1330,6 +1345,7 @@ function cmdModels(argv) {
     process.stderr.write(merged.changed ? `wrote ${CATALOG_PATH}\n` : 'no model changed\n');
   }
   const catalog = readModelCatalog();
+  if (o.summary) return modelsSummary(o, catalog);
   if (o.kind !== undefined) return modelsByKind(o, catalog);
   if (o._.length) return modelLookup(o, catalog);
   if (!catalog) fail(`no model catalog at ${CATALOG_PATH} (or SWARM_MODEL_CATALOG); swarm models --refresh makes one`);

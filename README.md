@@ -44,6 +44,9 @@ This is swarm's own setup. It creates its links and installs the Companion UI:
 | `~/.claude/skills/swarm-model-research` | link to `skill-model-research/`, so a Claude Code lead (and muse) has `/swarm-model-research` (D106) |
 | `~/.codex/skills/swarm-model-research` | link to `skill-model-research/`, so Codex has `$swarm-model-research` |
 | `~/.gemini/config/skills/swarm-model-research` | link to `skill-model-research/`, for an agy lead |
+| `~/.claude/skills/swarm-model-effectiveness-summary` | link to `skill-model-effectiveness-summary/`, so a Claude Code lead (and muse) has `/swarm-model-effectiveness-summary`, which prints `swarm models --summary` with a verdict per model (D97) |
+| `~/.codex/skills/swarm-model-effectiveness-summary` | link to `skill-model-effectiveness-summary/`, so Codex has `$swarm-model-effectiveness-summary` |
+| `~/.gemini/config/skills/swarm-model-effectiveness-summary` | link to `skill-model-effectiveness-summary/`, for an agy lead |
 | `~/.config/herdr-app/mods/swarm`, `swarm-bar`, `swarm-start` | the Companion mods, copied |
 | `~/.config/herdr-app/layouts/swarm.json` | the base layout (`--base`, default `main`) plus the tab-bar slot |
 | `~/.config/herdr-app/.swarm-companion.sha256` | its record of the Companion files it wrote, so it replaces and removes only those |
@@ -90,7 +93,8 @@ that no pick names, or one the table says does not pay (D105, D114).
 
 `swarm models --kind <kind>` lists every measured cell of that kind, each effort against the same model's medium,
 with its evidence rows, `swarm models <model id>` one model's effort ladder, price and quota, `swarm models --row
-<id>` one evidence row, and `swarm models --gaps` what has no data. The data is in `models/`: 94,402 rows from
+<id>` one evidence row, `swarm models --gaps` what has no data, and `swarm models --summary` two tables of the latest
+results: each kind's picks, and each model's score, dollars and minutes with the kinds that pick it. The data is in `models/`: 94,402 rows from
 benchmarks, vendors and swarm's own runs, gathered and checked on 2026-11-12, kept whole in `models/data/` (D103).
 
 To gather data for new models, run `/swarm-model-research` (`$swarm-model-research` in Codex) in a lead. It works out

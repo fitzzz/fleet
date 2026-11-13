@@ -159,6 +159,7 @@ swarm save <id> [--name N] [--user|--project]
 swarm saved                   # what can be run by name
 swarm profiles
 swarm models                  # the model ids, efforts, tiers and spoken names of each runner
+swarm models --summary        # each kind's picks, and each model's score, dollars and minutes; /swarm-model-effectiveness-summary prints it
 swarm <command> --help        # that command's options; also swarm help <command>
 ```
 
