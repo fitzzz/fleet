@@ -1,7 +1,8 @@
 // The model catalog (D89): what it holds, each CLI's listing parsed from saved real output, the flag on an unknown
-// model, and the nightly refresh writing only when something changed.
+// model, and the nightly refresh writing only when something changed. Then the model guide's lookups, version 2
+// (swarm models --kind and swarm models <id>, PLAN section 7), on the seed's boards and picks.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -312,4 +313,141 @@ test('refresh: one ntfy push when models were added or removed, none when nothin
     stand.close();
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+// --- swarm models --kind and swarm models <id> (model guide version 2, PLAN section 7). The fixture folder holds the
+// seed's boards.json and picks.json as they are, and its measures with four boards kept whole (aa-index, bughunt,
+// theo-8pr, livebench-design). models-kind-*.txt are the plan's examples (made by its kindview.py from the seed).
+const GUIDE_DIR = join(here, 'fixtures', 'models-v2');
+const models = (...argv) => {
+  const env = { ...process.env, SWARM_MODELS_DIR: GUIDE_DIR };
+  delete env.SWARM_MODEL_CATALOG;
+  delete env.MUSE_SESSION_ID;
+  return spawnSync(SWARM, ['models', ...argv], { env, encoding: 'utf8' });
+};
+const ok = (got) => {
+  assert.equal(got.status, 0, got.stderr);
+  return got.stdout;
+};
+const byKind = (kind, ...more) => ok(models('--kind', kind, ...more)).replaceAll(join(GUIDE_DIR, 'picks.json'), 'models/picks.json');
+
+test('swarm models --kind prints the plan\'s three examples: picks with their deltas and reasons, then ladder, near and spot boards', () => {
+  for (const kind of ['general', 'review', 'verify']) assert.equal(byKind(kind), read(join('..', 'models-v2', `models-kind-${kind}.txt`)), kind);
+  const review = byKind('review');
+  // A ladder board sets each effort against the same model's medium; a spot board has no such column.
+  assert.match(review, /\n {2}claude-opus-5-5 +high +31\.7 +\$22\.25 +24m +\+1\.4 for 1\.4x \$, 1\.4x min +bm-1338 bm-1340 bm-1339\n/);
+  assert.match(review, /Theo: 8-PR code review \(theo-8pr\): .* Top efforts only: cross-checks the model, says nothing about effort\./);
+  const spot = review.slice(review.indexOf('Theo: 8-PR'));
+  assert.match(spot, /\n {2}model +effort +score +dollars +minutes +rows \(score cost time\)\n/);
+  assert.match(review, /^ {13}because: Terra 6\.1 fixes 7\.3 bugs/m);
+  const verify = byKind('verify');
+  assert.match(verify, /\n\nNo board measures verify at every effort\. Effort is decided on the composite index: swarm models --kind general\.\n/);
+  assert.match(verify, /Not this kind of work: shown for reference, decides nothing\./);
+  // A kind with no board at all: its picks, the fallback line and the closing note.
+  const judge = byKind('judge');
+  assert.match(judge, /^Picks for judge \(models\/picks\.json, data of 2026-11-12\):\n {2}Start here: gpt-6\.1-sol medium \(no board: not measured on this kind\)\n/);
+  assert.match(judge, /\n {2}Step up: none\n {2}Cheaper: gpt-6\.1-terra low \(no board: not measured on this kind\)\n {2}Does not pay: none listed\n {2}Evidence: weak: /);
+  assert.match(judge, /\n\nNo board measures judge at every effort\. .*\n\nscore · dollars · minutes are for one benchmark task/);
+  // A board whose cells have no effort: '-' for it, and no "null" in a beaten-by mark.
+  const plan = byKind('plan');
+  assert.match(plan, /\n {2}claude-haiku-5-5 +- +79\.3 +- +- +bm-1591 - - +beaten by claude-opus-5-5\n/);
+  assert.doesNotMatch(plan, /null/);
+  const bad = models('--kind', 'coding');
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /unknown kind "coding"\. Known: plan, implement, large-repo/);
+});
+
+test('swarm models --kind shows only the families the guide names that swarm offers; --all shows every cell', () => {
+  const review = byKind('review');
+  assert.match(review, /\n {2}51 more cell\(s\), of models the guide does not name or swarm does not offer: --all shows them\.\n/);
+  assert.doesNotMatch(review, /\n {2}claude-fable-5 /, 'an older Fable the guide does not name');
+  assert.doesNotMatch(review, /\n {2}gemini-4-argon-high /, 'a model swarm does not list');
+  const all = byKind('review', '--all');
+  assert.doesNotMatch(all, /more cell\(s\)/);
+  assert.match(all, /\n {2}claude-fable-5 +high +24\.0 +\$74\.52 +31m .* +beaten by claude-fable-5-2 medium\n/);
+  assert.match(all, /\n {2}gemini-4-argon-high +high /);
+  const bughunt = JSON.parse(ok(models('--kind', 'review', '--json'))).boards[0];
+  assert.deepEqual([bughunt.cellCount, bughunt.hidden, bughunt.cells.length], [88, 51, 37]);
+  const named = new Set(bughunt.cells.map((c) => c.family));
+  assert.deepEqual([...named], ['claude-fable-5-2', 'claude-haiku-5-5', 'claude-opus-5-5', 'claude-sonnet-5-5', 'gemini-4-carbon', 'gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.1-terra']);
+  const every = JSON.parse(ok(models('--kind', 'review', '--json', '--all'))).boards[0];
+  assert.deepEqual([every.hidden, every.cells.length], [0, 88]);
+});
+
+test('swarm models --kind --json carries each board with its role, each cell with step, dominatedBy and Q E S, and the picks filled', () => {
+  const review = JSON.parse(ok(models('--kind', 'review', '--json')));
+  assert.equal(review.kind, 'review');
+  assert.equal(review.asOf, '2026-11-12');
+  assert.equal(review.picksAsOf, '2026-11-12');
+  assert.equal(review.fallback, null);
+  assert.deepEqual(review.boards.map((b) => [b.id, b.role]), [['bughunt', 'ladder'], ['theo-8pr', 'spot']]);
+  const bughunt = review.boards[0];
+  assert.equal(bughunt.name, 'Bug Hunt');
+  assert.deepEqual(bughunt.axes, ['quality', 'cost', 'minutes']);
+  assert.equal(bughunt.conflicts.length, 3);
+  const cell = (model, effort) => bughunt.cells.find((c) => c.model === model && c.effort === effort);
+  const opusHigh = cell('claude-opus-5-5', 'high');
+  assert.deepEqual(Object.keys(opusHigh).filter((k) => ['step', 'dominatedBy', 'q', 'e', 's', 'sum', 'pick'].includes(k)).sort(), ['dominatedBy', 'e', 'pick', 'q', 's', 'step', 'sum']);
+  assert.equal(opusHigh.step.points.toFixed(1), '1.4');
+  assert.equal(opusHigh.pick, false);
+  assert.equal(cell('claude-opus-5-5', 'medium').step, null);
+  assert.equal(cell('claude-opus-5-5', 'medium').pick, true);
+  assert.deepEqual(cell('claude-opus-5-5', 'xhigh').dominatedBy, { model: 'claude-fable-5-2', effort: 'medium' });
+  assert.equal(cell('gpt-6.1-terra', 'max').pick, true);
+  // The picks as picks.json has them, every filled field included.
+  assert.deepEqual(review.picks.stepUp.cells.map((c) => `${c.model} ${c.effort}`), ['claude-fable-5-2 medium', 'gpt-6.1-terra max', 'gemini-4-carbon-medium medium']);
+  assert.deepEqual(review.picks.stepUp.cells[1].delta, { points: 11.7, cost: 2.20455, time: 1.25168 });
+  assert.match(review.picks.stepUp.cells[1].because, /^Terra 6\.1 fixes/);
+  assert.equal(JSON.parse(ok(models('--kind', 'verify', '--json'))).fallback, 'aa-index');
+  assert.deepEqual(JSON.parse(ok(models('--kind', 'judge', '--json'))).boards, []);
+});
+
+test('swarm models --kind --scores adds the Q E S column and each board\'s anchors, and says they choose nothing', () => {
+  const plain = byKind('review');
+  assert.doesNotMatch(plain, /Q E S {2}/);
+  assert.match(plain, /--scores adds the 1 to 10 Q E S columns\.\n$/);
+  const scored = byKind('review', '--scores');
+  assert.match(scored, /\n {2}Q is tenths of the best planted bugs fixed \(58\.0\); E is 5 at the median estimated or billed cost per run \(\$11\.25\); S is 5 at the median wall time per run \(39\.1 min\)\. One point per doubling\.\n/);
+  assert.match(scored, /\n {2}model +effort +score +dollars +minutes +Q E S +against its medium +rows \(score cost time\)\n/);
+  assert.match(scored, /\n {2}claude-fable-5-2 +max +58\.0 +\$140 +143m +10 1 3 +\+16\.5 for 5\.3x \$, 7\.2x min +bm-1177/);
+  assert.match(scored, /Q, E and S are 1 to 10 on that board only and choose nothing: compare them within a board, never across boards\.\n$/);
+  // The picks are as without --scores, and each board gains one line, its anchors.
+  const picks = (text) => text.slice(0, text.indexOf('\n\n'));
+  assert.equal(picks(scored), picks(plain));
+  assert.equal(scored.split('\n').length, plain.split('\n').length + 2);
+});
+
+test('swarm models <id> shows score · $ · min per board and effort with each board\'s roles, and the kinds whose picks name it', () => {
+  const terra = ok(models('gpt-6.1-terra'));
+  assert.match(terra, /^gpt-6\.1-terra {2}\(codex\)\n/);
+  assert.match(terra, /\n {2}board +kinds +low +medium +high +xhigh +max +no effort\n/);
+  assert.match(terra, /\n {2}Bug Hunt \(bughunt\) +review ladder, verify near +6\.0 · \$0\.30 · 10m +7\.3 · \$0\.31 · 9\.6m +9\.7 · \$0\.56 · 13m +11\.3 · \$0\.75 · 16m +40\.7 · \$3\.88 · 37m\n/);
+  assert.match(terra, /\n {2}LiveBench design \(livebench-design\) +plan spot +79\.7\n/);
+  assert.doesNotMatch(terra, /Q\d+ E\d+ S\d+/);
+  assert.match(terra, /\nStep up for:\n {2}review: gpt-6\.1-terra max 40\.7 · \$3\.88 · 37m, \+11\.7 for 2\.2x \$, 1\.3x min over gpt-6\.1-sol medium \(bughunt\)\n {7}because: Terra 6\.1 fixes/);
+  assert.match(terra, /\nCheaper for:\n {2}general: gpt-6\.1-terra medium 38\.2 · \$0\.17 · 2\.7m, -8\.2 for 0\.5x \$, 0\.6x min over gpt-6\.1-sol medium \(aa-index\)\n/);
+  assert.match(terra, /\nStart pick for: no kind\n/);
+  assert.match(terra, /\nDoes not pay for: no kind\n$/);
+  const scored = ok(models('gpt-6.1-terra', '--scores'));
+  assert.match(scored, / 11\.3 · \$0\.75 · 16m {2}Q2 E9 S6 +40\.7 · \$3\.88 · 37m {2}Q7 E7 S5\n/);
+  assert.match(scored, / Q E S are 1 to 10 on that board only\./);
+  assert.match(ok(models('opus')), /\nDoes not pay for:\n {2}general: claude-opus-5-5 max 59\.1 · \$10\.04 · 25m, \+1\.7 for 1\.7x \$, 1\.6x min over claude-opus-5-5 xhigh \(aa-index\)\n/);
+  const opus = ok(models('opus'));
+  assert.match(opus, /^claude-opus-5-5 {2}\(claude\), asked as opus\n/);
+  assert.match(opus, /\nStart pick for:\n {2}general: claude-opus-5-5 medium 48\.2 · \$2\.45 · 7\.1m \(aa-index\)\n/);
+  assert.match(opus, /\n {2}verify: claude-opus-5-5 medium \(no board: not measured on this kind\)\n/);
+  const json = JSON.parse(ok(models('gemini-4-carbon-medium', '--json')));
+  assert.equal(json.runner, 'agy');
+  const index = json.boards.find((b) => b.id === 'aa-index');
+  assert.deepEqual(index.roles, [{ kind: 'general', role: 'ladder' }]);
+  assert.equal(index.efforts.medium.q, 9);
+  assert.equal(index.efforts.low, null);
+  assert.deepEqual(Object.keys(json.picks), ['start', 'stepUp', 'cheaper', 'avoid']);
+  assert.deepEqual(json.picks.stepUp.map((c) => [c.kind, c.board, c.effort]), [['review', 'bughunt', 'medium']]);
+  const unknown = models('gpt-99');
+  assert.equal(unknown.status, 1);
+  assert.match(unknown.stderr, /unknown model "gpt-99"/);
+  const two = models('opus', '--gaps');
+  assert.equal(two.status, 1);
+  assert.match(two.stderr, /give one of --kind, --row, --gaps or a model id/);
 });

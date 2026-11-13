@@ -1,0 +1,553 @@
+{
+ "schema": 2,
+ "note": "A ladder board measures most models at every effort, with dollars and minutes: only ladder boards decide effort. A spot board measured top efforts only, or a few cells: it cross-checks the choice of model and never decides effort. A near board is not this kind's work and is shown for reference only. A kind with no ladder board of its own uses fallbackLadder.",
+ "fallbackLadder": "aa-index",
+ "kinds": {
+  "general": {
+   "ladder": [
+    "aa-index"
+   ],
+   "near": [],
+   "spot": []
+  },
+  "implement": {
+   "ladder": [
+    "tb4-aa",
+    "frontiercode-aa"
+   ],
+   "near": [],
+   "spot": [
+    "tb4-vals",
+    "deepswe",
+    "swe-marathon",
+    "frontierswe",
+    "tb4"
+   ]
+  },
+  "review": {
+   "ladder": [
+    "bughunt"
+   ],
+   "near": [],
+   "spot": [
+    "theo-8pr"
+   ]
+  },
+  "verify": {
+   "ladder": [],
+   "near": [
+    "bughunt"
+   ],
+   "spot": []
+  },
+  "large-repo": {
+   "ladder": [],
+   "near": [],
+   "spot": [
+    "theo-tsrust",
+    "theo-t3code"
+   ]
+  },
+  "plan": {
+   "ladder": [],
+   "near": [],
+   "spot": [
+    "livebench-design"
+   ]
+  },
+  "research": {
+   "ladder": [
+    "briefcase",
+    "gdpval"
+   ],
+   "near": [
+    "tbscience-aa"
+   ],
+   "spot": [
+    "argo"
+   ]
+  },
+  "extract": {
+   "ladder": [
+    "gdppdf"
+   ],
+   "near": [
+    "omniscience"
+   ],
+   "spot": [
+    "livebench-data"
+   ]
+  },
+  "judge": {
+   "ladder": [],
+   "near": [],
+   "spot": []
+  },
+  "synthesize": {
+   "ladder": [
+    "briefcase",
+    "gdpval"
+   ],
+   "near": [],
+   "spot": []
+  },
+  "browser": {
+   "ladder": [
+    "automation-aa"
+   ],
+   "near": [],
+   "spot": [
+    "osworld"
+   ]
+  }
+ },
+ "boards": [
+  {
+   "id": "aa-index",
+   "name": "Composite index",
+   "benchmark": "Artificial Analysis Intelligence Index v5.0.1",
+   "match": "exact",
+   "what": "general work: the weighted composite of the parts below (the numbers Slopalytics plots)",
+   "unit": "points",
+   "scale": 1,
+   "decimals": 1,
+   "efforts": "all",
+   "quality": "Intelligence Index",
+   "cost": "weighted cost per Index task: total",
+   "time": "weighted inference time per Index task",
+   "timeUnit": "s",
+   "tokens": "weighted output tokens per Index task",
+   "per": "task",
+   "extra": [],
+   "caveat": "Artificial Analysis run; repeats per cell not stated. A composite, not a test of any one kind of step."
+  },
+  {
+   "id": "tb4-aa",
+   "name": "Terminal-Bench 4.0",
+   "benchmark": "Terminal-Bench 4.0 Benchmark",
+   "match": "exact",
+   "what": "agentic coding and terminal use",
+   "unit": "%",
+   "scale": 100,
+   "decimals": 1,
+   "efforts": "all",
+   "quality": "score",
+   "cost": "cost per task",
+   "time": "estimated inference time per task",
+   "timeUnit": "s",
+   "tokens": "output tokens per task",
+   "per": "task",
+   "extra": [],
+   "caveat": "Artificial Analysis run; repeats per cell not stated. Part of the composite index."
+  },
+  {
+   "id": "frontiercode-aa",
+   "name": "FrontierCode 2.0",
+   "benchmark": "FrontierCode-AA 2.0 Benchmark",
+   "match": "exact",
+   "what": "coding tasks (FrontierCode; the saved page gives the name only)",
+   "unit": "%",
+   "scale": 100,
+   "decimals": 1,
+   "efforts": "all",
+   "quality": "score",
+   "cost": "cost per task",
+   "time": "estimated inference time per task",
+   "timeUnit": "s",
+   "tokens": "output tokens per task",
+   "per": "task",
+   "extra": [],
+   "caveat": "Artificial Analysis run; repeats per cell not stated. Part of the composite index."
+  },
+  {
+   "id": "bughunt",
+   "name": "Bug Hunt",
+   "benchmark": "Bug Hunt Bench 105",
+   "match": "exact",
+   "what": "finding and fixing planted bugs in two production repositories",
+   "unit": "bugs of 105",
+   "scale": 1,
+   "decimals": 1,
+   "efforts": "all",
+   "quality": "planted bugs fixed",
+   "cost": "estimated or billed cost per run",
+   "time": "wall time per run",
+   "timeUnit": "minutes",
+   "tokens": null,
+   "per": "run",
+   "extra": [
+    "false positive fixes",
+    "published runs behind board entry"
+   ],
+   "caveat": "2 or 3 runs a cell; repeat runs of one cell differ by up to 12 bugs."
+  },
+  {
+   "id": "tbscience-aa",
+   "name": "Terminal-Bench-Science",
+   "benchmark": "Terminal-Bench-Science 0.1 Benchmark",
+   "match": "exact",
+   "what": "Terminal-Bench-Science tasks (the saved page gives the name only)",
+   "unit": "%",
+   "scale": 100,
+   "decimals": 1,
+   "efforts": "all",
+   "quality": "score",
+   "cost": "cost per task",
+   "time": "estimated inference time per task",
+   "timeUnit": "s",
+   "tokens": "output tokens per task",
+   "per": "task",
+   "extra": [],
+   "caveat": "Artificial Analysis run; repeats per cell not stated. Part of the composite index."
+  },
+  {
+   "id": "briefcase",
+   "name": "AA-Briefcase",
+   "benchmark": "AA-Briefcase v1.1",
+   "match": "exact",
+   "what": "agentic knowledge work: written deliverables judged against each other",
+   "unit": "Elo",
+   "scale": 1,
+   "decimals": 0,
+   "efforts": "all",
+   "quality": "score",
+   "cost": "cost per task",
+   "time": "estimated inference time per task",
+   "timeUnit": "s",
+   "tokens": "output tokens per task",
+   "per": "task",
+   "extra": [],
+   "caveat": "Artificial Analysis run. Elo: 100 points is about a 64% chance the higher one is preferred."
+  },
+  {
+   "id": "gdpval",
+   "name": "GDPval-AA",
+   "benchmark": "GDPval-AA v2.1",
+   "match": "exact",
+   "what": "agentic real-world work tasks, judged against each other",
+   "unit": "Elo",
+   "scale": 1,
+   "decimals": 0,
+   "efforts": "all",
+   "quality": "Elo",
+   "cost": null,
+   "time": null,
+   "timeUnit": null,
+   "tokens": null,
+   "per": "task",
+   "extra": [],
+   "caveat": "Artificial Analysis run. Elo only: no dollars or minutes are recorded."
+  },
+  {
+   "id": "gdppdf",
+   "name": "GDP.pdf",
+   "benchmark": "GDP.pdf Benchmark",
+   "match": "exact",
+   "what": "professional document reasoning (all checks must pass)",
+   "unit": "%",
+   "scale": 100,
+   "decimals": 1,
+   "efforts": "all",
+   "quality": "score",
+   "cost": "cost per task",
+   "time": "estimated inference time per task",
+   "timeUnit": "s",
+   "tokens": "output tokens per task",
+   "per": "task",
+   "extra": [],
+   "caveat": "Artificial Analysis run; repeats per cell not stated. Part of the composite index."
+  },
+  {
+   "id": "omniscience",
+   "name": "AA-Omniscience",
+   "benchmark": "AA-Omniscience v1.1: Knowledge and Hallucination Benchmark",
+   "match": "exact",
+   "what": "knowledge and hallucination: recall of facts, wrong answers counted against",
+   "unit": "index",
+   "scale": 1,
+   "decimals": 1,
+   "efforts": "all",
+   "quality": "score",
+   "cost": "cost per task",
+   "time": "estimated inference time per task",
+   "timeUnit": "s",
+   "tokens": "output tokens per task",
+   "per": "task",
+   "extra": [],
+   "caveat": "Artificial Analysis run. The index runs from -100 to 100."
+  },
+  {
+   "id": "automation-aa",
+   "name": "AutomationBench",
+   "benchmark": "AutomationBench-AA: Agentic SaaS Workflow Benchmark",
+   "match": "exact",
+   "what": "agentic SaaS workflows (operating applications through tools)",
+   "unit": "%",
+   "scale": 100,
+   "decimals": 1,
+   "efforts": "all",
+   "quality": "score",
+   "cost": "cost per task",
+   "time": "estimated inference time per task",
+   "timeUnit": "s",
+   "tokens": "output tokens per task",
+   "per": "task",
+   "extra": [],
+   "caveat": "Artificial Analysis run; repeats not stated. Not a browser: the nearest every-effort board for driving applications."
+  },
+  {
+   "id": "tb4-vals",
+   "name": "Terminal-Bench 4.0 (Vals effort chart)",
+   "benchmark": "Terminal-Bench 4.0 effort comparison (Vals)",
+   "match": "exact",
+   "what": "agentic coding and terminal use",
+   "unit": "%",
+   "scale": 1,
+   "decimals": 1,
+   "efforts": "some",
+   "quality": "accuracy",
+   "cost": "cost per test",
+   "time": "mean duration per test",
+   "timeUnit": "s",
+   "tokens": null,
+   "per": "task",
+   "extra": [
+    "accuracy standard error"
+   ],
+   "caveat": "66 terminal tasks, three runs a cell; only Opus 5.5, Astra and Argon of the current models."
+  },
+  {
+   "id": "tb4",
+   "name": "Terminal-Bench 4.0 (leaderboard)",
+   "benchmark": "Terminal-Bench 4.0",
+   "match": "exact",
+   "what": "agentic coding and terminal use",
+   "unit": "%",
+   "scale": 1,
+   "decimals": 1,
+   "efforts": "top",
+   "quality": "resolution rate",
+   "cost": "total experiment cost",
+   "time": "mean trial duration",
+   "timeUnit": "s",
+   "tokens": null,
+   "per": "whole run",
+   "extra": [],
+   "caveat": "Official leaderboard; most models at max only; cost is for the whole experiment."
+  },
+  {
+   "id": "deepswe",
+   "name": "DeepSWE",
+   "benchmark": "DeepSWE v1.1",
+   "match": "exact",
+   "what": "software engineering tasks (pass at the first attempt)",
+   "unit": "%",
+   "scale": 100,
+   "decimals": 1,
+   "efforts": "some",
+   "quality": "pass@1",
+   "cost": "mean cost per attempt",
+   "time": "mean duration per attempt",
+   "timeUnit": "s",
+   "tokens": null,
+   "per": "task",
+   "extra": [
+    "pass@4"
+   ],
+   "caveat": "No Claude, Sol 6.1 or Terra 6.1 cell; shown for lookups, not used for a pick."
+  },
+  {
+   "id": "swe-marathon",
+   "name": "SWE-Marathon",
+   "benchmark": "SWE-Marathon v1.1",
+   "match": "exact",
+   "what": "software tasks of 47 to 281 minutes a trial",
+   "unit": "%",
+   "scale": 1,
+   "decimals": 1,
+   "efforts": "some",
+   "quality": "overall binary trial pass rate",
+   "cost": "overall mean measured cost per trial",
+   "time": "overall mean displayed duration per trial",
+   "timeUnit": "s",
+   "tokens": null,
+   "per": "trial",
+   "extra": [],
+   "caveat": "Hours-long tasks; no Fable 5.2 cell; cost not recorded for agy and muse."
+  },
+  {
+   "id": "frontierswe",
+   "name": "FrontierSWE",
+   "benchmark": "FrontierSWE v2",
+   "match": "exact",
+   "what": "software tasks of 12 to 17 hours a trial",
+   "unit": "%",
+   "scale": 1,
+   "decimals": 1,
+   "efforts": "top",
+   "quality": "leaderboard mean@5",
+   "cost": "leaderboard average cost per trial",
+   "time": "leaderboard average time per trial",
+   "timeUnit": "hours",
+   "tokens": null,
+   "per": "trial",
+   "extra": [],
+   "caveat": "Hours-long tasks; every model at max only."
+  },
+  {
+   "id": "theo-tsrust",
+   "name": "Theo: TS-Rust architecture audit",
+   "benchmark": "Theo EVALBOARD: TS-RUST ARCHITECTURE",
+   "match": "prefix",
+   "what": "deep architecture review of a large repository",
+   "unit": "score of 10",
+   "scale": 1,
+   "decimals": 2,
+   "efforts": "top",
+   "quality": "judge score (1-10)",
+   "cost": "cost per run",
+   "time": "wall time",
+   "timeUnit": "minutes",
+   "tokens": null,
+   "per": "run",
+   "extra": [
+    "wrong claims",
+    "claims checked"
+   ],
+   "caveat": "Single runs; judge models not disclosed."
+  },
+  {
+   "id": "theo-t3code",
+   "name": "Theo: T3 Code architecture audit",
+   "benchmark": "Theo EVALBOARD: T3 CODE ARCHITECTURE",
+   "match": "prefix",
+   "what": "blind architecture audit of a large repository",
+   "unit": "score of 10",
+   "scale": 1,
+   "decimals": 2,
+   "efforts": "top",
+   "quality": "weighted judge score (1-10)",
+   "cost": "cost per run",
+   "time": "wall time",
+   "timeUnit": "minutes",
+   "tokens": null,
+   "per": "run",
+   "extra": [
+    "wrong claims",
+    "claims checked"
+   ],
+   "caveat": "Single runs; judge models not disclosed."
+  },
+  {
+   "id": "theo-8pr",
+   "name": "Theo: 8-PR code review",
+   "benchmark": "Theo EVALBOARD: 8-PR CODE REVIEW",
+   "match": "prefix",
+   "what": "isolated reviews of 8 real pull requests",
+   "unit": "score",
+   "scale": 1,
+   "decimals": 1,
+   "efforts": "top",
+   "quality": "score (value plus novelty)",
+   "cost": "cost (8 PRs)",
+   "time": "wall time (8 PRs)",
+   "timeUnit": "minutes",
+   "tokens": null,
+   "per": "8 PRs",
+   "extra": [
+    "findings",
+    "valid findings",
+    "recall of 33 known issues"
+   ],
+   "caveat": "Single runs; time and cost logged for 4 of 11 cells."
+  },
+  {
+   "id": "argo",
+   "name": "Argo-Bench",
+   "benchmark": "Argo-Bench v1.4.2",
+   "match": "exact",
+   "what": "enterprise data tasks with a warehouse, a sandbox and tools (Argo-Bench)",
+   "unit": "points",
+   "scale": 1,
+   "decimals": 1,
+   "efforts": "top",
+   "quality": "mean task score",
+   "cost": "API cost per task",
+   "time": null,
+   "timeUnit": null,
+   "tokens": null,
+   "per": "task",
+   "extra": [
+    "fully solved tasks"
+   ],
+   "caveat": "Agentic data-warehouse research tasks; every model at xhigh or its only effort; no time recorded."
+  },
+  {
+   "id": "livebench-data",
+   "name": "LiveBench data analysis",
+   "benchmark": "LiveBench 2.0 release 2026-11-06",
+   "match": "exact",
+   "what": "LiveBench category data_analysis",
+   "unit": "%",
+   "scale": 1,
+   "decimals": 1,
+   "efforts": "top",
+   "quality": "data_analysis score",
+   "cost": null,
+   "time": null,
+   "timeUnit": null,
+   "tokens": null,
+   "per": "task",
+   "extra": [],
+   "caveat": "Each model at its top effort only (the rows carry no effort); no cost or time."
+  },
+  {
+   "id": "livebench-design",
+   "name": "LiveBench design",
+   "benchmark": "LiveBench 2.0 release 2026-11-06",
+   "match": "exact",
+   "what": "LiveBench category design",
+   "unit": "%",
+   "scale": 1,
+   "decimals": 1,
+   "efforts": "top",
+   "quality": "design score",
+   "cost": null,
+   "time": null,
+   "timeUnit": null,
+   "tokens": null,
+   "per": "task",
+   "extra": [],
+   "caveat": "Each model at its top effort only; the current models all land at Q9 or Q10, so it separates little."
+  },
+  {
+   "id": "osworld",
+   "name": "OSWorld",
+   "benchmark": "OSWorld 2.1 (Anthropic launch graph",
+   "match": "prefix",
+   "what": "desktop tasks (OSWorld), read from the vendor's launch graph",
+   "unit": "%",
+   "scale": 1,
+   "decimals": 1,
+   "efforts": "some",
+   "quality": "OSWorld 2.1 partial-credit score",
+   "cost": "cost per OSWorld 2.1 task attempt",
+   "time": null,
+   "timeUnit": null,
+   "tokens": null,
+   "per": "task",
+   "extra": [],
+   "caveat": "Desktop tasks, not a browser; one vendor's graph read second hand; Claude models only; no time."
+  }
+ ],
+ "scheduled": [
+  {
+   "rows": [
+    "vendors-605",
+    "vendors-607"
+   ],
+   "date": "2026-12-01",
+   "what": "Gemini 4 Carbon API input and output prices double (introductory pricing ends 2026-11-30)"
+  }
+ ]
+}

@@ -90,13 +90,14 @@ const SPECS = {
   saved: { about: 'what can be run by name', options: { json: JSON_OUT } },
   check: { args: '<path>', positionals: 1, about: 'meta and determinism scan; runs nothing' },
   models: {
-    args: '[model]', positionals: [0, 1], about: 'the model ids each runner accepts, their efforts, tiers and spoken names; take ids from here. With a model id: its measured scores, prices and picks',
+    args: '[model]', positionals: [0, 1], about: 'the model ids each runner accepts, their efforts, tiers and spoken names; take ids from here. With a model id: its score, dollars and minutes per board and effort, its prices and the picks that name it',
     options: {
-      kind: { type: 'string', value: 'K', about: `the measured cells and scores for a kind of work: ${KINDS.join(', ')}` },
+      kind: { type: 'string', value: 'K', about: `the picks for a kind of work, then each board's cells with score, dollars and minutes, every effort against its medium: ${KINDS.join(', ')}` },
+      scores: { type: 'boolean', about: 'with --kind or a model id: also the 1 to 10 Q E S scores of each cell, and their anchors' },
       row: { type: 'string', value: 'ID', about: 'one row of the model research data, by short (bm-1272) or full (benchmarks-1272) id' },
       gaps: { type: 'boolean', about: 'listed models and efforts with no quality row, price changes due for a re-read, and picked models no longer listed' },
       runner: { type: 'string', value: 'R', about: 'only this runner: claude, codex, agy or muse' },
-      all: { type: 'boolean', about: 'also the models swarm does not offer: unlisted ones, removed ones, and agy\'s Claude and GPT models' },
+      all: { type: 'boolean', about: 'also the models swarm does not offer: unlisted ones, removed ones, and agy\'s Claude and GPT models; with --kind, also the models the guide does not name' },
       refresh: { type: 'boolean', about: "find the models again now, from each CLI, and rewrite this checkout's models/catalog.json (the nightly job commits it)" },
       json: JSON_OUT,
     },
@@ -1078,76 +1079,134 @@ const measuresNeeded = () => needData(readMeasures(), join(modelsDir(), 'measure
 const boardsNeeded = () => needData(boardsFile(), join(modelsDir(), 'boards.json'), 'it is committed with the model data (models/boards.json)');
 
 const num = (v) => (v === null || v === undefined ? '-' : typeof v !== 'number' ? String(v) : Number.isInteger(v) ? String(v) : String(Number(v.toPrecision(4))));
-const scores = (c) => `${num(c.q)} ${num(c.e)} ${num(c.s)}`;
-const PICK_COLUMNS = [['quality', 'Best quality'], ['economical', 'Economical'], ['fastest', 'Fastest']];
-const pickText = (c) => `${c.model}${c.effort ? ` ${c.effort}` : ''} ${c.board ? `Q${num(c.q)} E${num(c.e)} S${num(c.s)} (${c.board})` : `(no board${c.proxy ? `: ${c.proxy}` : ''})`}`;
 const table = (lines) => {
   const widths = lines[0].map((_, i) => Math.max(...lines.map((l) => String(l[i]).length)));
   return lines.map((l) => `  ${l.map((cell, i) => (i === l.length - 1 ? String(cell) : String(cell).padEnd(widths[i]))).join('  ')}`.trimEnd()).join('\n');
 };
 
-// swarm models --kind K: every board of that kind, its anchors and caveat, and each cell's scores and rows.
+// A measured value as the guide prints it (src/model-guide.mjs, PLAN section 4): half up on the absolute value; a
+// score with its board's decimals, dollars with two (none from $100), minutes with one under 10 (none from 10).
+const fixed = (x, d) => {
+  const v = Math.floor(Math.abs(x) * 10 ** d + 0.5 + 1e-9) / 10 ** d;
+  return `${x < 0 && v > 0 ? '-' : ''}${v.toFixed(d)}`;
+};
+const dollars = (c) => `$${fixed(c.cost, c.cost >= 100 ? 0 : 2)}`;
+const minutes = (c) => `${fixed(c.minutes, c.minutes >= 10 ? 0 : 1)}m`;
+const has = (v) => v !== null && v !== undefined;
+// score · dollars · minutes, leaving out an axis the cell does not have.
+const values = (c, d = c.decimals ?? 1) => [fixed(c.quality, d), has(c.cost) && dollars(c), has(c.minutes) && minutes(c)].filter(Boolean).join(' · ');
+// A step against another cell: "+3.6 for 1.4x $, 1.3x min".
+const delta = (step, d = 1) => {
+  const points = fixed(step.points, d);
+  const times = [['cost', '$'], ['time', 'min']].filter(([k]) => has(step[k])).map(([k, unit]) => `${fixed(step[k], 1)}x ${unit}`);
+  return `${points.startsWith('-') ? points : `+${points}`}${times.length ? ` for ${times.join(', ')}` : ''}`;
+};
+const cellName = (c) => (!c.effort || c.model.endsWith(`-${c.effort}`) ? `\`${c.model}\`` : `\`${c.model}\` ${c.effort}`);
+const TEXT_FORMS = { '': cellName, v: (c) => values(c), d: (c) => delta(c.delta, c.decimals ?? 1), p: (c) => delta({ points: c.delta.points }, c.decimals ?? 1), q: (c) => fixed(c.quality, c.decimals ?? 1), c: dollars, t: minutes, b: (c) => `${cellName(c)} ${values(c)}` };
+// A picks.json column's text with its {n} and {n:form} filled from its cells.
+const columnText = (col) => col.text.replace(/\{(\d+)(?::([vdpqctb]))?\}/g, (_, i, form = '') => TEXT_FORMS[form](col.cells[Number(i)]));
+const scores = (c) => `${num(c.q)} ${num(c.e)} ${num(c.s)}`;
+
+// The columns of models/picks.json (PLAN section 4): a cell of the first three without `aside` is a pick.
+const PICK_COLUMNS = [['start', 'Start here'], ['stepUp', 'Step up'], ['cheaper', 'Cheaper']];
+const picksOf = (kindPicks, col) => (kindPicks?.[col]?.cells ?? []).filter((c) => !c.aside);
+const modelFamily = (c) => (c.effort && c.model.endsWith(`-${c.effort}`) ? c.model.slice(0, -c.effort.length - 1) : c.model);
+// A pick with its values, its delta over the cell it steps from, and its board, then its reason on the next line.
+const pickLines = (c, indent) => [
+  `${c.model}${c.effort ? ` ${c.effort}` : ''} ${c.board ? `${values(c)}${c.delta && c.vs ? `, ${delta(c.delta, c.decimals ?? 1)} over ${c.vs.model} ${c.vs.effort}` : ''} (${c.board})` : '(no board: not measured on this kind)'}`,
+  ...['because', 'despite'].filter((note) => c[note]).map((note) => `${indent}   ${note}: ${c[note]}`),
+];
+const BOARD_ROLES = ['ladder', 'near', 'spot'];
+const ROLE_TEXT = {
+  ladder: 'Every effort: this board decides effort.',
+  near: 'Not this kind of work: shown for reference, decides nothing.',
+  spot: 'Top efforts only: cross-checks the model, says nothing about effort.',
+};
+const CELLS_NOTE = "score · dollars · minutes are for one benchmark task or run: compare within a board. 'against its medium' is the score gained and the multiple of dollars and minutes. beaten by: that cell is at least as good on every axis and better on one.";
+
+// swarm models --kind K (PLAN section 7): the kind's picks, then each board in the order ladder, near, spot, its cells
+// grouped by model with efforts in order, each effort against the same model's medium on a ladder board.
 function modelsByKind(o, catalog) {
   if (!KINDS.includes(o.kind)) fail(`unknown kind "${o.kind}". Known: ${KINDS.join(', ')}`);
   const doc = measuresNeeded();
-  const boards = boardsNeeded().boards.filter((b) => b.kind === o.kind && doc.boards[b.id]);
-  const shown = (model) => {
-    const found = catalogEntry(catalog, model);
-    return o.all || !catalog || Boolean(found && offeredModel(found.runner, found.id, found.entry));
-  };
+  const boardsDoc = boardsNeeded();
+  const roles = boardsDoc.kinds?.[o.kind] ?? {};
   const picks = picksFile();
-  const pickRows = picks ? (picks.kinds ?? []).filter((k) => k.kind === o.kind).map((k) => ({
-    variant: k.variant ?? null,
-    label: k.label,
-    ...Object.fromEntries(PICK_COLUMNS.map(([col]) => [col, (k[col]?.cells ?? []).filter((c) => !c.aside)])),
-  })) : null;
-  const out = boards.map((b) => {
-    const m = doc.boards[b.id];
-    const cells = m.cells.filter((c) => shown(c.model));
-    return { id: b.id, name: b.name, benchmark: b.benchmark, variant: m.variant, caveat: b.caveat, axes: m.axes, metrics: { quality: b.quality, cost: b.cost, time: b.time }, best: m.best, medianCost: m.medianCost, medianMinutes: m.medianMinutes, cellCount: m.cells.length, hidden: m.cells.length - cells.length, cells, conflicts: m.conflicts };
-  });
-  // Rows imported since the picks were last reviewed (picks.json `data`): the picks keep the scores they were made with.
+  const kindPicks = picks?.kinds?.find((k) => k.kind === o.kind) ?? null;
+  // By default only the families the guide names (the curve's rows and every pick's) that swarm offers; --all shows the rest.
+  const named = picks ? new Set([...(picks.curve?.rows ?? []).map((r) => r.family), ...(picks.kinds ?? []).flatMap((k) => PICK_COLUMNS.flatMap(([col]) => picksOf(k, col).map(modelFamily)))]) : null;
+  const shown = (c) => {
+    if (o.all) return true;
+    const found = catalogEntry(catalog, c.model);
+    return (!catalog || Boolean(found && offeredModel(found.runner, found.id, found.entry))) && (!named || named.has(c.family ?? modelFamily(c)));
+  };
+  const pickKey = (c) => `${c.board}|${c.model}|${c.effort}`;
+  const picked = new Set(PICK_COLUMNS.flatMap(([col]) => picksOf(kindPicks, col).filter((c) => c.board).map(pickKey)));
+  const boards = BOARD_ROLES.flatMap((role) => (roles[role] ?? []).filter((id) => doc.boards[id]).map((id) => {
+    const { cells: all, ...board } = doc.boards[id];
+    const cells = all.filter(shown).map((c) => ({ ...c, pick: picked.has(pickKey({ ...c, board: id })) }));
+    return { id, role, ...board, metrics: boardsDoc.boards?.find((b) => b.id === id) ?? {}, cellCount: all.length, hidden: all.length - cells.length, cells };
+  }));
+  const fallback = roles.ladder?.length ? null : boardsDoc.fallbackLadder ?? null;
+  // Rows imported since the picks were last reviewed (picks.json `data`): the picks keep the values they were made with.
   const now = picks?.data && dataManifest() ? dataState() : null;
   const picksBehind = now && (picks.data.batches < now.batches || picks.data.amendments < now.amendments)
-    ? `The picks are of ${picks.asOf}, before the newest rows (data of ${doc.asOf}): their scores are as measured then, and the boards below are current. /swarm-model-research at depth update reviews them.`
+    ? `The picks are of ${picks.asOf}, before the newest rows (data of ${doc.asOf}): their values are as measured then, and the boards below are current. /swarm-model-research at depth update reviews them.`
     : null;
-  if (o.json) return printJson({ kind: o.kind, asOf: doc.asOf, picks: pickRows, picksBehind, boards: out });
+  if (o.json) return printJson({ kind: o.kind, asOf: doc.asOf, picksAsOf: picks?.asOf ?? null, picksBehind, picks: kindPicks, fallback, boards: boards.map(({ metrics, ...b }) => b) });
   const lines = [];
   if (picksBehind) lines.push(picksBehind, '');
-  if (pickRows) {
-    for (const p of pickRows) {
-      lines.push(`Picks for ${o.kind}${p.variant ? ` (${p.variant})` : ''}, from ${join(modelsDir(), 'picks.json')}:`);
-      for (const [col, label] of PICK_COLUMNS) lines.push(`  ${label}: ${p[col].length ? p[col].map(pickText).join('; ') : 'none'}`);
+  if (kindPicks) {
+    lines.push(`Picks for ${o.kind} (${join(modelsDir(), 'picks.json')}, data of ${picks.asOf}):`);
+    for (const [col, label] of PICK_COLUMNS) {
+      const cells = picksOf(kindPicks, col);
+      if (!cells.length) lines.push(`  ${label}: none`);
+      const indent = ' '.repeat(label.length + 1);
+      cells.forEach((c, i) => {
+        const [first, ...notes] = pickLines(c, indent);
+        lines.push(`  ${i ? indent : `${label}:`} ${first}`, ...notes.map((n) => `  ${n}`));
+      });
     }
+    const avoid = picksOf(kindPicks, 'avoid');
+    lines.push(`  Does not pay: ${avoid.length ? avoid.map((c) => `${c.model} ${c.effort}`).join('; ') : 'none listed'}`);
+    if (kindPicks.evidence) lines.push(`  Evidence: ${kindPicks.evidence.strength}: ${columnText(kindPicks.evidence)}`);
     lines.push('');
   }
-  if (!out.length) lines.push(`No board measures ${o.kind} (models/boards.json). The picks above, if any, rest on other evidence.`);
-  for (const b of out) {
-    const anchors = [
-      `Q: tenths of the best ${b.metrics.quality} (${num(b.best)})`,
-      b.axes.includes('e') ? `E: 5 at the median ${b.metrics.cost} ($${num(b.medianCost)})` : 'E: no cost measured',
-      b.axes.includes('s') ? `S: 5 at the median ${b.metrics.time} (${num(b.medianMinutes)} min)` : 'S: no time measured',
-    ];
-    lines.push(`${b.name} (${b.id}${b.variant ? `, ${b.variant}` : ''}): ${b.cellCount} cells. ${anchors.join('; ')}. One point per doubling.`);
+  if (fallback) lines.push(`No board measures ${o.kind} at every effort. Effort is decided on the composite index: swarm models --kind general.`, '');
+  for (const b of boards) {
+    const per = b.axes.includes('cost') && b.axes.includes('minutes') ? `, dollars and minutes per ${b.per}` : b.axes.includes('cost') ? `, dollars per ${b.per}` : '';
+    lines.push(`${b.name} (${b.id}): ${b.what}. ${ROLE_TEXT[b.role]} Score in ${b.unit}${per}. ${b.cellCount} cells.`);
     if (b.caveat) lines.push(`  ${b.caveat}`);
-    const rowsOut = [['model', 'effort', 'Q E S', 'quality', 'cost', 'time', 'rows (quality cost time)', 'extra', '']];
-    for (const c of b.cells) {
-      const extra = Object.entries(c.extra).map(([metric, x]) => `${metric} ${num(x.value)} (${shortId(x.row)})`).join('; ');
-      rowsOut.push([c.model, c.effort ?? '-', scores(c), num(c.quality), c.cost === null ? '-' : `$${num(c.cost)}`, c.minutes === null ? '-' : `${num(c.minutes)} min`,
-        ['quality', 'cost', 'time'].map((r) => (c.rows[r] ? shortId(c.rows[r]) : '-')).join(' '), extra || '-', c.dominated ? 'dominated' : '']);
+    if (o.scores) {
+      const anchors = [
+        `Q is tenths of the best ${b.metrics.quality ?? 'score'} (${fixed(b.best, b.decimals)})`,
+        has(b.medianCost) ? `E is 5 at the median ${b.metrics.cost ?? 'cost'} ($${fixed(b.medianCost, 2)})` : 'E: no cost measured',
+        has(b.medianMinutes) ? `S is 5 at the median ${b.metrics.time ?? 'time'} (${fixed(b.medianMinutes, 1)} min)` : 'S: no time measured',
+      ];
+      lines.push(`  ${anchors.join('; ')}. One point per doubling.`);
     }
-    if (b.cells.length) lines.push(table(rowsOut));
-    if (b.hidden) lines.push(`  ${b.hidden} cell(s) of models swarm does not offer are hidden (--all shows them); the scores count them.`);
+    const ladder = b.role === 'ladder';
+    const head = ['model', 'effort', 'score', 'dollars', 'minutes', ...(o.scores ? ['Q E S'] : []), ...(ladder ? ['against its medium'] : []), 'rows (score cost time)', ''];
+    const rowsOut = b.cells.map((c) => {
+      const vs = c.effort === 'medium' ? '.' : c.step ? delta(c.step, b.decimals) : '-';
+      const mark = `${c.pick ? 'pick' : ''}${c.dominatedBy ? ` beaten by ${[c.dominatedBy.model, c.dominatedBy.effort].filter(Boolean).join(' ')}` : ''}`.trim();
+      return [c.model, c.effort ?? '-', fixed(c.quality, b.decimals), has(c.cost) ? dollars(c) : '-', has(c.minutes) ? minutes(c) : '-', ...(o.scores ? [scores(c)] : []), ...(ladder ? [vs] : []),
+        ['quality', 'cost', 'time'].map((r) => (c.rows[r] ? shortId(c.rows[r]) : '-')).join(' '), mark];
+    });
+    if (rowsOut.length) lines.push(table([head, ...rowsOut]));
+    if (b.hidden) lines.push(`  ${b.hidden} more cell(s), of models the guide does not name or swarm does not offer: --all shows them.`);
     for (const x of b.conflicts) lines.push(`  conflict: ${x.model} ${x.effort ?? '-'} ${x.metric}: ${shortId(x.used)} used, ${shortId(x.other)} differs`);
     lines.push('');
   }
-  lines.push('Q, E and S are 1 to 10 on that board only: compare within a board, never across boards, and read them as tiers. dominated: another cell matches or beats it on every score.');
+  lines.push(`${CELLS_NOTE} ${o.scores ? 'Q, E and S are 1 to 10 on that board only and choose nothing: compare them within a board, never across boards.' : '--scores adds the 1 to 10 Q E S columns.'}`);
   process.stdout.write(`${lines.join('\n')}\n`);
 }
 
 const EFFORT_COLUMNS = ['low', 'medium', 'high', 'xhigh', 'max'];
+const LOOKUP_COLUMNS = [['start', 'Start pick for'], ['stepUp', 'Step up for'], ['cheaper', 'Cheaper for'], ['avoid', 'Does not pay for']];
 
-// swarm models <id>: the model's catalog entry, its scores on each board, its prices and quota, and the kinds it is picked for.
+// swarm models <id>: the model's catalog entry, score · $ · min per board and effort with each board's role for each
+// kind that lists it, its prices and quota, and the kinds whose picks name it.
 function modelLookup(o, catalog) {
   const asked = o._[0];
   const found = catalogEntry(catalog, asked);
@@ -1155,13 +1214,14 @@ function modelLookup(o, catalog) {
   const doc = readMeasures();
   const boardDoc = boardsFile();
   const names = Object.fromEntries((boardDoc?.boards ?? []).map((b) => [b.id, b.name]));
+  const boardRoles = (boardId) => Object.entries(boardDoc?.kinds ?? {}).flatMap(([kind, r]) => BOARD_ROLES.filter((role) => r[role]?.includes(boardId)).map((role) => ({ kind, role })));
   const boards = [];
   for (const [boardId, m] of Object.entries(doc?.boards ?? {})) {
     const cells = m.cells.filter((c) => c.model === id);
     if (!cells.length) continue;
     const at = (effort) => cells.find((c) => (c.effort ?? null) === effort) ?? null;
     const other = cells.filter((c) => c.effort && !EFFORT_COLUMNS.includes(c.effort));
-    boards.push({ id: boardId, name: names[boardId] ?? boardId, kind: m.kind, variant: m.variant, efforts: Object.fromEntries(EFFORT_COLUMNS.map((e) => [e, at(e)])), noEffort: at(null), other });
+    boards.push({ id: boardId, name: m.name ?? names[boardId] ?? boardId, decimals: m.decimals ?? 1, roles: boardRoles(boardId), efforts: Object.fromEntries(EFFORT_COLUMNS.map((e) => [e, at(e)])), noEffort: at(null), other });
   }
   const prices = [];
   if (dataManifest()) {
@@ -1173,28 +1233,22 @@ function modelLookup(o, catalog) {
   const priceIds = new Set(prices.map((p) => p.id));
   const scheduled = (boardDoc?.scheduled ?? []).filter((s) => s.rows.some((r) => priceIds.has(fullId(r) ?? r)));
   const picks = picksFile();
-  const pickedFor = [];
-  const weakFor = [];
-  for (const k of picks?.kinds ?? []) {
-    const label = `${k.kind}${k.variant ? ` (${k.variant})` : ''}`;
-    for (const [col, colLabel] of PICK_COLUMNS) {
-      for (const c of (k[col]?.cells ?? []).filter((x) => !x.aside && x.model === id)) pickedFor.push({ kind: k.kind, variant: k.variant ?? null, column: col, text: `${label} ${colLabel}: ${pickText(c)}` });
-    }
-    for (const c of (k.weak?.cells ?? []).filter((x) => !x.aside && x.model === id)) weakFor.push({ kind: k.kind, variant: k.variant ?? null, text: `${label}: ${pickText(c)}${c.because ? ` (${c.because})` : ''}` });
-  }
+  const named = Object.fromEntries(LOOKUP_COLUMNS.map(([col]) => [col, (picks?.kinds ?? []).flatMap((k) => picksOf(k, col).filter((c) => c.model === id).map((c) => ({ kind: k.kind, ...c })))]));
   if (!found && !boards.length && !prices.length) fail(`unknown model "${asked}": not in the model catalog and not in the model data. swarm models lists the ids`);
   const entry = found?.entry ?? null;
-  if (o.json) return printJson({ model: id, runner: found?.runner ?? null, catalog: entry, asOf: doc?.asOf ?? null, boards, prices, scheduled, picks: picks ? { pickedFor, weakFor } : null });
+  if (o.json) return printJson({ model: id, runner: found?.runner ?? null, catalog: entry, asOf: doc?.asOf ?? null, boards, prices, scheduled, picks: picks ? named : null });
   const lines = [];
   lines.push(found ? `${id}  (${found.runner})${found.id !== asked ? `, asked as ${asked}` : ''}` : `${id}  (not in the model catalog)`);
   if (entry) lines.push(describeModel(id, entry, EFFORTS[found.runner]).replace(/^\s+\S+\s+/, '  '));
-  if (!doc) lines.push(`  No scores: ${join(modelsDir(), 'measures.json')} is missing; ${MAKE_DATA}.`);
+  if (!doc) lines.push(`  No measured values: ${join(modelsDir(), 'measures.json')} is missing; ${MAKE_DATA}.`);
   else if (!boards.length) lines.push('  No board has a cell of this model: its quality is unmeasured, not good.');
   else {
-    const head = ['board', ...EFFORT_COLUMNS, 'no effort'];
-    const body = boards.map((b) => [`${b.name} (${b.id}, ${b.kind}${b.variant ? ` ${b.variant}` : ''})`, ...EFFORT_COLUMNS.map((e) => (b.efforts[e] ? scores(b.efforts[e]) : '')), b.noEffort ? scores(b.noEffort) : '']);
-    lines.push('', 'Q E S per board (1 to 10 on that board only; swarm models --kind <kind> shows the rows):', table([head, ...body]));
-    for (const b of boards.filter((x) => x.other.length)) lines.push(`  ${b.id}: also ${b.other.map((c) => `${c.effort} ${scores(c)}`).join(', ')}`);
+    const cellText = (b, c) => (c ? `${values(c, b.decimals)}${o.scores ? `  Q${num(c.q)} E${num(c.e)} S${num(c.s)}` : ''}` : '');
+    const noEffort = boards.some((b) => b.noEffort);
+    const head = ['board', 'kinds', ...EFFORT_COLUMNS, ...(noEffort ? ['no effort'] : [])];
+    const body = boards.map((b) => [`${b.name} (${b.id})`, b.roles.length ? b.roles.map((r) => `${r.kind} ${r.role}`).join(', ') : '-', ...EFFORT_COLUMNS.map((e) => cellText(b, b.efforts[e])), ...(noEffort ? [cellText(b, b.noEffort)] : [])]);
+    lines.push('', `score · dollars · minutes per board and effort, for one task or run of that board: compare within a board. kinds: ladder decides effort, near is for reference, spot cross-checks the model.${o.scores ? ' Q E S are 1 to 10 on that board only.' : ''} swarm models --kind <kind> sets each effort against its medium.`, table([head, ...body]));
+    for (const b of boards.filter((x) => x.other.length)) lines.push(`  ${b.id}: also ${b.other.map((c) => `${c.effort} ${cellText(b, c)}`).join(', ')}`);
   }
   if (prices.length) {
     lines.push('', 'Prices and quota:');
@@ -1202,10 +1256,14 @@ function modelLookup(o, catalog) {
   }
   for (const s of scheduled) lines.push(`  scheduled ${s.date}: ${s.what} (${s.rows.map((r) => shortId(fullId(r) ?? r)).join(', ')})`);
   if (picks) {
-    lines.push('', pickedFor.length ? 'Picked for:' : 'Picked for: no kind');
-    for (const p of pickedFor) lines.push(`  ${p.text}`);
-    lines.push(weakFor.length ? 'Weak for:' : 'Weak for: no kind');
-    for (const w of weakFor) lines.push(`  ${w.text}`);
+    lines.push('');
+    for (const [col, label] of LOOKUP_COLUMNS) {
+      lines.push(named[col].length ? `${label}:` : `${label}: no kind`);
+      for (const c of named[col]) {
+        const [first, ...notes] = pickLines(c, '  ');
+        lines.push(`  ${c.kind}: ${first}`, ...notes.map((n) => `  ${n}`));
+      }
+    }
   }
   process.stdout.write(`${lines.join('\n')}\n`);
 }
