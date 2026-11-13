@@ -66,5 +66,7 @@ briefly: the rows added per source, earlier rows a new row replaced (`imported.s
 picks per effort before and after the run (`efforts.before` and `efforts.after`, each the guide's line "The table's N
 picks by effort: ...", as printed; a rise in xhigh or max picks is flagged, never blocked), the picks that changed,
 scores the new rows moved (`imported.scoresMoved`; at depth `data` they are not applied), the questions for them, and
-the change to the guide (`git -C <worktree> diff main -- docs/AUTHORING.md`). The branch is merged only after the user
+whether the guide's update was put off (a `flagged` line starting "the guide was not updated": the new rows make a pick
+fail a check that no agreed change settles, so the rows are imported and the guide is as it was; each such check is
+among the questions), and the change to the guide (`git -C <worktree> diff main -- docs/AUTHORING.md`). The branch is merged only after the user
 approves; do not merge, push or install it yourself.

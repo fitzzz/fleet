@@ -607,6 +607,11 @@ test('a new model sets a board\'s best on the committed data: depth data leaves 
     assert.match(shown.stdout, /^The picks are of \d{4}-\d\d-\d\d, before the newest rows \(data of 2026-12-01\)/);
     assert.match(swarm(['models', 'gpt-7-nova'], childEnv).stdout, /\n {2}Bug Hunt \(bughunt\) .* 70\.0 · \$1\.50 · 20m\n/);
     assert.equal(JSON.parse(swarm(['models', '--kind', 'review', '--json'], childEnv).stdout).picksBehind.slice(0, 13), 'The picks are');
+    // No pick names the new model yet, so a lead's view of the kind leaves it out; --all, which the re-run's proposer
+    // and verifier read, has its cell.
+    const novaIn = (...more) => JSON.parse(swarm(['models', '--kind', 'review', ...more, '--json'], childEnv).stdout).boards.flatMap((b) => b.cells).filter((c) => c.model === 'gpt-7-nova').map((c) => c.quality);
+    assert.deepEqual(novaIn(), []);
+    assert.deepEqual(novaIn('--all'), [70]);
 
     // Depth update: the sync moves every derived field and names the picks that no longer pass.
     const sync = run(GUIDE_CLI, ['--sync', '--doc', doc]);
@@ -633,6 +638,94 @@ test('a new model sets a board\'s best on the committed data: depth data leaves 
     assert.doesNotMatch(settled.stdout, /the picks are of the data's first/);
     assert.notEqual(readFileSync(doc, 'utf8'), before[2]);
     assert.ok(existsSync(join(models, 'data', 'rows', '2026-12-01', 'benchmarks.20261201.jsonl.gz')));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('rows that end a step up\'s gain and a cheaper pick\'s saving: no written reason settles checks 6 and 7, and the guide put back as it was still checks, on the data its picks were made from (D116)', () => {
+  const dir = scratch();
+  try {
+    const models = join(dir, 'models');
+    cpSync(MODELS, models, { recursive: true });
+    const doc = join(dir, 'AUTHORING.md');
+    copyFileSync(join(ROOT, 'docs', 'AUTHORING.md'), doc);
+    const env = { ...process.env, SWARM_MODELS_DIR: models };
+    const kept = ['picks.json', 'guide.md'].map((f) => join(models, f)).concat(doc);
+    const before = kept.map((f) => readFileSync(f, 'utf8'));
+    const was = readJson(join(models, 'picks.json'));
+    // Two picks of `general` on the index: a step up over its own medium, and a cheaper cell for another model's medium.
+    const general = was.kinds.find((k) => k.kind === 'general');
+    const up = general.stepUp.cells.find((c) => c.vs && c.vs.model === c.model);
+    const cheap = general.cheaper.cells.find((c) => c.vs && c.vs.model !== c.model);
+    const index = readJson(join(models, 'measures.json')).boards[up.board];
+    const cell = (c) => index.cells.find((x) => x.model === c.model && x.effort === c.effort);
+    assert.equal(cheap.board, up.board);
+    assert.ok(up.delta.points > 0 && cheap.delta.cost < 1 && cheap.delta.time < 1, 'both hold on the data as it is');
+    // New readings of the same measurements: the step up now scores a point under the cell it steps from, and the
+    // cheaper cell costs and takes half as much again as the one it stands in for. A reading can be held more than
+    // once (two gatherers of one source), so each import replaces the row the board reads now, until it reads the new one.
+    const targets = [
+      { of: up, axis: 'quality', row: 'quality', to: cell(up.vs).quality - 1 },
+      { of: cheap, axis: 'cost', row: 'cost', to: cell(cheap.vs).cost * 1.5 },
+      { of: cheap, axis: 'minutes', row: 'time', to: cell(cheap.vs).minutes * 1.5 },
+    ];
+    const run = (cli, args) => spawnSync(process.execPath, [cli, ...args], { env, encoding: 'utf8' });
+    // The measures keep six significant digits.
+    const near = (a, b) => Math.abs(a - b) <= 1e-4 * Math.abs(b);
+    let batches = 0;
+    let superseded = 0;
+    for (let day = 1; day <= 6; day++) {
+      const board = readJson(join(models, 'measures.json')).boards[up.board];
+      const read = (c) => board.cells.find((x) => x.model === c.model && x.effort === c.effort);
+      const lines = targets.filter((t) => !near(read(t.of)[t.axis], t.to)).map((t, i) => {
+        const id = read(t.of).rows[t.row];
+        const row = withDir(models, () => rowById(id));
+        return JSON.stringify({ ...row, id: `artificialanalysis.2026120${day}-${i + 1}`, source: 'artificialanalysis', captured: `2026-12-0${day}`, value: row.value * (t.to / read(t.of)[t.axis]), replaces: id });
+      });
+      if (!lines.length) break;
+      writeFileSync(join(dir, 'new.jsonl'), lines.join('\n'));
+      const imported = run(DATA_CLI, ['import', '--from', join(dir, 'new.jsonl'), '--date', `2026-12-0${day}`, '--cite', `artificialanalysis.2026120${day}=aa${day}`]);
+      assert.equal(imported.status, 0, imported.stdout + imported.stderr);
+      batches += 1;
+      superseded += (imported.stdout.match(/^superseded /gm) ?? []).length;
+    }
+    const moved = readJson(join(models, 'measures.json')).boards[up.board];
+    for (const t of targets) assert.ok(near(moved.cells.find((x) => x.model === t.of.model && x.effort === t.of.effort)[t.axis], t.to), `${t.of.model} ${t.of.effort} ${t.axis} is the new reading`);
+
+    // The sync copies the new values in and the two picks fail, each with the pick's name.
+    const sync = run(GUIDE_CLI, ['--sync', '--doc', doc]);
+    assert.equal(sync.status, 1, sync.stdout + sync.stderr);
+    const esc = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const check6 = new RegExp(`^check 6: general stepUp cell \\d+ \\(${esc(`${up.model} ${up.effort}`)}\\) steps up and gains -(1(\\.0\\d*)?|0\\.9999\\d*) over ${esc(`${up.vs.model} ${up.vs.effort}`)}$`, 'm');
+    const check7 = new RegExp(`^check 7: general cheaper cell \\d+ \\(${esc(`${cheap.model} ${cheap.effort}`)}\\) is neither cheaper nor faster than ${esc(`${cheap.vs.model} ${cheap.vs.effort}`)}$`, 'm');
+    assert.match(sync.stdout, check6);
+    assert.match(sync.stdout, check7);
+
+    // A written reason on each changes nothing: checks 6 and 7 take none.
+    const picks = readJson(join(models, 'picks.json'));
+    for (const k of picks.kinds) {
+      for (const col of ['stepUp', 'cheaper']) {
+        for (const c of k[col]?.cells ?? []) Object.assign(c, { despite: 'kept until Fitz decides (aa1-1)', because: c.because ?? 'kept until Fitz decides (aa1-1)' });
+      }
+    }
+    writeFileSync(join(models, 'picks.json'), `${JSON.stringify(picks, null, 1)}\n`);
+    const noted = run(GUIDE_CLI, ['--write', '--doc', doc]);
+    assert.equal(noted.status, 1, noted.stdout + noted.stderr);
+    assert.match(noted.stdout, check6);
+    assert.match(noted.stdout, check7);
+
+    // Put off: the three files as they were before the run. The guide checks against the data its picks were made
+    // from, the new rows stay imported, and the kind's view says the picks are older than its boards.
+    kept.forEach((f, i) => writeFileSync(f, before[i]));
+    const check = run(GUIDE_CLI, ['--check', '--doc', doc]);
+    assert.equal(check.status, 0, check.stdout + check.stderr);
+    assert.match(check.stdout, new RegExp(`^the picks are of the data's first ${was.data.batches} batch\\(es\\) and ${was.data.amendments} amendment\\(s\\), and it now has ${was.data.batches + batches} and ${was.data.amendments + superseded}:`, 'm'));
+    assert.match(check.stdout, /^ok: \d+ rows cited/m);
+    assert.deepEqual(readJson(join(models, 'measures.json')).boards[up.board], moved, 'the new readings stay in the measures');
+    const view = JSON.parse(swarm(['models', '--kind', 'general', '--json'], { SWARM_MODELS_DIR: models }).stdout);
+    assert.equal(view.picksBehind.slice(0, 13), 'The picks are');
+    assert.deepEqual(view.picks.stepUp.cells.find((c) => c.model === up.model && c.effort === up.effort).delta, up.delta, 'the pick keeps the gain it was made with');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

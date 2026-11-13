@@ -176,6 +176,7 @@ const checked = { checked: 3, ok: 3, wrong: 0, unverifiable: 0, verdictsFile: 'v
 let importMore = {};
 let applyMore = {};
 let verifierAgrees = true;
+let buildNotes = '';
 // The effort lines `node src/model-guide.mjs --check` prints, as the import, the reviewer and the cleanup report them.
 let efforts = {};
 const LINE = "The table's 46 picks by effort: low 3, medium 30, high 7, xhigh 2, max 4.";
@@ -190,11 +191,11 @@ const ANSWERS = [
   [/^import$/, () => ({ commits: 'abc', rowsImported: 9, batches: ['benchmarks.20261222'], superseded: [], scoresMoved: [], picksFailing: [], effortsBefore: efforts.before ?? LINE, tests: 'pass', notes: '', ...importMore })],
   [/^propose$/, () => ({ changes: [{ id: 'c1', kind: 'review', column: 'stepUp', was: 'a', now: 'b', rows: ['bm-1'], why: 'better' }, { id: 'c2', kind: 'plan', column: 'cheaper', was: 'c', now: 'd', rows: ['bm-2'], why: 'cheaper' }], files: ['p'], summary: 's' })],
   [/^verify$/, () => ({ verdicts: [{ id: 'c1', agree: verifierAgrees, why: 'holds' }, { id: 'c2', agree: false, why: 'one source only' }], citations: { checked: 2, problems: [] }, summary: 's' })],
-  [/^apply$/, () => ({ commits: 'def', applied: applyMore.applied ?? ['c1'], kept: applyMore.kept ?? [], tests: 'pass', notes: '' })],
+  [/^apply$/, () => ({ commits: 'def', applied: applyMore.applied ?? ['c1'], kept: applyMore.kept ?? [], deferred: applyMore.deferred ?? [], tests: 'pass', notes: '' })],
   [/^blind$/, () => ({ moved: ['W', 'X', 'Y'], missing: ['Z'] })],
   [/^rank:/, () => ({ ranking: ['W', 'X', 'Y'], entries: [{ letter: 'W', best: 'b', flaws: 'f', citationsChecked: '3 ok' }] })],
   [/^decide$/, () => ({ basis: 'W', why: 'w', taken: [], items: [{ id: 'one', title: 'First', files: ['a'], brief: 'b' }, { id: 'two', title: 'Second', files: ['b'], brief: 'b' }], questions: ['Q1?'], notes: '' })],
-  [/^build:/, () => ({ commits: 'x', tests: 'pass', notes: '' })],
+  [/^build:/, () => ({ commits: 'x', tests: 'pass', notes: buildNotes })],
   [/^review$/, () => ({ tests: 'pass', efforts: efforts.review ?? LINE, findings: [{ severity: 'P2', where: 'a', problem: 'p', fix: 'f' }], summary: 's' })],
   [/^cleanup$/, () => ({ outcomes: [{ finding: 'p', outcome: 'not fixed', why: 'disagree' }], tests: 'pass', commits: 'y', efforts: efforts.cleanup ?? LINE })],
 ];
@@ -203,6 +204,7 @@ async function runScript(args, more = {}) {
   importMore = more.imported ?? {};
   applyMore = more.applied ?? {};
   verifierAgrees = more.verifierAgrees ?? true;
+  buildNotes = more.buildNotes ?? '';
   efforts = more.efforts ?? {};
   const calls = [];
   const logs = [];
@@ -302,21 +304,40 @@ test('the workflow at depth data with rows that move the picks: nothing is appli
   assert.match(run.reported, /Earlier rows replaced: superseded bm-1254: replaced by benchmarks\.20261222-4\./);
 });
 
-test('the workflow at depth update with a pick the new rows made fail: the scores and ladders are synced, the proposal must settle it, and the applier ends passing', async () => {
-  // The verifier agrees with nothing, so the applier keeps the pick with a note and Fitz is asked.
-  const run = await runScript(scope(['--sources', 'vendors']), { imported: MOVED, verifierAgrees: false, applied: { applied: [], kept: ['implement stepUp: m high'] } });
+test('the workflow at depth update with a pick the new rows made fail and no agreed change: check 6 or 7 puts the guide\'s update off, check 8 keeps the pick with a note (D116)', async () => {
+  // The verifier agrees with nothing. No written reason settles check 6, so the applier puts the guide back and Fitz is asked.
+  const [CHECK6] = MOVED.picksFailing;
+  const run = await runScript(scope(['--sources', 'vendors']), { imported: MOVED, verifierAgrees: false, applied: { applied: [], deferred: [CHECK6] } });
   assert.deepEqual(run.labels, ['gather:vendors', 'check:vendors', 'merge', 'import', 'propose', 'verify', 'apply', 'review', 'cleanup']);
   const prompt = (label) => run.calls.find((c) => c.opts.label === label).prompt;
   assert.match(prompt('import'), /3\. `node src\/model-guide\.mjs --sync`: it copies into models\/picks\.json every value, row and delta of a pick, the curve and the facts/);
   assert.match(prompt('import'), /this commit is the rows and the synced scores, not the finished change/);
   assert.doesNotMatch(prompt('import'), /--drift/);
-  assert.match(prompt('propose'), /these guide checks now fail:\n- check 6: implement stepUp cell 0 \(m high\) gains -1\.0 over m medium\nYour proposal must settle each of them/);
-  assert.match(prompt('apply'), /and only those:\n\[\]\n/);
-  assert.match(prompt('apply'), /keep the pick as it is and give its cell a "despite"/);
-  assert.match(prompt('apply'), /`npm test` must pass when you are done/);
+  assert.match(prompt('propose'), /these guide checks now fail:\n- check 6: implement stepUp cell 0 \(m high\) gains -1\.0 over m medium\nYour proposal must settle each of them with a change of its own: another cell that passes takes the pick's place, or the pick is taken out, or, only where the check takes a written reason \(check 8, /);
+  assert.match(prompt('propose'), /No written reason settles a step up that no longer gains \(check 6\) or a cheaper pick that is no longer cheaper or faster \(check 7\)\./);
+  const apply = prompt('apply');
+  assert.match(apply, /and only those:\n\[\]\n/);
+  assert.match(apply, /\n- Check 8 \(another cell of its runner beats the pick\) takes a written reason: keep the pick as it is and give its cell a "despite"/);
+  assert.match(apply, /\n- Any other check takes none\. No written reason settles a step up that no longer gains \(check 6\) or a cheaper pick that is no longer cheaper or faster \(check 7\)\. Do not write around such a check: add no note, take no pick out and drop no vs for it\. Put the guide's update off instead/);
+  assert.match(apply, /`git checkout \$\(git merge-base main HEAD\) -- models\/picks\.json models\/guide\.md docs\/AUTHORING\.md`/);
+  assert.match(apply, /`npm test` must pass when you are done/);
+  assert.doesNotMatch(apply, /"because" its check takes/, 'no note is offered for a check that takes none');
   assert.deepEqual(run.value.picksChanged, []);
-  assert.ok(run.value.questions.includes('kept with a note, though the new rows made it fail a guide check: implement stepUp: m high'));
-  assert.match(run.reported, /Scores the new rows moved: implement stepUp/);
+  assert.ok(run.value.questions.includes(`the guide's update is put off: the new rows make a pick fail a check no written reason settles, and no change for it was agreed: ${CHECK6}`));
+  assert.ok(run.value.flagged.includes('the guide was not updated: 1 guide check(s) fail with the new rows and no agreed change settles them; the rows are imported, and the picks stay as they were, of the earlier data'));
+  assert.match(run.reported, /\nNo pick changed\.\n/);
+  assert.match(run.reported, /Scores the new rows would move \(not applied: the guide's update is put off\): implement stepUp/);
+  // The update is whole or not at all: a change the verifier agreed with waits too, and is a question.
+  const both = await runScript(scope(['--sources', 'vendors']), { imported: MOVED, applied: { applied: [], deferred: [CHECK6] } });
+  assert.deepEqual(both.value.picksChanged, []);
+  assert.ok(both.value.questions.includes('review stepUp: agreed but not applied: "b"'));
+
+  // Check 8 takes a written reason: the pick stays with its despite, Fitz is asked, and the update goes through.
+  const beaten = { ...MOVED, picksFailing: ['check 8: review start cell 1 (m medium): n max beats it on every axis of bughunt, with no despite'] };
+  const kept = await runScript(scope(['--sources', 'vendors']), { imported: beaten, verifierAgrees: false, applied: { applied: [], kept: ['review start: m medium'] } });
+  assert.ok(kept.value.questions.includes('kept with a note, though the new rows made it fail a guide check: review start: m medium'));
+  assert.ok(!kept.value.flagged.some((line) => /the guide was not updated/.test(line)));
+  assert.match(kept.reported, /Scores the new rows moved: implement stepUp/);
   // With no failing check and nothing agreed, there is nothing to apply.
   const quiet = await runScript(scope(['--sources', 'vendors']), { verifierAgrees: false });
   assert.ok(!quiet.labels.includes('apply'));
@@ -325,9 +346,46 @@ test('the workflow at depth update with a pick the new rows made fail: the score
 test('the workflow at depth council with a pick the new rows made fail: the plan must settle it, and only the last item must pass in full', async () => {
   const run = await runScript(scope(['--depth', 'council', '--sources', 'vendors']), { imported: MOVED });
   const prompt = (label) => run.calls.find((c) => c.opts.label === label).prompt;
-  assert.match(prompt('decide'), /The plan's items must settle each of them .*so that `npm test` passes after the last item/);
+  assert.match(prompt('decide'), /The plan's items must settle each of them \(another cell takes the pick's place, or the pick is taken out, or, only for check 8, .*so that `npm test` passes after the last item\. No written reason settles a step up that no longer gains \(check 6\)/);
   assert.match(prompt('build:one'), /`npm test` may fail in those guide checks and nowhere else/);
-  assert.match(prompt('build:two'), /Yours is the last item: when you are done `npm test` must pass in full/);
+  assert.match(prompt('build:two'), /Yours is the last item: when you are done `npm test` must pass in full, so settle any of these that still fails as the plan says\. Where the plan is silent: for check 8 .* keep the pick with a "despite"/);
+  assert.match(prompt('build:two'), /No written reason settles .* Take such a pick out of its column, its cell and the words that show it, and leave the rest as it is\. Say each one in notes; Fitz is asked\./);
+  for (const label of ['decide', 'build:two']) assert.doesNotMatch(prompt(label), /"despite" or "because"/, label);
+  // What the last builder says it did about them reaches Fitz; with no failing check its notes are not a question.
+  const NOT_FIXED = 'review finding not fixed: p (disagree)';
+  assert.deepEqual(run.value.questions, ['Q1?', NOT_FIXED]);
+  const said = await runScript(scope(['--depth', 'council', '--sources', 'vendors']), { imported: MOVED, buildNotes: 'took m high out of implement stepUp' });
+  assert.deepEqual(said.value.questions, ['Q1?', 'the last item, on the guide checks the new rows made fail: took m high out of implement stepUp', NOT_FIXED]);
+  assert.deepEqual((await runScript(scope(['--depth', 'council', '--sources', 'vendors']), { buildNotes: 'n' })).value.questions, ['Q1?', NOT_FIXED]);
+});
+
+test('the research reads a kind\'s boards with --all, so a measured model the guide does not name yet is in the evidence of the proposer, the verifier and the applier', async () => {
+  const run = await runScript(scope(['--sources', 'vendors']), { imported: MOVED });
+  const prompt = (label) => run.calls.find((c) => c.opts.label === label).prompt;
+  // The seed's boards and picks: muse-ember-1.0 is measured on the index at xhigh and max, and no pick or curve row names it.
+  const emberCells = (argv) => {
+    const env = { ...process.env, SWARM_MODELS_DIR: join(here, 'fixtures', 'models-v2') };
+    delete env.SWARM_MODEL_CATALOG;
+    delete env.MUSE_SESSION_ID;
+    const view = JSON.parse(execFileSync(SWARM, argv, { env, encoding: 'utf8' }));
+    return view.boards.flatMap((b) => b.cells).filter((c) => c.model === 'muse-ember-1.0').map((c) => c.effort);
+  };
+  for (const label of ['propose', 'verify', 'apply']) {
+    // The command each is told to take its values from, run as written for one kind.
+    const told = /`\/repo\/\.herdr\/worktrees\/import\/bin\/swarm (models --kind <kind> [^`]*--json)`/.exec(prompt(label));
+    assert.ok(told, `${label} names the command its values come from`);
+    assert.deepEqual(emberCells(told[1].replace('<kind>', 'general').split(' ')), ['xhigh', 'max'], label);
+  }
+  for (const label of ['propose', 'verify']) assert.match(prompt(label), /`--all` matters: without it the view holds only the models the guide already names, so a new model is missing\. With it there are also cells of models swarm does not offer, which no pick may name/, label);
+  // A lead's view of the kind leaves that model out: it is no pick yet.
+  assert.deepEqual(emberCells(['models', '--kind', 'general', '--json']), []);
+  // The council and the decider read the same view.
+  const council = await runScript(scope(['--depth', 'council', '--sources', 'vendors']));
+  for (const label of ['council1:astra', 'council2:astra', 'rank:astra', 'decide']) {
+    const text = council.calls.find((c) => c.opts.label === label).prompt;
+    assert.match(text, /models\b.* --kind <kind> --all|models --kind <kind> --all|`--kind <kind> --all`/, label);
+    assert.doesNotMatch(text, /models --kind <kind>`/, `${label}: no view without --all`);
+  }
 });
 
 test('the workflow at depth update: only the changes the verifier agrees with are applied; the rest are questions', async () => {
