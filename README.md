@@ -89,7 +89,9 @@ a step up when a miss is costly (one level, with what it gains and what it multi
 cheaper cell for routine or bulk steps, and what does not pay. Effort is decided only on boards that measured every
 effort; xhigh and max carry a written reason, and the guide counts its picks per effort (D100, D111, D112). A script
 names the step's kind with `agent(prompt, { kind: 'review', ... })`, and the run log flags a step at xhigh or max
-that no pick names, or one the table says does not pay (D105, D114).
+that no pick names, or one the table says does not pay (D105, D114). `swarm --skill models` prints that guide alone, and
+`swarm --skill models <kind>` one kind's row as a short page; `swarm --skill <topic>` prints one page of the handbook
+and `swarm --skill all` every page (D118).
 
 `swarm models --kind <kind>` lists every measured cell of that kind, each effort against the same model's medium,
 with its evidence rows, `swarm models <model id>` one model's effort ladder, price and quota, `swarm models --row

@@ -14,6 +14,8 @@ import { DataError, KINDS, boardsFile, dataState, fullId, index as modelIndex, m
 import { ENGINE_LOST, endStatus, notTypable, sendToLead, sweep } from './notify.mjs';
 import { BUILTIN_STEP_DOWN, DEFAULT_EFFORT, FALLBACK_MODELS, codexLeadTerminal, detectLead, leadDefault, terminalVendor } from './lead.mjs';
 import { listSaved, readsAsPath, saveWorkflow } from './registry.mjs';
+import { KIND_PAGE_BYTES, kindPage } from './model-guide.mjs';
+import { PageError, TOPICS, readSource, renderAll, renderPage } from './skill-pages.mjs';
 import { lockOwner, readJson, releaseDeadLock, releaseLock, runsRoot, takeLock, writeJsonAtomic } from './state.mjs';
 
 const VERSION = readJson(join(PKG_ROOT, 'package.json')).version;
@@ -1398,7 +1400,7 @@ function cmdProfiles(argv) {
 const USAGE = [
   `swarm ${VERSION}: dynamic workflows for herdr-core, any agent`,
   '',
-  ...[...Object.keys(SPECS).map((name) => [synopsis(name), SPECS[name].about]), ['swarm --skill', 'authoring reference for agents'], ['swarm --version', "swarm's version"]]
+  ...[...Object.keys(SPECS).map((name) => [synopsis(name), SPECS[name].about]), ['swarm --skill [<topic> | models <kind> | all]', 'authoring reference for agents: the handbook, one page of it, one kind\'s model picks, or every page'], ['swarm --version', "swarm's version"]]
     .map(([line, about]) => (line.length < 40 ? `  ${line.padEnd(40)}${about}` : `  ${line}\n  ${' '.repeat(40)}${about}`)),
   '',
   "swarm <command> --help, or swarm help <command>: that command's options.",
@@ -1466,8 +1468,9 @@ function museAlert(cwd) {
 }
 
 // Lines before the skill when the model data may mislead (D104): a listed model newer than the data, or data over 45 days
-// old. A broken or missing data folder prints nothing: the skill must always print.
-function dataAlert(now = today()) {
+// old. A broken or missing data folder prints nothing: the skill must always print. `most` bounds the list of newer
+// models on a page (D118); the bare handbook lists them all.
+function dataAlert(now = today(), most = Infinity) {
   try {
     const asOf = dataManifest()?.asOf;
     if (!asOf) return '';
@@ -1477,7 +1480,8 @@ function dataAlert(now = today()) {
       for (const [id, m] of Object.entries(catalog?.runners?.[runner]?.models ?? {})) if (offeredModel(runner, id, m) && m.firstSeen > asOf) newer.push(id);
     }
     const lines = [];
-    if (newer.length) lines.push(`Model data of ${asOf} has nothing on: ${newer.join(', ')}. They are unmeasured, not better; see swarm models --gaps.`);
+    const listed = newer.length > most ? `${newer.slice(0, most).join(', ')} and ${newer.length - most} more` : newer.join(', ');
+    if (newer.length) lines.push(`Model data of ${asOf} has nothing on: ${listed}. They are unmeasured, not better; see swarm models --gaps.`);
     const days = Math.round((Date.parse(now) - Date.parse(asOf)) / 86400000);
     if (days > 45) lines.push(`Model data is ${days} days old (${asOf}); the picks below may be stale. /swarm-model-research refreshes it.`);
     return lines.length ? `${lines.join('\n')}\n\n` : '';
@@ -1486,12 +1490,55 @@ function dataAlert(now = today()) {
   }
 }
 
+// swarm --skill (D118). Bare: the whole handbook, as it always was. <topic>: one page of it; models <kind>: that kind's
+// picks; all: every page once. Each reads files only: no herdr-core, no lead detection. The muse lead's warning comes
+// first, on the handbook and on all; the model-data lines on those and on the model pages, at most 5 models named.
+const ALERT_MODELS = 5;
+function cmdSkill(rest) {
+  if (!rest.length) return process.stdout.write(museAlert(process.cwd()) + dataAlert() + readFileSync(join(PKG_ROOT, 'docs', 'AUTHORING.md'), 'utf8'));
+  const [topic, ...more] = rest;
+  const usage = `usage: swarm --skill [<topic> | models <kind> | all]\nTopics: ${TOPICS.join(', ')}\nKinds: ${KINDS.join(', ')}`;
+  const page = (text) => {
+    try {
+      return text();
+    } catch (e) {
+      if (e instanceof PageError) fail(`swarm --skill ${rest.join(' ')}: its text is missing, so nothing was printed: ${e.message}`);
+      throw e;
+    }
+  };
+  if (topic === 'models' && more.length) {
+    if (more.length > 1) fail(`swarm --skill models takes one kind, not ${more.length} words.\n${usage}`);
+    const [kind] = more;
+    if (!KINDS.includes(kind)) fail(`unknown kind "${kind}".\nKinds: ${KINDS.join(', ')}`);
+    const picks = picksFile();
+    const text = picks && kindPage(picks, kind);
+    if (!text) fail(`no picks for ${kind}: ${join(modelsDir(), 'picks.json')} is missing or has no row for it. swarm models --kind ${kind} prints its boards.`);
+    let behind = null;
+    try {
+      const doc = readMeasures();
+      behind = doc && picksBehindData(picks, doc, `swarm models --kind ${kind} shows the boards as they are now`);
+    } catch {}
+    // A page that cannot fit says so and where the rest is, rather than lose a pick or its role.
+    const fits = Buffer.byteLength(text) <= KIND_PAGE_BYTES;
+    const out = fits ? text : `# models ${kind}\n\nThis kind's picks do not fit on a short page. Read them with \`swarm models --kind ${kind}\`.\n`;
+    return process.stdout.write(dataAlert(today(), ALERT_MODELS) + (behind ? `${behind}\n\n` : '') + out);
+  }
+  if (more.length) fail(`swarm --skill takes one topic, or models and a kind.\n${usage}`);
+  if (topic === 'all') {
+    const text = page(() => renderAll(readSource(PKG_ROOT), KINDS));
+    return process.stdout.write(museAlert(process.cwd()) + dataAlert(today(), ALERT_MODELS) + text);
+  }
+  if (!TOPICS.includes(topic)) fail(`unknown topic "${topic}".\n${usage}`);
+  const text = page(() => renderPage(readSource(PKG_ROOT), topic, KINDS));
+  process.stdout.write((topic === 'models' ? dataAlert(today(), ALERT_MODELS) : '') + text);
+}
+
 // `swarm --skill | head` is a normal way to read: a reader that stops early is not an error.
 process.stdout.on('error', (e) => process.exit(e.code === 'EPIPE' ? 0 : 1));
 
 const [command, ...rest] = process.argv.slice(2);
 try {
-  if (command === '--skill') process.stdout.write(museAlert(process.cwd()) + dataAlert() + readFileSync(join(PKG_ROOT, 'docs', 'AUTHORING.md'), 'utf8'));
+  if (command === '--skill') cmdSkill(rest);
   else if (command === '--version' || command === '-V') process.stdout.write(`${VERSION}\n`);
   else if (!command || command === '--help' || command === '-h' || (command === 'help' && !rest.length)) process.stdout.write(USAGE);
   else if (command === 'help') {
