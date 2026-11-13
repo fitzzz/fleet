@@ -1386,6 +1386,43 @@ test('waitFor: the earliest reset, shared while it lasts, at most two of each ki
   assert.match(far.waitFor('claude').declined, /over 24 h away/);
 });
 
+// The flaky e2e-pool test (4 "trying again" lines, not 3): a limit that keeps coming back, each time with a reset just
+// ahead of when it was seen (the pool status says an account can serve: now + the margin). Between seeing it and
+// asking for the wait the agent's terminal is ended; when that took longer than the margin, the reset was already past
+// at the ask and was counted against the waits for resets past, so the run had three waits, not two. A wait is ahead or
+// past by when its limit was seen (seenAt).
+test('waitFor: a reset ahead when its limit was seen counts as ahead, however long the teardown before the wait took', () => {
+  const real = Date.now;
+  let t = 1_800_000_000_000;
+  Date.now = () => t;
+  try {
+    const { pool } = poolOver([], { claude: ['claude:a'] }, 50);
+    const limit = (teardownMs) => {
+      const seenAt = t;
+      pool.exhaust('claude:a', seenAt + 50);
+      t += teardownMs;
+      const wait = pool.waitFor('claude', null, { seenAt });
+      if (wait.until) t = wait.until + 10;
+      return wait;
+    };
+    // As in the failing run: the first teardown took 67 ms, the next ones about 20.
+    assert.equal(limit(67).first, true);
+    assert.equal(limit(20).first, true);
+    assert.match(limit(20).declined, /already waited for 2 resets/);
+    // A reset already past when the limit was seen still counts as past, with its own two waits.
+    const { pool: stale } = poolOver([], { claude: ['claude:a'] }, 50);
+    for (const expect of [true, true, false]) {
+      const seenAt = t;
+      stale.exhaust('claude:a', seenAt - 1000);
+      const wait = stale.waitFor('claude', null, { seenAt });
+      assert.equal(Boolean(wait.first), expect, JSON.stringify(wait));
+      if (wait.until) t = wait.until + 10;
+    }
+  } finally {
+    Date.now = real;
+  }
+});
+
 test('knownReset: the latest reset among the windows at the limit that apply', async () => {
   const at = (ms) => new Date(ms).toISOString();
   const t = Date.now() + 3600000;

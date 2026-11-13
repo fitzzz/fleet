@@ -1497,7 +1497,7 @@ export class Fleet {
       const when = peek.declined ?? `the earliest reset is ${new Date(peek.until).toISOString()}`;
       return this.#close(rec, () => this.#endFailed(rec, `${rec.refusal ?? 'usage limit'}: no ${rec.accountKey} account is left in this run (${when}), and a helper does not wait`));
     }
-    const wait = this.pool.waitFor(rec.accountKey, rec.resolved.model);
+    const wait = this.pool.waitFor(rec.accountKey, rec.resolved.model, { seenAt: start.moved?.seenAt ?? null });
     if (wait.declined) {
       this.#tellLimit(rec, null, wait.declined);
       return this.#close(rec, () => this.#endFailed(rec, `${rec.refusal ?? 'usage limit'}: ${wait.declined}`));
@@ -1514,7 +1514,8 @@ export class Fleet {
     rec.left.clear();
     // A retry starts over, as it does anywhere else. A start that is already fresh has nothing left to change.
     if (woke.op === 'retry' && start.resumePrompt && rec.conversation) return this.#restart(rec, 'user-retry');
-    await this.#openTerminal(rec, start);
+    // The limit it was seen at is waited for; one met after this wait is judged by when the wait is asked for.
+    await this.#openTerminal(rec, start.moved ? { ...start, moved: { ...start.moved, seenAt: null } } : start);
   }
 
   // Usage-limit notices (D87): one per provider per wait, and only for a long one. A wait is that provider's waits run
@@ -1994,6 +1995,7 @@ export class Fleet {
     const returned = this.#readResult(rec);
     if (returned) return this.#finishReturned(rec, returned);
     if (signal.kind === 'busy') return this.#carryOn(rec, signal);
+    const seenAt = Date.now();
     return this.#close(rec, async () => {
       const from = rec.accountId;
       const login = signal.kind === 'login';
@@ -2012,7 +2014,7 @@ export class Fleet {
       rec.refusal = null;
       if (await this.#endForRestart(rec, { confirm: true })) return;
       const sameLogin = pooled || !ACCOUNT_VENDORS.includes(rec.provider);
-      await this.#openTerminal(rec, { resumePrompt: sameLogin ? POOL_PROMPT : MOVED_PROMPT, moved: { from, reason: signal.reason } });
+      await this.#openTerminal(rec, { resumePrompt: sameLogin ? POOL_PROMPT : MOVED_PROMPT, moved: { from, reason: signal.reason, seenAt } });
     });
   }
 
