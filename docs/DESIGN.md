@@ -123,6 +123,7 @@ from it; only behaviour is reproduced.
 | D113 | **The Patterns examples use the defaults at medium.** `CODEX` is Sol 6.1 medium, `CLAUDE` Opus 5.5 medium, `ROUTINE` Terra 6.1 medium, each call names its `kind`, and no example names xhigh or max. Inferred: on the index Sol 6.1 max costs 3.5x the dollars and 5.2x the minutes of its medium for 8.3 points | inferred |
 | D114 | **A step with a `kind` at xhigh or max that no pick names is flagged once, never refused.** One `flagged:` line per kind, model and effort in a run, naming the kind's start picks and `swarm models --kind <kind>`; likewise a cell of the kind's Does not pay column, and `browser` above medium as before (D105). Nothing is flagged without `kind:`. Inferred; G48 | inferred |
 | D115 | **A re-run proposes picks by the same method and reports the effort counts before and after.** `models/research/model-research.js` tells the proposer, the verifier, the council and the decider to decide effort only on ladder boards, to start each kind at the default model at medium, and to give xhigh and max a reason with its price; the verifier refuses a change that raises a pick's effort without a gain measured on a ladder board; a measurement the table asks for is dropped once rows for it exist, and the pick is proposed from them. The import reports the guide's effort line before it changes anything, and the reviewer and the cleanup report it on the branch; the result's `efforts` carries both, the skill tells the user, and a rise in xhigh or max picks is flagged, never blocked. The brief asks gatherers for every effort a source publishes, with cost and time beside each. The workflow's own roles stay as Fitz set them (stated: council at xhigh, Opus 5.5 high builders, Astra xhigh review, Fable 5.2 medium cleanup; Fitz kept the Astra xhigh review on 2026-11-12: "no leave astra xhigh because overall it scores higher and this process is too important"); the rest inferred | stated in part, inferred |
+| D116 | **A re-run sees every measured model, and an update it cannot settle is put off, not written around.** From the review of the version 2 build (Astra at xhigh, 2026-11-12, four findings; no further round). (1) `swarm models --kind` shows a lead only the models the guide names, so a new model's cells were missing from the view the proposer and the verifier took their values from: every research prompt that weighs models now reads `--kind <kind> --all`, and says that a pick may name only a model swarm offers. (2) After a sync, only check 8 (a pick another cell of its runner beats) takes a written reason. No note settles a step up that no longer gains (check 6) or a cheaper pick that is no longer cheaper or faster (check 7): the proposal replaces such a pick or takes it out. At depth `update`, when the verifier agrees to no change for it, the applier does not edit around it: it puts `models/picks.json`, `models/guide.md` and `docs/AUTHORING.md` back as they were before the run, so the rows stay imported and the guide is checked against the data its picks were made from (D110); the result lists the check under `questions` and `flagged`, and the changes that were agreed wait with it, as the picks record one state of the data. At depth `council` the decider's plan settles each; where it is silent the last builder takes the pick out and says so, and that is a question. (3) A cell's `delta` counts only with the `vs` it is measured against: `--sync` drops one left behind when `vs` was removed, check 10 names it, and checks 3, 6 and 7 do not read it. (4) The test that holds `models/picks.json` to the version 2 seed applies only until a run updates the picks; before, every update would have failed it | inferred |
 
 ## Verified facts this design relies on
 
@@ -621,7 +622,7 @@ row for that agent, never by an env var or flag the agent could set.
 
 Built from the research run of 2026-11-12 (work folder `~/.local/share/agent-work/swarm-model-research`, plan in its
 `final-v2/PLAN.md`, guide in `final-v2/GUIDE.md`; `final/` is the rejected first version). D100 to D110 are the first
-version's decisions, D101 and D102 retired by version 2's D111 to D115.
+version's decisions, D101 and D102 retired by version 2's D111 to D115; D116 is from the review of the version 2 build.
 
 ```
 models/
@@ -688,8 +689,8 @@ guide tells leads to read small differences as noise.
 manifest entries, appends the `superseded` amendments and regenerates `index.json` and `measures.json`; `node
 src/model-data.mjs build` regenerates those two alone. `node src/model-guide.mjs --write` renders `guide.md` and
 `picks.json` into `docs/AUTHORING.md`; `--check` prints the problems; `--sync` fills every pick's values, rows,
-`delta` and `beatenBy`, the curve, the facts, `asOf` and `data` in `picks.json` from `measures.json`, then writes and
-checks; `--drift` prints what `--sync` would move and which checks would then fail, and writes nothing. `--check` and
+`delta` and `beatenBy`, the curve, the facts, `asOf` and `data` in `picks.json` from `measures.json`, drops a `delta`
+whose `vs` is gone (D116), then writes and checks; `--drift` prints what `--sync` would move and which checks would then fail, and writes nothing. `--check` and
 `--write` end with the effort line (`The table's 46 picks by effort: low 3, medium 30, high 7, xhigh 2, max 4.`), so a
 re-run that drifts upward is visible (D112, D115). Nothing in a pick is typed by hand.
 
@@ -699,9 +700,12 @@ there were when its scores were taken. When there are more now (a run at depth `
 those, so the guide stays valid and unchanged until a run at depth `update` or `council` syncs and reviews it;
 `swarm models --kind` then says the picks are older than the boards. After `--sync`, a pick the new rows made fail a
 check (a step up that no longer gains, a cheaper pick no longer cheaper or faster, a pick another cell of its runner
-now beats) fails until it is settled: the workflow's proposal (or the council's plan) must settle each, and where no
-change is agreed the applier keeps the pick with the written reason its check takes, stating the fact, and Fitz is
-asked.
+now beats) fails until it is settled: the workflow's proposal (or the council's plan) must settle each, by another
+cell, by taking the pick out, or, for a pick its runner beats (check 8) only, by a `despite`. Where no change is
+agreed (D116): a pick failing check 8 is kept with a `despite` stating the fact, and Fitz is asked; any other failing
+check puts the update off, the three guide files going back to what they were before the run, so that the guide is
+again checked against the data its picks were made from, the rows stay imported, and Fitz is asked. The research
+reads a kind's boards with `swarm models --kind <kind> --all`, as the default view leaves out a model no pick names.
 
 **The checks** (`validatePicks`, run by `npm test`; D112):
 1. Every cited row exists, is `ok` and is not superseded.
@@ -713,7 +717,7 @@ asked.
 7. A cheaper pick is cheaper or faster than its `vs` (a cost or time ratio under 1).
 8. A pick that another cell of the same runner beats on every axis has `despite`.
 9. A cell in `avoid` is not also a pick of that kind.
-10. Every filled field, the curve and the facts equal `measures.json` (or the measures of the data state the picks record).
+10. Every filled field, the curve and the facts equal `measures.json` (or the measures of the data state the picks record). A `delta` has the `vs` of its board it is measured against; one without is a leftover and fails (D116).
 11. The section is at most 12,500 bytes and 46 lines and equals the render.
 
 There is no cap on how many picks may be xhigh or max: rule 5 makes each carry its reason, and the count is printed.
