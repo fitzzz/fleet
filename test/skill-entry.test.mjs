@@ -267,7 +267,7 @@ test('both notify branches: the core says what to do when swarm types <swarm:end
   // What the launch output says on each branch (tellEnd in src/cli.mjs).
   const cli = read('src', 'cli.mjs');
   assert.match(cli, /if \(run\.notify\) process\.stderr\.write\(`swarm: when the run ends, <swarm:end> is typed into this session's terminal .* Do not wait for it: no codex-job, no swarm watch, no polling\. Carry on, or end your turn\./);
-  assert.match(cli, /const follow = `Follow it with: swarm status \$\{run\.id\}, swarm watch \$\{run\.id\}, or run with --wait\.`;/);
+  assert.match(cli, /const follow = `Follow it with: swarm watch \$\{run\.id\} or swarm status \$\{run\.id\}, never a new launch \(--wait is chosen at a launch\)\.`;/);
   assert.match(swarm(['help', 'run']).stdout, /--wait/);
   // The running page has the rest of both branches.
   assert.match(topics, /With\n`"notify":true`, when the run ends you receive one `<swarm:end>` message/);

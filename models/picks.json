@@ -1212,7 +1212,7 @@
     ]
    },
    "stepUp": {
-    "text": "Final review (merge, or read by a person): {0} {0:d} (bm-1240) plus Terra 6.1 max. Best and slowest: agy {1:b} (bm-1186)",
+    "text": "Final review (merge, or for a person): both {0} {0:d} (bm-1240) and Terra 6.1 max. Best and slowest: agy {1:b} (bm-1186)",
     "cells": [
      {
       "board": "bughunt",

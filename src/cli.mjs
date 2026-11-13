@@ -395,7 +395,7 @@ const defaultsJson = (run) => ({ leadModel: run.leadModel, agents: run.agentDefa
 
 // Said to the lead at launch, in the output it reads: Codex's own instructions tell it to set up a watcher otherwise.
 function tellEnd(run) {
-  const follow = `Follow it with: swarm status ${run.id}, swarm watch ${run.id}, or run with --wait.`;
+  const follow = `Follow it with: swarm watch ${run.id} or swarm status ${run.id}, never a new launch (--wait is chosen at a launch).`;
   if (run.notify) process.stderr.write(`swarm: when the run ends, <swarm:end> is typed into this session's terminal (${run.lead}) and starts a new turn. Do not wait for it: no codex-job, no swarm watch, no polling. Carry on, or end your turn.\n`);
   else if (run.lead) process.stderr.write(`swarm: this terminal's program does not report status or is a shell, so nothing will be typed into it when the run ends. ${follow}\n`);
   else if (process.env.CODEX_THREAD_ID) process.stderr.write(`swarm: could not tell which terminal this Codex session is in, so nothing will be typed into it when the run ends. ${follow}\n`);

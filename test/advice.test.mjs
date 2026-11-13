@@ -49,7 +49,7 @@ test('one renderer: the review row keeps "First and in loops" and the final pair
   const row = kindRow(PICKS, 'review');
   assert.deepEqual(row.missing, []);
   assert.match(column(row, 'start'), /^First and in loops: `gpt-6\.1-terra` max /);
-  assert.match(column(row, 'stepUp'), /^Final review \(merge, or read by a person\): `claude-fable-5-2` medium .* plus Terra 6\.1 max\./);
+  assert.match(column(row, 'stepUp'), /^Final review \(merge, or for a person\): both `claude-fable-5-2` medium .* and Terra 6\.1 max\./);
   const page = kindPage(PICKS, 'review');
   const byKind = swarm(['models', '--kind', 'review']);
   assert.equal(byKind.status, 0, byKind.stderr);
@@ -159,7 +159,7 @@ test('check advice: literal options give the kind\'s picks and pages; repeated c
     "await agent('e', { kind: 'review', readOnly: false, helpers: false });",
   ].join('\n'), { lead: 'claude' });
   assert.equal(out.filter((l) => l.startsWith('kind review')).length, 1);
-  assert.match(out.find((l) => l.startsWith('kind review')), /^kind review \(lines 2, 3, 6\): Start here: First and in loops: .*Step up when a miss is costly: Final review .*plus Terra 6\.1 max\..* swarm --skill models review$/);
+  assert.match(out.find((l) => l.startsWith('kind review')), /^kind review \(lines 2, 3, 6\): Start here: First and in loops: .*Step up when a miss is costly: Final review .*both .* and Terra 6\.1 max\..* swarm --skill models review$/);
   assert.match(out.find((l) => l.startsWith('kind implement')), /^kind implement \(lines 4, 5\): /);
   assert.ok(out.includes('line 3: readOnly: swarm --skill readonly'), 'readOnly: false is not a use');
   assert.ok(out.includes("lines 4, 5: isolation: 'worktree': swarm --skill worktrees"));

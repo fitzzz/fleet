@@ -254,7 +254,7 @@ test('models <kind> prints each kind\'s four columns with their roles, under 3,0
     // The review row's two roles, the final-review pair, and large-repo's sequence, in their order.
     const review = swarm(['--skill', 'models', 'review'], { SWARM_MODELS_DIR: models }).stdout;
     assert.match(review, /Start here:\*\* First and in loops: `gpt-6\.1-terra` max .*verify a finding before fixing it/);
-    assert.match(review, /Step up when a miss is costly:\*\* Final review \(merge, or read by a person\): `claude-fable-5-2` medium .* plus Terra 6\.1 max\./);
+    assert.match(review, /Step up when a miss is costly:\*\* Final review \(merge, or for a person\): both `claude-fable-5-2` medium .* and Terra 6\.1 max\./);
     const large = swarm(['--skill', 'models', 'large-repo'], { SWARM_MODELS_DIR: models }).stdout;
     assert.match(large, /The steering audit: `gpt-6\.1-sol` max .*a second pass `gpt-6\.1-terra` max .*the lead reconciles them\. Then design as `plan` at its step up/);
     // No picks: an error with the route to the boards, not an empty page.
