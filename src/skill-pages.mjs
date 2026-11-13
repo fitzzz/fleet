@@ -10,9 +10,9 @@ import { fileURLToPath } from 'node:url';
 
 // The segments, in the handbook's order. Each is docs/authoring/<name>.md.
 export const SEGMENTS = [
-  'intro', 'default-model', 'browser', 'models', 'running', 'codex-lead', 'request', 'commands', 'blocked', 'failed',
-  'agent-cap', 'usage-limits', 'script-shape', 'api', 'codex-folders', 'claude-folders', 'readonly', 'restrictions',
-  'failures', 'end-message', 'limits', 'final-return', 'outcomes', 'recovery', 'accounts', 'helpers', 'resume',
+  'intro', 'default-model', 'browser', 'models', 'running', 'codex-lead', 'request-and-summary', 'commands', 'blocked',
+  'failed-notice', 'usage-limit-notice', 'script-shape', 'api', 'codex-folders', 'claude-folders', 'readonly',
+  'restrictions', 'failures-call', 'end-message', 'script-limits', 'final-return', 'outcomes', 'recovery', 'accounts', 'helpers', 'resume',
   'patterns-setup', 'pipeline', 'classify-and-act', 'fanout-and-synthesize', 'adversarial-verification',
   'generate-and-filter', 'tournament', 'loop-until-done', 'shorter-shapes', 'worktrees', 'profiles',
   'permission-settings', 'agy', 'muse', 'muse-readonly', 'mixed-vendor', 'other-leads', 'saved',
@@ -25,41 +25,44 @@ const SHAPES = [...PATTERN_LEAVES, 'mixed-vendor'];
 // warnings before it not), its title and its segments. The core is not routed yet: bare `swarm --skill` prints the
 // whole handbook until the short core replaces it, so it has no cap here. Caps from ASTRA-REVIEW section 3.
 export const PAGES = [
-  { name: 'core', role: 'core', cap: null, title: null, segments: ['intro', 'default-model', 'browser', 'running', 'request', 'commands', 'script-shape', 'restrictions'] },
-  { name: 'api', role: 'topic', cap: 7000, title: 'the calls, the agent() options, limits, the final return and the end message', segments: ['api', 'agent-cap', 'limits', 'final-return', 'end-message'],
-    see: ['"A failed agent" and `failures()`: `swarm --skill outcomes`', '`accounts` is ignored where the config sets the proxy\'s pool, as here: `swarm --skill accounts`', 'Helpers: `swarm --skill helpers`'] },
-  { name: 'outcomes', role: 'topic', cap: 6000, title: 'what agent() gives, failed agents and failures()', segments: ['outcomes', 'failed', 'failures'],
+  { name: 'core', role: 'core', cap: null, title: null, segments: ['intro', 'default-model', 'browser', 'running', 'request-and-summary', 'commands', 'script-shape', 'restrictions'] },
+  { name: 'api', role: 'topic', cap: 7000, title: 'the calls, the agent() options, limits, the final return and the end message', segments: ['api', 'script-limits', 'final-return', 'end-message'],
+    see: ['"A failed agent" and `failures()`: `swarm --skill outcomes`', 'Accounts and the proxy\'s pool: `swarm --skill accounts`', 'Helpers: `swarm --skill helpers`'] },
+  { name: 'outcomes', role: 'topic', cap: 6000, title: 'what agent() gives, failed agents and failures()', segments: ['outcomes', 'failed-notice', 'failures-call'],
     see: ['Helpers: `swarm --skill helpers`'] },
   { name: 'models', role: 'index', cap: 14500, title: 'choosing the model and effort for each step', segments: ['models'],
     see: ['"above" means the default model and the browser rule, at the top of `swarm --skill`'],
     footer: (kinds) => `One kind's picks on one page: \`swarm --skill models <kind>\`, for ${kinds.map((k) => `\`${k}\``).join(', ')}.` },
   { name: 'profiles', role: 'topic', cap: 4500, title: 'profiles, tiers and how an agent\'s runner, model and effort are resolved', segments: ['profiles'],
-    see: ['"the default above", the lead\'s step-down and each vendor\'s fallback: "Which model your agents get", at the top of `swarm --skill`'] },
+    see: ['"the default above", the lead\'s step-down and each vendor\'s fallback: "Which model your agents get", at the top of `swarm --skill`', 'A whole script with a Claude implementer and a Codex reviewer: `swarm --skill mixed-vendor`'] },
   { name: 'readonly', role: 'topic', cap: 4500, title: 'agents that read and cannot write', segments: ['readonly', 'muse-readonly'] },
   { name: 'worktrees', role: 'topic', cap: 3500, title: 'agents that change files in parallel', segments: ['worktrees'] },
   { name: 'helpers', role: 'topic', cap: 6000, title: 'helpers: cheaper agents that read and search for an agent', segments: ['helpers'] },
   { name: 'resume', role: 'topic', cap: 4500, title: 'resume: running a run again, keys and lanes', segments: ['resume'] },
-  { name: 'recovery', role: 'topic', cap: 6000, title: 'stalls, restarts, usage limits and attention messages', segments: ['recovery', 'usage-limits'],
+  { name: 'recovery', role: 'topic', cap: 6000, title: 'stalls, restarts, usage limits and attention messages', segments: ['recovery', 'usage-limit-notice'],
     see: ['Blocked agents and permission prompts: `swarm --skill permissions`', 'Accounts: `swarm --skill accounts`'] },
   { name: 'permissions', role: 'topic', cap: 4000, title: 'blocked agents, permission prompts and permission settings', segments: ['blocked', 'permission-settings'],
     see: ['Recovery: `swarm --skill recovery`'] },
   { name: 'accounts', role: 'topic', cap: 3000, title: 'the proxy\'s pool', segments: ['accounts'],
     see: ['"Usage limits": `swarm --skill recovery`'] },
-  { name: 'claude', role: 'topic', cap: 2500, title: 'Claude Code agents: new folders and their MCP servers', segments: ['claude-folders'] },
-  { name: 'codex', role: 'topic', cap: 3000, title: 'Codex: running swarm from a Codex lead, and new folders', segments: ['codex-lead', 'codex-folders'] },
+  { name: 'claude', role: 'topic', cap: 2500, title: 'Claude Code agents: new folders and their MCP servers', segments: ['claude-folders'],
+    see: ['The permission mode, `permissions: \'bypass\'` and `AskUserQuestion`: `swarm --skill permissions`', '`CLAUDE.md` in a worktree: `swarm --skill worktrees`', 'Tiers, which Claude has none of: `swarm --skill profiles`'] },
+  { name: 'codex', role: 'topic', cap: 3000, title: 'Codex: running swarm from a Codex lead, and new folders', segments: ['codex-lead', 'codex-folders'],
+    see: ['The Codex sandbox, `developer_instructions` and `permissions: \'bypass\'`: `swarm --skill permissions`', 'Tiers: `swarm --skill profiles`'] },
   { name: 'agy', role: 'topic', cap: 3500, title: 'agy (Google\'s Antigravity CLI), as a worker and as a lead', segments: ['agy', 'other-leads'],
-    see: ['Permission prompts: `swarm --skill permissions`', '"Then the lead keeps working" closes the example in `swarm --skill mixed-vendor`'] },
-  { name: 'muse', role: 'topic', cap: 4000, title: 'muse (Meta\'s Muse Code), as a worker and as a lead', segments: ['muse', 'muse-readonly', 'other-leads'],
-    see: ['"Then the lead keeps working" closes the example in `swarm --skill mixed-vendor`'] },
+    see: ['Permission prompts: `swarm --skill permissions`'] },
+  { name: 'muse', role: 'topic', cap: 4000, title: 'muse (Meta\'s Muse Code), as a worker and as a lead', segments: ['muse', 'muse-readonly', 'other-leads'] },
   { name: 'saved', role: 'topic', cap: 2000, title: 'saved workflows', segments: ['saved'] },
-  { name: 'patterns', role: 'index', cap: 3000, title: 'choosing a shape: pipeline or barrier', segments: ['patterns-setup', 'pipeline', 'shorter-shapes'],
-    footer: () => `One page per shape: ${SHAPES.map((n) => `\`swarm --skill ${n}\``).join(', ')}.` },
+  { name: 'patterns', role: 'index', cap: 3000, title: 'choosing a pattern: pipeline or barrier', segments: ['patterns-setup', 'pipeline', 'shorter-shapes'],
+    footer: () => `One page per pattern: ${SHAPES.map((n) => `\`swarm --skill ${n}\``).join(', ')}.` },
   ...PATTERN_LEAVES.map((name) => ({ name, role: 'pattern', cap: 3500, title: `the ${name.replaceAll('-', ' ')} pattern`, segments: ['patterns-setup', name] })),
-  { name: 'mixed-vendor', role: 'pattern', cap: 3000, title: 'a workflow of more than one vendor, as a whole script', segments: ['mixed-vendor'] },
+  { name: 'mixed-vendor', role: 'pattern', cap: 3000, title: 'a workflow of more than one vendor, as a whole script', segments: ['mixed-vendor'],
+    see: ['Profiles, tiers and how each call\'s runner, model and effort are resolved: `swarm --skill profiles`'] },
 ];
 
 // Pattern caps from section 3: classify 2,500, fanout 3,000, adversarial 3,500, generate 2,500, tournament 3,500, loop 3,000.
-for (const [name, cap] of Object.entries({ 'classify-and-act': 2500, 'fanout-and-synthesize': 3000, 'generate-and-filter': 2500, 'loop-until-done': 3000 })) {
+// generate-and-filter is 2,600 since merge 4 (D118): its example defines its three schemas, about 370 bytes.
+for (const [name, cap] of Object.entries({ 'classify-and-act': 2500, 'fanout-and-synthesize': 3000, 'generate-and-filter': 2600, 'loop-until-done': 3000 })) {
   PAGES.find((p) => p.name === name).cap = cap;
 }
 
@@ -121,23 +124,20 @@ const body = (texts) => `${texts.map((t) => t.replace(/\n+$/, '')).join('\n\n')}
 const titled = (page, texts, kinds, see = []) => body([...(page.title ? [`# ${page.name}: ${page.title}`] : []), ...texts,
   ...(see.length ? [`**Not on this page:** ${see.join('; ')}.`] : []), ...(page.footer ? [page.footer(kinds)] : [])]);
 
-// A schema an example passes (`schema: FINDINGS`) that the page does not define: the reader writes it (merge 3 gives
-// each example its own, D118).
+// A schema an example passes (`schema: FINDINGS`) that the text does not define. Every example defines its own (merge 4,
+// D118), so this finds none on any page; the tests hold it there.
 export function undefinedSchemas(text) {
   const named = [...text.matchAll(/schema: ([A-Z][A-Z_]*)\b/g)].map((m) => m[1]);
   return [...new Set(named)].filter((n) => !new RegExp(`\\bconst ${n}\\b`).test(text));
 }
 
 // One page as printed, without the warnings before it. `kinds` are the kinds of work the models page names. A page
-// ends with where the things it names but does not hold are: a reference to text "above" or "below" that is on
-// another page, and the schemas its examples use without defining.
+// ends with where the things it names but does not hold are (its `see`): a reference to text "above" or "below"
+// that is on another page, and a topic that a reader of this page looks for next.
 export function renderPage(segs, name, kinds = []) {
   const page = pageOf(name);
   if (!page) throw new PageError(`no page "${name}"`);
-  const texts = page.segments.map((s) => segs[s]);
-  const loose = undefinedSchemas(texts.join(''));
-  const schemas = loose.length ? [`${loose.map((n) => `\`${n}\``).join(', ')} ${loose.length > 1 ? 'are JSON schemas' : 'is a JSON schema'} the step needs, which you write (\`schema\` in \`swarm --skill api\`)`] : [];
-  return titled(page, texts, kinds, [...(page.see ?? []), ...schemas]);
+  return titled(page, page.segments.map((s) => segs[s]), kinds, page.see ?? []);
 }
 
 // Everything: the core, then each page in PAGES's order under its title, each segment once.

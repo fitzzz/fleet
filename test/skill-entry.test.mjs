@@ -3,7 +3,8 @@
 // test/fixtures/skill-entry.json declares its sizes and where each part of the lead protocol is named, so a later
 // change to the entry shows here as a changed fixture, not as a silent drift. When a change is meant, update the
 // fixture in the same commit and say why. Merge 2 (D118) did so once: an argument after --skill is now a route. Merge 4
-// did so again: the running segment says what swarm check's advice is (the fixture's about says what moved).
+// did so again: 4a's running segment says what swarm check's advice is, and 4b changed the handbook's text on purpose
+// (the fixture's about says what moved).
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';

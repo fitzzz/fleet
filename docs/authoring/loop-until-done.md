@@ -7,6 +7,8 @@ come back every round. Do not drive the loop from `budget`: it is inert in swarm
 for it to run out never ends.
 
 ```js
+const FOUND = { type: 'object', required: ['items'], properties: { items: { type: 'array', items: { type: 'object',
+  required: ['input', 'why'], properties: { input: { type: 'string' }, why: { type: 'string' } } } } } };
 const known = [];
 let stopReason = 'reached the limit of 4 rounds';
 for (let round = 1; round <= 4; round++) {

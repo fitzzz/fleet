@@ -57,24 +57,56 @@ test('the model guide\'s two markers are both on the models page, and neither in
 });
 
 test('a page ends with where the things it refers to are, when they are on another page', () => {
-  assert.deepEqual(undefinedSchemas('const A = {};\nagent(x, { schema: A }); agent(y, { schema: B, x }); agent(z, { schema: B })'), ['B']);
   const footer = (name) => /\*\*Not on this page:\*\* (.*)\n/.exec(renderPage(SEGS, name))?.[1] ?? '';
-  assert.match(footer('agy'), /`swarm --skill permissions`.*closes the example in `swarm --skill mixed-vendor`/);
-  assert.match(footer('muse'), /closes the example in `swarm --skill mixed-vendor`/);
+  assert.match(footer('agy'), /Permission prompts: `swarm --skill permissions`/);
   assert.match(footer('models'), /at the top of `swarm --skill`/);
   assert.match(footer('profiles'), /"Which model your agents get", at the top of `swarm --skill`/);
-  assert.match(footer('api'), /`accounts` is ignored where the config sets the proxy's pool.*`swarm --skill accounts`/);
+  assert.match(footer('api'), /Accounts and the proxy's pool: `swarm --skill accounts`/);
   assert.match(footer('api'), /`failures\(\)`: `swarm --skill outcomes`/);
   assert.match(footer('accounts'), /"Usage limits": `swarm --skill recovery`/);
   assert.match(footer('recovery'), /`swarm --skill permissions`.*`swarm --skill accounts`/);
   assert.match(footer('permissions'), /`swarm --skill recovery`/);
-  // Every schema an example names is defined on its page or named in the footer.
-  for (const p of PAGES.filter((x) => x.role === 'pattern' || x.name === 'patterns')) {
-    const text = renderPage(SEGS, p.name);
-    for (const name of undefinedSchemas(text)) assert.ok(footer(p.name).includes(`\`${name}\``), `${p.name}: ${name}`);
+  // Merge 4: a lead that types its vendor's name finds where the rest of that vendor's text is.
+  assert.match(footer('claude'), /permission mode.*`AskUserQuestion`: `swarm --skill permissions`; `CLAUDE\.md` in a worktree: `swarm --skill worktrees`; Tiers.*`swarm --skill profiles`/);
+  assert.match(footer('codex'), /Codex sandbox, `developer_instructions`.*: `swarm --skill permissions`; Tiers: `swarm --skill profiles`/);
+  // profiles and mixed-vendor each name the other.
+  assert.match(footer('profiles'), /`swarm --skill mixed-vendor`/);
+  assert.match(footer('mixed-vendor'), /`swarm --skill profiles`/);
+  // The mixed-vendor example ends on its own page; the agy and muse pages start their lead text cleanly.
+  assert.match(renderPage(SEGS, 'mixed-vendor'), /Then the lead keeps working and reads the `<swarm:end>` when it arrives\. A Codex, agy or muse lead runs\nthe same script with the same commands\.\n/);
+  for (const page of ['agy', 'muse']) {
+    const text = renderPage(SEGS, page);
+    assert.ok(!text.includes('Then the lead keeps working'), page);
+    assert.ok(!text.includes('mixed-vendor'), page);
+    assert.match(text, /\n\*\*agy and muse as leads\.\*\* They run each `swarm` command outside their sandbox/, page);
   }
-  assert.match(footer('fanout-and-synthesize'), /`FINDINGS`, `SUMMARY` are JSON schemas the step needs, which you write/);
+  // Every example defines the schemas it uses (merge 4), so no page points at a schema the reader must write.
+  assert.deepEqual(undefinedSchemas('const A = {};\nagent(x, { schema: A }); agent(y, { schema: B, x }); agent(z, { schema: B })'), ['B']);
+  for (const p of PAGES.filter((x) => x.role !== 'core')) {
+    const text = renderPage(SEGS, p.name);
+    assert.deepEqual(undefinedSchemas(text), [], p.name);
+    assert.ok(!/is a JSON schema|are JSON schemas/.test(footer(p.name)), p.name);
+  }
+  assert.deepEqual(undefinedSchemas(DOC.slice(DOC.indexOf('\n## Patterns\n'))), []);
   assert.ok(!renderAll(SEGS).includes('**Not on this page:**'), 'all holds every page, so it needs no pointers');
+});
+
+// Merge 4 (D118): one word for the patterns page, the 1,000-call cap stated once, and a bold lead or a heading on every file.
+test('the patterns page says pattern; the agent() cap is stated once; every segment says what it is', () => {
+  const patterns = renderPage(SEGS, 'patterns');
+  assert.ok(patterns.startsWith('# patterns: choosing a pattern: pipeline or barrier\n'));
+  assert.match(patterns, /\nOne page per pattern: `swarm --skill classify-and-act`/);
+  assert.ok(!/shape:|per shape/.test(patterns.split('\n')[0] + patterns.slice(patterns.lastIndexOf('\nOne page'))));
+  assert.equal(DOC.match(/1000 `agent\(\)` calls/g).length, 1, 'the cap is in one sentence');
+  assert.ok(!('agent-cap' in SEGS));
+  assert.match(SEGS['script-limits'], /state="agent-cap"/);
+  assert.match(SEGS['shorter-shapes'], /a worker cannot start a nested workflow either, as `swarm run` refuses from inside one/);
+  assert.ok(!SEGS.blocked.includes('nested workflow'));
+  assert.match(SEGS.api, /`accounts` \(ignored on the proxy's\npool, which the config sets on this deployment; see Accounts\)/);
+  for (const [name, text] of Object.entries(SEGS)) {
+    if (name === 'models') continue; // it starts at the generated guide's marker, then its heading
+    assert.match(text, /^(#{1,3} |\*\*[^*\n]+\*\*)/, `${name}.md opens with a heading or a bold lead`);
+  }
 });
 
 test('a missing or empty segment file is an error naming it, never a page with a part left out', () => {

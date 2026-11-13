@@ -1,4 +1,4 @@
-A Codex agent runs `--sandbox workspace-write` and keeps the approval policy in its config. Its
+**Permission settings.** A Codex agent runs `--sandbox workspace-write` and keeps the approval policy in its config. Its
 `developer_instructions` are replaced for that session, because a workflow agent's turn is its whole life:
 ending it to wait for a job runner such as `codex-job` would end its work. A Claude agent
 keeps the permission mode in its settings, and it cannot use `AskUserQuestion`, because nobody is watching

@@ -1,4 +1,4 @@
-The lead can be any vendor: the script does not care who launched it. Here a Claude lead writes a
+**A workflow of more than one vendor.** The lead can be any vendor: the script does not care who launched it. Here a Claude lead writes a
 workflow in which the implementer is Claude, on the `opus` profile, and a Codex reviewer at the guide's review start,
 Terra 6.1 max, checks its work (D99):
 
@@ -49,4 +49,7 @@ Started from a Claude session:
 swarm check ./implement-and-review.js
 swarm run ./implement-and-review.js --args '{"task":"add rate limiting to /login"}'
 ```
+
+Then the lead keeps working and reads the `<swarm:end>` when it arrives. A Codex, agy or muse lead runs
+the same script with the same commands.
 

@@ -9,5 +9,5 @@
   dropped and return why it stopped, as the examples above do.
 
 Not in swarm v1: `workflow()` to nest one workflow in another throws, so compose patterns inside one
-script. `budget` is inert. `Math.random()` throws, because it would break resume; use `shuffle(items, seed)`.
+script; a worker cannot start a nested workflow either, as `swarm run` refuses from inside one. `budget` is inert. `Math.random()` throws, because it would break resume; use `shuffle(items, seed)`.
 

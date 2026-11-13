@@ -1,8 +1,9 @@
 ## Patterns
 
-Pick a shape by the task, compose them freely, and keep the size to what the user asked for: "find any
-bugs" wants a few cheap agents, "be thorough" a larger pool and more verifiers. The six below are the
-common ones. Each example is cut down from a script a Claude lead wrote and ran with swarm. That run used `haiku` and `gpt-6.1-terra` at `low` for every agent; the examples below use the defaults at medium, and each call names its `kind`. A review step follows the guide's review row instead: Terra 6.1 max on the Codex side, first and in loops, and Opus 5.5 medium on the Claude side (D99). They use:
+Pick a shape by the task, compose them freely, and size it to the request: "find any bugs" wants a few
+cheap agents, "be thorough" more agents and verifiers. The six below are the
+common ones. The examples below use the defaults at medium, each call names its `kind`, a review step takes the
+guide's review row (Terra 6.1 max on Codex, Opus 5.5 medium on Claude), and each defines its schemas. They share:
 
 ```js
 const CODEX = { runner: 'codex', model: 'gpt-6.1-sol', effort: 'medium' };

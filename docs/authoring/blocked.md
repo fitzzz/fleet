@@ -1,4 +1,4 @@
-An agent in state `blocked` needs a person or you. You get one `<swarm:attention>` per blocked spell, if
+**Blocked agents.** An agent in state `blocked` needs a person or you. You get one `<swarm:attention>` per blocked spell, if
 the run types into you, naming the agent and its terminal. A blocked agent has no stall timer, so it waits for you.
 A quiet one does not; see Recovery below.
 
@@ -19,6 +19,5 @@ swarm refuses any other after `recovery.permissionWaitMs`, 5 minutes by default.
 way the agent carries on without that command, and you get a plain notice (`state="permission-ended"`: "worker: no
 answer in 5 min, refused rm -f …; it carried on"), with nothing to do. Anything else blocked: read its screen with
 `hc read <terminal>`, then answer it with `hc send --force <terminal> "<answer>"` or `hc keys <terminal> <keys>`,
-or ask the user. A worker cannot start a nested workflow; `swarm run` refuses
-from inside one.
+or ask the user.
 

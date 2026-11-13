@@ -8,15 +8,22 @@ angles, each judge scoring them in `shuffle(attempts, judgeIndex)` order, the wi
 of the rest.
 
 ```js
-const [a, b, c] = await parallel([CLAUDE, CODEX, CLAUDE].map((model, i) => () =>
+const SUMMARY = { type: 'object', required: ['summary'], properties: { summary: { type: 'string' } } };
+const PICK = { type: 'object', required: ['winner'], properties: { winner: { type: 'string', enum: ['X', 'Y'] } } };
+const attempts = await parallel([CLAUDE, CODEX, CLAUDE].map((model, i) => () =>
   agent(`Write a one-line JSDoc summary for total(). ${NO_EDIT}`, { label: `attempt:${'ABC'[i]}`, kind: 'general', schema: SUMMARY, ...model })));
-const judge = (pair, label, model, seed) => {
+const [a, b, c] = attempts;
+// A missing entry gives the other a walkover; a judge that returns nothing ends the tournament, saying which.
+const match = async (pair, label, model, seed) => {
+  if (pair.includes(null)) return { winner: pair[0] ?? pair[1] };
   const [x, y] = shuffle(pair, seed);
-  return agent(`Pick the more accurate, then clearer, summary.\nX: ${x.summary}\nY: ${y.summary}`,
-    { label, kind: 'judge', schema: VERDICT, readOnly: true, ...model }).then((v) => (v ? (v.winner === 'X' ? x : y) : null));
+  const v = await agent(`Pick the more accurate, then clearer, summary.\nX: ${x.summary}\nY: ${y.summary}`,
+    { label, kind: 'judge', schema: PICK, readOnly: true, ...model });
+  return v !== null ? { winner: v.winner === 'X' ? x : y } : { winner: null, why: `${label} returned nothing` };
 };
-const finalist = a && b ? await judge([a, b], 'judge:semi', CODEX, 0) : a ?? b;
-const champion = finalist && c ? await judge([finalist, c], 'judge:final', CLAUDE, 1) : finalist ?? c;
-return { attempts: [a, b, c], champion };
+const semi = await match([a, b], 'judge:semi', CODEX, 0);
+if (semi.why) return { attempts, champion: null, why: semi.why };
+const final = await match([semi.winner, c], 'judge:final', CLAUDE, 1);
+return { attempts, champion: final.winner, why: final.why ?? (final.winner === null ? 'no attempt returned anything' : null) };
 ```
 

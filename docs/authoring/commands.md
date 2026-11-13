@@ -1,3 +1,5 @@
+**Commands for a run.**
+
 ```sh
 swarm status <id> [--json]    # phases, agents, logs, whether the end message arrived
 swarm watch <id>              # live text view

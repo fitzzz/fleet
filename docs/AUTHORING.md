@@ -161,6 +161,8 @@ with a note to you.
 | (a run the person stopped) | You stopped this run. One agent had already failed 6 times without returning anything. Resume picks up from here. |
 
 
+**Commands for a run.**
+
 ```sh
 swarm status <id> [--json]    # phases, agents, logs, whether the end message arrived
 swarm watch <id>              # live text view
@@ -182,7 +184,7 @@ swarm models --summary        # each kind's picks, and each model's score, dolla
 swarm <command> --help        # that command's options; also swarm help <command>
 ```
 
-An agent in state `blocked` needs a person or you. You get one `<swarm:attention>` per blocked spell, if
+**Blocked agents.** An agent in state `blocked` needs a person or you. You get one `<swarm:attention>` per blocked spell, if
 the run types into you, naming the agent and its terminal. A blocked agent has no stall timer, so it waits for you.
 A quiet one does not; see Recovery below.
 
@@ -203,8 +205,7 @@ swarm refuses any other after `recovery.permissionWaitMs`, 5 minutes by default.
 way the agent carries on without that command, and you get a plain notice (`state="permission-ended"`: "worker: no
 answer in 5 min, refused rm -f …; it carried on"), with nothing to do. Anything else blocked: read its screen with
 `hc read <terminal>`, then answer it with `hc send --force <terminal> "<answer>"` or `hc keys <terminal> <keys>`,
-or ask the user. A worker cannot start a nested workflow; `swarm run` refuses
-from inside one.
+or ask the user.
 
 **A failed agent.** When an agent of the script fails and swarm will not restart it (its restarts, waits
 and continues are spent, or nothing could start it), you get one `state="failed"` notice while the run goes on: the
@@ -214,11 +215,6 @@ into `null`). `swarm retry` does not take a failed agent. To run it again, `swar
 follows it in its lane, and takes what has returned from the cache. Or do its part yourself, or tell the user. None
 is sent for a helper (its asker is told), and a failure the script ends on is in the end message only. A script that
 deals with failed agents itself sets `handlesFailures: true` in `meta`, and then none is sent.
-
-**The `agent()` cap.** One launch of a run may make 1000 `agent()` calls, cached ones included (helpers are counted
-apart). You get one `state="agent-cap"` notice when a launch has made 900 of them, and one when it refuses the first
-call past 1000; from then on every `agent()` call throws at once. A resume does not reset the count, since it runs
-the script from the start and every cached call counts again: work past the cap needs a new run.
 
 **Usage limits.** When a provider's agents wait in state `limit` (see Accounts below), you get one `state="limit"`
 notice per provider per wait, and only when the wait is long: 30 minutes or more from its first start to its latest end
@@ -274,8 +270,8 @@ terminals by their `swarm.*` labels.
 | `setTimeout`, `clearTimeout`, `console` | Provided. `console` goes to `log`. |
 
 `opts` fields: `label`, `phase`, `schema`, `isolation: 'worktree'`, `profile`, `runner`, `model`,
-`effort`, `tier`, `sandbox`, `cwd`, `stallMs`, `toolStallMs`, `permissions`, `readOnly`, `accounts` (ignored,
-see Accounts), `helpers` (see Helpers), `kind`. `kind` names the step's kind of work (`plan`, `implement`, `large-repo`, `review`, `verify`, `research`, `extract`, `judge`, `synthesize`, `browser`, `general`). It is recorded on the agent's row, is not part of the cache key, and makes the run log a `flagged:` line, once per kind, model and effort, when the model and effort are in that kind's "Does not pay" column, when the step runs at `xhigh` or `max` and no pick of that kind names that model at that effort, or when a `browser` step runs above medium; it never refuses the step. Any other value is rejected. `stallMs` is how long an agent may write nothing to its
+`effort`, `tier`, `sandbox`, `cwd`, `stallMs`, `toolStallMs`, `permissions`, `readOnly`, `accounts` (ignored on the proxy's
+pool, which the config sets on this deployment; see Accounts), `helpers` (see Helpers), `kind`. `kind` names the step's kind of work (`plan`, `implement`, `large-repo`, `review`, `verify`, `research`, `extract`, `judge`, `synthesize`, `browser`, `general`). It is recorded on the agent's row, is not part of the cache key, and makes the run log a `flagged:` line, once per kind, model and effort, when the model and effort are in that kind's "Does not pay" column, when the step runs at `xhigh` or `max` and no pick of that kind names that model at that effort, or when a `browser` step runs above medium; it never refuses the step. Any other value is rejected. `stallMs` is how long an agent may write nothing to its
 transcript before it is restarted: default 600000, or `SWARM_STALL_MS` when the run was launched, and 0
 switches it off. `toolStallMs` is the same for a tool in flight, where nothing has to be happening at all, in the transcript or in
 the processes under the agent: default 1800000, or `SWARM_TOOL_STALL_MS`, and 0 switches it off. A build that prints or computes keeps it
@@ -334,7 +330,7 @@ A Claude read-only agent needs `bubblewrap` and `socat` on the machine; without 
 and the agent fails with that reason. It cannot run from a folder that holds swarm's run folder, such as your
 home folder: the call throws, so give it a `cwd`.
 
-Scripts have no `process`, `require`, `fetch`, `import()`, `eval`, `Function`, `WebAssembly` or
+**What a script cannot use.** Scripts have no `process`, `require`, `fetch`, `import()`, `eval`, `Function`, `WebAssembly` or
 `Temporal`. `Date.now()`, `Math.random()`, `new Date()`, `Date()` and `Intl.DateTimeFormat().format()`
 with no date throw, because they would break resume; `new Date(value)` and formatting a given date are
 fine. To use a time or a random value, pass it in through `args` or get it from an agent. Values cross
@@ -369,12 +365,14 @@ agent that runs again goes on from what it counted before, and a cached one keep
 counts of done, failed, skipped, stopped and cached are the script's agents only; `agents` includes helpers, and
 `helpers` says how many of them there were.
 
-Limits: 1000 `agent()` calls per run, cached ones included, and apart from them 1000 helpers (see Helpers), so
-however much agents ask, the script's own calls never run out; 4096 items in one `parallel` or `pipeline`.
+**Limits.** One launch of a run may make 1000 `agent()` calls, cached ones included, and apart from them 1000 helpers
+(see Helpers), so however much agents ask, the script's own calls never run out; 4096 items in one `parallel` or
+`pipeline`. You get one `state="agent-cap"` notice when a launch has made 900 `agent()` calls, and one when it refuses
+the first call past 1000; from then on every `agent()` call throws at once. A resume does not reset the count, since
+it runs the script from the start and every cached call counts again: work past the cap needs a new run.
 Concurrency is `min(16, max(2, cpus-2))` unless `--concurrency` or the config says otherwise. Extra
 calls queue in order and an agent holds its slot until it is done. The one excess is a helper running in its
 waiting agent's slot while every slot is taken (see Helpers).
-
 **A command that delivers for its agent.** When a brief has the agent run your own command, and that command calls
 `swarm return` itself, have it call `swarm return --final`. A later `swarm return` in the same attempt, such as the agent
 also returning by hand, is then refused ("A final result is already recorded for this attempt, and it stands"), and the
@@ -587,9 +585,10 @@ re-ran an agent can be explained by comparing the chains of two launches (D79).
 
 ## Patterns
 
-Pick a shape by the task, compose them freely, and keep the size to what the user asked for: "find any
-bugs" wants a few cheap agents, "be thorough" a larger pool and more verifiers. The six below are the
-common ones. Each example is cut down from a script a Claude lead wrote and ran with swarm. That run used `haiku` and `gpt-6.1-terra` at `low` for every agent; the examples below use the defaults at medium, and each call names its `kind`. A review step follows the guide's review row instead: Terra 6.1 max on the Codex side, first and in loops, and Opus 5.5 medium on the Claude side (D99). They use:
+Pick a shape by the task, compose them freely, and size it to the request: "find any bugs" wants a few
+cheap agents, "be thorough" more agents and verifiers. The six below are the
+common ones. The examples below use the defaults at medium, each call names its `kind`, a review step takes the
+guide's review row (Terra 6.1 max on Codex, Opus 5.5 medium on Claude), and each defines its schemas. They share:
 
 ```js
 const CODEX = { runner: 'codex', model: 'gpt-6.1-sol', effort: 'medium' };
@@ -604,6 +603,7 @@ waits for another, and a failed item drops out on its own. Use `parallel` only w
 answer before going on, for example to merge them.
 
 ```js
+const FINDINGS = { type: 'object', required: ['findings'], properties: { findings: { type: 'array', items: { type: 'string' } } } };
 const results = await pipeline(files,
   (file) => agent(`Find bugs in ${file}`, { label: `find:${file}`, schema: FINDINGS, ...REVIEW }),
   (found, file) => found.findings.length ? agent(`Fix these in ${file}: ${JSON.stringify(found)}`, { label: `fix:${file}`, kind: 'implement', isolation: 'worktree' }) : null,
@@ -634,28 +634,41 @@ a barrier, then one agent merges what came back. Give each a distinct angle, and
 ones are missing.
 
 ```js
+const FINDINGS = { type: 'object', required: ['findings'], properties: { findings: { type: 'array', items: { type: 'string' } } } };
+const MERGED = { type: 'object', required: ['bullets'], properties: { bullets: { type: 'array', items: { type: 'string' } } } };
 const ANGLES = [{ angle: 'correctness', ...REVIEW }, { angle: 'input validation', ...REVIEW }, { angle: 'readability', ...CLAUDE }];
-const reviews = (await parallel(ANGLES.map(({ angle, ...model }) => () =>
+const got = await parallel(ANGLES.map(({ angle, ...model }) => () =>
   agent(`Review total.js from one angle only: ${angle}. ${NO_EDIT}`, { label: `review:${angle}`, kind: 'review', schema: FINDINGS, ...model })
-    .then((r) => (r ? { angle, findings: r.findings } : null))))).filter((r) => r !== null);
-if (reviews.length === 0) return { failed: 'no reviewer returned anything' };
-return await agent(`Merge these reviews into at most five bullets, dropping anything the code contradicts:\n${JSON.stringify(reviews)}`,
-  { label: 'synthesize', schema: SUMMARY, kind: 'synthesize', ...CLAUDE });
+    .then((r) => (r !== null ? { angle, findings: r.findings } : null))));
+const reviews = got.filter((r) => r !== null);
+const missing = ANGLES.filter((a, i) => got[i] === null).map((a) => a.angle);
+if (reviews.length === 0) return { failed: 'no reviewer returned anything', missing };
+const merged = await agent(`Merge these reviews into at most five bullets, dropping anything the code contradicts:\n${JSON.stringify(reviews)}`,
+  { label: 'synthesize', schema: MERGED, kind: 'synthesize', ...CLAUDE });
+return { merged, missing };
 ```
 
 ### 3. Adversarial verification
 
 When a claim or a finding must be right before anyone acts on it. Several verifiers, preferably of both
 vendors, each try to refute it, and it survives only if most fail. Claude Code calls this *adversarial
-verify*. Carry the verdicts through instead of dropping disputed findings.
+verify*. Carry the verdicts through instead of dropping disputed findings, and a missing one as missing: it
+neither refutes nor upholds.
 
 ```js
+const CLAIM = { type: 'object', required: ['claim', 'input'], properties: { claim: { type: 'string' }, input: { type: 'string' } } };
+const VERDICT = { type: 'object', required: ['refuted', 'why'], properties: { refuted: { type: 'boolean' }, why: { type: 'string' } } };
 const claim = await agent(`Make one specific, testable claim about total() for one concrete input. ${NO_EDIT}`, { label: 'claim', kind: 'general', schema: CLAIM, ...CLAUDE });
 if (claim === null) return { failed: 'no claim' };
 const VERIFY = `Try to prove this claim wrong by reading and running the code. Set refuted only if a run contradicts it. ${NO_EDIT}\n${JSON.stringify(claim)}`;
-const verdicts = (await parallel([CODEX, CODEX, CLAUDE].map((model, i) => () =>
-  agent(VERIFY, { label: `verify:${i}`, kind: 'verify', schema: VERDICT, ...model })))).filter((r) => r !== null);
-return { claim, verdicts, survived: verdicts.filter((v) => !v.refuted).length >= 2 };
+const verdicts = await parallel([CODEX, CODEX, CLAUDE].map((model, i) => () =>
+  agent(VERIFY, { label: `verify:${i}`, kind: 'verify', schema: VERDICT, ...model })));
+const given = verdicts.filter((v) => v !== null);
+const held = given.filter((v) => !v.refuted).length;
+const refuted = given.length - held;
+// Two of three either way decides; otherwise the missing verdicts leave it open (null), and the result says so.
+const survived = held >= 2 ? true : refuted >= 2 ? false : null;
+return { claim, verdicts, missing: verdicts.length - given.length, survived };
 ```
 
 **Perspective-diverse verify** is the same with a different lens per verifier (correctness, security,
@@ -665,18 +678,24 @@ review, and each vendor tries to refute the other's findings at medium (Sol 6.1 
 
 ### 4. Generate and filter
 
-When you want the best few of many ideas. Generators of both vendors propose; one filter scores every
-idea against a rubric you state, removes duplicates, keeps the best and says why each other one went.
-Number the ideas yourself so the filter can name them, and check that every id came back.
+When you want the best few of many ideas. Generators of both vendors propose; one filter scores each
+idea against your rubric, drops duplicates, keeps the best and says why each other one went. Number the
+ideas yourself so the filter can name them, and check that every id came back.
 
 ```js
+const S = { type: 'string' };
+const LIST = (props) => ({ type: 'array', items: { type: 'object', required: Object.keys(props), properties: props } });
+const CASES = { type: 'object', required: ['cases'], properties: { cases: LIST({ input: S, expected: S, risk: S }) } };
+const IDS = LIST({ id: S, why: S });
+const FILTERED = { type: 'object', required: ['kept', 'dropped'], properties: { kept: IDS, dropped: IDS } };
 const batches = await parallel([['claude', CLAUDE], ['codex', CODEX]].map(([name, model]) => () =>
   agent(`Propose up to six test cases for total(): input, expected output, the risk it guards. ${NO_EDIT}`, { label: `generate:${name}`, kind: 'general', schema: CASES, ...model })));
-const ideas = batches.flatMap((b, g) => (b ? b.cases.map((c, i) => ({ id: `${g}-${i}`, ...c })) : []));
+const ideas = batches.flatMap((b, g) => (b !== null ? b.cases.map((c, i) => ({ id: `${g}-${i}`, ...c })) : []));
 const filtered = await agent(
-  `Score each case 0-3: catches a real risk, expected output is right (run it), not a duplicate. Keep the best five; list every other id under dropped with the reason. ${NO_EDIT}\n${JSON.stringify(ideas)}`,
+  `Score each case 0-3: catches a real risk, expected output is right (run it), not a duplicate. Keep the best five; put every other id in dropped, with why. ${NO_EDIT}\n${JSON.stringify(ideas)}`,
   { label: 'filter', schema: FILTERED, ...ROUTINE });
-const seen = filtered ? [...filtered.kept, ...filtered.dropped].map((x) => x.id) : [];
+if (filtered === null) return { failed: 'the filter returned nothing', ideas };
+const seen = [...filtered.kept, ...filtered.dropped].map((x) => x.id);
 return { filtered, unaccounted: ideas.map((i) => i.id).filter((id) => !seen.includes(id)) };
 ```
 
@@ -690,16 +709,23 @@ angles, each judge scoring them in `shuffle(attempts, judgeIndex)` order, the wi
 of the rest.
 
 ```js
-const [a, b, c] = await parallel([CLAUDE, CODEX, CLAUDE].map((model, i) => () =>
+const SUMMARY = { type: 'object', required: ['summary'], properties: { summary: { type: 'string' } } };
+const PICK = { type: 'object', required: ['winner'], properties: { winner: { type: 'string', enum: ['X', 'Y'] } } };
+const attempts = await parallel([CLAUDE, CODEX, CLAUDE].map((model, i) => () =>
   agent(`Write a one-line JSDoc summary for total(). ${NO_EDIT}`, { label: `attempt:${'ABC'[i]}`, kind: 'general', schema: SUMMARY, ...model })));
-const judge = (pair, label, model, seed) => {
+const [a, b, c] = attempts;
+// A missing entry gives the other a walkover; a judge that returns nothing ends the tournament, saying which.
+const match = async (pair, label, model, seed) => {
+  if (pair.includes(null)) return { winner: pair[0] ?? pair[1] };
   const [x, y] = shuffle(pair, seed);
-  return agent(`Pick the more accurate, then clearer, summary.\nX: ${x.summary}\nY: ${y.summary}`,
-    { label, kind: 'judge', schema: VERDICT, readOnly: true, ...model }).then((v) => (v ? (v.winner === 'X' ? x : y) : null));
+  const v = await agent(`Pick the more accurate, then clearer, summary.\nX: ${x.summary}\nY: ${y.summary}`,
+    { label, kind: 'judge', schema: PICK, readOnly: true, ...model });
+  return v !== null ? { winner: v.winner === 'X' ? x : y } : { winner: null, why: `${label} returned nothing` };
 };
-const finalist = a && b ? await judge([a, b], 'judge:semi', CODEX, 0) : a ?? b;
-const champion = finalist && c ? await judge([finalist, c], 'judge:final', CLAUDE, 1) : finalist ?? c;
-return { attempts: [a, b, c], champion };
+const semi = await match([a, b], 'judge:semi', CODEX, 0);
+if (semi.why) return { attempts, champion: null, why: semi.why };
+const final = await match([semi.winner, c], 'judge:final', CLAUDE, 1);
+return { attempts, champion: final.winner, why: final.why ?? (final.winner === null ? 'no attempt returned anything' : null) };
 ```
 
 ### 6. Loop until done
@@ -711,6 +737,8 @@ come back every round. Do not drive the loop from `budget`: it is inert in swarm
 for it to run out never ends.
 
 ```js
+const FOUND = { type: 'object', required: ['items'], properties: { items: { type: 'array', items: { type: 'object',
+  required: ['input', 'why'], properties: { input: { type: 'string' }, why: { type: 'string' } } } } } };
 const known = [];
 let stopReason = 'reached the limit of 4 rounds';
 for (let round = 1; round <= 4; round++) {
@@ -735,7 +763,7 @@ return { stopReason, known };
   dropped and return why it stopped, as the examples above do.
 
 Not in swarm v1: `workflow()` to nest one workflow in another throws, so compose patterns inside one
-script. `budget` is inert. `Math.random()` throws, because it would break resume; use `shuffle(items, seed)`.
+script; a worker cannot start a nested workflow either, as `swarm run` refuses from inside one. `budget` is inert. `Math.random()` throws, because it would break resume; use `shuffle(items, seed)`.
 
 **Work that changes files in parallel** needs `isolation: 'worktree'`, otherwise agents overwrite each
 other. A worktree goes in `.herdr/worktrees/` in the repository, or in the linked worktree the agent's folder is in.
@@ -779,7 +807,7 @@ the agent's row, the `Models:` line and its cache key hold no tier.
 
 The built-in `sol` profile asks for `ultrafast`, which draws 8x the included Codex quota of a standard request (`swarm models --row ve-548`) with no measured gain in quality. Set `tier: 'standard'` on the call, or override the profile in the config, when quota matters more than minutes.
 
-A Codex agent runs `--sandbox workspace-write` and keeps the approval policy in its config. Its
+**Permission settings.** A Codex agent runs `--sandbox workspace-write` and keeps the approval policy in its config. Its
 `developer_instructions` are replaced for that session, because a workflow agent's turn is its whole life:
 ending it to wait for a job runner such as `codex-job` would end its work. A Claude agent
 keeps the permission mode in its settings, and it cannot use `AskUserQuestion`, because nobody is watching
@@ -832,7 +860,7 @@ everything else is read-only, so the agent runs with normal permissions, its bri
 read-only, and the run logs `flagged: readOnly on muse is by instruction only` once. Give a muse agent readOnly only
 when a slip would be harmless.
 
-The lead can be any vendor: the script does not care who launched it. Here a Claude lead writes a
+**A workflow of more than one vendor.** The lead can be any vendor: the script does not care who launched it. Here a Claude lead writes a
 workflow in which the implementer is Claude, on the `opus` profile, and a Codex reviewer at the guide's review start,
 Terra 6.1 max, checks its work (D99):
 
@@ -885,7 +913,9 @@ swarm run ./implement-and-review.js --args '{"task":"add rate limiting to /login
 ```
 
 Then the lead keeps working and reads the `<swarm:end>` when it arrives. A Codex, agy or muse lead runs
-the same script with the same commands. agy and muse leads run each `swarm` command outside their sandbox, which
+the same script with the same commands.
+
+**agy and muse as leads.** They run each `swarm` command outside their sandbox, which
 hides swarm (agy) or Herdr's core (muse): agy with `BypassSandbox` set to true, muse with
 `sandbox_permissions: "require_escalated"`. Both ask the person for each such command (agy in `--mode auto` too: its
 safety check let some through and asked for others) unless the person allows swarm: agy with `"permissions": {"allow":
