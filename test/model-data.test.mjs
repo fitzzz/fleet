@@ -563,7 +563,7 @@ test('a verified replacement becomes the score and both rows are kept; a result 
   }
 });
 
-test('a new model sets a board\'s best on the committed data: depth data leaves the picks and the guide as they are; --sync moves scores and ladders, and the guide passes once the picks are settled', () => {
+test('a new model sets a board\'s best on the committed data: depth data leaves the picks and the guide as they are; --sync moves the cells it beats, and the guide passes once the picks are settled', () => {
   const dir = scratch();
   try {
     const models = join(dir, 'models');
@@ -578,8 +578,8 @@ test('a new model sets a board\'s best on the committed data: depth data leaves 
     const hunt = { benchmark: 'Bug Hunt Bench 105', task_kind: 'implement', effort: 'max' };
     writeFileSync(join(dir, 'new.jsonl'), [
       novaRow('benchmarks.20261201-1', { ...hunt, metric: 'planted bugs fixed', value: 70, unit: 'bugs' }),
-      novaRow('benchmarks.20261201-2', { ...hunt, metric: 'estimated or billed cost per run', value: 5, unit: 'USD' }),
-      novaRow('benchmarks.20261201-3', { ...hunt, metric: 'wall time per run', value: 30, unit: 'minutes' }),
+      novaRow('benchmarks.20261201-2', { ...hunt, metric: 'estimated or billed cost per run', value: 1.5, unit: 'USD' }),
+      novaRow('benchmarks.20261201-3', { ...hunt, metric: 'wall time per run', value: 20, unit: 'minutes' }),
     ].join('\n'));
     const run = (cli, args) => spawnSync(process.execPath, [cli, ...args], { env, encoding: 'utf8' });
     const imported = run(DATA_CLI, ['import', '--from', join(dir, 'new.jsonl'), '--date', '2026-12-01', '--cite', 'benchmarks.20261201=bmd']);
@@ -587,7 +587,7 @@ test('a new model sets a board\'s best on the committed data: depth data leaves 
     const measures = readJson(join(models, 'measures.json'));
     assert.equal(measures.boards.bughunt.best, 70);
     const nova = measures.boards.bughunt.cells.find((c) => c.model === 'gpt-7-nova');
-    assert.deepEqual([nova.quality, nova.cost, nova.minutes, nova.q, nova.step, nova.dominatedBy], [70, 5, 30, 10, null, false]);
+    assert.deepEqual([nova.quality, nova.cost, nova.minutes, nova.q, nova.step, nova.dominatedBy], [70, 1.5, 20, 10, null, false]);
 
     // Depth data: nothing of the guide is written, and it still checks, against the data the picks were made from.
     const check = run(GUIDE_CLI, ['--check', '--doc', doc]);
@@ -596,33 +596,34 @@ test('a new model sets a board\'s best on the committed data: depth data leaves 
     assert.match(check.stdout, /^ok: \d+ rows cited/m);
     const drift = run(GUIDE_CLI, ['--drift', '--doc', doc]);
     assert.equal(drift.status, 0, drift.stdout + drift.stderr);
-    assert.match(drift.stdout, /^moved: implement \w+: \S+ \S+ on bughunt Q\d+ E\d+ S\d+.*, was Q\d+ E\d+ S\d+$/m);
-    assert.match(drift.stdout, /^moved: ladder bughunt \S+: [\d -]+, was [\d -]+$/m);
-    assert.match(drift.stdout, /^would fail: check 3: .* under Q7, with no despite$/m);
+    // Nova, on codex's runner, beats Sol 6.1 medium and Terra 6.1 max on Bug Hunt on every axis: their beatenBy moves.
+    assert.match(drift.stdout, /^moved: review start cell \d+ \(gpt-6\.1-sol medium\) on bughunt: 29\.0 · \$1\.76 · 30m \(.*beaten by gpt-7-nova max\), was 29\.0 · \$1\.76 · 30m$/m);
+    assert.match(drift.stdout, /^moved: verify stepUp cell \d+ \(gpt-6\.1-terra max\) on bughunt: .*beaten by gpt-7-nova max/m);
+    assert.match(drift.stdout, /^would fail: check 8: .*gpt-6\.1-sol medium.*: gpt-7-nova max beats it on every axis of bughunt, with no despite$/m);
     assert.match(drift.stdout, /nothing written$/m);
     assert.deepEqual(bytes(), before);
     const childEnv = { SWARM_MODELS_DIR: models, SWARM_MODEL_CATALOG: env.SWARM_MODEL_CATALOG };
     const shown = swarm(['models', '--kind', 'implement'], childEnv);
     assert.match(shown.stdout, /^The picks are of \d{4}-\d\d-\d\d, before the newest rows \(data of 2026-12-01\)/);
-    assert.match(swarm(['models', 'gpt-7-nova'], childEnv).stdout, /\n {2}Bug Hunt \(bughunt\) .* 70\.0 · \$5\.00 · 30m\n/);
+    assert.match(swarm(['models', 'gpt-7-nova'], childEnv).stdout, /\n {2}Bug Hunt \(bughunt\) .* 70\.0 · \$1\.50 · 20m\n/);
     assert.equal(JSON.parse(swarm(['models', '--kind', 'review', '--json'], childEnv).stdout).picksBehind.slice(0, 13), 'The picks are');
 
-    // Depth update: the sync moves every derived field, ladders with them, and names the picks that no longer pass.
+    // Depth update: the sync moves every derived field and names the picks that no longer pass.
     const sync = run(GUIDE_CLI, ['--sync', '--doc', doc]);
     assert.equal(sync.status, 1, sync.stdout + sync.stderr);
-    assert.match(sync.stdout, /^check 3: .* under Q7, with no despite$/m);
-    assert.doesNotMatch(sync.stdout, /^check [^3]/m, 'only the picks the new best made unacceptable fail');
+    assert.match(sync.stdout, /^check 8: .* beats it on every axis of bughunt, with no despite$/m);
+    assert.doesNotMatch(sync.stdout, /^check [^8]/m, 'only the picks the new model beats fail');
     const picks = readJson(join(models, 'picks.json'));
     assert.deepEqual(picks.data, { batches: was.data.batches + 1, amendments: was.data.amendments });
     assert.equal(picks.asOf, '2026-12-01');
-    const ladder = picks.ladders.find((l) => l.board === 'bughunt');
-    assert.notDeepEqual(ladder.q, was.ladders.find((l) => l.board === 'bughunt' && l.model === ladder.model).q);
-    assert.deepEqual(picks.kinds.map((k) => [k.kind, k.variant, ...['quality', 'economical', 'fastest', 'weak'].map((c) => (k[c]?.cells ?? []).map((x) => `${x.model} ${x.effort}`))]),
-      was.kinds.map((k) => [k.kind, k.variant, ...['quality', 'economical', 'fastest', 'weak'].map((c) => (k[c]?.cells ?? []).map((x) => `${x.model} ${x.effort}`))]), 'the sync adds, drops and moves no pick');
+    const sol = picks.kinds.find((k) => k.kind === 'review').start.cells.find((c) => c.model === 'gpt-6.1-sol');
+    assert.deepEqual(sol.beatenBy, { model: 'gpt-7-nova', effort: 'max' });
+    const columns = (k) => [k.kind, ...['start', 'stepUp', 'cheaper', 'avoid'].map((c) => (k[c]?.cells ?? []).map((x) => `${x.model} ${x.effort}`))];
+    assert.deepEqual(picks.kinds.map(columns), was.kinds.map(columns), 'the sync adds, drops and moves no pick');
     // The review settles each one (here: kept, with the reason), and the guide then renders and passes.
     for (const k of picks.kinds) {
-      for (const col of ['quality', 'economical', 'fastest']) {
-        for (const c of k[col]?.cells ?? []) if (c.board && !c.aside && !c.despite && (c.q < picks.acceptable || c.dominated)) c.despite = 'gpt-7-nova set the board\'s best (bmd-1); kept until reviewed';
+      for (const col of ['start', 'stepUp', 'cheaper']) {
+        for (const c of k[col]?.cells ?? []) if (c.board && !c.aside && !c.despite && c.beatenBy) c.despite = 'gpt-7-nova set the board\'s best (bmd-1); kept until reviewed';
       }
     }
     writeFileSync(join(models, 'picks.json'), `${JSON.stringify(picks, null, 1)}\n`);
