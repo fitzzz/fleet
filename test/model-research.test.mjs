@@ -274,10 +274,10 @@ test('the workflow at depth data: gathers, checks by another vendor, merges, imp
   const importPrompt = run.calls.find((c) => c.opts.label === 'import').prompt;
   assert.match(importPrompt, /node src\/model-data\.mjs import --from \/work\/data\/rows\.jsonl --date 2026-12-22 --notes \/work\/data/);
   // At depth data the import is told to leave the picks and the guide alone, and only to report what would move.
-  assert.match(importPrompt, /Do not change models\/picks\.json, models\/guide\.md or docs\/AUTHORING\.md, and do not run `node src\/model-guide\.mjs --sync` or `--write`/);
+  assert.match(importPrompt, /Do not change models\/picks\.json, models\/guide\.md, docs\/authoring\/models\.md or docs\/AUTHORING\.md, and do not run `node src\/model-guide\.mjs --sync` or `--write`/);
   assert.match(importPrompt, /`node src\/model-guide\.mjs --drift`, which writes nothing/);
   assert.doesNotMatch(importPrompt, /3\. `node src\/model-guide\.mjs --sync`/);
-  assert.match(run.calls.find((c) => c.opts.label === 'review').prompt, /must leave models\/picks\.json, models\/guide\.md and docs\/AUTHORING\.md unchanged/);
+  assert.match(run.calls.find((c) => c.opts.label === 'review').prompt, /must leave models\/picks\.json, models\/guide\.md, docs\/authoring\/models\.md and docs\/AUTHORING\.md unchanged/);
   // A replacement is a field the checker confirms and the merge keeps only then; the merge sets every row's family.
   assert.match(gather, /add a new row with the field "replaces":"<prior id>"/);
   assert.match(run.calls.find((c) => c.opts.label === 'check:benchmarks').prompt, /For a row with "replaces", read the earlier row it names .*"sameMeasurement": true or false/);
@@ -319,7 +319,7 @@ test('the workflow at depth update with a pick the new rows made fail and no agr
   assert.match(apply, /and only those:\n\[\]\n/);
   assert.match(apply, /\n- Check 8 \(another cell of its runner beats the pick\) takes a written reason: keep the pick as it is and give its cell a "despite"/);
   assert.match(apply, /\n- Any other check takes none\. No written reason settles a step up that no longer gains \(check 6\) or a cheaper pick that is no longer cheaper or faster \(check 7\)\. Do not write around such a check: add no note, take no pick out and drop no vs for it\. Put the guide's update off instead/);
-  assert.match(apply, /`git checkout \$\(git merge-base main HEAD\) -- models\/picks\.json models\/guide\.md docs\/AUTHORING\.md`/);
+  assert.match(apply, /`git checkout \$\(git merge-base main HEAD\) -- models\/picks\.json models\/guide\.md docs\/authoring\/models\.md docs\/AUTHORING\.md`/);
   assert.match(apply, /`npm test` must pass when you are done/);
   assert.doesNotMatch(apply, /"because" its check takes/, 'no note is offered for a check that takes none');
   assert.deepEqual(run.value.picksChanged, []);

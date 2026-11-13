@@ -63,7 +63,8 @@ const PREVIEW = 200;
 // A workflow agent's turn is its whole life. Settings that send long commands to a job runner which
 // reports back later would end it early: seen with a real Codex agent, whose developer instructions
 // outranked the task's words. So the agent gets these instead, for this session only.
-// What a readOnly agent runs with, all of it measured against real agents (see AUTHORING.md):
+// What a readOnly agent runs with, all of it measured against real agents (see `swarm --skill readonly`, from
+// docs/authoring/readonly.md):
 // - Claude: only these built-in tools, and Claude Code's own sandbox around Bash. Bash cannot leave the
 //   sandbox, and with no working sandbox Claude refuses to start. The sandbox lets Bash write to the
 //   working directory and to Claude's temp folder unless told otherwise, and a deny beats an allow, so

@@ -15,13 +15,14 @@ import { ScriptError, checkScript, parseScript, renameMeta, scanDeterminism } fr
 import { attentionSender, buildEnd, deliver, endStatus, modelsLine } from '../src/notify.mjs';
 import { TranscriptWatch, codexThreadId, findClaudeTranscript, findCodexRollout, parseResetText, parseRetryText, processesUnder, toolWorked } from '../src/progress.mjs';
 import { runInSandbox } from '../src/sandbox.mjs';
+import { joinSegments, readSegments } from '../src/skill-pages.mjs';
 import { serializeState } from '../src/state.mjs';
 
 const config = { ...loadConfig('/nonexistent/config.json') };
 const META = "export const meta = { name: 'n', description: 'd' };\n";
 
 test('the complete scripts in the authoring guide parse and pass the scan', () => {
-  const guide = readFileSync(join(import.meta.dirname, '..', 'docs', 'AUTHORING.md'), 'utf8');
+  const guide = joinSegments(readSegments(join(import.meta.dirname, '..')));
   const scripts = [...guide.matchAll(/```js\n(export const meta[\s\S]*?)```/g)].map((m) => m[1]);
   assert.ok(scripts.length >= 2);
   for (const script of scripts) checkScript(script);

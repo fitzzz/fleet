@@ -1,15 +1,16 @@
 // The model guide, version 2 (D111, D112): its render and each check of validatePicks, on the frozen guide, picks, rows
 // and measures of the version 2 research (test/fixtures/model-guide/, copied from its seed/); and the guide as it is
-// now (models/guide.md, models/picks.json, docs/AUTHORING.md) against the committed data, which later runs change.
+// now (models/guide.md, models/picks.json, the skill's segments in docs/authoring/) against the committed data, which later runs change.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { parse } from 'acorn';
 import { CITE_CODES, END, MAX_BYTES, MAX_LINES, START, checkInputs, citations, citedIds, effortLine, num, picksOf, renderGuide, replaceSection, sectionOf, syncPicks, validatePicks } from '../src/model-guide.mjs';
 import { CATALOG_PATH, readCatalog } from '../src/models.mjs';
+import { joinSegments, readSegments } from '../src/skill-pages.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
 const FIX = join(import.meta.dirname, 'fixtures', 'model-guide');
@@ -21,7 +22,7 @@ const picks = () => JSON.parse(picksText);
 const expected = read(FIX, 'GUIDE.expected.md');
 const authoring = `# A document\n\n${expected}\n## Running\n`;
 // The guide as it is now.
-const live = { guideMd: read(ROOT, 'models', 'guide.md'), picks: () => JSON.parse(read(ROOT, 'models', 'picks.json')), authoring: read(ROOT, 'docs', 'AUTHORING.md') };
+const live = { guideMd: read(ROOT, 'models', 'guide.md'), picks: () => JSON.parse(read(ROOT, 'models', 'picks.json')), authoring: joinSegments(readSegments(ROOT)), models: read(ROOT, 'docs', 'authoring', 'models.md') };
 const rows = JSON.parse(read(FIX, 'cited-rows.json'));
 const measures = JSON.parse(read(FIX, 'measures.expected.json'));
 const catalog = readCatalog(CATALOG_PATH);
@@ -59,9 +60,10 @@ test('the effort line counts the table\'s picks, asides and the does-not-pay col
   assert.equal(effortLine(p), 'The table\'s 47 picks by effort: low 4, medium 28, high 8, xhigh 2, max 4, minimal 1.');
 });
 
-test('docs/AUTHORING.md holds exactly the section models/guide.md and models/picks.json render to', () => {
+test('docs/authoring/models.md holds exactly the section models/guide.md and models/picks.json render to', () => {
   const section = renderGuide(live.guideMd, live.picks());
   assert.ok(section.startsWith(`${START}\n## Choosing the model and effort for each step\n`));
+  assert.equal(sectionOf(live.models), section);
   assert.equal(sectionOf(live.authoring), section);
   // It sits after the browser rule and before Running, with a blank line on each side.
   assert.ok(live.authoring.includes(`open a browser on its own.\n\n${section}\n## Running\n`));
@@ -115,14 +117,14 @@ test('every row the guide and the picks cite is in the fixture, and nothing more
   assert.deepEqual([...ids].sort(), Object.keys(rows).sort());
 });
 
-test('the ids cited anywhere in docs/AUTHORING.md are rows of the committed data, ok and not superseded', async () => {
+test('the ids cited anywhere in the skill\'s text are rows of the committed data, ok and not superseded', async () => {
   const { cite, rowById: liveRow } = await checkInputs(live.picks(), live.guideMd);
   const ids = citedIds(live.authoring, cite);
   assert.ok(ids.length > 150);
   for (const id of ids) {
-    assert.equal(typeof id, 'string', `a range in AUTHORING.md does not read: ${JSON.stringify(id)}`);
+    assert.equal(typeof id, 'string', `a range in the skill\'s text does not read: ${JSON.stringify(id)}`);
     const row = liveRow(id);
-    assert.ok(row, `${id} is cited in AUTHORING.md and is not a row`);
+    assert.ok(row, `${id} is cited in the skill\'s text and is not a row`);
     assert.equal(row.check, 'ok', id);
     assert.ok(!row.superseded, id);
   }
@@ -370,7 +372,7 @@ test('the pattern examples use the defaults at medium, and xhigh or max only as 
 // D99: the Profiles section's example reviews at the guide's review start and implements and fixes on the opus profile.
 test('the implement-and-review example reviews at the guide\'s review start and fixes on the default, each step with its kind', () => {
   const example = /```js\n(export const meta = \{\n {2}name: 'implement-and-review'[\s\S]*?)```/.exec(live.authoring)?.[1];
-  assert.ok(example, 'the example is in docs/AUTHORING.md');
+  assert.ok(example, 'the example is in the skill\'s text');
   const calls = [...example.matchAll(/agent(?:Detail)?\([\s\S]*?\{([\s\S]*?)\}\s*\)/g)].map((m) => m[1]);
   const opts = (label) => calls.find((c) => c.includes(`label: '${label}'`));
   assert.match(opts('implement'), /kind: 'implement',[\s\S]*profile: 'opus'/);
@@ -407,7 +409,7 @@ test('--check passes on the repository and ends with the effort line; it fails w
   const bad = spawnSync(process.execPath, [join(ROOT, 'src', 'model-guide.mjs'), '--check', '--doc', join(dir, 'AUTHORING.md')], { encoding: 'utf8', env: { ...process.env, SWARM_MODELS_DIR: dir } });
   assert.equal(bad.status, 1);
   assert.match(bad.stdout, /check 5: review stepUp cell 1 \(gpt-6.1-terra max\) is at max, with no because/);
-  assert.match(bad.stdout, /check 11: the section in docs\/AUTHORING.md differs/);
+  assert.match(bad.stdout, /check 11: the section in docs\/authoring\/models\.md differs/);
   assert.match(bad.stdout, /check 10 skipped: .*measures.json is missing/);
   assert.ok(bad.stdout.endsWith(`${EFFORT_LINE}\n`));
   // --sync and --drift need the measures.
@@ -435,10 +437,39 @@ test('the guide checks against the committed batches and measures, and --sync on
   const { cite, rowById: liveRow, measures: liveMeasures, now } = await checkInputs(p, live.guideMd);
   assert.ok(liveMeasures, 'models/measures.json exists beside the batches');
   assert.ok(p.data.batches <= now.batches && p.data.amendments <= now.amendments, 'the picks cannot be of more data than there is');
-  assert.deepEqual(validatePicks(p, live.guideMd, { catalog, cite, rowById: liveRow, measures: liveMeasures, authoring: live.authoring }), []);
+  assert.deepEqual(validatePicks(p, live.guideMd, { catalog, cite, rowById: liveRow, measures: liveMeasures, authoring: live.models }), []);
   if (p.data.batches === now.batches && p.data.amendments === now.amendments) {
     const synced = live.picks();
     assert.deepEqual(syncPicks(synced, liveMeasures, { catalog, data: now }), []);
     assert.deepEqual(synced, live.picks());
+  }
+});
+
+// D118 merge 3: with no --doc the section is in the skill's models segment, and docs/AUTHORING.md is regenerated with it.
+test('--write with no --doc rewrites docs/authoring/models.md and regenerates docs/AUTHORING.md from the segments', () => {
+  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'mg-'));
+  try {
+    cpSync(join(ROOT, 'src'), join(dir, 'src'), { recursive: true });
+    cpSync(join(ROOT, 'docs', 'authoring'), join(dir, 'docs', 'authoring'), { recursive: true });
+    cpSync(join(ROOT, 'docs', 'AUTHORING.md'), join(dir, 'docs', 'AUTHORING.md'));
+    symlinkSync(join(ROOT, 'node_modules'), join(dir, 'node_modules'));
+    const models = join(dir, 'docs', 'authoring', 'models.md');
+    writeFileSync(models, replaceSection(live.models, `${START}\nstale\n${END}\n`));
+    const env = { ...process.env, SWARM_MODELS_DIR: join(ROOT, 'models') };
+    const stale = spawnSync(process.execPath, [join(dir, 'src', 'model-guide.mjs'), '--check'], { encoding: 'utf8', env });
+    assert.equal(stale.status, 1);
+    assert.match(stale.stdout, /check 11: the section in docs\/authoring\/models\.md differs from the render; run node src\/model-guide\.mjs --write/);
+    const run = spawnSync(process.execPath, [join(dir, 'src', 'model-guide.mjs'), '--write'], { encoding: 'utf8', env });
+    assert.equal(run.status, 0, run.stdout + run.stderr);
+    assert.match(run.stdout, /docs\/authoring\/models\.md: the section is rewritten\n.*docs\/AUTHORING\.md: already current\n/);
+    assert.equal(read(models), live.models);
+    assert.equal(read(dir, 'docs', 'AUTHORING.md'), read(ROOT, 'docs', 'AUTHORING.md'));
+    // The handbook is regenerated even when only it is stale.
+    writeFileSync(join(dir, 'docs', 'AUTHORING.md'), 'old\n');
+    const again = spawnSync(process.execPath, [join(dir, 'src', 'model-guide.mjs'), '--write'], { encoding: 'utf8', env });
+    assert.match(again.stdout, /models\.md: the section is already current\n.*docs\/AUTHORING\.md: regenerated\n/);
+    assert.equal(read(dir, 'docs', 'AUTHORING.md'), read(ROOT, 'docs', 'AUTHORING.md'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

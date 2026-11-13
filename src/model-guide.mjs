@@ -1,19 +1,24 @@
-// The model guide (D100, version 2: D111, D112): the section "Choosing the model and effort for each step" in
-// docs/AUTHORING.md, rendered from models/guide.md (the prose) and models/picks.json (the curve, the facts the prose
-// quotes and the table of picks), and the checks that keep it honest: every cited row exists, is `ok` and not
-// superseded; every kind starts at medium or lower; a pick at xhigh or max says why; a step up gains and a cheaper pick
-// is cheaper or faster; every value equals the one measured from the rows (models/measures.json); the section is small.
+// The model guide (D100, version 2: D111, D112): the section "Choosing the model and effort for each step", between
+// the model-guide markers in docs/authoring/models.md (the skill's `models` segment, D118), rendered from
+// models/guide.md (the prose) and models/picks.json (the curve, the facts the prose quotes and the table of picks), and
+// the checks that keep it honest: every cited row exists, is `ok` and not superseded; every kind starts at medium or
+// lower; a pick at xhigh or max says why; a step up gains and a cheaper pick is cheaper or faster; every value equals
+// the one measured from the rows (models/measures.json); the section is small.
 //   node src/model-guide.mjs --write   replaces the section between the markers, then checks
 //   node src/model-guide.mjs --check   prints the problems and exits 1 when there are any
 //   node src/model-guide.mjs --sync    copies the values, rows and deltas the data measures now into picks.json, then --write
 //   node src/model-guide.mjs --drift   prints what --sync would move and the checks that would then fail; writes nothing
-// Each ends with the line counting the table's picks by effort, so a re-run that drifts upward shows in its output.
+// --write and --sync then regenerate docs/AUTHORING.md from docs/authoring/*.md (as node src/skill-pages.mjs --write
+// does), so the generated handbook moves with the section. `--doc <path>` names another file that holds the markers;
+// then only that file is written and checked. Each ends with the line counting the table's picks by effort, so a re-run
+// that drifts upward shows in its output.
 // picks.json records how much data its values were taken from (`data`: the batches and amendments there were). While
 // the data is ahead of that (rows imported with no pick reviewed yet), the checks run against the data as it was then.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CATALOG_PATH, readCatalog } from './models.mjs';
+import { CORPUS, HANDBOOK, writeHandbook } from './skill-pages.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -339,13 +344,13 @@ export function syncPicks(picks, measures, { data = null, catalog = null } = {})
 }
 
 // --- The checks (PLAN v2 section 4). Returns a list of problems, each starting "check <n>:". `catalog`, `measures` and
-// `authoring` (the text of docs/AUTHORING.md) are optional: a check whose input is missing is not run.
+// `authoring` (the text of docs/authoring/models.md, or of the file --doc names) are optional: a check whose input is missing is not run.
 //  1 cited rows are usable; 2 models and efforts are in the catalog; 3 each cell is shown, each pick named, each board
 //  cell cites a row; 4 a pick without a board is a proxy; 5 xhigh and max need because, a start above medium needs
 //  because, each kind starts at medium or lower; 6 a step up gains; 7 a cheaper pick is cheaper or faster; 8 a pick
 //  beaten by its own runner says despite; 9 a cell that does not pay is no pick; 10 the filled fields are the measured
-//  ones, and a delta has the vs it is measured against; 11 the section renders, is small, and is what docs/AUTHORING.md
-//  holds.
+//  ones, and a delta has the vs it is measured against; 11 the section renders, is small, and is what
+//  docs/authoring/models.md holds.
 export function validatePicks(picks, guideMd, { catalog = null, cite = CITE_CODES, rowById = () => null, measures = null, authoring = null } = {}) {
   const problems = [];
   const say = (n, text) => problems.push(`check ${n}: ${text}`);
@@ -465,7 +470,7 @@ export function validatePicks(picks, guideMd, { catalog = null, cite = CITE_CODE
     }
   }
 
-  // 11. The section renders with no placeholder left, is small, and is what docs/AUTHORING.md holds.
+  // 11. The section renders with no placeholder left, is small, and is what docs/authoring/models.md holds.
   let section = null;
   try {
     section = renderGuide(guideMd, picks);
@@ -480,8 +485,8 @@ export function validatePicks(picks, guideMd, { catalog = null, cite = CITE_CODE
     if (lines > MAX_LINES) say(11, `the section is ${lines} lines, over ${MAX_LINES}`);
     if (authoring !== null) {
       const held = sectionOf(authoring);
-      if (held === null) say(11, 'docs/AUTHORING.md has no model-guide markers');
-      else if (held !== section) say(11, 'the section in docs/AUTHORING.md differs from the render; run node src/model-guide.mjs --write');
+      if (held === null) say(11, 'docs/authoring/models.md has no model-guide markers');
+      else if (held !== section) say(11, 'the section in docs/authoring/models.md differs from the render; run node src/model-guide.mjs --write');
     }
   }
   return problems;
@@ -523,11 +528,11 @@ export async function main(argv = process.argv.slice(2), { out = (s) => process.
   const mode = argv.find((a) => ['--write', '--check', '--sync', '--drift'].includes(a));
   const docAt = argv.indexOf('--doc');
   if (!mode || (docAt >= 0 && !argv[docAt + 1])) {
-    err('usage: node src/model-guide.mjs --write|--check|--sync|--drift [--doc <path to AUTHORING.md>]\n');
+    err('usage: node src/model-guide.mjs --write|--check|--sync|--drift [--doc <file holding the model-guide markers>]\n');
     return 2;
   }
   const dir = process.env.SWARM_MODELS_DIR || join(ROOT, 'models');
-  const doc = docAt >= 0 ? resolve(argv[docAt + 1]) : join(ROOT, 'docs', 'AUTHORING.md');
+  const doc = docAt >= 0 ? resolve(argv[docAt + 1]) : join(CORPUS(ROOT), 'models.md');
   const guideMd = readFileSync(join(dir, 'guide.md'), 'utf8');
   let picks = readJson(join(dir, 'picks.json'));
   const say = (line) => out(`${line}\n`);
@@ -559,6 +564,8 @@ export async function main(argv = process.argv.slice(2), { out = (s) => process.
     const next = replaceSection(authoring, renderGuide(guideMd, picks));
     if (next !== authoring) writeFileSync(doc, next);
     say(next === authoring ? `${doc}: the section is already current` : `${doc}: the section is rewritten`);
+    // The generated handbook moves with its models segment; a --doc file elsewhere is written alone.
+    if (docAt < 0) say(`${HANDBOOK(ROOT)}: ${writeHandbook(ROOT) ? 'regenerated' : 'already current'}`);
     authoring = next;
   }
 

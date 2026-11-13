@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { END, MAX_BYTES, START, renderGuide, sectionOf } from '../src/model-guide.mjs';
+import { joinSegments, readSegments } from '../src/skill-pages.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
 const SWARM = join(ROOT, 'bin', 'swarm');
@@ -27,7 +28,9 @@ function swarm(args, env = {}) {
   return spawnSync(SWARM, args, { env: childEnv, encoding: 'utf8', cwd: ROOT });
 }
 
-const handbook = read('docs', 'AUTHORING.md');
+// The handbook as bare --skill prints it: the segments joined (D118, merge 3), which is docs/AUTHORING.md without its
+// generated first line. The fixture still names it docs/AUTHORING.md.
+const handbook = joinSegments(readSegments(ROOT));
 const skillFile = read('skill', 'SKILL.md');
 const generated = sectionOf(handbook);
 

@@ -1,0 +1,29 @@
+{
+  "source": "docs/AUTHORING.md at 86400c2, before merge 3 of D118: every Markdown heading outside code blocks",
+  "headings": [
+    "# Writing and running swarm workflows",
+    "## When to start one",
+    "## Which model your agents get",
+    "## Choosing the model and effort for each step",
+    "## Running",
+    "## Script shape",
+    "## API",
+    "## What `agent()` can give you",
+    "## Recovery",
+    "## Accounts",
+    "## Helpers",
+    "## Resume",
+    "## Patterns",
+    "### 1. Classify and act",
+    "### 2. Fanout and synthesize",
+    "### 3. Adversarial verification",
+    "### 4. Generate and filter",
+    "### 5. Tournament",
+    "### 6. Loop until done",
+    "### Shorter shapes",
+    "## Profiles: mixing vendors",
+    "### agy (Google's Antigravity CLI)",
+    "### muse (Meta's Muse Code)",
+    "## Saved workflows"
+  ]
+}

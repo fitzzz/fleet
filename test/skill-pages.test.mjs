@@ -1,18 +1,21 @@
-// swarm --skill's pages (D118): every topic, models <kind> and all print a whole page under its cap, from
-// docs/AUTHORING.md alone; a wrong word prints a short error and the names; no route needs herdr-core.
+// swarm --skill's pages (D118): every topic, models <kind> and all print a whole page under its cap, from the segment
+// files in docs/authoring/ alone; a wrong word prints a short error and the names; no route needs herdr-core.
+// docs/AUTHORING.md is generated from those files (merge 3), and is checked here against them.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { KINDS } from '../src/model-data.mjs';
 import { END, KIND_PAGE_BYTES, START, kindPage } from '../src/model-guide.mjs';
-import { PAGES, PageError, SEGMENTS, TOPICS, readSource, renderAll, renderPage, segmentsOf, undefinedSchemas } from '../src/skill-pages.mjs';
+import { GENERATED_LINE, PAGES, PageError, SEGMENTS, TOPICS, corpusProblems, handbookOf, joinSegments, readSegments, renderAll, renderPage, undefinedSchemas } from '../src/skill-pages.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
 const SWARM = join(ROOT, 'bin', 'swarm');
-const DOC = readFileSync(join(ROOT, 'docs', 'AUTHORING.md'), 'utf8');
+// Every segment's text, and their join: what bare --skill prints.
+const SEGS = readSegments(ROOT);
+const DOC = joinSegments(SEGS);
 const scratch = () => mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'sk'));
 
 // Data in date: no line before the page unless a test asks for one.
@@ -30,12 +33,12 @@ const swarm = (args, env = {}, { bin = SWARM, cwd } = {}) => {
   return spawnSync(bin, args, { env: childEnv, encoding: 'utf8', cwd });
 };
 
-test('the handbook is cut into segments in file order, each line in exactly one, and every segment is on a page', () => {
-  const segs = segmentsOf(DOC);
-  assert.deepEqual(Object.keys(segs), SEGMENTS.map(([name]) => name));
+test('the segments are read in their order, and every segment is on a page', () => {
+  const segs = SEGS;
+  assert.deepEqual(Object.keys(segs), SEGMENTS);
   assert.equal(Object.values(segs).join(''), DOC);
   const used = new Set(PAGES.flatMap((p) => p.segments));
-  assert.deepEqual(SEGMENTS.map(([name]) => name).filter((s) => !used.has(s)), []);
+  assert.deepEqual(SEGMENTS.filter((s) => !used.has(s)), []);
   for (const p of PAGES) for (const s of p.segments) assert.ok(s in segs, `${p.name}: ${s}`);
   assert.deepEqual(TOPICS, PAGES.filter((p) => p.role !== 'core').map((p) => p.name));
   assert.equal(new Set(PAGES.map((p) => p.name)).size, PAGES.length);
@@ -43,19 +46,19 @@ test('the handbook is cut into segments in file order, each line in exactly one,
 });
 
 test('the model guide\'s two markers are both on the models page, and neither in the core', () => {
-  const segs = segmentsOf(DOC);
+  const segs = SEGS;
   assert.ok(segs.models.startsWith(START), 'the models page starts at the generated part\'s start marker');
   assert.ok(segs.models.includes(END));
   const core = PAGES.find((p) => p.role === 'core').segments.map((x) => segs[x]).join('');
   assert.ok(!core.includes('<!-- model-guide:'), 'no marker in the core');
-  const page = renderPage(DOC, 'models');
+  const page = renderPage(SEGS, 'models');
   assert.equal(page.includes(START), page.includes(END), 'both markers or neither');
   assert.ok(page.includes(START));
 });
 
 test('a page ends with where the things it refers to are, when they are on another page', () => {
   assert.deepEqual(undefinedSchemas('const A = {};\nagent(x, { schema: A }); agent(y, { schema: B, x }); agent(z, { schema: B })'), ['B']);
-  const footer = (name) => /\*\*Not on this page:\*\* (.*)\n/.exec(renderPage(DOC, name))?.[1] ?? '';
+  const footer = (name) => /\*\*Not on this page:\*\* (.*)\n/.exec(renderPage(SEGS, name))?.[1] ?? '';
   assert.match(footer('agy'), /`swarm --skill permissions`.*closes the example in `swarm --skill mixed-vendor`/);
   assert.match(footer('muse'), /closes the example in `swarm --skill mixed-vendor`/);
   assert.match(footer('models'), /at the top of `swarm --skill`/);
@@ -67,24 +70,90 @@ test('a page ends with where the things it refers to are, when they are on anoth
   assert.match(footer('permissions'), /`swarm --skill recovery`/);
   // Every schema an example names is defined on its page or named in the footer.
   for (const p of PAGES.filter((x) => x.role === 'pattern' || x.name === 'patterns')) {
-    const text = renderPage(DOC, p.name);
+    const text = renderPage(SEGS, p.name);
     for (const name of undefinedSchemas(text)) assert.ok(footer(p.name).includes(`\`${name}\``), `${p.name}: ${name}`);
   }
   assert.match(footer('fanout-and-synthesize'), /`FINDINGS`, `SUMMARY` are JSON schemas the step needs, which you write/);
-  assert.ok(!renderAll(DOC).includes('**Not on this page:**'), 'all holds every page, so it needs no pointers');
+  assert.ok(!renderAll(SEGS).includes('**Not on this page:**'), 'all holds every page, so it needs no pointers');
 });
 
-test('a missing source or a missing line start is an error naming it, never a page with a part left out', () => {
-  assert.throws(() => segmentsOf(DOC.replace('\n**Folders Codex has never seen.**', '\nFolders Codex has never seen.')), (e) => e instanceof PageError && /no line starting "\*\*Folders Codex has never seen\.\*\*" \(segment codex-folders\)/.test(e.message));
-  assert.throws(() => segmentsOf(`${DOC}\n## Recovery\n`), (e) => e instanceof PageError && /2 lines starting "## Recovery"/.test(e.message));
-  assert.throws(() => renderPage(DOC.replace('\n## Helpers', '\n## Helper agents'), 'resume'), PageError, 'any missing start fails every page');
-  assert.throws(() => renderPage(DOC, 'nope'), PageError);
+test('a missing or empty segment file is an error naming it, never a page with a part left out', () => {
+  assert.throws(() => renderPage(SEGS, 'nope'), PageError);
   const dir = scratch();
   try {
-    assert.throws(() => readSource(dir), (e) => e instanceof PageError && e.message.includes(join(dir, 'docs', 'AUTHORING.md')));
+    assert.throws(() => readSegments(dir), (e) => e instanceof PageError && e.message.includes(join(dir, 'docs', 'authoring', 'intro.md')) && /ENOENT/.test(e.message));
+    cpSync(join(ROOT, 'docs', 'authoring'), join(dir, 'docs', 'authoring'), { recursive: true });
+    assert.equal(joinSegments(readSegments(dir)), DOC);
+    writeFileSync(join(dir, 'docs', 'authoring', 'helpers.md'), '\n');
+    assert.throws(() => readSegments(dir), (e) => e instanceof PageError && /helpers\.md is empty \(segment helpers\)/.test(e.message));
+    rmSync(join(dir, 'docs', 'authoring', 'helpers.md'));
+    assert.throws(() => readSegments(dir), (e) => e instanceof PageError && /cannot read .*helpers\.md: ENOENT/.test(e.message), 'any missing segment fails every page');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('docs/AUTHORING.md is generated: its comment line, then the segments joined, byte for byte; --check fails when it differs', () => {
+  const handbook = readFileSync(join(ROOT, 'docs', 'AUTHORING.md'), 'utf8');
+  const [first, ...rest] = handbook.split('\n');
+  assert.equal(first, GENERATED_LINE);
+  assert.match(first, /^<!-- .*generated from docs\/authoring\/\*\.md by `node src\/skill-pages\.mjs --write`.*edit those/i);
+  assert.equal(rest.join('\n'), DOC, 'AUTHORING.md minus its first line is the join');
+  assert.equal(handbook, handbookOf(SEGS));
+  assert.deepEqual(corpusProblems(ROOT), []);
+  const check = spawnSync(process.execPath, [join(ROOT, 'src', 'skill-pages.mjs'), '--check'], { encoding: 'utf8' });
+  assert.equal(check.status, 0, check.stdout + check.stderr);
+  assert.match(check.stdout, /^ok: docs\/AUTHORING\.md is docs\/authoring\/\*\.md joined/);
+
+  // A copy of the repository's text: an edit to a segment, an extra file and a missing AUTHORING.md each fail, and --write mends the first and last.
+  const dir = scratch();
+  try {
+    mkdirSync(join(dir, 'src'));
+    for (const f of ['skill-pages.mjs']) copyFileSync(join(ROOT, 'src', f), join(dir, 'src', f));
+    cpSync(join(ROOT, 'docs', 'authoring'), join(dir, 'docs', 'authoring'), { recursive: true });
+    copyFileSync(join(ROOT, 'docs', 'AUTHORING.md'), join(dir, 'docs', 'AUTHORING.md'));
+    const cli = (mode) => spawnSync(process.execPath, [join(dir, 'src', 'skill-pages.mjs'), mode], { encoding: 'utf8' });
+    assert.equal(cli('--check').status, 0);
+    writeFileSync(join(dir, 'docs', 'authoring', 'saved.md'), `${SEGS.saved}One more line.\n`);
+    const stale = cli('--check');
+    assert.equal(stale.status, 1);
+    assert.match(stale.stdout, /docs\/AUTHORING\.md differs from docs\/authoring\/\*\.md joined; run node src\/skill-pages\.mjs --write/);
+    assert.equal(cli('--write').status, 0);
+    assert.ok(readFileSync(join(dir, 'docs', 'AUTHORING.md'), 'utf8').endsWith(`${SEGS.saved}One more line.\n`));
+    assert.equal(cli('--check').status, 0);
+    writeFileSync(join(dir, 'docs', 'authoring', 'stray.md'), 'text\n');
+    assert.match(cli('--check').stdout, /docs\/authoring\/stray\.md is not a segment in SEGMENTS/);
+    rmSync(join(dir, 'docs', 'authoring', 'stray.md'));
+    rmSync(join(dir, 'docs', 'AUTHORING.md'));
+    assert.match(cli('--check').stdout, /docs\/AUTHORING\.md is missing/);
+    assert.equal(cli('--write').status, 0);
+    assert.equal(cli('--check').status, 0);
+    assert.equal(cli('--nope').status, 2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('every file in docs/authoring/ is a segment listed once, and every segment\'s file is there and not empty', () => {
+  assert.equal(new Set(SEGMENTS).size, SEGMENTS.length, 'no segment listed twice');
+  const files = readdirSync(join(ROOT, 'docs', 'authoring')).sort();
+  assert.deepEqual(files, SEGMENTS.map((n) => `${n}.md`).sort());
+  for (const name of SEGMENTS) assert.ok(SEGS[name].trim().length > 0, `${name}.md is not empty`);
+});
+
+test('every heading the handbook had before merge 3 is still in docs/AUTHORING.md, in the same order, so its anchors hold', () => {
+  const { headings } = JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures', 'authoring-headings.json'), 'utf8'));
+  const now = [];
+  let code = false;
+  for (const line of readFileSync(join(ROOT, 'docs', 'AUTHORING.md'), 'utf8').split('\n')) {
+    if (line.startsWith('```')) code = !code;
+    else if (!code && /^#{1,6} /.test(line)) now.push(line);
+  }
+  assert.deepEqual(now, headings);
+});
+
+test('no segment names agent-accounts: what a lead reads describes only the proxy\'s pool (D93)', () => {
+  for (const [name, text] of Object.entries(SEGS)) assert.ok(!/agent-accounts/i.test(text), `${name}.md names agent-accounts`);
 });
 
 test('every topic prints its whole page under its cap, titled, with no warnings, and the core is not a topic yet', () => {
@@ -94,10 +163,10 @@ test('every topic prints its whole page under its cap, titled, with no warnings,
       const out = swarm(['--skill', p.name], { SWARM_MODELS_DIR: models });
       assert.equal(out.status, 0, `${p.name}: ${out.stderr}`);
       assert.equal(out.stderr, '');
-      assert.equal(out.stdout, renderPage(DOC, p.name, KINDS), p.name);
+      assert.equal(out.stdout, renderPage(SEGS, p.name, KINDS), p.name);
       assert.ok(out.stdout.startsWith(`# ${p.name}: `), p.name);
       assert.ok(Buffer.byteLength(out.stdout) <= p.cap, `${p.name} is ${Buffer.byteLength(out.stdout)} bytes, cap ${p.cap}`);
-      for (const s of p.segments) assert.ok(out.stdout.includes(segmentsOf(DOC)[s].replace(/\n+$/, '')), `${p.name} has all of ${s}`);
+      for (const s of p.segments) assert.ok(out.stdout.includes(SEGS[s].replace(/\n+$/, '')), `${p.name} has all of ${s}`);
     }
     assert.match(swarm(['--skill', 'models'], { SWARM_MODELS_DIR: models }).stdout, /`swarm --skill models <kind>`, for `plan`, `implement`/);
     const patterns = swarm(['--skill', 'patterns']).stdout;
@@ -201,7 +270,7 @@ test('models <kind>: a page over 3,000 bytes points to the whole row with its ro
   }
 });
 
-test('through the command, a missing or cut handbook exits 1 with the reason and prints nothing', () => {
+test('through the command, a missing or empty segment exits 1 with the reason and prints nothing, bare --skill too', () => {
   const dir = scratch();
   try {
     for (const part of ['bin', 'src', 'package.json']) cpSync(join(ROOT, part), join(dir, part), { recursive: true });
@@ -209,20 +278,23 @@ test('through the command, a missing or cut handbook exits 1 with the reason and
     const bin = join(dir, 'bin', 'swarm');
     const models = quietModels();
     const env = { SWARM_MODELS_DIR: models };
-    for (const args of [['api'], ['all'], ['models']]) {
+    for (const args of [[], ['api'], ['all'], ['models']]) {
       const out = swarm(['--skill', ...args], env, { bin });
       assert.equal(out.status, 1, args.join(' '));
       assert.equal(out.stdout, '');
-      assert.match(out.stderr, new RegExp(`swarm --skill ${args.join(' ')}: its text is missing, so nothing was printed: cannot read .*docs/AUTHORING\\.md: ENOENT`));
+      assert.match(out.stderr, new RegExp(`swarm --skill${args.length ? ` ${args.join(' ')}` : ''}: its text is missing, so nothing was printed: cannot read .*docs/authoring/intro\\.md: ENOENT`));
     }
-    mkdirSync(join(dir, 'docs'));
-    writeFileSync(join(dir, 'docs', 'AUTHORING.md'), DOC.replace('\n## Helpers', '\n## Helper agents'));
-    for (const args of [['resume'], ['all']]) {
+    cpSync(join(ROOT, 'docs', 'authoring'), join(dir, 'docs', 'authoring'), { recursive: true });
+    writeFileSync(join(dir, 'docs', 'authoring', 'helpers.md'), '');
+    for (const args of [[], ['resume'], ['all']]) {
       const out = swarm(['--skill', ...args], env, { bin });
       assert.equal(out.status, 1, args.join(' '));
       assert.equal(out.stdout, '');
-      assert.match(out.stderr, /its text is missing, so nothing was printed: docs\/AUTHORING\.md has no line starting "## Helpers" \(segment helpers\)/);
+      assert.match(out.stderr, /its text is missing, so nothing was printed: .*docs\/authoring\/helpers\.md is empty \(segment helpers\)/);
     }
+    // No AUTHORING.md in this copy: every route reads the segments, never the generated file.
+    writeFileSync(join(dir, 'docs', 'authoring', 'helpers.md'), SEGS.helpers);
+    assert.equal(swarm(['--skill'], env, { bin }).stdout, DOC);
     assert.equal(swarm(['--skill', 'models', 'review'], env, { bin }).status, 0, 'models <kind> reads picks.json, not the handbook');
     rmSync(models, { recursive: true, force: true });
   } finally {
@@ -264,12 +336,12 @@ test('all prints the core, then each page in order, every segment once and none 
   try {
     const out = swarm(['--skill', 'all'], { SWARM_MODELS_DIR: models });
     assert.equal(out.status, 0, out.stderr);
-    assert.equal(out.stdout, renderAll(DOC, KINDS));
+    assert.equal(out.stdout, renderAll(SEGS, KINDS));
     assert.ok(out.stdout.startsWith('# Writing and running swarm workflows\n'));
     const at = PAGES.filter((p) => p.title).map((p) => out.stdout.indexOf(`\n# ${p.name}: ${p.title}\n`));
     assert.ok(at.every((i) => i > 0), 'every page has its title');
     assert.deepEqual(at, [...at].sort((a, b) => a - b), 'in PAGES order');
-    for (const [name, text] of Object.entries(segmentsOf(DOC))) {
+    for (const [name, text] of Object.entries(SEGS)) {
       const body = text.replace(/\n+$/, '');
       const first = out.stdout.indexOf(body);
       assert.ok(first >= 0, `${name} is in all`);
@@ -281,10 +353,12 @@ test('all prints the core, then each page in order, every segment once and none 
   }
 });
 
-test('bare --skill prints the handbook unchanged', () => {
+test('bare --skill prints the handbook unchanged: the segments joined, without AUTHORING.md\'s generated line', () => {
   const models = quietModels();
   try {
-    assert.equal(swarm(['--skill'], { SWARM_MODELS_DIR: models }).stdout, DOC);
+    const out = swarm(['--skill'], { SWARM_MODELS_DIR: models }).stdout;
+    assert.equal(out, DOC);
+    assert.ok(!out.includes(GENERATED_LINE));
   } finally {
     rmSync(models, { recursive: true, force: true });
   }

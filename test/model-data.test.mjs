@@ -568,8 +568,8 @@ test('a new model sets a board\'s best on the committed data: depth data leaves 
   try {
     const models = join(dir, 'models');
     cpSync(MODELS, models, { recursive: true });
-    const doc = join(dir, 'AUTHORING.md');
-    copyFileSync(join(ROOT, 'docs', 'AUTHORING.md'), doc);
+    const doc = join(dir, 'models.md');
+    copyFileSync(join(ROOT, 'docs', 'authoring', 'models.md'), doc);
     const env = { ...process.env, SWARM_MODELS_DIR: models, SWARM_MODEL_CATALOG: novaCatalog(dir) };
     const kept = ['picks.json', 'guide.md'].map((f) => join(models, f)).concat(doc);
     const bytes = () => kept.map((f) => readFileSync(f, 'utf8'));
@@ -649,8 +649,8 @@ test('rows that end a step up\'s gain and a cheaper pick\'s saving: no written r
   try {
     const models = join(dir, 'models');
     cpSync(MODELS, models, { recursive: true });
-    const doc = join(dir, 'AUTHORING.md');
-    copyFileSync(join(ROOT, 'docs', 'AUTHORING.md'), doc);
+    const doc = join(dir, 'models.md');
+    copyFileSync(join(ROOT, 'docs', 'authoring', 'models.md'), doc);
     const env = { ...process.env, SWARM_MODELS_DIR: models };
     const kept = ['picks.json', 'guide.md'].map((f) => join(models, f)).concat(doc);
     const before = kept.map((f) => readFileSync(f, 'utf8'));

@@ -15,6 +15,10 @@ So a half-written file there breaks every live run at once. On 2026-11-11 an in-
 - Never leave it in a state where `node --check src/*.mjs` fails.
 - A mod change reaches herdr-app only through `./ui/companion/install.sh --key`, run from the main checkout after the merge, here and on Office.
 
+## The skill's text is docs/authoring/ (D118)
+
+`docs/AUTHORING.md` is generated. To change what `swarm --skill` prints, edit `docs/authoring/<segment>.md` (the order is `SEGMENTS` in `src/skill-pages.mjs`), then run `node src/skill-pages.mjs --write`. The model guide's section in `docs/authoring/models.md` is written by `node src/model-guide.mjs --write`. `npm test` fails while AUTHORING.md differs from the segments.
+
 ## Runner feature parity (Fitz, 2026-11-12)
 
 The goal is always as much feature parity between the four runners as each vendor allows. An agent that changes a capability set (a runner kind, efforts, accounts, recovery, helpers, read-only, lead support or the skill) updates this table in the same commit. A gap is closed where the vendor allows it; a gap that cannot be closed says why, with its DESIGN note.

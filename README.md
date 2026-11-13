@@ -142,7 +142,8 @@ for the pool's reset (D66).
 [docs/RECOVERY.md](docs/RECOVERY.md) has the rules.
 
 Run `swarm --help` for every command, `swarm <command> --help` for one command's options, and [docs/AUTHORING.md](docs/AUTHORING.md) for the script API,
-outcomes and patterns. `workflows/review-changes.js` is a complete built-in example:
+outcomes and patterns. That file is generated: edit its segments in `docs/authoring/<segment>.md`, then run
+`node src/skill-pages.mjs --write`. `workflows/review-changes.js` is a complete built-in example:
 `swarm run review-changes`.
 
 Run state lives in `$XDG_STATE_HOME/swarm/runs/<runId>/`; `state.json` there is a compact snapshot for

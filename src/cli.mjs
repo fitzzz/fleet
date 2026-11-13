@@ -15,7 +15,7 @@ import { ENGINE_LOST, endStatus, notTypable, sendToLead, sweep } from './notify.
 import { BUILTIN_STEP_DOWN, DEFAULT_EFFORT, FALLBACK_MODELS, codexLeadTerminal, detectLead, leadDefault, terminalVendor } from './lead.mjs';
 import { listSaved, readsAsPath, saveWorkflow } from './registry.mjs';
 import { KIND_PAGE_BYTES, kindPage } from './model-guide.mjs';
-import { PageError, TOPICS, readSource, renderAll, renderPage } from './skill-pages.mjs';
+import { PageError, TOPICS, joinSegments, readSegments, renderAll, renderPage } from './skill-pages.mjs';
 import { lockOwner, readJson, releaseDeadLock, releaseLock, runsRoot, takeLock, writeJsonAtomic } from './state.mjs';
 
 const VERSION = readJson(join(PKG_ROOT, 'package.json')).version;
@@ -1504,7 +1504,7 @@ function dataAlert(now = today(), budget = Infinity) {
   }
 }
 
-// swarm --skill (D118). Bare: the whole handbook, as it always was. <topic>: one page of it; models <kind>: that kind's
+// swarm --skill (D118). Bare: the whole handbook, as it always was, joined from docs/authoring/*.md. <topic>: one page of it; models <kind>: that kind's
 // picks; all: every page once. Each reads files only: no herdr-core, no lead detection. Every page printed starts with
 // the muse lead's warning when it applies (D82), then the model-data lines on the handbook, on all and on the model
 // pages; on a page those lines before it are held to ENVELOPE_BYTES. A failure prints a short error, never a page.
@@ -1512,18 +1512,22 @@ const ENVELOPE_BYTES = 1200;
 const SKILL_USAGE = `usage: swarm --skill [<topic> | models <kind> | all]\nTopics: ${TOPICS.join(', ')}\nKinds: ${KINDS.join(', ')}`;
 function cmdSkill(rest) {
   const muse = museAlert(process.cwd());
-  if (!rest.length) return process.stdout.write(muse + dataAlert() + readFileSync(join(PKG_ROOT, 'docs', 'AUTHORING.md'), 'utf8'));
-  const [topic, ...more] = rest;
-  if (topic === '--help' || topic === '-h') return process.stdout.write(`${SKILL_USAGE}\n`);
-  const room = (...before) => ENVELOPE_BYTES - Buffer.byteLength(before.join(''));
   const page = (text) => {
     try {
       return text();
     } catch (e) {
-      if (e instanceof PageError) fail(`swarm --skill ${rest.join(' ')}: its text is missing, so nothing was printed: ${e.message}`);
+      if (e instanceof PageError) fail(`swarm --skill${rest.length ? ` ${rest.join(' ')}` : ''}: its text is missing, so nothing was printed: ${e.message}`);
       throw e;
     }
   };
+  // The segment files joined, which is docs/AUTHORING.md without its generated line.
+  if (!rest.length) {
+    const text = page(() => joinSegments(readSegments(PKG_ROOT)));
+    return process.stdout.write(muse + dataAlert() + text);
+  }
+  const [topic, ...more] = rest;
+  if (topic === '--help' || topic === '-h') return process.stdout.write(`${SKILL_USAGE}\n`);
+  const room = (...before) => ENVELOPE_BYTES - Buffer.byteLength(before.join(''));
   if (topic === 'models' && more.length) {
     if (more.length > 1) fail(`swarm --skill models takes one kind, not ${more.length} words.\n${SKILL_USAGE}`);
     const [kind] = more;
@@ -1550,11 +1554,11 @@ function cmdSkill(rest) {
   }
   if (more.length) fail(`swarm --skill takes one topic, or models and a kind.\n${SKILL_USAGE}`);
   if (topic === 'all') {
-    const text = page(() => renderAll(readSource(PKG_ROOT), KINDS));
+    const text = page(() => renderAll(readSegments(PKG_ROOT), KINDS));
     return process.stdout.write(muse + dataAlert(today(), room(muse)) + text);
   }
   if (!TOPICS.includes(topic)) fail(`unknown topic "${topic}".\n${SKILL_USAGE}`);
-  const text = page(() => renderPage(readSource(PKG_ROOT), topic, KINDS));
+  const text = page(() => renderPage(readSegments(PKG_ROOT), topic, KINDS));
   process.stdout.write(muse + (topic === 'models' ? dataAlert(today(), room(muse)) : '') + text);
 }
 
