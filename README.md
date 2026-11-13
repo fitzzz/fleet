@@ -79,21 +79,25 @@ shows it. To run it now: `systemctl --user start swarm-models-refresh.service`. 
 
 ## Model research
 
-Which model and effort to give each step comes from measured data, not from the model's name. `swarm --skill`
-prints a generated guide, "Choosing the model and effort for each step": per kind of work (`implement`, `review`,
-`research` and eight more), a Best quality, an Economical and a Fastest pick, each with Q, E and S scores from 1 to 10
-for quality, economy and speed on one benchmark (D100 to D102). A script names the step's kind with
-`agent(prompt, { kind: 'review', ... })`, and the run log flags a measured weak choice (D105).
+Which model and effort to give each step comes from measured data, not from the model's name. `swarm --skill` prints
+a generated guide, "Choosing the model and effort for each step": a table of what each effort buys on general work,
+and per kind of work (`implement`, `review`, `research` and eight more) where to start (the default model at medium),
+a step up when a miss is costly (one level, with what it gains and what it multiplies the dollars and minutes by), a
+cheaper cell for routine or bulk steps, and what does not pay. Effort is decided only on boards that measured every
+effort; xhigh and max carry a written reason, and the guide counts its picks per effort (D100, D111, D112). A script
+names the step's kind with `agent(prompt, { kind: 'review', ... })`, and the run log flags a step at xhigh or max
+that no pick names, or one the table says does not pay (D105, D114).
 
-`swarm models --kind <kind>` lists every measured cell of that kind with its scores and evidence rows,
-`swarm models <model id>` one model's effort ladder, price and quota, `swarm models --row <id>` one evidence row,
-and `swarm models --gaps` what has no data. The data is in `models/`: 94,402 rows from benchmarks, vendors and
-swarm's own runs, gathered and checked on 2026-11-12, kept whole in `models/data/` (D103).
+`swarm models --kind <kind>` lists every measured cell of that kind, each effort against the same model's medium,
+with its evidence rows, `swarm models <model id>` one model's effort ladder, price and quota, `swarm models --row
+<id>` one evidence row, and `swarm models --gaps` what has no data. The data is in `models/`: 94,402 rows from
+benchmarks, vendors and swarm's own runs, gathered and checked on 2026-11-12, kept whole in `models/data/` (D103).
 
 To gather data for new models, run `/swarm-model-research` (`$swarm-model-research` in Codex) in a lead. It works out
-what changed first and starts nothing when nothing did, and ends on a branch for review; it never merges (D106). The
-nightly model refresh's push about a new model says so (D108). [docs/DESIGN.md](docs/DESIGN.md), section "Model
-research", has the method and the checks.
+what changed first and starts nothing when nothing did, proposes picks by the same method, reports the picks per
+effort before and after, and ends on a branch for review; it never merges (D106, D115). The nightly model refresh's
+push about a new model says so (D108). [docs/DESIGN.md](docs/DESIGN.md), section "Model research", has the method and
+the checks.
 
 ## Use
 
