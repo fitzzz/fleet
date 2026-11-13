@@ -1,0 +1,200 @@
+{
+  "about": "What a lead reads first before the skill is made short: skill/SKILL.md, then bare swarm --skill. Recorded at 4814a7e with merge 1 corrections. See test/skill-entry.test.mjs.",
+  "bytes": {
+    "skillMd": 9257,
+    "handWritten": 66394,
+    "generatedAtBaseline": 12491,
+    "entry": 88142
+  },
+  "warnings": [
+    "muse",
+    "data-newer-model",
+    "data-old"
+  ],
+  "generated": {
+    "heading": "## Choosing the model and effort for each step",
+    "source": "models/guide.md + models/picks.json, by node src/model-guide.mjs --write"
+  },
+  "commands": [
+    "run",
+    "resume",
+    "ls",
+    "status",
+    "watch",
+    "result",
+    "summary",
+    "stop",
+    "rerun",
+    "skip",
+    "retry",
+    "approve",
+    "deny",
+    "return",
+    "helper",
+    "save",
+    "saved",
+    "check",
+    "models",
+    "profiles",
+    "paths"
+  ],
+  "protocol": {
+    "swarm --skill": [
+      "skill"
+    ],
+    "swarm check": [
+      "skill",
+      "handbook"
+    ],
+    "swarm run": [
+      "skill",
+      "handbook"
+    ],
+    "--request": [
+      "skill",
+      "handbook"
+    ],
+    "\"notify\":true": [
+      "skill",
+      "handbook"
+    ],
+    "\"notify\":false": [
+      "skill",
+      "handbook"
+    ],
+    "<swarm:end>": [
+      "skill",
+      "handbook"
+    ],
+    "<swarm:attention": [
+      "skill",
+      "handbook"
+    ],
+    "state=\"permission\"": [
+      "skill",
+      "handbook"
+    ],
+    "swarm summary <id> --launch <terminal>": [
+      "skill",
+      "handbook"
+    ],
+    "swarm approve <id> <index>": [
+      "skill",
+      "handbook"
+    ],
+    "swarm deny <id> <index>": [
+      "skill",
+      "handbook"
+    ],
+    "swarm rerun": [
+      "skill",
+      "handbook"
+    ],
+    "swarm resume": [
+      "skill",
+      "handbook"
+    ],
+    "swarm status": [
+      "handbook"
+    ],
+    "swarm watch": [
+      "skill",
+      "handbook"
+    ],
+    "swarm result": [
+      "handbook"
+    ],
+    "swarm skip <id> <index>": [
+      "handbook"
+    ],
+    "swarm retry": [
+      "handbook"
+    ],
+    "swarm stop": [
+      "handbook"
+    ],
+    "swarm return": [
+      "skill",
+      "handbook"
+    ],
+    "swarm helper": [
+      "skill",
+      "handbook"
+    ],
+    "swarm models": [
+      "handbook"
+    ],
+    "swarm profiles": [
+      "skill",
+      "handbook"
+    ],
+    "swarm save": [
+      "handbook"
+    ],
+    "export const meta": [
+      "handbook"
+    ],
+    "agent(": [
+      "skill",
+      "handbook"
+    ],
+    "agentDetail(": [
+      "handbook"
+    ],
+    "parallel(": [
+      "skill",
+      "handbook"
+    ],
+    "pipeline(": [
+      "skill",
+      "handbook"
+    ],
+    "shuffle(": [
+      "skill",
+      "handbook"
+    ],
+    "failures()": [
+      "skill",
+      "handbook"
+    ],
+    "report(": [
+      "skill",
+      "handbook"
+    ],
+    "phase(": [
+      "handbook"
+    ],
+    "handlesFailures": [
+      "handbook"
+    ],
+    "readOnly: true": [
+      "skill",
+      "handbook"
+    ],
+    "isolation: 'worktree'": [
+      "handbook"
+    ],
+    "kind:": [
+      "handbook"
+    ],
+    "schema": [
+      "handbook"
+    ],
+    "helpers: true": [
+      "skill",
+      "handbook"
+    ],
+    "require_escalated": [
+      "skill",
+      "handbook"
+    ],
+    "BypassSandbox": [
+      "skill",
+      "handbook"
+    ],
+    "Models:": [
+      "skill",
+      "handbook"
+    ]
+  }
+}
