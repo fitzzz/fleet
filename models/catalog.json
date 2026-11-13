@@ -729,6 +729,84 @@
           ],
           "firstSeen": "2026-11-12"
         },
+        "gemini-4-hydrogen-high": {
+          "name": "Gemini 4 Hydrogen (High)",
+          "efforts": [
+            "high"
+          ],
+          "defaultEffort": "high",
+          "tiers": [],
+          "listed": true,
+          "spoken": [
+            "gemini 4 hydrogen high",
+            "4 hydrogen high"
+          ],
+          "firstSeen": "2026-11-13"
+        },
+        "gemini-4-hydrogen-xhigh": {
+          "name": "Gemini 4 Hydrogen (XHigh)",
+          "efforts": [
+            "xhigh"
+          ],
+          "defaultEffort": "xhigh",
+          "tiers": [],
+          "listed": true,
+          "spoken": [
+            "gemini 4 hydrogen xhigh",
+            "4 hydrogen xhigh"
+          ],
+          "firstSeen": "2026-11-13"
+        },
+        "gemini-4-hydrogen-medium": {
+          "name": "Gemini 4 Hydrogen (Medium)",
+          "efforts": [
+            "medium"
+          ],
+          "defaultEffort": "medium",
+          "tiers": [],
+          "listed": true,
+          "spoken": [
+            "gemini 4 hydrogen medium",
+            "4 hydrogen medium"
+          ],
+          "firstSeen": "2026-11-13"
+        },
+        "gemini-4-hydrogen-low": {
+          "name": "Gemini 4 Hydrogen (Low)",
+          "efforts": [
+            "low"
+          ],
+          "defaultEffort": "low",
+          "tiers": [],
+          "listed": true,
+          "spoken": [
+            "gemini 4 hydrogen low",
+            "4 hydrogen low"
+          ],
+          "firstSeen": "2026-11-13"
+        },
+        "gemini-pro-orchestrator": {
+          "name": "Orchestrator (Carbon)",
+          "efforts": [],
+          "defaultEffort": null,
+          "tiers": [],
+          "listed": true,
+          "spoken": [
+            "orchestrator carbon"
+          ],
+          "firstSeen": "2026-11-13"
+        },
+        "gemini-pro-orchestrator-argon": {
+          "name": "Orchestrator (Argon)",
+          "efforts": [],
+          "defaultEffort": null,
+          "tiers": [],
+          "listed": true,
+          "spoken": [
+            "orchestrator argon"
+          ],
+          "firstSeen": "2026-11-13"
+        },
         "gemini-3.8-flash-high": {
           "name": "Gemini 3.8 Flash (High)",
           "efforts": [
