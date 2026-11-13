@@ -1,6 +1,6 @@
-// The model guide (D100): its render and each check of validatePicks, on the frozen guide, picks, rows and scores of
-// the first research run (test/fixtures/model-guide/); and the guide as it is now (models/guide.md, models/picks.json,
-// docs/AUTHORING.md) against the committed data, which later runs change.
+// The model guide, version 2 (D111, D112): its render and each check of validatePicks, on the frozen guide, picks, rows
+// and measures of the version 2 research (test/fixtures/model-guide/, copied from its seed/); and the guide as it is
+// now (models/guide.md, models/picks.json, docs/AUTHORING.md) against the committed data, which later runs change.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -8,13 +8,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { parse } from 'acorn';
-import { CITE_CODES, END, MAX_BYTES, START, checkInputs, citations, citedIds, renderGuide, replaceSection, sectionOf, syncPicks, validatePicks } from '../src/model-guide.mjs';
+import { CITE_CODES, END, MAX_BYTES, MAX_LINES, START, checkInputs, citations, citedIds, effortLine, num, picksOf, renderGuide, replaceSection, sectionOf, syncPicks, validatePicks } from '../src/model-guide.mjs';
 import { CATALOG_PATH, readCatalog } from '../src/models.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
 const FIX = join(import.meta.dirname, 'fixtures', 'model-guide');
 const read = (...p) => readFileSync(join(...p), 'utf8');
-// The first run's guide: its prose, picks and the section they render to.
+// The version 2 research's guide: its prose, picks and the section they render to (seed/GUIDE.expected.md).
 const guideMd = read(FIX, 'guide.md');
 const picksText = read(FIX, 'picks.json');
 const picks = () => JSON.parse(picksText);
@@ -27,13 +27,36 @@ const measures = JSON.parse(read(FIX, 'measures.expected.json'));
 const catalog = readCatalog(CATALOG_PATH);
 const rowById = (id) => rows[id] ?? null;
 const opts = (more = {}) => ({ catalog, cite: CITE_CODES, rowById, measures, authoring, ...more });
-const kind = (p, name, variant = null) => p.kinds.find((k) => k.kind === name && k.variant === variant);
+const kind = (p, name) => p.kinds.find((k) => k.kind === name);
+const EFFORT_LINE = 'The table\'s 46 picks by effort: low 3, medium 30, high 7, xhigh 2, max 4.';
 
-test('the first run\'s guide renders to the expected bytes', () => {
+test('the version 2 guide renders to the expected bytes', () => {
   assert.equal(renderGuide(guideMd, picks()), expected);
   assert.ok(expected.startsWith(`${START}\n## Choosing the model and effort for each step\n`));
   assert.ok(expected.endsWith(`\n${END}\n`));
   assert.equal(sectionOf(authoring), expected);
+  assert.ok(expected.includes(`\n${EFFORT_LINE} \`swarm models --kind <kind>\``));
+  assert.ok(expected.includes('\n| Kind, and how strong the evidence is | Start here | Step up when a miss is costly | Cheaper, for routine or bulk | Does not pay |\n'));
+  assert.ok(expected.includes('\n| `claude-opus-5-5` | 34.8 · $0.98 · 3.0m | 48.2 · $2.45 · 7.1m | 51.8 · $3.46 · 9.5m | 57.4 · $6.05 · 16m | 59.1 · $10.04 · 25m |\n'));
+});
+
+test('numbers round half up on the absolute value, keeping the sign', () => {
+  assert.equal(num(2.45, 2), '2.45');
+  assert.equal(num(0.125, 2), '0.13');
+  assert.equal(num(-0.05, 1), '-0.1');
+  assert.equal(num(-0.04, 1), '0.0');
+  assert.equal(num(1620.4, 0), '1620');
+});
+
+test('the effort line counts the table\'s picks, asides and the does-not-pay column left out', () => {
+  assert.equal(effortLine(picks()), EFFORT_LINE);
+  assert.equal(picksOf(picks()).length, 46);
+  const p = picks();
+  kind(p, 'general').start.cells[0].effort = 'high';
+  kind(p, 'review').cheaper.cells[0].aside = false;
+  assert.equal(effortLine(p), 'The table\'s 47 picks by effort: low 4, medium 29, high 8, xhigh 2, max 4.');
+  kind(p, 'general').start.cells[1].effort = 'minimal';
+  assert.equal(effortLine(p), 'The table\'s 47 picks by effort: low 4, medium 28, high 8, xhigh 2, max 4, minimal 1.');
 });
 
 test('docs/AUTHORING.md holds exactly the section models/guide.md and models/picks.json render to', () => {
@@ -44,12 +67,19 @@ test('docs/AUTHORING.md holds exactly the section models/guide.md and models/pic
   assert.ok(live.authoring.includes(`open a browser on its own.\n\n${section}\n## Running\n`));
 });
 
+test('models/picks.json and models/guide.md are the version 2 seed, synced: the same picks and values', () => {
+  const { data, ...p } = live.picks();
+  assert.deepEqual(p, picks());
+  assert.equal(live.guideMd, guideMd);
+  assert.equal(renderGuide(live.guideMd, live.picks()), expected);
+});
+
 test('validatePicks finds no problem with the fixture rows and measures', () => {
   assert.ok(catalog, 'models/catalog.json reads');
   assert.deepEqual(validatePicks(picks(), guideMd, opts()), []);
 });
 
-test('every row the guide and the picks name is in the fixture, and nothing more', () => {
+test('every row the guide and the picks cite is in the fixture, and nothing more', () => {
   const ids = new Set(citations(picks(), guideMd, CITE_CODES).map((c) => c.id));
   assert.deepEqual([...ids].sort(), Object.keys(rows).sort());
 });
@@ -81,63 +111,131 @@ const problemsWith = (mutate, more) => {
   return validatePicks(p, g.text, o);
 };
 const fails = (n, list, pattern) => assert.ok(list.some((x) => x.startsWith(`check ${n}:`) && pattern.test(x)), `no check ${n} problem matching ${pattern}:\n${list.join('\n')}`);
+const only = (n, list) => assert.deepEqual(list.filter((x) => !x.startsWith(`check ${n}:`)), [], `problems other than check ${n}`);
 
-test('check 1 fails on an unknown id and on a superseded or unchecked row', () => {
-  fails(1, problemsWith((p, g) => { g.text += '\nAlso bm-999999.\n'; }), /benchmarks-999999 is not a row/);
-  const superseded = { ...rows, 'benchmarks-1272': { ...rows['benchmarks-1272'], superseded: 'benchmarks-9' } };
-  fails(1, problemsWith(() => {}, { rowById: (id) => superseded[id] ?? null }), /benchmarks-1272 is superseded/);
+test('check 1 fails on an unknown id, a superseded or unchecked row, and one cited in a because', () => {
+  fails(1, problemsWith((p, g) => { g.text += '\nAlso bm-999999.\n'; }, { authoring: null }), /benchmarks-999999 is not a row/);
+  const superseded = { ...rows, 'benchmarks-1359': { ...rows['benchmarks-1359'], superseded: 'benchmarks-9' } };
+  fails(1, problemsWith(() => {}, { rowById: (id) => superseded[id] ?? null }), /benchmarks-1359 is superseded/);
   const wrong = { ...rows, 'vendors-548': { ...rows['vendors-548'], check: 'wrong' } };
   fails(1, problemsWith(() => {}, { rowById: (id) => wrong[id] ?? null }), /vendors-548 is checked 'wrong'/);
+  fails(1, problemsWith((p) => { kind(p, 'plan').stepUp.cells[0].because += ' See oq-999999.'; }), /plan stepUp cell 0 because: our-quality-999999 is not a row/);
 });
 
 test('check 2 fails on an effort the model does not take and on a model not in the catalog', () => {
-  fails(2, problemsWith((p) => { kind(p, 'implement').economical.cells[0].effort = 'none'; }), /gpt-6.1-terra does not take effort none/);
-  fails(2, problemsWith((p) => { kind(p, 'implement').weak.cells.push({ model: 'gpt-9-nope', effort: null, aside: true }); }), /gpt-9-nope is not in the model catalog/);
+  fails(2, problemsWith((p) => { kind(p, 'judge').cheaper.cells[0].effort = 'none'; }), /gpt-6.1-terra does not take effort none/);
+  fails(2, problemsWith((p) => { kind(p, 'verify').start.cells[0].model = 'gpt-9-nope'; }), /gpt-9-nope is not in the model catalog/);
+  fails(2, problemsWith((p) => { p.curve.rows[0].cells[0].model = 'gpt-9-nope'; }), /curve claude-fable-5-2: gpt-9-nope is not in the model catalog/);
 });
 
-test('check 3 fails on a pick under Q7 or dominated without despite, one missing from its text, and one with neither board nor proxy', () => {
-  fails(3, problemsWith((p) => { kind(p, 'implement').economical.cells[0].q = 6; }), /gpt-6.1-terra max\) is Q6, under Q7, with no despite/);
-  const dominated = kind(picks(), 'implement').quality.cells[1];
-  assert.equal(dominated.dominated, true);
-  assert.ok(dominated.despite);
-  fails(3, problemsWith((p) => { delete kind(p, 'implement').quality.cells[1].despite; }), /claude-fable-5-2 xhigh\) is dominated, with no despite/);
-  fails(3, problemsWith((p) => { const q = kind(p, 'implement').quality; q.text = q.text.replace('{1}', 'Fable'); }), /cell 1 .* is not in its text/);
-  fails(3, problemsWith((p) => { const q = kind(p, 'implement').quality; q.text = q.text.replace('(bm-864..866)', ''); }), /its quality row benchmarks-864 is not cited/);
-  fails(3, problemsWith((p) => { delete kind(p, 'review').quality.cells.find((c) => !c.board).proxy; }), /has no board and no proxy/);
+test('check 3 fails on a cell not in its text, a pick shown only by its values, a board cell citing none of its rows, and a form its cell cannot fill', () => {
+  fails(3, problemsWith((p) => { const s = kind(p, 'general').start; s.text = s.text.replace('Codex {1:b}', 'Codex'); }, { authoring: null }), /general start cell 1 \(gpt-6.1-sol medium\) is not shown in its text/);
+  fails(3, problemsWith((p) => { const s = kind(p, 'general').start; s.text = s.text.replace('{0:b}', '{0:v}'); }, { authoring: null }), /general start cell 0 .* is a pick and is not named in its text/);
+  fails(3, problemsWith((p) => { const s = kind(p, 'review').start; s.text = s.text.replace(' (bm-1359)', ''); }, { authoring: null }), /review start cell 0 .*: none of its rows \(benchmarks-1359, benchmarks-1360, benchmarks-1361\) is cited/);
+  fails(3, problemsWith((p) => { const s = kind(p, 'general').start; s.text += ' {0:d}'; }, { authoring: null }), /general start cell 0 .*: \{0:d\} needs vs/);
+  fails(3, problemsWith((p) => { const s = kind(p, 'verify').start; s.text += ' {0:v}'; }, { authoring: null }), /verify start cell 0 .*: \{0:v\} needs a board/);
+  fails(3, problemsWith((p) => { kind(p, 'general').start.text += ' {7}'; }, { authoring: null }), /general start: \{7\} names no cell/);
+  // An aside need not be named: shown by its points alone is enough.
+  assert.match(kind(picks(), 'review').cheaper.text, /\{0:p\}/);
 });
 
-test('check 4 fails on a weak cell at Q6 without because', () => {
-  fails(4, problemsWith((p) => {
-    const cell = kind(p, 'implement').weak.cells.find((c) => !c.aside && c.board);
-    cell.q = 6;
-    delete cell.because;
-  }), /above Q4, with no because/);
+test('check 4 fails on a pick with neither board nor proxy', () => {
+  const list = problemsWith((p) => { delete kind(p, 'verify').start.cells[0].proxy; });
+  fails(4, list, /verify start cell 0 \(gpt-6.1-sol medium\) has no board and no proxy/);
+  only(4, list);
 });
 
-test('check 5 fails on an aside whose shown scores cite no row', () => {
-  fails(5, problemsWith((p) => { const f = kind(p, 'implement').fastest; f.text = f.text.replace(' (bm-1290)', ''); }), /its scores are shown and its quality row benchmarks-1290 is not cited/);
+test('check 5 fails on a pick at xhigh or max without because, a start above medium without because, and a kind with no start at medium or lower', () => {
+  let list = problemsWith((p) => { delete kind(p, 'review').stepUp.cells[1].because; });
+  fails(5, list, /review stepUp cell 1 \(gpt-6.1-terra max\) is at max, with no because/);
+  only(5, list);
+  fails(5, problemsWith((p) => { delete kind(p, 'plan').stepUp.cells[0].because; }), /plan stepUp cell 0 \(gpt-6-astra xhigh\) is at xhigh, with no because/);
+  list = problemsWith((p) => { kind(p, 'verify').start.cells.forEach((c) => { c.effort = 'high'; }); }, { authoring: null });
+  fails(5, list, /verify start cell 0 \(gpt-6.1-sol high\) starts above medium, with no because/);
+  fails(5, list, /verify has no start pick at medium or lower/);
+  only(5, list);
+  // A start above medium with its reason passes rule 5 for that cell; the kind still needs one start at medium or lower.
+  list = problemsWith((p) => { kind(p, 'verify').start.cells[0].effort = 'high'; kind(p, 'verify').start.cells[0].because = 'why'; }, { authoring: null });
+  assert.deepEqual(list, []);
 });
 
-test('check 6 fails on a score, a row or a ladder that differs from the measures', () => {
-  fails(6, problemsWith((p) => { kind(p, 'implement').quality.cells[0].q = 9; }), /q is 9, measured 10/);
-  fails(6, problemsWith((p) => { kind(p, 'implement').quality.cells[0].rows.cost = 'benchmarks-1187'; }), /rows is/);
-  fails(6, problemsWith((p) => { p.ladders[0].q[0] = 9; }), /ladder aa-index claude-fable-5-2: q is/);
+test('check 6 fails on a step up that gains nothing over its vs, and one with neither vs nor because', () => {
+  let list = problemsWith((p) => { kind(p, 'general').stepUp.cells[0].delta.points = 0; }, { measures: null, authoring: null });
+  fails(6, list, /general stepUp cell 0 \(gpt-6.1-sol high\) steps up and gains 0 over gpt-6.1-sol medium/);
+  only(6, list);
+  // Measured: a vs that is better than the pick makes the delta negative.
+  fails(6, problemsWith((p) => {
+    const c = kind(p, 'general').stepUp.cells[0];
+    c.vs = { model: 'claude-fable-5-2', effort: 'medium' };
+    syncPicks(p, measures, { catalog });
+  }, { authoring: null }), /general stepUp cell 0 \(gpt-6.1-sol high\) steps up and gains -6\.0\d* over claude-fable-5-2 medium/);
+  list = problemsWith((p) => { const c = kind(p, 'general').stepUp.cells[0]; delete c.vs; delete c.delta; const s = kind(p, 'general').stepUp; s.text = s.text.replace('{0} {0:d}', '{0:b}'); }, { authoring: null });
+  fails(6, list, /general stepUp cell 0 \(gpt-6.1-sol high\) steps up with no vs and no because/);
+  only(6, list);
+});
+
+test('check 7 fails on a cheaper pick that is neither cheaper nor faster than its vs, and one with no vs', () => {
+  let list = problemsWith((p) => { kind(p, 'general').cheaper.cells[0].delta = { points: -8.1, cost: 1, time: 1.2 }; }, { measures: null, authoring: null });
+  fails(7, list, /general cheaper cell 0 \(gpt-6.1-terra medium\) is neither cheaper nor faster than gpt-6.1-sol medium/);
+  only(7, list);
+  fails(7, problemsWith((p) => {
+    const c = kind(p, 'general').cheaper.cells[0];
+    c.vs = { model: 'gpt-6.1-terra', effort: 'low' };
+    syncPicks(p, measures, { catalog });
+  }, { authoring: null }), /general cheaper cell 0 \(gpt-6.1-terra medium\) is neither cheaper nor faster than gpt-6.1-terra low/);
+  list = problemsWith((p) => { const c = kind(p, 'general').cheaper.cells[0]; delete c.vs; delete c.delta; }, { measures: null });
+  fails(7, list, /general cheaper cell 0 \(gpt-6.1-terra medium\) is a cheaper pick with no vs/);
+  only(7, list);
+});
+
+test('check 8 fails on a pick its own runner beats on every axis, with no despite', () => {
+  const beaten = kind(picks(), 'general').stepUp.cells[1];
+  assert.deepEqual(beaten.beatenBy, { model: 'claude-fable-5-2', effort: 'low' });
+  assert.ok(beaten.despite);
+  const list = problemsWith((p) => { delete kind(p, 'general').stepUp.cells[1].despite; });
+  fails(8, list, /general stepUp cell 1 \(claude-opus-5-5 high\): claude-fable-5-2 low beats it on every axis of aa-index, with no despite/);
+  only(8, list);
+  // An aside or a cell that does not pay may be beaten without saying why.
+  assert.ok(kind(picks(), 'general').avoid.cells[0].beatenBy && !kind(picks(), 'general').avoid.cells[0].despite);
+});
+
+test('check 9 fails on a cell that does not pay and is also a pick of that kind', () => {
+  const list = problemsWith((p) => {
+    // Named only, with no board: the section has 11 bytes to spare.
+    const a = kind(p, 'general').avoid;
+    a.cells.push({ model: 'claude-opus-5-5', effort: 'medium' });
+    a.text = a.text.replace('Sonnet 5.5 below high', '{2}');
+  }, { authoring: null });
+  fails(9, list, /general avoid cell 2 \(claude-opus-5-5 medium\) does not pay, and is also a pick of general/);
+  only(9, list);
+});
+
+test('check 10 fails on a value, a row, a delta, a beatenBy, a fact or a curve cell that differs from the measures', () => {
+  fails(10, problemsWith((p) => { kind(p, 'review').start.cells[0].quality = 31; }), /review start cell 0 \(claude-opus-5-5 medium\) on bughunt: quality is 31, measured 30\.3/);
+  fails(10, problemsWith((p) => { kind(p, 'review').start.cells[0].rows.cost = 'benchmarks-1187'; }), /on bughunt: rows is/);
+  fails(10, problemsWith((p) => { kind(p, 'review').stepUp.cells[0].delta.cost = 1.5; }), /review stepUp cell 0 .* on bughunt: delta is/);
+  fails(10, problemsWith((p) => { kind(p, 'general').stepUp.cells[1].beatenBy = false; }), /general stepUp cell 1 .* on aa-index: beatenBy is false, measured \{"model":"claude-fable-5-2","effort":"low"\}/);
+  fails(10, problemsWith((p) => { p.facts.opusHigh.minutes = 9; }), /fact opusHigh on aa-index: minutes is 9, measured 9\.499/);
+  fails(10, problemsWith((p) => { p.curve.rows[1].cells[2].cost = 3; }), /curve claude-opus-5-5: its cells differ from those measured on aa-index/);
+  fails(10, problemsWith((p) => { kind(p, 'review').start.cells[0].effort = 'minimal'; }), /claude-opus-5-5 minimal is not a measured cell of bughunt/);
+  fails(10, problemsWith((p) => { kind(p, 'review').start.cells[0].board = 'nope'; }), /no board nope in the measures/);
   // Without measures the check does not run.
-  assert.deepEqual(problemsWith((p) => { kind(p, 'implement').quality.cells[0].q = 9; }, { measures: null, authoring: null }), []);
+  assert.deepEqual(problemsWith((p) => { kind(p, 'review').start.cells[0].quality = 31; }, { measures: null, authoring: null }), []);
 });
 
-test('check 7 fails on a section of 12,501 bytes or 35 lines', () => {
+test(`check 11 fails on a section over ${MAX_BYTES} bytes or ${MAX_LINES} lines, one that does not render, and a document that differs`, () => {
   const pad = (n) => (p, g) => { g.text = g.text.replace(/\(ve-604\.\.607\)\.\n$/, `(ve-604..607).${'x'.repeat(n)}\n`); };
   const extra = MAX_BYTES - Buffer.byteLength(expected);
+  assert.ok(extra >= 0);
   assert.deepEqual(problemsWith(pad(extra), { authoring: null }), []);
-  fails(7, problemsWith(pad(extra + 1), { authoring: null }), /the section is 12501 bytes, over 12500/);
-  fails(7, problemsWith((p, g) => { g.text += '\n1\n\n2\n'; }, { authoring: null }), /35 lines, over 34/);
-  fails(7, problemsWith((p) => { kind(p, 'implement').quality.text += ' {9}'; }, { authoring: null }), /does not render: \{9\} names no cell/);
-});
-
-test('check 8 fails when docs/AUTHORING.md differs from the render or has no markers', () => {
-  fails(8, problemsWith(() => {}, { authoring: authoring.replace('Measured picks, data of', 'Picks, data of') }), /differs from the render/);
-  fails(8, problemsWith(() => {}, { authoring: authoring.replace(END, '') }), /has no model-guide markers/);
+  fails(11, problemsWith(pad(extra + 1), { authoring: null }), new RegExp(`the section is ${MAX_BYTES + 1} bytes, over ${MAX_BYTES}`));
+  const lines = expected.split('\n').length - 1;
+  fails(11, problemsWith((p, g) => { g.text = g.text.replace(/\n+$/, '\n1'.repeat(MAX_LINES - lines + 1)); }, { authoring: null }), new RegExp(`${MAX_LINES + 1} lines, over ${MAX_LINES}`));
+  assert.deepEqual(problemsWith((p, g) => { g.text = g.text.replace(/\n+$/, '\n1'.repeat(MAX_LINES - lines)); }, { authoring: null }), []);
+  fails(11, problemsWith((p, g) => { g.text += '{{f:nope}}'; }, { authoring: null }), /does not render: \{\{f:nope\}\} names no fact/);
+  fails(11, problemsWith((p, g) => { g.text += '{{tabel}}'; }, { authoring: null }), /the render leaves \{\{tabel\}\}/);
+  fails(11, problemsWith(() => {}, { authoring: authoring.replace('Start at medium on the default model', 'Start at medium') }), /differs from the render/);
+  fails(11, problemsWith(() => {}, { authoring: authoring.replace(END, '') }), /has no model-guide markers/);
 });
 
 test('replaceSection swaps only the text between the markers', () => {
@@ -146,57 +244,76 @@ test('replaceSection swaps only the text between the markers', () => {
   assert.throws(() => replaceSection('no markers\n', 'x'), /markers/);
 });
 
-test('syncPicks sets every cell\'s scores and rows and every ladder from the measures, and moves no pick', () => {
+test('syncPicks fills each cell, fact and curve row from the measures and moves no pick', () => {
   const p = picks();
-  assert.deepEqual(syncPicks(p, measures, { batches: 16, amendments: 0 }), [], 'the first run\'s picks already hold its scores');
-  assert.deepEqual(p, picks());
+  assert.deepEqual(syncPicks(p, measures, { catalog, data: { batches: 16, amendments: 0 } }), [], 'the seed\'s picks already hold the measured values');
+  assert.deepEqual(p, { ...picks(), data: { batches: 16, amendments: 0 } });
+
   const stale = picks();
-  const cell = kind(stale, 'implement').quality.cells[0];
-  Object.assign(cell, { q: 3, dominated: true, rows: { quality: 'benchmarks-1' } });
-  stale.ladders[0].q = [1, 1, 1, 1, 1];
-  stale.ladders[0].rows = [];
-  delete stale.data;
-  const moved = syncPicks(stale, { ...measures, asOf: '2026-12-01' }, { batches: 17, amendments: 2 });
+  const cell = kind(stale, 'review').stepUp.cells[0];
+  Object.assign(cell, { quality: 3, delta: { points: 1, cost: 1, time: 1 }, beatenBy: { model: 'x', effort: 'low' }, rows: { quality: 'benchmarks-1' } });
+  delete stale.facts.opusHigh.cost;
+  stale.curve.rows[0].cells = [];
+  const moved = syncPicks(stale, { ...measures, asOf: '2026-12-01' }, { catalog, data: { batches: 17, amendments: 2 } });
   assert.deepEqual(moved, [
-    `implement quality: ${cell.model} ${cell.effort} on ${cell.board} Q10 E4 S4, was Q3 E4 S4`,
-    `ladder aa-index claude-fable-5-2: ${picks().ladders[0].q.join(' ')}, was 1 1 1 1 1`,
+    'fact opusHigh on aa-index: 51.8 · $3.46 · 9.5m (+3.6 for 1.4x $, 1.3x min, beaten by claude-fable-5-2 low), was 51.8 · 9.5m',
+    'review stepUp cell 0 (claude-fable-5-2 medium) on bughunt: 41.5 · $26.55 · 20m (+11.2 for 1.7x $, 1.2x min), was 3.0 · $26.55 · 20m',
+    'curve claude-fable-5-2 on aa-index: 53.9 56.4 61.8 62.2 64.6, was ',
   ]);
   assert.deepEqual(stale, { ...picks(), asOf: '2026-12-01', data: { batches: 17, amendments: 2 } });
   assert.deepEqual(validatePicks(stale, guideMd, opts({ authoring: null })), []);
+
+  // Without the catalog the runner of a cell is unknown, so beatenBy is left as it is.
+  const noCatalog = picks();
+  kind(noCatalog, 'general').stepUp.cells[1].beatenBy = false;
+  assert.deepEqual(syncPicks(noCatalog, measures), []);
+  assert.equal(kind(noCatalog, 'general').stepUp.cells[1].beatenBy, false);
 });
 
-test('the pattern examples name measured cells, not low effort, and each one parses', () => {
-  const { authoring } = live;
-  const patterns = authoring.slice(authoring.indexOf('\n## Patterns\n'), authoring.indexOf('\n## Profiles: mixing vendors\n'));
+test('the pattern examples use the defaults at medium, name no xhigh or max, and each one parses', () => {
+  const { authoring: doc } = live;
+  const patterns = doc.slice(doc.indexOf('\n## Patterns\n'), doc.indexOf('\n## Profiles: mixing vendors\n'));
   assert.ok(patterns.length > 1000);
-  assert.ok(!patterns.includes("effort: 'low'"));
+  assert.doesNotMatch(patterns, /xhigh|\bmax\b|effort: '(low|high)'/);
   const blocks = [...patterns.matchAll(/```js\n([\s\S]*?)```/g)].map((m) => m[1]);
   assert.ok(blocks.length >= 8);
   for (const code of blocks) parse(`async function f() {\n${code}\n}`, { ecmaVersion: 'latest', sourceType: 'module' });
-  assert.match(patterns, /const ROUTINE = \{ runner: 'codex', model: 'gpt-6.1-sol', effort: 'medium', kind: 'general' \};/);
+  assert.match(patterns, /^const CODEX = \{ runner: 'codex', model: 'gpt-6.1-sol', effort: 'medium' \};$/m);
+  assert.match(patterns, /^const CLAUDE = \{ model: 'claude-opus-5-5', effort: 'medium' \};$/m);
+  assert.match(patterns, /^const ROUTINE = \{ runner: 'codex', model: 'gpt-6.1-terra', effort: 'medium', kind: 'general' \};$/m);
+  // Every effort an example names is one of those three constants'.
+  assert.deepEqual([...patterns.matchAll(/effort: '(\w+)'/g)].map((m) => m[1]), ['medium', 'medium', 'medium']);
+});
+
+test('the advice above the guide sends a lead to the default first', () => {
+  assert.match(live.authoring, /The default above suits most steps: it is the first pick of nearly every kind in the table below\. Leave it only as that table says, one level at a time, and for a reason\./);
+  assert.doesNotMatch(live.authoring, /take the model and effort from that table/);
 });
 
 test('the skill points at the guide', () => {
   assert.match(read(ROOT, 'skill', 'SKILL.md'), /read "Choosing the model and effort for each step" in `swarm --skill`\./);
 });
 
-test('--check passes on the repository, and fails with the problem on a doctored picks file', () => {
+test('--check passes on the repository and ends with the effort line; it fails with the problem on a doctored picks file', () => {
   const ok = spawnSync(process.execPath, [join(ROOT, 'src', 'model-guide.mjs'), '--check'], { encoding: 'utf8', env: { ...process.env, SWARM_MODELS_DIR: '' } });
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
-  assert.match(ok.stdout, /^ok: \d+ rows cited; the section is \d+ bytes, \d+ lines$/m);
+  assert.match(ok.stdout, /^ok: \d+ rows cited; the section is \d+ bytes, \d+ lines\n/m);
+  assert.ok(ok.stdout.endsWith(`${effortLine(live.picks())}\n`));
 
-  // The first run's guide with one score doctored, in a folder of its own, against a document that holds its section.
+  // The seed's guide with one reason removed, in a folder of its own, against a document that holds its section.
   const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'mg-'));
   cpSync(join(FIX, 'guide.md'), join(dir, 'guide.md'));
   writeFileSync(join(dir, 'AUTHORING.md'), authoring);
   const p = picks();
-  kind(p, 'implement').economical.cells[0].q = 5;
+  delete kind(p, 'review').stepUp.cells[1].because;
+  kind(p, 'general').start.cells[0].quality = 50;
   writeFileSync(join(dir, 'picks.json'), JSON.stringify(p));
   const bad = spawnSync(process.execPath, [join(ROOT, 'src', 'model-guide.mjs'), '--check', '--doc', join(dir, 'AUTHORING.md')], { encoding: 'utf8', env: { ...process.env, SWARM_MODELS_DIR: dir } });
   assert.equal(bad.status, 1);
-  assert.match(bad.stdout, /check 3: .*gpt-6.1-terra max\) is Q5, under Q7/);
-  assert.match(bad.stdout, /check 8: the section in docs\/AUTHORING.md differs/);
-  assert.match(bad.stdout, /check 6 skipped: .*measures.json is missing/);
+  assert.match(bad.stdout, /check 5: review stepUp cell 1 \(gpt-6.1-terra max\) is at max, with no because/);
+  assert.match(bad.stdout, /check 11: the section in docs\/AUTHORING.md differs/);
+  assert.match(bad.stdout, /check 10 skipped: .*measures.json is missing/);
+  assert.ok(bad.stdout.endsWith(`${EFFORT_LINE}\n`));
   // --sync and --drift need the measures.
   const sync = spawnSync(process.execPath, [join(ROOT, 'src', 'model-guide.mjs'), '--sync', '--doc', join(dir, 'AUTHORING.md')], { encoding: 'utf8', env: { ...process.env, SWARM_MODELS_DIR: dir } });
   assert.equal(sync.status, 2);
@@ -211,15 +328,21 @@ test('--write rewrites only the section of the document it is given', () => {
   const run = spawnSync(process.execPath, [join(ROOT, 'src', 'model-guide.mjs'), '--write', '--doc', doc], { encoding: 'utf8', env: { ...process.env, SWARM_MODELS_DIR: '' } });
   assert.equal(run.status, 0, run.stdout + run.stderr);
   assert.equal(read(doc), `# Top\n\n${renderGuide(live.guideMd, live.picks())}\n## Running\n`);
+  assert.ok(run.stdout.endsWith(`${effortLine(live.picks())}\n`));
 });
 
 // The guide as it is now, against the committed batches: at the data state its picks record (D110), which is the whole
 // of the data unless rows were imported with no pick reviewed yet.
-test('the guide checks against the committed batches and measures', async () => {
+test('the guide checks against the committed batches and measures, and --sync on them moves nothing', async () => {
   const p = live.picks();
-  assert.ok(Number.isInteger(p.data?.batches) && Number.isInteger(p.data?.amendments), 'models/picks.json records the data its scores came from');
+  assert.ok(Number.isInteger(p.data?.batches) && Number.isInteger(p.data?.amendments), 'models/picks.json records the data its values came from');
   const { cite, rowById: liveRow, measures: liveMeasures, now } = await checkInputs(p, live.guideMd);
   assert.ok(liveMeasures, 'models/measures.json exists beside the batches');
   assert.ok(p.data.batches <= now.batches && p.data.amendments <= now.amendments, 'the picks cannot be of more data than there is');
   assert.deepEqual(validatePicks(p, live.guideMd, { catalog, cite, rowById: liveRow, measures: liveMeasures, authoring: live.authoring }), []);
+  if (p.data.batches === now.batches && p.data.amendments === now.amendments) {
+    const synced = live.picks();
+    assert.deepEqual(syncPicks(synced, liveMeasures, { catalog, data: now }), []);
+    assert.deepEqual(synced, live.picks());
+  }
 });
