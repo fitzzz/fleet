@@ -1,5 +1,5 @@
 #!/bin/bash
-# install.sh [--dry-run] [--uninstall] [--no-app | --app-only] [--base LAYOUT] [--key]
+# install.sh [--dry-run] [--uninstall] [--no-app | --app-only] [--base LAYOUT] [--activate] [--key]
 # swarm's own setup. It makes, for the person running it:
 #   ~/.local/bin/swarm             link to bin/swarm              ($SWARM_BIN_DIR overrides the folder)
 #   ~/.claude/skills/swarm         link to skill/, so /swarm      ($CLAUDE_CONFIG_DIR overrides ~/.claude)
@@ -11,8 +11,8 @@
 #   only when `hostname` is omarchy-threadripper: the nightly model refresh (D89), a systemd user timer at 00:00
 #   (swarm-models-refresh.timer and .service in ~/.config/systemd/user, written from systemd/, enabled now)
 # It changes nothing that is already there and is not its own, and nothing inside ~/Bahamut ($BAHAMUT):
-# it checks every path first and stops before writing if one is taken. --base and --key go to
-# ui/companion/install.sh. --no-app is for a machine that only runs leads, --app-only for one that only
+# it checks every path first and stops before writing if one is taken. --base, --activate and --key go to
+# ui/companion/install.sh, which switches the window's layout only with --activate (D120). --no-app is for a machine that only runs leads, --app-only for one that only
 # has a window on other machines' spaces. --uninstall removes only links that point into this checkout, and the
 # Companion's own files. Restore and removal notes: README.md, "Install".
 set -euo pipefail
@@ -25,6 +25,7 @@ while [ $# -gt 0 ]; do
     --no-app) APP=0; shift ;;
     --app-only) CLI=0; shift ;;
     --base) UI+=(--base "$2"); shift 2 ;;
+    --activate) UI+=(--activate); shift ;;
     --key) UI+=(--key); shift ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac

@@ -12,7 +12,7 @@ Every run has one engine process in its own hc terminal; agents are its children
 ```sh
 git clone git@github.com:fitzzz/swarm.git && cd swarm
 ./install.sh --dry-run        # prints every path it would create or change, and changes nothing
-./install.sh                  # [--base LAYOUT] [--key] [--no-app | --app-only]
+./install.sh                  # [--base LAYOUT] [--activate] [--key] [--no-app | --app-only]
 ```
 
 What each machine needs depends on what runs there:
@@ -48,11 +48,12 @@ This is swarm's own setup. It creates its links and installs the Companion UI:
 | `~/.codex/skills/swarm-model-effectiveness-summary` | link to `skill-model-effectiveness-summary/`, so Codex has `$swarm-model-effectiveness-summary` |
 | `~/.gemini/config/skills/swarm-model-effectiveness-summary` | link to `skill-model-effectiveness-summary/`, for an agy lead |
 | `~/.config/herdr-app/mods/swarm`, `swarm-bar`, `swarm-start` | the Companion mods, copied |
-| `~/.config/herdr-app/layouts/swarm.json` | the base layout (`--base`, default `main`) plus the tab-bar slot |
+| `~/.config/herdr-app/.swarm-companion.base` | the base layout named once with `--base` (D120), reused by later runs; with no base recorded, an update changes only the mods and prints how to choose one |
+| `~/.config/herdr-app/layouts/swarm.json` | only for a base without the `swarm-bar` slot, and first written by `--activate`: the base plus the tab-bar slot. A base with the slot is used as it is. Only `--activate` switches the window's layout |
 | `~/.config/herdr-app/.swarm-companion.sha256` | its record of the Companion files it wrote, so it replaces and removes only those |
 | `~/.config/herdr-app/keys.json` | only with `--key`: ctrl-shift-s under `global`, so it works in any layout |
 
-`$HERDR_APP_HOME` moves the last four. It checks every path before writing anything, refuses a path
+`$HERDR_APP_HOME` moves the last five. It checks every path before writing anything, refuses a path
 that exists and is not its own, and never writes inside `~/Bahamut`. A Companion folder or layout is its own
 only when every file in it is one it wrote and has not changed since (a hand-edited `swarm.json`, or a
 same-named mod someone else made, is refused on install and left on `--uninstall`). Codex 0.166 reads user skills from

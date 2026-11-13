@@ -9,18 +9,40 @@ a workflow by name.
 The repository's `install.sh` runs this for you. On its own:
 
 ```sh
-ui/companion/install.sh [--base LAYOUT] [--key] [--dry-run] [APP_HOME]   # APP_HOME: $HERDR_APP_HOME, else ~/.config/herdr-app
-ui/companion/install.sh --uninstall [APP_HOME]
+ui/companion/install.sh [--base LAYOUT] [--activate] [--key] [--dry-run] [APP_HOME]   # APP_HOME: $HERDR_APP_HOME, else ~/.config/herdr-app
+ui/companion/install.sh --uninstall [--base LAYOUT] [APP_HOME]
 ```
 
-It copies three mods (`swarm`, `swarm-bar`, `swarm-start`) into `mods/` and writes `layouts/swarm.json`:
-the base layout (`main` unless `--base` names another, such as a personal clone) with one extra slot at the
-right end of the tab bar. It switches the window to `swarm` only when the window is showing the base
-layout, so nothing the person had is lost; otherwise pick it with ctrl-shift-l. Run it again to update,
-and again after the base layout changes: `swarm.json` is a copy and does not follow it.
+It copies three mods (`swarm`, `swarm-bar`, `swarm-start`) into `mods/`. The layout that shows the swarm slot
+is the **base**, named once and then reused (DESIGN.md D120):
 
-A base layout that already has the slot (a block with `"content": {"mod": "swarm-bar"}`) needs no copy, so
-no `swarm.json` is written and the layout does not change.
+- **Choosing it:** `--base <layout>` names a layout in `layouts/` by its plain name (no `/`, no `..`, not
+  `swarm`; anything else is refused before any write). It must have the slot, a node whose
+  `"content": {"mod": "swarm-bar"}` (found by reading the layout's node tree, not by searching its text), or a
+  node with id `tabs` to put one beside. It is recorded in `.swarm-companion.base`, and later runs without
+  `--base` reuse it. A `--base` that differs from the record replaces it, and says so in one line; nothing else
+  changes the record. The base may be a link (such as `bahamut.json` into `~/Bahamut`): it is only read.
+- **A base with the slot** is used as it is: no `swarm.json` is written and the layout does not change.
+- **A base without it** gets `layouts/swarm.json`: the base with one extra slot at the right end of the tab
+  bar. It is first written by `--activate`, and kept current by later runs once it is there; run again after
+  the base layout changes, since `swarm.json` is a copy and does not follow it.
+- **No base recorded and no `--base`** (a home installed by an earlier version): the mods are updated and
+  nothing else. No layout is written or switched, and it prints the `--base` and `--activate` commands to
+  choose with.
+- **A recorded base that no longer works** (missing, unreadable, not JSON, no `tabs` node, or recorded with
+  the slot and since lost it) stops the run before any write, with the repair command `--base <layout>`. It
+  never falls back to `main`. The record is `<name> slot` or `<name> wrap`; anything else stops the same way.
+
+**Switching layouts:** only `--activate` switches the window, once: to the base when it has the slot, else
+to `swarm`. An install or update without it never changes the window's layout; pick one with ctrl-shift-l.
+
+**An old `swarm.json` when the base has the slot:** it would stay in the ctrl-shift-l cycle as a second whole
+layout, so it is retired when the record lists it unchanged (its checksum matches), the window's layout is known
+(read once per run) and is not `swarm`, and it is not `--dry-run`. Retiring moves it to
+`.swarm-companion-backup/<UTC timestamp>.<random>/layouts/swarm.json` in the app home (a hidden folder, which
+the app does not load; a new folder each time, so no earlier backup is overwritten) and drops its line from the
+record. A changed or unrecorded `swarm.json`, the one the window shows, or any when the window's layout cannot
+be read, stays, with a line saying why and how to remove it by hand.
 
 `--key` also binds ctrl-shift-s (start a workflow) under `global` in `keys.json`, so it works in any layout,
 with or without the slot. A key already bound to something else stays as it is, and it says so. It is off by
@@ -33,16 +55,21 @@ generic agent one. A `swarm` entry of the person's own is left as it is, a `prog
 lives in `~/Bahamut` is left alone with a note, and `--uninstall` removes the entry only while it is the one
 written here.
 
-It refuses to write through a link or into `~/Bahamut` (`$BAHAMUT`), and checks each mod with
+It refuses to write through a link or into `~/Bahamut` (`$BAHAMUT`), `.swarm-companion.base` and the backup folder included, never writes to or replaces a base layout, and checks each mod with
 `herdr-app check`. It keeps a record of the files it wrote, with their checksums, in
 `.swarm-companion.sha256`, and replaces or removes only those: if `mods/swarm`, `mods/swarm-bar`,
 `mods/swarm-start` or `layouts/swarm.json` has any other file, or one of its files has changed since (a
 hand-edited `swarm.json`), it refuses before writing anything, and says which. The files the app writes into
 every mod folder it loads (`gpui-kit.d.ts`, `herdr.d.ts`, `jsconfig.json`) do not count. A copy from before
 the record existed counts as its own when each mod file is one this repository has had in a commit, and
-`swarm.json` is what it would write now. `--uninstall` switches a window showing `swarm` back to the base
-layout, removes those of the three mod folders and `layouts/swarm.json` that are its own (it names any it
-leaves), its record, and its own key if `keys.json` has it. It leaves the
+`swarm.json` is what it would write now. `--uninstall` removes those of the three mod folders and
+`layouts/swarm.json` that are its own (it names any it leaves), its records, and its own key if `keys.json`
+has it.
+
+**`--uninstall` and the window's layout:** it switches the window only when the window shows the `swarm`
+layout that this uninstall deletes (one that is its own). It then switches back to the recorded base, or
+`main` in a home with no record. When the window shows any other layout, or `swarm.json` stays because it was
+changed or is not its own, or there is no `swarm.json`, it switches nothing. It leaves the
 layout's clicks in `layouts/.state/` and the `swarm.runs` entry in `shared.json`; both are the app's own
 bookkeeping and harmless.
 
