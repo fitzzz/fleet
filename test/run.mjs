@@ -39,6 +39,7 @@ env.PATH = `${join(root, 'bin')}${delimiter}${env.PATH}`;
 const started = spawnSync('hc', ['server', 'start', '--json'], { env, encoding: 'utf8' });
 if (started.status !== 0) {
   console.error(`could not start the isolated core: ${started.stderr}`);
+  rmSync(root, { recursive: true, force: true });
   process.exit(1);
 }
 const corePid = JSON.parse(started.stdout).pid;

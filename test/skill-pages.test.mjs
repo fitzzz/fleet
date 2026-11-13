@@ -3,13 +3,13 @@
 // docs/AUTHORING.md is generated from those files (merge 3), and is checked here against them.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { KINDS } from '../src/model-data.mjs';
 import { END, KIND_PAGE_BYTES, START, kindPage } from '../src/model-guide.mjs';
 import { GENERATED_LINE, PAGES, PageError, SEGMENTS, TOPICS, corpusFiles, corpusProblems, handbookOf, joinSegments, readSegments, renderAll, renderPage, undefinedSchemas } from '../src/skill-pages.mjs';
+import { tempDir } from './tmp.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
 const SWARM = join(ROOT, 'bin', 'swarm');
@@ -17,7 +17,7 @@ const SWARM = join(ROOT, 'bin', 'swarm');
 const SEGS = readSegments(ROOT);
 const DOC = joinSegments(SEGS);
 const CORE = renderPage(SEGS, 'core', KINDS);
-const scratch = () => mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'sk'));
+const scratch = () => tempDir('sk');
 
 // Data in date: no line before the page unless a test asks for one.
 const quietModels = () => {

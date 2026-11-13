@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { appendFileSync, chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { after, test } from 'node:test';
@@ -17,6 +16,7 @@ import { TranscriptWatch, codexThreadId, findClaudeTranscript, findCodexRollout,
 import { runInSandbox } from '../src/sandbox.mjs';
 import { joinSegments, readSegments } from '../src/skill-pages.mjs';
 import { serializeState } from '../src/state.mjs';
+import { tempDir } from './tmp.mjs';
 
 const config = { ...loadConfig('/nonexistent/config.json') };
 const META = "export const meta = { name: 'n', description: 'd' };\n";
@@ -188,7 +188,7 @@ test('the frame marks computed text and names the exact return command', () => {
 
 test('the return command still runs when swarm sits in a path with spaces or quotes', async () => {
   const { execFileSync } = await import('node:child_process');
-  const root = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'spaced-'));
+  const root = tempDir('spaced-');
   const bin = join(root, "my tools's", 'bin');
   mkdirSync(bin, { recursive: true });
   const swarm = join(bin, 'swarm');
@@ -484,7 +484,6 @@ test('end: content cannot close the frame, long results point at the file', () =
   assert.match(stopped, /was stopped after/);
 });
 
-const tempDir = (tag) => mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), tag));
 const USAGE = { agents: 1, done: 1, failed: 0, skipped: 0, stopped: 0, cached: 0, duration_ms: 1 };
 
 test('keys differ on every canonical field', () => {
@@ -859,7 +858,7 @@ test('fold: a failover is one attempt with two started rows, and nothing demotes
 });
 
 function harvestCase(rows, returned) {
-  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'harvest-'));
+  const dir = tempDir('harvest-');
   mkdirSync(join(dir, 'agents', '0'), { recursive: true });
   if (returned) writeFileSync(join(dir, 'agents', '0', 'result.json'), JSON.stringify(returned));
   const journal = new Journal(join(dir, 'journal.jsonl'));
@@ -991,7 +990,7 @@ test('an account wraps the native argv without its program word, and env carries
 });
 
 function transcriptFile(rows = []) {
-  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'transcript-'));
+  const dir = tempDir('transcript-');
   const path = join(dir, 'rollout-2026-11-06T10-46-13-01a1b189-fff2-7132-a21d-5264ff4b652b.jsonl');
   writeFileSync(path, rows.map((r) => `${JSON.stringify(r)}\n`).join(''));
   return { dir, path, add: (...more) => appendFileSync(path, more.map((r) => `${JSON.stringify(r)}\n`).join('')) };
@@ -1267,7 +1266,7 @@ test('transcript: a codex window at 100% is only a reason to give for an agent t
 });
 
 test('locating: a claude transcript by session id in any project, a codex thread from the rollout name', () => {
-  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'projects-'));
+  const dir = tempDir('projects-');
   mkdirSync(join(dir, '-p-one'));
   mkdirSync(join(dir, '-p-two'));
   writeFileSync(join(dir, '-p-two', 'abc.jsonl'), '');
@@ -1298,7 +1297,7 @@ test('reset text: the forms real rows use', () => {
 const catalogAccount = (id, { usage = {}, ...extra } = {}) => ({ id, provider: id.split(':')[0], login: 'ok', ...extra, usage: { stale: false, windows: [], observed_at: new Date().toISOString(), ...usage } });
 
 function listCli(doc) {
-  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'pool-'));
+  const dir = tempDir('pool-');
   const bin = join(dir, 'aa');
   writeFileSync(bin, `#!/bin/sh\ncat ${join(dir, 'list.json')}\n`);
   chmodSync(bin, 0o755);
@@ -1715,14 +1714,14 @@ test('knownReset: the latest reset among the windows at the limit that apply', a
 });
 
 test('writerLockHeld: a missing file and an unlocked file are free', () => {
-  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'lock-'));
+  const dir = tempDir('lock-');
   assert.equal(writerLockHeld(join(dir, 'nope.lock')), false);
   writeFileSync(join(dir, 'free.lock'), '');
   assert.equal(writerLockHeld(join(dir, 'free.lock')), false);
 });
 
 test('writerLockHeld: a lock is the file\'s only on its own device or its mount\'s, read from hex', async () => {
-  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'lock-'));
+  const dir = tempDir('lock-');
   const path = join(dir, 'w.lock');
   writeFileSync(path, '');
   const { ino } = statSync(path);
@@ -1926,7 +1925,7 @@ test('transcript: a reset in a form that is not a number gives no reset', () => 
 });
 
 test('findCodexRollout: of two rollouts open in one process, the earliest is the agent\'s own', () => {
-  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'rollouts-'));
+  const dir = tempDir('rollouts-');
   const later = openSync(join(dir, 'rollout-2026-11-06T10-00-00-bbbbbbbb-0000-0000-0000-000000000000.jsonl'), 'a');
   const earlier = openSync(join(dir, 'rollout-2026-11-06T09-00-00-aaaaaaaa-0000-0000-0000-000000000000.jsonl'), 'a');
   try {
@@ -1938,7 +1937,7 @@ test('findCodexRollout: of two rollouts open in one process, the earliest is the
 });
 
 test('findCodexRollout: a rollout begun before this start is not the agent\'s, however early its name; a resume takes its own thread', () => {
-  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'rollouts-'));
+  const dir = tempDir('rollouts-');
   const meta = (id, at) => `${JSON.stringify({ timestamp: at, type: 'session_meta', payload: { id, timestamp: at } })}\n`;
   const oldPath = join(dir, 'rollout-2026-10-15T11-37-58-01a14036-8a8a-77f1-b648-521cab3316cc.jsonl');
   const newPath = join(dir, 'rollout-2026-11-09T19-59-21-01a1c2f7-7b2f-7c11-8ae6-12e028c4f02d.jsonl');
@@ -1969,7 +1968,7 @@ function fakeRollout(dir, { id, at, cwd, roots, sandbox = 'workspace-write', tur
 }
 
 test('findCodexRollout: another session\'s rollout open in the agent\'s process is not its own, whatever its start (D64)', () => {
-  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'rollouts-'));
+  const dir = tempDir('rollouts-');
   const since = Date.parse('2026-11-10T00:52:58.000Z');
   const cwd = '/home/p/.herdr/worktrees/portal-v2/l2-33-practice';
   const agentDir = '/home/p/.local/state/swarm/runs/wf_74b4ff9f1957/agents/2';
@@ -1997,7 +1996,7 @@ test('findCodexRollout: another session\'s rollout open in the agent\'s process 
 });
 
 test('findCodexRollout: no turn begun yet is not shown to be its own; a sandbox with no writable roots is judged by its folder (D64)', () => {
-  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'rollouts-'));
+  const dir = tempDir('rollouts-');
   const since = Date.parse('2026-11-10T00:52:58.000Z');
   const cwd = '/home/p/repo';
   const agentDir = '/home/p/.local/state/swarm/runs/wf_x/agents/0';
@@ -2172,7 +2171,7 @@ test('tier words map to what Codex calls them', () => {
 });
 
 test('transcript: the tier Codex actually applied is read from the rollout', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'swarm-tier-'));
+  const dir = tempDir('swarm-tier-');
   const path = join(dir, 'r.jsonl');
   writeFileSync(path, `${JSON.stringify({ type: 'event_msg', payload: { type: 'thread_settings_applied', thread_settings: { service_tier: 'default' } } })}\n`);
   const watch = new TranscriptWatch('codex', path);
@@ -2244,7 +2243,7 @@ test('processesUnder is not put off by threads ending as it looks', async () => 
 });
 
 test('transcript: Codex only asking about a command is not work, and anything it does is', () => {
-  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'poll-'));
+  const dir = tempDir('poll-');
   const path = join(dir, 'rollout.jsonl');
   writeFileSync(path, '');
   const watch = new TranscriptWatch('codex', path);
@@ -2282,7 +2281,7 @@ test('transcript: Codex only asking about a command is not work, and anything it
 });
 
 test('transcript: every Claude row is work, and the first row with a time says when the transcript began', () => {
-  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'poll-'));
+  const dir = tempDir('poll-');
   const path = join(dir, 'c.jsonl');
   writeFileSync(path, '');
   const watch = new TranscriptWatch('claude', path);
@@ -2537,7 +2536,7 @@ test('pool status: not live, unreachable or stale, is never used up, only a hint
 });
 
 test('pool status: read with --json and no --model, schema 1 only, and a failure says why', async () => {
-  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'pool-'));
+  const dir = tempDir('pool-');
   const script = (name, body) => {
     const path = join(dir, name);
     writeFileSync(path, `#!/bin/sh\necho "$@" >> ${dir}/args\n${body}\n`, { mode: 0o755 });
@@ -2553,7 +2552,7 @@ test('pool status: read with --json and no --model, schema 1 only, and a failure
 });
 
 test('config: accounts is a plan, "agent-accounts" or "pool"; anything else is refused; pool paths default under ~/Bahamut', () => {
-  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'cfg-'));
+  const dir = tempDir('cfg-');
   let n = 0;
   const saved = (value) => {
     const path = join(dir, `${n++}.json`);
@@ -2573,7 +2572,7 @@ test('config: accounts is a plan, "agent-accounts" or "pool"; anything else is r
 });
 
 test('codex worktree grant: a linked worktree of a listed repository gets its own metadata folder, nothing else does', async () => {
-  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'grant-'));
+  const dir = tempDir('grant-');
   const inRepo = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { stdio: 'ignore' });
   const main = join(dir, 'main');
   mkdirSync(main);
@@ -2591,7 +2590,7 @@ test('codex worktree grant: a linked worktree of a listed repository gets its ow
 });
 
 test('codex worktree grant: none where a permissions profile was chosen, on the command line or in a config that applies', () => {
-  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'perm-'));
+  const dir = tempDir('perm-');
   const home = join(dir, 'home');
   mkdirSync(join(dir, 'repo', '.codex'), { recursive: true });
   mkdirSync(home);

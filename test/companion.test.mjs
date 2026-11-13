@@ -2,11 +2,11 @@
 // (companion-hooks.mjs, companion-stub.mjs). Each test drives one mod through the calls the app makes.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { register } from 'node:module';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { tempDir } from './tmp.mjs';
 
 register('./companion-hooks.mjs', import.meta.url);
 const { texts, byId, click, resize, calling, retained, made } = await import('./companion-stub.mjs');
@@ -193,7 +193,7 @@ test('companion: a slow status of the last launch that answers after the resumed
 // Item F: readTextFile stops at 1 MiB; result.json has no bound.
 for (const how of ['rejects', 'stops partway']) {
   test(`companion: a result.json over 1 MiB still shows its report and JSON (readTextFile ${how})`, async () => {
-    const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'big'));
+    const dir = tempDir('big');
     try {
       const items = Array.from({ length: 4000 }, (_, i) => ({ summary: `Item ${i} is fine. ${'x'.repeat(400)}`, detail: 'y'.repeat(300) }));
       writeFileSync(join(dir, 'result.json'), JSON.stringify({ status: 'completed', value: { items }, error: null, report: 'Checked 4000 items.', failures: [], distinctFailures: [], usage: { agents: 2 } }));

@@ -3,14 +3,14 @@
 // now (models/guide.md, models/picks.json, the skill's segments in docs/authoring/) against the committed data, which later runs change.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { parse } from 'acorn';
 import { CITE_CODES, END, MAX_BYTES, MAX_LINES, START, checkInputs, citations, citedIds, effortLine, num, picksOf, renderGuide, replaceSection, sectionOf, syncPicks, validatePicks } from '../src/model-guide.mjs';
 import { CATALOG_PATH, readCatalog } from '../src/models.mjs';
 import { joinSegments, readSegments } from '../src/skill-pages.mjs';
+import { tempDir } from './tmp.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
 const FIX = join(import.meta.dirname, 'fixtures', 'model-guide');
@@ -408,7 +408,7 @@ test('--check passes on the repository and ends with the effort line; it fails w
   assert.ok(ok.stdout.endsWith(`${effortLine(live.picks())}\n`));
 
   // The seed's guide with one reason removed, in a folder of its own, against a document that holds its section.
-  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'mg-'));
+  const dir = tempDir('mg-');
   cpSync(join(FIX, 'guide.md'), join(dir, 'guide.md'));
   writeFileSync(join(dir, 'AUTHORING.md'), authoring);
   const p = picks();
@@ -429,7 +429,7 @@ test('--check passes on the repository and ends with the effort line; it fails w
 });
 
 test('--write rewrites only the section of the document it is given', () => {
-  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'mg-'));
+  const dir = tempDir('mg-');
   const doc = join(dir, 'AUTHORING.md');
   writeFileSync(doc, `# Top\n\n${START}\nstale\n${END}\n\n## Running\n`);
   const run = spawnSync(process.execPath, [join(ROOT, 'src', 'model-guide.mjs'), '--write', '--doc', doc], { encoding: 'utf8', env: { ...process.env, SWARM_MODELS_DIR: '' } });
@@ -456,7 +456,7 @@ test('the guide checks against the committed batches and measures, and --sync on
 
 // D118 merge 3: with no --doc the section is in the skill's models segment, and docs/AUTHORING.md is regenerated with it.
 test('--write with no --doc rewrites docs/authoring/models.md and regenerates docs/AUTHORING.md from the segments', () => {
-  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'mg-'));
+  const dir = tempDir('mg-');
   try {
     cpSync(join(ROOT, 'src'), join(dir, 'src'), { recursive: true });
     cpSync(join(ROOT, 'docs', 'authoring'), join(dir, 'docs', 'authoring'), { recursive: true });
@@ -485,7 +485,7 @@ test('--write with no --doc rewrites docs/authoring/models.md and regenerates do
 
 // A copy of the repository's code, segments, handbook and models, to run the guide's commands against.
 const scratchRepo = () => {
-  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'mg-'));
+  const dir = tempDir('mg-');
   cpSync(join(ROOT, 'src'), join(dir, 'src'), { recursive: true });
   cpSync(join(ROOT, 'docs', 'authoring'), join(dir, 'docs', 'authoring'), { recursive: true });
   cpSync(join(ROOT, 'docs', 'AUTHORING.md'), join(dir, 'docs', 'AUTHORING.md'));

@@ -4,8 +4,7 @@
 // stderr: never a refusal, never a change to its stdout JSON or to its fatal errors.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { ADVICE_BYTES, adviseScript, literalChoices, optionOf, renderAdvice } from '../src/advice.mjs';
@@ -14,13 +13,14 @@ import { agentCalls, literalText, parseScript, scanAgentModels } from '../src/me
 import { kindPage, kindRow } from '../src/model-guide.mjs';
 import { readCatalog } from '../src/models.mjs';
 import { TOPICS } from '../src/skill-pages.mjs';
+import { tempDir } from './tmp.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
 const SWARM = join(ROOT, 'bin', 'swarm');
 const MODELS = join(ROOT, 'models');
 const PICKS = JSON.parse(readFileSync(join(MODELS, 'picks.json'), 'utf8'));
 const CATALOG = readCatalog(join(MODELS, 'catalog.json'));
-const scratch = () => mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'adv'));
+const scratch = () => tempDir('adv');
 
 const swarm = (args, env = {}) => {
   const childEnv = { ...process.env, SWARM_MODELS_DIR: MODELS, ...env };

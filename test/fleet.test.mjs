@@ -1,6 +1,6 @@
 // The per-agent state machine, fed exact event sequences through a stub hc.
 import assert from 'node:assert/strict';
-import { appendFileSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,6 +10,7 @@ import { Fleet, harvestResults, resolveProfile } from '../src/agents.mjs';
 import { Journal, fold, readRows } from '../src/journal.mjs';
 import { Lanes, agentKey, canonicalOpts } from '../src/keys.mjs';
 import { processesUnder } from '../src/progress.mjs';
+import { tempDir } from './tmp.mjs';
 
 const test = (name, body) => nodeTest(name, { timeout: 60000 }, body);
 process.env.SWARM_HC = join(import.meta.dirname, 'stub-hc.mjs');
@@ -30,7 +31,7 @@ afterEach(async () => {
 });
 
 function harness(rules = {}, { config = {}, pool } = {}) {
-  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'fleet-'));
+  const dir = tempDir('fleet-');
   mkdirSync(join(dir, 'agents'));
   const write = (r) => writeFileSync(join(dir, 'rules.json'), JSON.stringify(r));
   write({ ...BASE, ...rules });
@@ -214,7 +215,7 @@ for (const word of ['working', 'blocked']) {
 }
 
 test('a snapshot and events taken while hc run was pending apply when the reply lands', async () => {
-  const gate = join(mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'gate-')), 'go');
+  const gate = join(tempDir('gate-'), 'go');
   const { fleet, calls, returned, write } = harness();
   write({ ...BASE, run: [{ out: { address: 't1' }, waitFile: gate }] });
   const value = fleet.call('p', {}, false);
@@ -226,7 +227,7 @@ test('a snapshot and events taken while hc run was pending apply when the reply 
 });
 
 test('the attempt is journaled before hc run, so a result delivered before it answers can be harvested', async () => {
-  const gate = join(mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'gate-')), 'go');
+  const gate = join(tempDir('gate-'), 'go');
   const { dir, fleet, calls, returned, write } = harness();
   write({ ...BASE, run: [{ out: { address: 't1' }, waitFile: gate }] });
   const value = fleet.call('p', {}, false);
@@ -245,7 +246,7 @@ test('the attempt is journaled before hc run, so a result delivered before it an
 // D119 (round 3): on a named account the starting row, journaled before hc run, names the account, so a result delivered
 // before hc run answered is harvested with it; a resume whose list no longer holds that account starts it again.
 test('named accounts: the starting row names the account before hc run, and a harvested result on it runs again when the list changes', async () => {
-  const gate = join(mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'gate-')), 'go');
+  const gate = join(tempDir('gate-'), 'go');
   const named = (id) => ({ planned: () => [id], pick: async () => id, canStart: () => true, stop() {} });
   const { dir, fleet, calls, returned, write } = harness({}, { pool: named('claude:a'), config: claudeRunner(tmpdir()) });
   Object.assign(fleet.run, { accountSource: 'named', accounts: { claude: ['claude:a'] }, agentAccountsPath: '/nowhere/launcher' });
@@ -276,7 +277,7 @@ test('named accounts: the starting row names the account before hc run, and a ha
 });
 
 test('events of a terminal nobody is starting are not held', async () => {
-  const gate = join(mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'gate-')), 'go');
+  const gate = join(tempDir('gate-'), 'go');
   const { fleet, calls, status, write, started } = harness();
   write({ ...BASE, run: [{ out: { address: 't1' }, waitFile: gate }] });
   // A terminal of an earlier launch: this event must not wait around for a later claim on t1.
@@ -304,7 +305,7 @@ test('a nudge is sent again while the agent cannot take text', async () => {
 });
 
 test('a retry before the terminal is known waits for it', async () => {
-  const gate = join(mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'gate-')), 'go');
+  const gate = join(tempDir('gate-'), 'go');
   const { fleet, calls, write } = harness();
   write({ ...BASE, run: [{ out: { address: 't1' }, waitFile: gate }, { out: { address: 't2' } }] });
   fleet.call('p', {}, false);
@@ -319,7 +320,7 @@ test('a retry before the terminal is known waits for it', async () => {
 test('links an agent plants in its folder are replaced, never written through', async () => {
   const { dir, fleet, write, calls } = harness();
   write({ ...BASE, run: [{ out: { address: 't1' } }, { out: { address: 't2' } }] });
-  const outside = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'outside-'));
+  const outside = tempDir('outside-');
   const victim = (name) => {
     writeFileSync(join(outside, name), 'keep');
     return join(outside, name);
@@ -346,7 +347,7 @@ test('links an agent plants in its folder are replaced, never written through', 
 });
 
 test('five invalid returns that land before the watcher starts still fail the agent', async () => {
-  const gate = join(mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'gate-')), 'go');
+  const gate = join(tempDir('gate-'), 'go');
   const { dir, fleet, write, calls } = harness();
   write({ ...BASE, run: [{ out: { address: 't1' }, waitFile: gate }] });
   const value = fleet.call('p', { schema: { type: 'object' } }, false);
@@ -483,7 +484,7 @@ test('a throw in a closing path settles the agent as failed', async () => {
 
 // A Codex start lists the MCP servers it has to switch off. A listing that never answers must not hold the agent.
 function hungCodex() {
-  const bin = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'codex-'));
+  const bin = tempDir('codex-');
   const codex = join(bin, 'codex');
   writeFileSync(codex, `#!/bin/sh\necho $$ >> ${JSON.stringify(join(bin, 'listings'))}\nexec sleep 600\n`, { mode: 0o755 });
   const listings = () => (existsSync(join(bin, 'listings')) ? readFileSync(join(bin, 'listings'), 'utf8').split('\n').filter(Boolean).map(Number) : []);
@@ -544,7 +545,7 @@ test('an MCP listing that never answers fails the start after its limit, and the
 
 // The agent's folder is the one folder every agent may write, so what it holds is never the schema.
 test('a harvested result is checked against the schema the journal recorded, not the agent\'s schema.json', () => {
-  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'harvest-'));
+  const dir = tempDir('harvest-');
   const schema = { type: 'object', required: ['answer'] };
   const cases = [
     // A weakened schema.json does not let a value through that the script's schema refuses.
@@ -665,7 +666,7 @@ A resume does not reset the count: it runs the script from the start, and every 
 // is 50 ms, not 0, so a timer that fires 1 ms early does not wake the agent before the brief mark it waited for
 // (Fable's P3 on 1e88d3a); the classification does not use it.
 test('pool: a brief mark is ahead by when its limit was seen, through a slow teardown; any other reset by its own ask', async () => {
-  const projects = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'projects-'));
+  const projects = tempDir('projects-');
   mkdirSync(join(projects, 'p'));
   const recovery = { throttleSleepMs: 45000, busyWaitMs: 60000, errorWaitMs: 30000, authSettleMs: 5000, errorGraceMs: 30000, limitMarginMs: 1000, listLimitMs: 30000, listMemoMs: 30000, helperStartMs: 500, helperWaitMs: 30000, rolloutFlagMs: 120000, promptLookMs: 15000, permissionWaitMs: 300000, backgroundGraceMs: 10000, limitNoticeMs: 1800000 };
   const pool = new AccountPool({ marginMs: 50 });

@@ -2,12 +2,12 @@
 // tables on a small fixture, and the skill install.sh links.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { num, values } from '../src/model-guide.mjs';
 import { AREAS, buildSummary, familyOf, renderSummary, withoutCitations } from '../src/model-summary.mjs';
+import { tempDir } from './tmp.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
 const SWARM = join(ROOT, 'bin', 'swarm');
@@ -157,7 +157,7 @@ test('the skill has a name and a description, runs the command, and install.sh l
   assert.match(front, /^name: swarm-model-effectiveness-summary$/m);
   assert.match(front, /^description: \S.{40,}$/m);
   assert.ok(skill.includes('```\nswarm models --summary\n```'));
-  const home = mkdtempSync(join(tmpdir(), 'ms'));
+  const home = tempDir('ms');
   try {
     const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', SWARM_BIN_DIR: join(home, 'bin'), XDG_CONFIG_HOME: join(home, 'c'), BAHAMUT: join(home, 'Bahamut') };
     const out = execFileSync('bash', [join(ROOT, 'install.sh'), '--dry-run', '--no-app'], { env, encoding: 'utf8' });

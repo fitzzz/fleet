@@ -8,13 +8,13 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { KINDS } from '../src/model-data.mjs';
 import { END, MAX_BYTES, START, renderGuide, sectionOf } from '../src/model-guide.mjs';
 import { PAGES, TOPICS, readSegments, renderAll, renderPage } from '../src/skill-pages.mjs';
+import { tempDir } from './tmp.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
 const SWARM = join(ROOT, 'bin', 'swarm');
@@ -22,7 +22,7 @@ const read = (...parts) => readFileSync(join(ROOT, ...parts), 'utf8');
 const FIXTURE = JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures', 'skill-entry.json'), 'utf8'));
 const bytes = (text) => Buffer.byteLength(text, 'utf8');
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
-const scratch = () => mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'se'));
+const scratch = () => tempDir('se');
 const LEAD_MARKERS = ['MUSE_SESSION_ID', 'CODEX_THREAD_ID', 'HC_TERMINAL_ID', 'CLAUDECODE'];
 
 // swarm with no lead markers but the ones given, and with no model data, so no data alert, unless the env names some.

@@ -1,12 +1,13 @@
 // Shared by the end-to-end tests. Refuses to run outside the isolated core made by test/run.mjs.
 import { execFile, execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { tempDir } from './tmp.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const SWARM = join(here, '..', 'bin', 'swarm');
@@ -57,7 +58,7 @@ let serial = 0;
 
 // A project dir plus its own swarm state and config, so tests in one file do not see each other's runs.
 export function project({ config = {}, runnerArgs = [], vendors = false, recovery = {} } = {}) {
-  const dir = mkdtempSync(join(ROOT, `p${process.pid}-${serial++}-`));
+  const dir = tempDir(`p${process.pid}-${serial++}-`);
   const cfg = join(dir, 'cfg');
   const state = join(dir, 'st');
   const work = join(dir, 'work');

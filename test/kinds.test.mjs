@@ -2,7 +2,7 @@
 // flagged: line: a browser step above medium, a model and effort models/picks.json lists as not paying for the kind, or
 // xhigh, max or ultra that no pick of the kind names. The fixture is the version 2 seed's picks.json.
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -12,6 +12,7 @@ import { canonicalOpts } from '../src/keys.mjs';
 import { KINDS, kindFlag, readPicks } from '../src/kinds.mjs';
 import { readCatalog } from '../src/models.mjs';
 import { META, finished, launch, project, promptFor, returns } from './harness.mjs';
+import { tempDir } from './tmp.mjs';
 
 const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'kinds');
 const picks = readPicks(FIXTURE);
@@ -114,14 +115,14 @@ test('kindFlag: browser above medium comes first and needs no picks; nothing els
 });
 
 test('readPicks: null when picks.json is missing, broken or not schema 2, and then no picks flag', () => {
-  const empty = mkdtempSync(join(tmpdir(), 'kinds-'));
+  const empty = tempDir('kinds-');
   assert.equal(readPicks(empty), null);
-  const broken = mkdtempSync(join(tmpdir(), 'kinds-'));
+  const broken = tempDir('kinds-');
   writeFileSync(join(broken, 'picks.json'), '{ "kinds": [');
   assert.equal(readPicks(broken), null);
   assert.equal(kindFlag(readPicks(broken), catalog, 'review', 'gpt-6-astra', 'xhigh'), null);
   // Version 1's picks.json (schema 1: quality, economical, fast and weak columns) is not read.
-  const v1 = mkdtempSync(join(tmpdir(), 'kinds-'));
+  const v1 = tempDir('kinds-');
   writeFileSync(join(v1, 'picks.json'), JSON.stringify({ schema: 1, kinds: [{ kind: 'review', weak: { cells: [] } }] }));
   assert.equal(readPicks(v1), null);
   const prior = process.env.SWARM_MODELS_DIR;

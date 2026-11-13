@@ -4,8 +4,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { loadConfig } from '../src/agents.mjs';
@@ -13,6 +12,7 @@ import { BUILTIN_STEP_DOWN, FALLBACK_MODELS } from '../src/lead.mjs';
 import { scanAgentModels } from '../src/meta.mjs';
 import { RUNNERS, closestModels, knownModel, mergeCatalog, modelFlag, newsMessage, parseAgyModels, parseClaudeBinary, parseCodexModels, parseMuseCatalog, readCatalog, spokenNames } from '../src/models.mjs';
 import { refresh } from '../src/models-refresh.mjs';
+import { tempDir } from './tmp.mjs';
 
 const here = import.meta.dirname;
 const fixture = (name) => join(here, 'fixtures', 'models', name);
@@ -139,7 +139,7 @@ test('the script scan sees only literal models, and a run flags them without ref
     { line: 4, runner: null, model: 'muse-wonder-2.0' },
     { line: 7, runner: 'agy', model: 'gemini-4-carbon-high' },
   ]);
-  const dir = mkdtempSync(join(tmpdir(), 'mc'));
+  const dir = tempDir('mc');
   try {
     const path = join(dir, 's.js');
     writeFileSync(path, script);
@@ -192,7 +192,7 @@ test('merging keeps first-seen dates and spoken names, marks a vanished model re
 
 // The nightly refresh, in a throwaway repository whose main checkout must never be half-written.
 function repoWith(catalogDoc) {
-  const root = mkdtempSync(join(tmpdir(), 'mr'));
+  const root = tempDir('mr');
   const repo = join(root, 'repo');
   const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' });
   mkdirSync(join(repo, 'models'), { recursive: true });

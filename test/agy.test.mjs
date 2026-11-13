@@ -2,16 +2,16 @@
 // permission prompts. The rows and screens are agy 1.5.5's own, cut down (day-one run wf_24c61e2bfbea and the probes
 // in ~/.local/share/agent-work/swarm-new-vendors/).
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { AGY_AGENT, EFFORTS, PKG_ROOT, buildRunnerArgv, loadConfig, ownUsageReset, resolveProfile, runnerProvider, swarmCommand } from '../src/agents.mjs';
 import { approveKeys, codexDenyKeys, readPermissionPrompt } from '../src/permissions.mjs';
 import { TranscriptWatch, agyTranscript, readAgyLog } from '../src/progress.mjs';
+import { tempDir } from './tmp.mjs';
 
 const config = loadConfig('/nonexistent/config.json');
-const scratch = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'agy-'));
+const scratch = tempDir('agy-');
 
 test('agy runner: built in as kind agy with its own efforts, its own login, and a Gemini model picks it', () => {
   assert.deepEqual(config.runners.agy, { command: ['agy'], args: [] });

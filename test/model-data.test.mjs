@@ -5,12 +5,12 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
 import { FAMILIES, allRows, buildIndex, buildMeasures, citeCodes, dataState, exportRows, familyOf, importRows, manifest, rowById, rows } from '../src/model-data.mjs';
+import { tempDir } from './tmp.mjs';
 
 const here = import.meta.dirname;
 const ROOT = join(here, '..');
@@ -41,7 +41,7 @@ function withDir(dir, fn) {
   }
 }
 
-const scratch = () => mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'md'));
+const scratch = () => tempDir('md');
 
 // A models folder: the committed boards, the fixture rows imported, and optionally the seed's measures and picks.
 function fixtureFolder({ seed = false } = {}) {

@@ -2,16 +2,16 @@
 // its records and its permission prompt. Rows and screens are muse 1.4.15's own, cut down (the probes of 2026-11-11 in
 // ~/.local/share/agent-work/swarm-new-vendors/build/museprobe).
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { EFFORTS, buildRunnerArgv, framePrompt, loadConfig, ownUsageReset, resolveProfile, runnerProvider } from '../src/agents.mjs';
 import { approveKeys, codexDenyKeys, readPermissionPrompt } from '../src/permissions.mjs';
 import { TranscriptWatch, findMuseSession } from '../src/progress.mjs';
+import { tempDir } from './tmp.mjs';
 
 const config = loadConfig('/nonexistent/config.json');
-const scratch = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'muse-'));
+const scratch = tempDir('muse-');
 
 test('muse runner: built in as kind muse, its own efforts and login, and a muse model picks it', () => {
   assert.deepEqual(config.runners.muse, { command: ['muse'], args: [] });

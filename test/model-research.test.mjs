@@ -3,14 +3,14 @@
 // step, the skill and its install links.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { compileSchema } from '../src/agents.mjs';
 import { FAMILIES } from '../src/model-data.mjs';
 import { readCatalog } from '../src/models.mjs';
 import { DEPTHS, SCRIPT, TEMPLATE, blind, fillBrief, prepare, scriptDefaults } from '../models/research/prepare.mjs';
+import { tempDir } from './tmp.mjs';
 
 const here = import.meta.dirname;
 const ROOT = join(here, '..');
@@ -84,7 +84,7 @@ test('prepare: the same inputs give the same args, and the roles are the script\
 });
 
 test('prepare on the command line: exit 3 with nothing to do, the args JSON otherwise, exit 2 on a bad option', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'mr'));
+  const dir = tempDir('mr');
   try {
     mkdirSync(join(dir, 'models', 'data'), { recursive: true });
     writeFileSync(join(dir, 'catalog.json'), JSON.stringify(catalog));
@@ -132,7 +132,7 @@ test('the brief template keeps the rules and the row format, and every placehold
 });
 
 test('blind: each member\'s design moves under its letter, the key is written, and a resume counts what moved', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'mr'));
+  const dir = tempDir('mr');
   try {
     for (const key of ['astra', 'fable']) {
       mkdirSync(join(dir, 'council2', key), { recursive: true });
@@ -484,7 +484,7 @@ test('the skill\'s work-folder setup runs as written in a new folder: the brief,
   assert.match(setup, /prepare\.mjs" brief --args "\$ARGS"/);
   assert.match(setup, /cp "\$S\/models\/catalog\.json" <folder>\/catalog\.json/);
   assert.match(setup, /model-data\.mjs" export --to <folder>\/prior\/rows\.jsonl/);
-  const dir = mkdtempSync(join(tmpdir(), 'mr'));
+  const dir = tempDir('mr');
   try {
     const models = join(dir, 'models');
     const env = { ...process.env, SWARM_MODELS_DIR: models };
@@ -511,7 +511,7 @@ test('the skill has a name and a description, and install.sh links it for each C
   assert.match(front, /^name: swarm-model-research$/m);
   assert.match(front, /^description: \S.{40,}$/m);
   assert.ok(skill.includes('models/research/prepare.mjs') && skill.includes('models/research/model-research.js'));
-  const home = mkdtempSync(join(tmpdir(), 'mr'));
+  const home = tempDir('mr');
   try {
     const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', SWARM_BIN_DIR: join(home, 'bin'), XDG_CONFIG_HOME: join(home, 'c'), BAHAMUT: join(home, 'Bahamut') };
     const out = execFileSync('bash', [join(ROOT, 'install.sh'), '--dry-run', '--no-app'], { env, encoding: 'utf8' });

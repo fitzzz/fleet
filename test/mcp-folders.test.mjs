@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { claudeFolderServers } from '../src/agents.mjs';
+import { tempDir } from './tmp.mjs';
 
-const root = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'mcpsym-'));
+const root = tempDir('mcpsym-');
 after(() => rmSync(root, { recursive: true, force: true }));
 const write = (dir, servers) => writeFileSync(join(dir, '.mcp.json'), JSON.stringify({ mcpServers: servers }));
 

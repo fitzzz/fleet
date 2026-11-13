@@ -2,13 +2,13 @@
 // calls, so every gap is tried on purpose and none of this depends on timing.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
+import { tempDir } from './tmp.mjs';
 
 const CONTENDER = join(import.meta.dirname, 'lock-contender.mjs');
-const root = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'lock'));
+const root = tempDir('lock');
 const started = new Set();
 after(() => {
   // A failed check leaves its engines holding on, and this file would never end.

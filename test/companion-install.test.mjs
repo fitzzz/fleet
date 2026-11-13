@@ -4,11 +4,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { tempDir } from './tmp.mjs';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = join(repo, 'ui/companion/install.sh');
@@ -36,7 +36,7 @@ esac
 `;
 
 function setup({ shown = 'main', linkedNexus = true } = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'swci-'));
+  const root = tempDir('swci-');
   const home = join(root, 'app');
   const bahamut = join(root, 'Bahamut');
   const state = join(root, 'state');
