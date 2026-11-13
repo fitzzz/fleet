@@ -160,3 +160,42 @@ test('muse: swarm deny on a stage prompt presses Esc to abort the command, then 
   assert.match(only.text, /Refused by the person running this workflow: print it with echo instead\./);
   assert.equal(state.agents[0].lastPermission.outcome, 'refused by the lead');
 });
+
+// D117: a prompt is told apart by its whole command, never by the 2,000 characters the lead reads. Two long muse
+// commands with the same start: the lead's answer, made for the first, is not pressed on the second, which the agent
+// now shows in its place with no status change.
+const LONG = `echo ${'x'.repeat(2100)}`;
+
+test('muse: an answer for a long command is not pressed on another with the same first 2,000 characters (stale answer)', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const { log, source } = asking(p, 'muse', { command: `${LONG}A`, redraw: { afterMs: 3000, command: `${LONG}B` } });
+  const launched = await launch(p, source);
+  const row = await pending(launched);
+  assert.ok(row.command.startsWith(LONG.slice(0, 2000)) && row.command.endsWith('…'), row.command.slice(-20));
+  await until(() => readLines(log).some((r) => r.redrawn), 'the other prompt to be drawn');
+  const stale = await p.run(['approve', launched.runId, '0']);
+  assert.notEqual(stale.code, 0);
+  assert.match(stale.stderr + stale.stdout, /no longer shows the permission prompt/);
+  // Nothing was pressed: the agent still sits on the second prompt.
+  assert.deepEqual(readLines(log), [{ redrawn: true }]);
+  assert.equal((await p.run(['skip', launched.runId, '0'])).code, 0);
+  await finished(launched);
+  assert.deepEqual(readLines(log), [{ redrawn: true }]);
+});
+
+test('muse: a long command is approved once, by its whole identity; a second approve finds nothing to answer', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const { log, source } = asking(p, 'muse', { command: `${LONG}A` });
+  const launched = await launch(p, source);
+  await pending(launched);
+  const answered = await p.run(['approve', launched.runId, '0']);
+  assert.equal(answered.code, 0, answered.stderr);
+  const again = await p.run(['approve', launched.runId, '0']);
+  assert.notEqual(again.code, 0);
+  const { result } = await finished(launched);
+  assert.equal(result.value, 'carried on');
+  const outcomes = readLines(log);
+  assert.deepEqual(outcomes.map((r) => r.outcome), ['approved']);
+  assert.equal(outcomes[0].command, `${LONG}A`);
+});
+

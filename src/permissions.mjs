@@ -26,6 +26,7 @@
 //     2. Yes, and don't ask again for commands that start with `...` (p)
 //     3. No, and tell Codex what to do differently (esc)
 //   Press enter to confirm or esc to cancel
+import { createHash } from 'node:crypto';
 
 const OPTION = /^\s*([❯›>⟩])?\s*(\d+)\.\s+(.+?)\s*$/;
 const CLAUDE_QUESTION = /^\s*Do you want to .+\?\s*$/;
@@ -35,6 +36,7 @@ const RULE = /^\s*─{8,}\s*$/;
 const AUTO_BLOCK = /automatically block this request in (?:(\d+):(\d\d)|about (\d+) (minute|second)s?)/;
 const CUT = 2000;
 
+// Only for what the lead reads: a prompt is told apart by its whole command (its key, below), never by this.
 const cut = (text) => (text.length > CUT ? `${text.slice(0, CUT)}…` : text);
 
 function options(lines, from) {
@@ -80,8 +82,8 @@ function readClaude(lines, statusMsg) {
   return {
     vendor: 'claude',
     tool: status?.tool ?? (title ? title.replace(/ command$/, '') : null),
-    command: cut(status?.command ?? shown ?? title ?? ''),
-    reason: cut(reasonLines.filter((l) => l !== block).join(' ')) || null,
+    command: status?.command ?? shown ?? title ?? '',
+    reason: reasonLines.filter((l) => l !== block).join(' ') || null,
     question: lines[q].trim(),
     options: opts,
     blocksInMs,
@@ -102,7 +104,7 @@ function readCodex(lines) {
   const reason = body.find((l) => l.startsWith('Reason: '))?.slice(8) ?? null;
   const start = body.findIndex((l) => l.startsWith('$ '));
   const command = start >= 0 ? body.slice(start).join('\n').slice(2) : '';
-  return { vendor: 'codex', tool: 'shell', command: cut(command), reason: reason && cut(reason), question: lines[q].trim(), options: opts, blocksInMs: null };
+  return { vendor: 'codex', tool: 'shell', command, reason, question: lines[q].trim(), options: opts, blocksInMs: null };
 }
 
 // agy 1.5.5 in --mode auto (measured; D70). A command it does not count as safe:
@@ -142,8 +144,8 @@ function readAgy(lines, statusMsg) {
   return {
     vendor: 'agy',
     tool: status?.[1] ?? (file ? 'file access' : 'command'),
-    command: cut(status?.[2] ?? shown),
-    reason: reason && cut(reason),
+    command: status?.[2] ?? shown,
+    reason,
     question: lines[q].trim(),
     options: opts,
     blocksInMs: null,
@@ -191,28 +193,34 @@ function readMuse(lines) {
   const at = body.findIndex((l) => MUSE_STAGE.test(l));
   if (staged && at < 0) return null;
   const shown = (at < 0 ? body : body.slice(0, at)).map((l) => l.replace(/^│ ?/, ''));
-  let command = shown.join('\n').replace(/^\$ /, '');
+  const command = shown.join('\n').replace(/^\$ /, '');
   // Each stage is a prompt of its own, so the stage is part of what is asked: an answer to one is never pressed on the next.
+  let stage = null;
   if (staged) {
     const [, n, of] = MUSE_STAGE.exec(body[at]);
-    const argv = body.slice(at + 1).map((l) => MUSE_ARGV.exec(l)?.[1]).find(Boolean);
-    command += `\n(stage ${n} of ${of}${argv ? `, which runs ${argv}` : ''})`;
+    stage = { n: Number(n), of: Number(of), argv: body.slice(at + 1).map((l) => MUSE_ARGV.exec(l)?.[1]).find(Boolean) ?? null };
   }
-  return { vendor: 'muse', tool: 'shell', command: cut(command), reason: null, question: lines[q].trim(), options: opts, blocksInMs: null, stage: staged };
+  return { vendor: 'muse', tool: 'shell', command, reason: null, question: lines[q].trim(), options: opts, blocksInMs: null, stage };
 }
+
+const READERS = { claude: readClaude, codex: readCodex, agy: readAgy, muse: readMuse };
 
 // The prompt on this screen, or null when it is not one swarm knows. vendor: 'claude', 'codex', 'agy' or 'muse'.
+// key is what tells it apart (D117): a hash of its vendor, question, whole command and muse stage. command and reason are
+// what the lead reads, cut at 2,000 characters, a muse stage after the command so that it is never cut off.
 export function readPermissionPrompt(screen, vendor, statusMsg = '') {
   const lines = String(screen ?? '').split('\n').filter((l) => !/^\[hc\] /.test(l));
-  if (vendor === 'claude') return readClaude(lines, statusMsg);
-  if (vendor === 'codex') return readCodex(lines);
-  if (vendor === 'agy') return readAgy(lines, statusMsg);
-  if (vendor === 'muse') return readMuse(lines);
-  return null;
+  const p = READERS[vendor]?.(lines, statusMsg) ?? null;
+  if (!p) return null;
+  const stage = p.stage ?? null;
+  const key = createHash('sha256').update(JSON.stringify([p.vendor, p.question, p.command, stage])).digest('hex');
+  const note = stage ? `\n(stage ${stage.n} of ${stage.of}${stage.argv ? `, which runs ${stage.argv}` : ''})` : '';
+  return { ...p, key, command: `${cut(p.command)}${note}`, reason: p.reason ? cut(p.reason) : null };
 }
 
-// The same prompt as before: a screen that now asks about something else is not answered on the earlier one's behalf.
-export const samePrompt = (a, b) => Boolean(a && b && a.vendor === b.vendor && a.question === b.question && a.command === b.command);
+// The same prompt as before: a screen that now asks about something else, even with the same shortened text, is not
+// answered on the earlier one's behalf.
+export const samePrompt = (a, b) => Boolean(a?.key && a.key === b?.key);
 
 // The keys that pick Yes, once. Claude: its digit. Codex and muse: the letter (y). Never an "always allow" option.
 export function approveKeys(prompt) {
