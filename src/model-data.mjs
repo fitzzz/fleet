@@ -1,7 +1,7 @@
 // The model research data (D103): every row gathered about the models the four CLIs run, kept as gzip batches under
 // models/data/rows/<date>/ that are never rewritten, with MANIFEST.json, an append-only amendments.jsonl, and the two
-// files made from them: index.json (row counts per model and effort) and measures.json (the three 1 to 10 scores of
-// every model and effort on each board of boards.json, D101). It imports nothing of the engine, so cli.mjs, the guide
+// files made from them: index.json (row counts per model and effort) and measures.json (every model and effort on each
+// board of boards.json with its measured values, D111). It imports nothing of the engine, so cli.mjs, the guide
 // renderer and the research workflow can all use it.
 //
 //   node src/model-data.mjs import --from <rows.jsonl> --date <YYYY-MM-DD> [--notes <dir>] [--cite <prefix>=<code>]... [--evidence <dir>]
@@ -254,8 +254,14 @@ export function buildIndex() {
   return { schema: 1, asOf: manifest()?.asOf ?? null, rows: total, models: sorted(models) };
 }
 
-// --- measures.json: the three scores (PLAN section 4, D101). Ported from the reference measure.py; the same rows give
-// the same integers.
+// --- measures.json, schema 2 (version 2 of the guide, D111): every model and effort on each board of boards.json with
+// its measured values (score, dollars, minutes, tokens), each effort set against the same family's medium (`step`), the
+// best cell that beats it on the raw values (`dominatedBy`), and the 1 to 10 scores Q E S and their sum, kept for
+// `--scores` only. Ported from the reference measure2.py; the same rows give the same values.
+const EFFORT_ORDER = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+const effortRank = (e) => (EFFORT_ORDER.includes(e) ? EFFORT_ORDER.indexOf(e) : EFFORT_ORDER.length);
+// The model id without a trailing -<effort>, so agy's gemini-4-carbon-low, -medium and -high are one family.
+export const familyOfModel = (model, effort) => (effort && model.endsWith(`-${effort}`) ? model.slice(0, -effort.length - 1) : model);
 const halfUp = (x) => Math.max(1, Math.min(10, Math.floor(x + 0.5)));
 const median = (values) => {
   if (!values.length) return null;
@@ -263,6 +269,21 @@ const median = (values) => {
   const mid = v.length >> 1;
   return v.length % 2 ? v[mid] : (v[mid - 1] + v[mid]) / 2;
 };
+// Rounding as the reference's Python does it: to the nearest, and an exact tie to the even digit, where toFixed and
+// toPrecision take the larger (231800.5 is 231800 in Python, 231801 by toPrecision). `fixed` gives n decimals, as
+// round(x, n); otherwise n significant digits, as float(f'{x:.{n}g}'). The exact digits of |x| come from toFixed(100)
+// or toExponential(99), which hold every digit of the values a board has.
+function pyRound(x, n, fixed) {
+  const near = Number(fixed ? x.toFixed(n) : x.toPrecision(n));
+  const exact = fixed ? Math.abs(x).toFixed(100) : Math.abs(x).toExponential(99);
+  const [mantissa, exp] = exact.split('e');
+  const digits = mantissa.replace('.', '');
+  const keep = fixed ? mantissa.indexOf('.') + n : n;
+  if (!/^50*$/.test(digits.slice(keep)) || Number(digits[keep - 1]) % 2) return near;
+  const kept = digits.slice(0, keep);
+  return (x < 0 ? -1 : 1) * Number(fixed ? `${kept}e-${n}` : `${kept}e${Number(exp) - n + 1}`);
+}
+const sig6 = (x) => (x === null || x === undefined ? null : pyRound(x, 6, false));
 const boardMatches = (b, bench) => (b.match === 'exact' ? bench === b.benchmark : bench.startsWith(b.benchmark));
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -273,14 +294,14 @@ export function buildMeasures(boardsDoc = boardsFile(), rowSource = allRows()) {
   const conflicts = Object.fromEntries(boards.map((b) => [b.id, []]));
   for (const r of rowSource) {
     if (!counts(r)) continue;
+    const v = r.value;
+    if (typeof v !== 'number' || !Number.isFinite(v)) continue;
     const bench = r.benchmark || '';
     const m = r.metric;
     for (const b of boards) {
       if (!boardMatches(b, bench)) continue;
-      const role = m === b.quality ? 'quality' : b.cost && m === b.cost ? 'cost' : b.time && m === b.time ? 'time' : (b.extra ?? []).includes(m) ? `x:${m}` : null;
+      const role = m === b.quality ? 'quality' : b.cost && m === b.cost ? 'cost' : b.time && m === b.time ? 'time' : b.tokens && m === b.tokens ? 'tokens' : (b.extra ?? []).includes(m) ? `x:${m}` : null;
       if (!role) continue;
-      const v = r.value;
-      if (typeof v !== 'number' || !Number.isFinite(v)) continue;
       const key = JSON.stringify([r.model_id, r.effort ?? null]);
       let c = cells[b.id].get(key);
       if (!c) cells[b.id].set(key, (c = { model: r.model_id, effort: r.effort ?? null, got: {} }));
@@ -294,30 +315,57 @@ export function buildMeasures(boardsDoc = boardsFile(), rowSource = allRows()) {
   const out = {};
   for (const b of boards) {
     const unit = UNIT[b.timeUnit] ?? 1;
+    const scale = b.scale ?? 1;
     const cs = [...cells[b.id].values()].filter((c) => c.got.quality);
     const best = cs.length ? Math.max(...cs.map((c) => c.got.quality[0])) : 0;
     const mc = median(cs.filter((c) => c.got.cost && c.got.cost[0] > 0).map((c) => c.got.cost[0]));
     const mt = median(cs.filter((c) => c.got.time && c.got.time[0] > 0).map((c) => c.got.time[0] * unit));
     const list = cs.map(({ model, effort, got }) => {
+      const cost = got.cost ? got.cost[0] : null;
+      const mins = got.time ? got.time[0] * unit : null;
       const q = best > 0 ? halfUp((10 * got.quality[0]) / best) : null;
-      const e = mc && got.cost && got.cost[0] > 0 ? halfUp(5 - Math.log2(got.cost[0] / mc)) : null;
-      const s = mt && got.time && got.time[0] > 0 ? halfUp(5 - Math.log2((got.time[0] * unit) / mt)) : null;
+      const e = mc && cost > 0 ? halfUp(5 - Math.log2(cost / mc)) : null;
+      const s = mt && mins > 0 ? halfUp(5 - Math.log2(mins / mt)) : null;
       const extra = {};
       for (const [role, [value, row]] of Object.entries(got)) if (role.startsWith('x:')) extra[role.slice(2)] = { value, row };
       return {
-        model, effort, q, e, s, dominated: null,
-        quality: got.quality[0], cost: got.cost ? got.cost[0] : null, minutes: got.time ? Number((got.time[0] * unit).toFixed(3)) : null,
-        rows: { quality: got.quality[1], cost: got.cost?.[1] ?? null, time: got.time?.[1] ?? null },
+        model, effort, family: familyOfModel(model, effort),
+        quality: sig6(got.quality[0] * scale), cost: sig6(cost), minutes: mins === null ? null : pyRound(mins, 3, true), tokens: got.tokens ? sig6(got.tokens[0]) : null,
+        rows: { quality: got.quality[1], cost: got.cost?.[1] ?? null, time: got.time?.[1] ?? null, tokens: got.tokens?.[1] ?? null },
         extra,
+        q, e, s, sum: q !== null && e !== null && s !== null ? q + e + s : null,
+        step: null, dominatedBy: null,
       };
     });
-    const axes = ['q', ...(b.cost ? ['e'] : []), ...(b.time ? ['s'] : [])];
+    // Each effort against the same family's medium cell on this board.
+    const medium = new Map(list.filter((c) => c.effort === 'medium').map((c) => [c.family, c]));
+    for (const c of list) {
+      const m = medium.get(c.family);
+      if (!m || m === c) continue;
+      c.step = {
+        points: sig6(c.quality - m.quality),
+        cost: c.cost && m.cost ? sig6(c.cost / m.cost) : null,
+        time: c.minutes && m.minutes ? sig6(c.minutes / m.minutes) : null,
+      };
+    }
+    // Dominated on the raw values: another cell at least as good on every axis the board has, and better on one.
+    // Among several, the best scoring, then the cheapest, then by model and effort.
+    const axes = ['quality', ...(b.cost ? ['cost'] : []), ...(b.time ? ['minutes'] : [])];
+    const lower = axes.slice(1);
     const full = list.filter((c) => axes.every((a) => c[a] !== null));
-    for (const c of full) c.dominated = full.some((o) => o !== c && axes.every((a) => o[a] >= c[a]) && axes.some((a) => o[a] > c[a]));
-    list.sort((x, y) => (y.q ?? 0) - (x.q ?? 0) || (y.e ?? 0) - (x.e ?? 0) || (y.s ?? 0) - (x.s ?? 0) || cmp(x.model, y.model) || cmp(x.effort ?? '', y.effort ?? ''));
-    out[b.id] = { kind: b.kind, variant: b.variant ?? null, axes, best, medianCost: mc, medianMinutes: mt, cells: list, conflicts: conflicts[b.id] };
+    const beats = (o, c) => o.quality >= c.quality && lower.every((a) => o[a] <= c[a]) && (o.quality > c.quality || lower.some((a) => o[a] < c[a]));
+    for (const c of full) {
+      const by = full.filter((o) => o !== c && beats(o, c));
+      by.sort((x, y) => y.quality - x.quality || (x.cost ?? 0) - (y.cost ?? 0) || cmp(x.model, y.model) || effortRank(x.effort) - effortRank(y.effort));
+      c.dominatedBy = by.length ? { model: by[0].model, effort: by[0].effort } : false;
+    }
+    list.sort((x, y) => cmp(x.family, y.family) || effortRank(x.effort) - effortRank(y.effort) || cmp(x.model, y.model));
+    out[b.id] = {
+      name: b.name, what: b.what, unit: b.unit, decimals: b.decimals, per: b.per, efforts: b.efforts, caveat: b.caveat,
+      axes, best: sig6(best * scale), medianCost: sig6(mc), medianMinutes: sig6(mt), cells: list, conflicts: conflicts[b.id],
+    };
   }
-  return { schema: 1, asOf: manifest()?.asOf ?? null, boards: out };
+  return { schema: 2, asOf: manifest()?.asOf ?? null, boards: out };
 }
 
 // Writes index.json, and measures.json when boards.json exists. Returns what it wrote.

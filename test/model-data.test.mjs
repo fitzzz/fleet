@@ -1,5 +1,5 @@
-// The model research data (D101, D103, D104, D110): the committed batches and their manifest, whatever a later run
-// appended; the first run's 16 batches and the scores the reference measure.py gave them, as a frozen reference;
+// The model research data (D103, D104, D110, D111): the committed batches and their manifest, whatever a later run
+// appended; the first run's 16 batches and the measures the reference measure2.py gave them, as a frozen reference;
 // import, export, families, replacements and amendments on a small fixture; the swarm models lookups; and a new
 // model's rows landing on a copy of the committed data, at depth data and through a pick update.
 import assert from 'node:assert/strict';
@@ -136,7 +136,7 @@ test('familyOf gives every row of the first run the family its merge gave it', (
   assert.equal(n, 94402);
 });
 
-// The first run's rows as they were stored (no amendment applied), scored on the boards of that day: the frozen
+// The first run's rows as they were stored (no amendment applied), scored on the boards of version 2: the frozen
 // input of the reference comparison. Later batches, amendments and boards do not reach it.
 let firstRun = null;
 const firstRunMeasures = () => {
@@ -146,61 +146,112 @@ const firstRunMeasures = () => {
   return firstRun;
 };
 
-const close = (a, b) => a === b || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) <= 1e-6 * Math.max(Math.abs(a), Math.abs(b)));
-
-test('the first run\'s rows give every cell of the reference implementation the same scores, rows and order', () => {
+// The reference is measure2.py's output (the plan's seed/measures.expected.json). It is compared as parsed values, not
+// bytes: Python writes 8.0 where JavaScript writes 8.
+test('the first run\'s rows give every board and cell of the reference implementation, value for value and in its order', () => {
   const got = firstRunMeasures();
   const want = readJson(join(FIXTURE, 'measures.expected.json'));
+  assert.equal(got.schema, 2);
+  assert.equal(want.schema, 2);
   assert.deepEqual(Object.keys(got.boards), Object.keys(want.boards));
-  let cells = 0;
-  for (const [id, w] of Object.entries(want.boards)) {
-    const g = got.boards[id];
-    assert.equal(g.kind, w.kind, id);
-    assert.equal(g.variant, w.variant, id);
-    assert.deepEqual(g.axes, w.axes, id);
-    assert.deepEqual(g.conflicts, w.conflicts, id);
-    for (const k of ['best', 'medianCost', 'medianMinutes']) assert.ok(close(g[k], w[k]), `${id} ${k}: ${g[k]} against ${w[k]}`);
-    assert.equal(g.cells.length, w.cells.length, id);
-    w.cells.forEach((wc, i) => {
-      const gc = g.cells[i];
-      const at = `${id} cell ${i} ${wc.model} ${wc.effort}`;
-      for (const k of ['model', 'effort', 'q', 'e', 's', 'dominated']) assert.equal(gc[k], wc[k], `${at} ${k}`);
-      assert.deepEqual(gc.rows, wc.rows, at);
-      assert.deepEqual(Object.fromEntries(Object.entries(gc.extra).map(([m, x]) => [m, x.row])), Object.fromEntries(Object.entries(wc.extra).map(([m, x]) => [m, x.row])), at);
-      for (const k of ['quality', 'cost', 'minutes']) assert.ok(close(gc[k], wc[k]), `${at} ${k}: ${gc[k]} against ${wc[k]}`);
-      cells++;
-    });
-  }
-  assert.equal(cells, 378);
+  for (const [id, w] of Object.entries(want.boards)) assert.deepEqual(got.boards[id], w, id);
+  assert.equal(Object.values(got.boards).reduce((n, b) => n + b.cells.length, 0), 899);
+  // The fixture boards are the committed ones until a later run adds a board.
+  assert.deepEqual(readJson(join(FIXTURE, 'boards.json')).boards.map((b) => b.id), readJson(join(MODELS, 'boards.json')).boards.slice(0, 22).map((b) => b.id));
 });
 
-test('the eight test vectors of the scoring method, on the first run\'s rows', () => {
+test('test vectors of the measures, on the first run\'s rows: values, the step from medium, the cell that beats it, Q E S', () => {
   const { boards } = firstRunMeasures();
   const cell = (board, model, effort) => boards[board].cells.find((c) => c.model === model && c.effort === effort);
-  assert.equal(boards.bughunt.best, 58);
-  assert.ok(close(boards.bughunt.medianCost, 11.245));
-  assert.ok(close(boards.bughunt.medianMinutes, 39.1));
-  assert.equal(boards.bughunt.cells.length, 88);
-  assert.ok(close(boards['aa-index'].best, 64.5636) || Math.abs(boards['aa-index'].best - 64.5636) < 1e-4);
-  assert.equal(boards['aa-index'].cells.length, 62);
+  assert.deepEqual([boards.bughunt.best, boards.bughunt.medianCost, boards.bughunt.medianMinutes, boards.bughunt.cells.length], [58, 11.245, 39.1, 88]);
+  assert.deepEqual([boards['aa-index'].best, boards['aa-index'].medianCost, boards['aa-index'].medianMinutes, boards['aa-index'].cells.length], [64.5636, 2.45844, 9.55181, 62]);
+  assert.deepEqual(boards['aa-index'].axes, ['quality', 'cost', 'minutes']);
+  assert.deepEqual(boards.gdpval.axes, ['quality']);
+  assert.deepEqual(boards.argo.axes, ['quality', 'cost']);
+  const pick = (c) => ({ family: c.family, quality: c.quality, cost: c.cost, minutes: c.minutes, tokens: c.tokens, qes: [c.q, c.e, c.s, c.sum], step: c.step, dominatedBy: c.dominatedBy });
   const vectors = [
-    ['bughunt', 'gemini-4-carbon-medium', 'medium', 56, 24.95, 81.1, 10, 4, 4, false],
-    ['bughunt', 'gpt-6.1-terra', 'max', 40.7, 3.88, 37.3, 7, 7, 5, false],
-    ['bughunt', 'claude-fable-5-2', 'medium', 41.5, 26.55, 19.8, 7, 4, 6, false],
-    ['bughunt', 'gpt-5.6-sol', 'max', 43.5, 95.35, 253.1, 8, 2, 2, true],
-    ['aa-index', 'gpt-6.1-sol', 'medium', 46.3469, 0.35939, 4.235, 7, 8, 6, false],
-    ['theo-8pr', 'gpt-6-astra', 'xhigh', 14, 20.69, null, 4, 6, null, null],
-    ['argo', 'claude-fable-5-2', 'xhigh', 70.2, 13.32, null, 10, 3, null, false],
-    ['livebench-data', 'gpt-6.1-terra', null, 82.3, null, null, 10, null, null, false],
+    // The Slopalytics numbers Fitz quoted: Opus 5.5 medium 48.2, $2.45 a task, 43.8k tokens, 7 min 7 s.
+    ['aa-index', 'claude-opus-5-5', 'medium', { family: 'claude-opus-5-5', quality: 48.2081, cost: 2.45109, minutes: 7.119, tokens: 43816.5, qes: [7, 5, 5, 17], step: null, dominatedBy: false }],
+    // Medium to high: +3.6 for 1.4x the dollars and 1.3x the minutes; Fable 5.2 low beats it on all three.
+    ['aa-index', 'claude-opus-5-5', 'high', { family: 'claude-opus-5-5', quality: 51.836, cost: 3.46466, minutes: 9.499, tokens: 60071, qes: [8, 5, 5, 18], step: { points: 3.6279, cost: 1.41352, time: 1.33432 }, dominatedBy: { model: 'claude-fable-5-2', effort: 'low' } }],
+    ['aa-index', 'claude-opus-5-5', 'max', { family: 'claude-opus-5-5', quality: 59.106, cost: 10.0364, minutes: 25.025, tokens: 173313, qes: [9, 3, 4, 16], step: { points: 10.8979, cost: 4.09467, time: 3.51524 }, dominatedBy: { model: 'claude-fable-5-2', effort: 'high' } }],
+    ['aa-index', 'claude-fable-5-2', 'low', { family: 'claude-fable-5-2', quality: 53.9249, cost: 3.09724, minutes: 6.168, tokens: 35860.2, qes: [8, 5, 6, 19], step: { points: -2.4834, cost: 0.814504, time: 0.800623 }, dominatedBy: false }],
+    ['aa-index', 'gpt-6.1-sol', 'medium', { family: 'gpt-6.1-sol', quality: 46.3469, cost: 0.35939, minutes: 4.235, tokens: 13518.3, qes: [7, 8, 6, 21], step: null, dominatedBy: false }],
+    // A board whose rows are fractions: scale 100 gives percent.
+    ['tb4-aa', 'claude-opus-5-5', 'low', { family: 'claude-opus-5-5', quality: 31.3131, cost: 2.07765, minutes: 5.887, tokens: 37782.5, qes: [5, 6, 7, 18], step: { points: -21.2122, cost: 0.513891, time: 0.478929 }, dominatedBy: { model: 'muse-ember-1.0', effort: 'max' } }],
+    ['bughunt', 'gpt-6.1-terra', 'max', { family: 'gpt-6.1-terra', quality: 40.7, cost: 3.88, minutes: 37.3, tokens: null, qes: [7, 7, 5, 19], step: { points: 33.4, cost: 12.5161, time: 3.88542 }, dominatedBy: false }],
+    ['bughunt', 'claude-fable-5-2', 'medium', { family: 'claude-fable-5-2', quality: 41.5, cost: 26.55, minutes: 19.8, tokens: null, qes: [7, 4, 6, 17], step: null, dominatedBy: false }],
+    ['bughunt', 'gpt-5.6-sol', 'max', { family: 'gpt-5.6-sol', quality: 43.5, cost: 95.35, minutes: 253.1, tokens: null, qes: [8, 2, 2, 12], step: { points: 14.5, cost: 6.04629, time: 5.31723 }, dominatedBy: { model: 'gemini-4-carbon-high', effort: 'high' } }],
+    // agy's ids carry the effort: one family, and its high steps from its medium.
+    ['bughunt', 'gemini-4-carbon-medium', 'medium', { family: 'gemini-4-carbon', quality: 56, cost: 24.95, minutes: 81.1, tokens: null, qes: [10, 4, 4, 18], step: null, dominatedBy: false }],
+    // A cell without an axis its board has is neither dominated nor not.
+    ['theo-8pr', 'gpt-6-astra', 'xhigh', { family: 'gpt-6-astra', quality: 14, cost: 20.69, minutes: null, tokens: null, qes: [4, 6, null, null], step: null, dominatedBy: null }],
+    ['argo', 'claude-fable-5-2', 'xhigh', { family: 'claude-fable-5-2', quality: 70.2, cost: 13.32, minutes: null, tokens: null, qes: [10, 3, null, null], step: null, dominatedBy: false }],
+    ['livebench-data', 'gpt-6.1-terra', null, { family: 'gpt-6.1-terra', quality: 82.3, cost: null, minutes: null, tokens: null, qes: [10, null, null, null], step: null, dominatedBy: { model: 'gpt-6-astra', effort: null } }],
   ];
-  for (const [board, model, effort, quality, cost, minutes, q, e, s, dominated] of vectors) {
+  for (const [board, model, effort, want] of vectors) {
     const c = cell(board, model, effort);
     assert.ok(c, `${board} ${model} ${effort}`);
-    assert.deepEqual([c.q, c.e, c.s, c.dominated], [q, e, s, dominated], `${board} ${model} ${effort}`);
-    assert.ok(Math.abs(c.quality - quality) < 1e-3, `${board} ${model} quality ${c.quality}`);
-    assert.ok(cost === null ? c.cost === null : Math.abs(c.cost - cost) < 1e-4, `${board} ${model} cost ${c.cost}`);
-    assert.ok(minutes === null ? c.minutes === null : Math.abs(c.minutes - minutes) < 1e-3, `${board} ${model} minutes ${c.minutes}`);
+    assert.deepEqual(pick(c), want, `${board} ${model} ${effort}`);
   }
+  const carbon = boards.bughunt.cells.find((c) => c.model === 'gemini-4-carbon-high');
+  assert.deepEqual([carbon.family, carbon.step], ['gemini-4-carbon', { points: 1.3, cost: 1.25531, time: 1.40567 }]);
+  // Exact ties round to even, as the reference's Python does: 231800.5 tokens is 231800.
+  assert.equal(boards['tb4-aa'].cells[13].tokens, 231800);
+  assert.equal(boards['tbscience-aa'].cells[11].tokens, 108648);
+});
+
+// A board of made-up rows, for the rules no committed cell shows on its own.
+test('buildMeasures: family, step, the cell that beats it and its tie-break, the sort, scale, seconds, tokens, conflicts and rounding', () => {
+  const board = { id: 't', name: 'T', benchmark: 'T Bench', match: 'exact', what: 'w', unit: '%', scale: 100, decimals: 1, efforts: 'all', quality: 'score', cost: 'cost', time: 'time', timeUnit: 's', tokens: 'tokens', per: 'task', extra: ['note'], caveat: 'c' };
+  let n = 0;
+  const rows = [];
+  const add = (model, effort, metric, value, more = {}) => rows.push({ id: `t-${++n}`, model_id: model, effort, benchmark: 'T Bench', metric, value, check: 'ok', ...more });
+  const cell = (model, effort, score, cost, seconds, tokens) => {
+    add(model, effort, 'score', score);
+    if (cost !== undefined) add(model, effort, 'cost', cost);
+    if (seconds !== undefined) add(model, effort, 'time', seconds);
+    if (tokens !== undefined) add(model, effort, 'tokens', tokens);
+  };
+  cell('m', 'medium', 0.5, 2, 600, 1000);
+  cell('m', 'high', 0.6, 4, 900, 231800.5);
+  cell('m', 'low', 0.3, 1, 423.75);
+  cell('m', 'ultra', 0.2, 9, 6000);
+  cell('m', null, 0.1);
+  cell('agy-x-medium', 'medium', 0.55, 3, 1200);
+  cell('agy-x-high', 'high', 0.61, 3, 1200);
+  // Two cells beat m high on every axis: the better scoring one is named.
+  cell('n', 'max', 0.6, 3, 900);
+  cell('o', 'max', 0.62, 4, 900);
+  add('m', 'medium', 'score', 0.45); // a second value for the same cell: a conflict, the first stays
+  add('m', 'medium', 'note', 7);
+  add('m', 'medium', 'score', 0.9, { check: 'wrong' }); // not ok: not read
+  add('m', 'medium', 'score', 0.9, { superseded: 't-99' });
+  add('m', 'medium', 'score', true); // not a number
+  add(null, 'medium', 'score', 0.9);
+  const got = buildMeasures([board], rows).boards.t;
+  const by = (model, effort) => got.cells.find((c) => c.model === model && c.effort === effort);
+  assert.deepEqual(got.cells.map((c) => `${c.model} ${c.effort}`), ['agy-x-medium medium', 'agy-x-high high', 'm low', 'm medium', 'm high', 'm ultra', 'm null', 'n max', 'o max']);
+  assert.deepEqual(got.axes, ['quality', 'cost', 'minutes']);
+  assert.equal(got.best, 62);
+  assert.deepEqual(got.conflicts, [{ model: 'm', effort: 'medium', metric: 'score', used: 't-1', other: `t-${n - 5}` }]);
+  const medium = by('m', 'medium');
+  assert.deepEqual([medium.quality, medium.cost, medium.minutes, medium.tokens, medium.step, medium.extra], [50, 2, 10, 1000, null, { note: { value: 7, row: `t-${n - 4}` } }]);
+  assert.deepEqual(medium.rows, { quality: 't-1', cost: 't-2', time: 't-3', tokens: 't-4' });
+  // 423.75 s is 7.0625 min, and 231800.5 has seven digits: both are exact ties, rounded to the even digit.
+  assert.equal(by('m', 'low').minutes, 7.062);
+  assert.equal(by('m', 'high').tokens, 231800);
+  assert.deepEqual(by('m', 'high').step, { points: 10, cost: 2, time: 1.5 });
+  assert.deepEqual(by('m', 'low').step, { points: -20, cost: 0.5, time: 0.7062 });
+  assert.deepEqual(by('m', null).step, { points: -40, cost: null, time: null });
+  assert.equal(by('agy-x-high', 'high').family, 'agy-x');
+  assert.deepEqual(by('agy-x-high', 'high').step, { points: 6, cost: 1, time: 1 });
+  assert.deepEqual(by('m', 'high').dominatedBy, { model: 'o', effort: 'max' });
+  assert.deepEqual(by('n', 'max').dominatedBy, false, 'o scores more but costs more: neither beats the other');
+  assert.deepEqual(by('agy-x-medium', 'medium').dominatedBy, { model: 'agy-x-high', effort: 'high' }, 'n max beats it too, and agy-x high scores more');
+  assert.equal(by('m', null).dominatedBy, null);
+  assert.deepEqual([medium.q, medium.e, medium.s, medium.sum], [8, 6, 6, 20]);
+  assert.equal(by('m', null).sum, null);
 });
 
 test('rowById takes a short or a full id on the committed data, and null for an unknown one', () => {
@@ -562,7 +613,8 @@ test('a new model sets a board\'s best on the committed data: depth data leaves 
     assert.equal(imported.status, 0, imported.stderr);
     const measures = readJson(join(models, 'measures.json'));
     assert.equal(measures.boards.bughunt.best, 70);
-    assert.equal(measures.boards.bughunt.cells[0].model, 'gpt-7-nova');
+    const nova = measures.boards.bughunt.cells.find((c) => c.model === 'gpt-7-nova');
+    assert.deepEqual([nova.quality, nova.cost, nova.minutes, nova.q, nova.step, nova.dominatedBy], [70, 5, 30, 10, null, false]);
 
     // Depth data: nothing of the guide is written, and it still checks, against the data the picks were made from.
     const check = run(GUIDE_CLI, ['--check', '--doc', doc]);
