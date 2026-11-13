@@ -177,26 +177,36 @@ return { one, two };`, ['--accounts', `claude=${A},${B}`], env);
   assert.deepEqual(fake.runs().map((r) => r.account).sort(), [A, A, B, B].sort());
 });
 
+// The wait is checked after the run, from its state history (events.jsonl) and its log, never by watching for state
+// limit while it lasts: a run that reaches the limit after the reset has passed waits only limitMarginMs (50 ms in
+// the tests), too short to catch, as it did under load (reproduced with the reset already past).
 test('plan exhausted: agents wait in state limit for the earliest reset, then carry on; a wait this short is logged, not told to the lead (D87)', TIMEOUT, async () => {
-  const { p, fake, env } = setup([{ id: A, windows: [limitWindow(soon(1500))] }]);
+  const resetsAt = soon(1500);
+  const { p, fake, env } = setup([{ id: A, windows: [limitWindow(resetsAt)] }]);
   const input = p.scratch('lead.log');
   const lead = await startLead(p, [{ logInput: input }, { status: 'idle' }]);
   const scenario = (tag) => promptFor({ fresh: [...start, { limit: 'model' }], resume: [{ status: 'working' }, { return: `after the reset ${tag}` }, { status: 'done' }] }, tag);
   const launched = await launch(p, `${META()}return await parallel(['one', 'two'].map((tag) => () => agent(tag === 'one' ? ${lit(scenario('one'))} : ${lit(scenario('two'))}, { label: tag, stallMs: 10000 })));`,
     ['--accounts', `claude=${A}`], { env: { ...fake.env, HC_TERMINAL_ID: lead } });
-  await until(() => readState(launched.runDir)?.agents.some((a) => a.state === 'limit'), 'state limit');
-  assert.equal(readState(launched.runDir).counts.limit >= 1, true);
-  const { result, state, journal } = await finished(launched);
+  const { result, state, journal, events } = await finished(launched);
   assert.deepEqual(result.value, ['after the reset one', 'after the reset two']);
   assert.deepEqual(state.agents.map((a) => a.account), [A, A]);
   assert.deepEqual(state.agents.map((a) => a.attempt), [1, 1]);
   assert.deepEqual(state.agents.map((a) => a.moves), [[], []]);
   assert.equal(journal.filter((r) => r.type === 'failed').length, 0);
+  // Each agent went into state limit and out of it to carry on, and logged a wait that ends no earlier than the reset.
+  for (const label of ['one', 'two']) {
+    const states = events.filter((e) => e.type === 'agent' && e.label === label).map((e) => e.state);
+    const waited = states.indexOf('limit');
+    assert.ok(waited > 0 && states.slice(waited + 1).includes('working') && states.at(-1) === 'done', `${label}: ${states.join(' ')}`);
+    const wait = state.logs.find((l) => l.message.startsWith(`[${label}] no claude account left; waiting until `));
+    assert.ok(wait, JSON.stringify(state.logs));
+    assert.ok(Date.parse(wait.message.split('waiting until ')[1]) >= Date.parse(resetsAt), wait.message);
+  }
   await until(() => existsSync(input) && readFileSync(input, 'utf8').includes('swarm:end'), 'the end end message');
   const typed = readFileSync(input, 'utf8');
   assert.equal(typed.split('state="limit"').length - 1, 0, typed);
   assert.equal(existsSync(join(launched.runDir, 'attention.txt')), false);
-  assert.ok(logged(state, /^\[(one|two)\] no claude account left; waiting until /), JSON.stringify(state.logs));
   await hc(['kill', lead]);
 });
 
