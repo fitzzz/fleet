@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { after, test } from 'node:test';
 import * as accounts from '../src/accounts.mjs';
-import { AccountPool, PlanError, accountArgv, accountEnv, checkPlan, defaultPlan, parsePlanFlags, poolReset, readCatalog, readPoolStatus, writerLockHeld } from '../src/accounts.mjs';
+import { AccountPool, PlanError, USAGE_FRESH_MS, accountArgv, accountEnv, checkPlan, defaultPlan, parsePlanFlags, poolReset, readCatalog, readPoolStatus, staleUsage, writerLockHeld } from '../src/accounts.mjs';
 import { CODEX_AGENT_INSTRUCTIONS, ConfigError, buildHcRunArgv, launchExcerpt, buildRunnerArgv, claudeFolderServers, codexPermissionsChosen, codexWorktreeGrant, compileSchema, framePrompt, harvestResults, loadConfig, nameWithSuffix, resolveProfile, runnerProvider, outerClaudeMd, shellWord, swarmCommand, terminalName } from '../src/agents.mjs';
 import { hc, followEvents } from '../src/hc.mjs';
 import { Journal, fold, readRows } from '../src/journal.mjs';
@@ -1279,7 +1279,8 @@ test('reset text: the forms real rows use', () => {
   assert.equal(parseResetText('resets Jan 1, 9am (America/New_York)', Date.UTC(2026, 11, 31, 20, 0)), Date.UTC(2027, 0, 1, 14, 0), 'just before New Year: the coming one');
 });
 
-const catalogAccount = (id, extra = {}) => ({ id, provider: id.split(':')[0], login: 'ok', usage: { stale: false, windows: [] }, ...extra });
+// A reading read just now unless the test says otherwise: an old or timeless one counts as stale (D119).
+const catalogAccount = (id, { usage = {}, ...extra } = {}) => ({ id, provider: id.split(':')[0], login: 'ok', ...extra, usage: { stale: false, windows: [], observed_at: new Date().toISOString(), ...usage } });
 
 function listCli(doc) {
   const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'pool-'));
@@ -1537,6 +1538,31 @@ test('waitFor on named accounts: one account waits for each of its resets, under
   } finally {
     Date.now = real;
   }
+});
+
+// D119, after agent-accounts' refresh timers went off (Bahamut 2e21e16): its stale flag says nothing of age, so a reading
+// read more than 30 minutes ago, or with no read time, is not acted on: it does not pass an account over, set a reset
+// to wait for, or hold back only one model. A fresh one still does each.
+test('usage readings: an old or timeless one passes no account over and sets no wait; a fresh one still does', async () => {
+  const reset = Date.now() + 3600000;
+  const at = (ms) => new Date(ms).toISOString();
+  const full = (observed, extra = {}) => ({ usage: { observed_at: observed, windows: [{ kind: 'weekly', label: '7d', used_percent: 100, resets_at: at(reset), ...extra }] } });
+  const readings = { fresh: at(Date.now() - 60000), old: at(Date.now() - 31 * 60000), missing: null };
+  for (const [name, observed] of Object.entries(readings)) {
+    const fresh = name === 'fresh';
+    const { pool } = poolOver([catalogAccount('claude:a', full(observed)), catalogAccount('claude:b')], { claude: ['claude:a', 'claude:b'] });
+    assert.equal(await pool.pick('claude', 'claude-opus-5-5', new Set()), fresh ? 'claude:b' : 'claude:a', `${name}: passed over`);
+    assert.equal(await pool.knownReset('claude:a', 'claude-opus-5-5'), fresh ? reset : null, `${name}: a reset to wait for`);
+    const { pool: scoped } = poolOver([catalogAccount('claude:a', full(observed, { model_label: 'Fable' }))], { claude: ['claude:a'] });
+    assert.equal(await scoped.limitScope('claude:a', 'claude-fable-5-2'), fresh ? 'claude-fable-5-2' : null, `${name}: one model held back`);
+  }
+  // The edge, and the launcher's own flag still counts.
+  const now = Date.now();
+  assert.equal(staleUsage({ stale: false, observed_at: at(now - USAGE_FRESH_MS) }, now), false);
+  assert.equal(staleUsage({ stale: false, observed_at: at(now - USAGE_FRESH_MS - 1) }, now), true);
+  assert.equal(staleUsage({ stale: true, observed_at: at(now) }, now), true);
+  assert.equal(staleUsage({ stale: false, observed_at: 'yesterday' }, now), true);
+  assert.equal(staleUsage(undefined, now), true);
 });
 
 test('knownReset: the latest reset among the windows at the limit that apply', async () => {

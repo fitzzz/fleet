@@ -150,7 +150,7 @@ whatever `config.json` says, its agents start on those accounts, not the pool, `
 `"accountSource": "named"`, and a resume keeps it. An account named that cannot start is refused, at launch, at resume
 and at each start, never replaced by another; an agent never moves outside its list. One whose list is one account
 waits for each of that account's known resets, however many, and fails, never moving, when the reset is more than 24 h
-away or none is known. A Claude or Codex agent whose provider has no account named fails at its start. Each row names
+away or none is known (a reset is known from the vendor's message, or from a usage reading under 30 minutes old). A Claude or Codex agent whose provider has no account named fails at its start. Each row names
 its account, a tier follows that account's plan, and a stored result is reused on resume only for an account the agent
 may run on now. In every other way a named run behaves as a run without the pool, Codex's git grant in a worktree
 included (D119).

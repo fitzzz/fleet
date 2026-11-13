@@ -203,9 +203,19 @@ function appliesTo(window, model) {
   return Boolean(window.models?.includes(model) || (window.model_label && compact(model).includes(compact(window.model_label))));
 }
 
-// Stale figures count as below, since they may be old either way.
+// A usage reading swarm acts on is one it can trust to be recent. agent-accounts' own stale flag is set only for a
+// missing or failed read, never for age (cache.py is_stale), and since Bahamut 2e21e16 nothing refreshes it on a timer,
+// so a reading that succeeded hours ago still says stale: false with its old figures. One with no read time, or read
+// more than USAGE_FRESH_MS ago (the old timer's cadence), counts as stale too (D119).
+export const USAGE_FRESH_MS = 30 * 60 * 1000;
+export const staleUsage = (usage, now = Date.now()) => {
+  const readAt = Date.parse(usage?.observed_at ?? '');
+  return !usage || Boolean(usage.stale) || !Number.isFinite(readAt) || now - readAt > USAGE_FRESH_MS;
+};
+
+// Stale figures count as below, since they may be old either way: they neither pass an account over nor set a wait.
 const belowLimit = (account, model) =>
-  account.usage?.stale || !(account.usage?.windows ?? []).some((w) => appliesTo(w, model) && w.used_percent >= NEAR_LIMIT);
+  staleUsage(account.usage) || !(account.usage?.windows ?? []).some((w) => appliesTo(w, model) && w.used_percent >= NEAR_LIMIT);
 
 // What an account is marked exhausted under: the account, or one model on it.
 const markKey = (id, model) => (model ? `${id}\n${model}` : id);
@@ -254,7 +264,8 @@ export class AccountPool {
     this.#own.set(key, ids);
   }
 
-  // Cached by the CLI and refreshed about every 30 minutes, so this only has to be recent.
+  // The list as agent-accounts last published it, read again at most every memoMs. Its usage figures move only when
+  // something reads them (no refresh timer since Bahamut 2e21e16), so each use checks their age (staleUsage).
   async #accounts() {
     if (this.#catalog && Date.now() - this.#readAt < this.memoMs) return this.#catalog;
     this.#reading ??= readCatalog(this.bin, { limitMs: this.limitMs, signal: this.#stopper.signal }).then(({ accounts }) => {
@@ -311,7 +322,7 @@ export class AccountPool {
     if (name) return compact(model).includes(compact(name)) ? model : null;
     if (id.endsWith(':native')) return null;
     const account = (await this.#accounts().catch(() => [])).find((a) => a.id === id);
-    if (account?.usage?.stale) return null;
+    if (staleUsage(account?.usage)) return null;
     const full = (account?.usage?.windows ?? []).filter((w) => appliesTo(w, model) && w.used_percent >= NEAR_LIMIT);
     return full.length && full.every(modelWindow) ? model : null;
   }
@@ -321,6 +332,8 @@ export class AccountPool {
   async knownReset(id, model, modelOnly = false) {
     if (id.endsWith(':native')) return null;
     const account = (await this.#accounts().catch(() => [])).find((a) => a.id === id);
+    // An old reading's reset may have passed, or moved: it is not waited for.
+    if (staleUsage(account?.usage)) return null;
     const resets = (account?.usage?.windows ?? [])
       .filter((w) => appliesTo(w, model) && w.used_percent >= NEAR_LIMIT && (!modelOnly || modelWindow(w)))
       .map((w) => Date.parse(w.resets_at))
