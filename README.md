@@ -147,12 +147,16 @@ up to 6 attempts. Claude and Codex agents run on a local proxy's pool of account
 for the pool's reset (D66). For a run that must be held to accounts you name, such as a model eval, start it with
 `swarm run --named-accounts`, naming each account with `--accounts` or in a plan in `config.json` (`swarm help run`):
 whatever `config.json` says, its agents start on those accounts, not the pool, `run.json` records
-`"accountSource": "named"`, and a resume keeps it. An account named that cannot start is refused, at launch, at resume
-and at each start, never replaced by another; an agent never moves outside its list. One whose list is one account
-waits for each of that account's known resets, however many, and fails, never moving, when the reset is more than 24 h
-away or none is known (a reset is known from the vendor's message, or from a usage reading under 30 minutes old). A Claude or Codex agent whose provider has no account named fails at its start. Each row names
-its account, a tier follows that account's plan, and a stored result is reused on resume only for an account the agent
-may run on now. In every other way a named run behaves as a run without the pool, Codex's git grant in a worktree
+`"accountSource": "named"`, and a resume keeps it. Agents run only on the accounts the run names: `agent()`'s own
+`accounts` may name only those, and a custom runner for Claude or Codex is refused. An account named that cannot start,
+or whose login the vendor rejects, is refused, at launch, at resume and at each start, never replaced by another; an
+agent never moves outside its list. One whose list is one account waits for each of that account's known resets ahead,
+however many, and fails, never moving, when the reset is more than 24 h away or none is known (a reset is known from the
+vendor's message, or from a usage reading under 30 minutes old). A Claude or Codex agent whose provider has no account
+named fails at its start. A refusal at the start makes `agent()` throw, and one by the launcher or the vendor's login
+makes it return null; `parallel()` and `pipeline()` turn both into null. Each row names its account, a tier follows
+that account's plan, and a stored result is reused on resume only for an account the agent may run on now. In every
+other way a named run behaves as a run without the pool, Codex's git grant in a worktree
 included (D119).
 [docs/RECOVERY.md](docs/RECOVERY.md) has the rules.
 

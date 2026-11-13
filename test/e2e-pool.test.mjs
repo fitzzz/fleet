@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { META, claudeTranscript, fakeAccounts, finished, git, launch, project, promptFor, readLines, returns, until } from './harness.mjs';
+import { FAKE, META, claudeTranscript, enginePid, fakeAccounts, finished, git, launch, project, promptFor, readJournal, readLines, returns, turn, until } from './harness.mjs';
 
 const TIMEOUT = { timeout: 180000 };
 const lit = (value) => JSON.stringify(value);
@@ -278,6 +278,7 @@ const named = (accounts, recovery = {}) => {
 const runJson = (launched) => JSON.parse(readFileSync(join(launched.runDir, 'run.json'), 'utf8'));
 const runDirs = (p) => (existsSync(p.runsRoot) ? readdirSync(p.runsRoot) : []);
 const NAMED = ['--named-accounts', '--accounts', `claude=${A}`, '--accounts', `codex=${X}`];
+const NAMED_A_A2 = ['--named-accounts', '--accounts', `claude=${A},${A2}`, '--accounts', `codex=${X}`];
 const one = (label, value, more = '') => `agent(${lit(promptFor(returns(value)))}, { label: ${lit(label)}, model: 'haiku', effort: 'low', stallMs: 10000${more} })`;
 // Nothing a lead reads in named mode names the backend or shows an --accounts example (D93).
 const neutral = (text) => {
@@ -292,16 +293,16 @@ test('named accounts: with the config on pool, --named-accounts runs each agent 
   () => agent(${lit(promptFor(returns('codex here')))}, { label: 'cx', profile: 'cx', model: 'gpt-6.1-terra', effort: 'low', stallMs: 10000 }),
   () => ${one('own', 'own list', ", accounts: ['a2@example.com']")},
 ]);`;
-  const launched = await launch(p, both, NAMED, env);
+  const launched = await launch(p, both, NAMED_A_A2, env);
   const { result, state } = await finished(launched);
   assert.deepEqual(result.value, ['claude here', 'codex here', 'own list']);
   const run = runJson(launched);
   assert.equal(run.accountSource, 'named');
-  assert.deepEqual(run.namedAccounts, { claude: [A], codex: [X] });
+  assert.deepEqual(run.namedAccounts, { claude: [A, A2], codex: [X] });
   assert.deepEqual(state.agents.map((a) => [a.label, a.account]), [['cl', A], ['cx', X], ['own', A2]]);
   assert.deepEqual(fake.runs().map((r) => `${r.provider} ${r.account}`).sort(), [`claude ${A}`, `claude ${A2}`, `codex ${X}`].sort());
   assert.deepEqual(statusCalls(), []);
-  assert.match(run.notice, new RegExp(`Accounts: claude=${A} \\(named, not the pool\\); codex=${X} \\(named, not the pool\\)`));
+  assert.match(run.notice, new RegExp(`Accounts: claude=${A},${A2} \\(named, not the pool\\); codex=${X} \\(named, not the pool\\)`));
   neutral(run.notice);
   assert.ok(!state.logs.some((l) => /ignored|flagged/.test(l.message)), JSON.stringify(state.logs));
 });
@@ -363,11 +364,12 @@ test('named accounts: one that cannot start is refused at launch, at resume and 
   assert.equal(plainState.agents[0].account, B);
   assert.ok(plainState.logs.some((l) => l.message === `accounts: skipping ${A}: spawnable is false`), JSON.stringify(plainState.logs));
   setSource('pool');
-  // On a named run that started on a good account, agent()'s own list is held to the same rule.
-  fake.relist([{ id: A }, { id: B, spawnable: false }, { id: X }]);
+  // On a named run agent()'s own list may name only the run's own accounts: B, though it can start, is refused.
+  fake.relist([{ id: A }, { id: B }, { id: X }]);
   const own = await launch(p, `${META()}try { await agent('p', { label: 'b', model: 'haiku', accounts: ['b@example.com'] }); return 'started'; } catch (e) { return e.message; }`, NAMED, env);
   const { result } = await finished(own);
-  assert.match(result.value, new RegExp(`${B} cannot start \\(spawnable is false\\)`));
+  assert.equal(result.value, `agent(): accounts ${B} not named for this run (claude: ${A}); a run on named accounts runs only on the accounts it names`);
+  neutral(result.value);
   // A named run whose account can no longer start is not resumed on another.
   const good = await launch(p, script, NAMED, env);
   await finished(good);
@@ -443,7 +445,7 @@ test('named accounts: one account whose reset is 48 h away fails the agent with 
 test('named accounts: a stored result is reused only for an account in the agent\'s list now, and a resumed row keeps its account', TIMEOUT, async () => {
   const { p, fake, env } = named([{ id: A }, { id: A2 }, { id: X }]);
   const script = (accounts, more = '') => `${META()}const a = await ${one('a', 'from a', `, accounts: ${lit(accounts)}`)};${more}\nreturn a;`;
-  const launched = await launch(p, script(['a@example.com']), NAMED, env);
+  const launched = await launch(p, script(['a@example.com']), NAMED_A_A2, env);
   await finished(launched);
   // The same call, now asking for A2: it runs again, on A2.
   const out = await p.run(['resume', launched.runId, '--script', p.script('a2.js', script(['a2@example.com']))], env);
@@ -483,7 +485,8 @@ test('named accounts: the accounts may come from a plan in config.json; with non
   const { p, fake, env, setSource } = named([{ id: A }, { id: X }]);
   const out = await p.run(['run', p.script('none.js', `${META()}return 1;`), '--named-accounts'], env);
   assert.notEqual(out.code, 0);
-  assert.match(out.stderr, /--named-accounts needs the accounts to run on: --accounts claude=<id> and\/or --accounts codex=<id>/);
+  assert.match(out.stderr, /--named-accounts: name at least one account with --accounts or a plan in config\.json \(swarm help run\)/);
+  neutral(out.stderr);
   assert.deepEqual([runDirs(p), fake.runs()], [[], []]);
   setSource({ claude: [A], codex: [X] });
   const launched = await launch(p, `${META()}return await ${one('a', 'from the plan')};`, ['--named-accounts'], env);
@@ -491,4 +494,173 @@ test('named accounts: the accounts may come from a plan in config.json; with non
   assert.equal(result.value, 'from the plan');
   assert.equal(runJson(launched).accountSource, 'named');
   assert.equal(state.agents[0].account, A);
+});
+
+// D119, second review: a result harvested after the engine died keeps the account and the tier it ran on, as a result
+// journaled as usual does; a resume whose list no longer holds that account runs it again, and so does a stored result
+// that does not say where it ran (an older journal).
+const killEngine = async (launched) => {
+  const engine = enginePid(launched);
+  process.kill(engine, 'SIGKILL');
+  await until(() => {
+    try {
+      process.kill(engine, 0);
+      return false;
+    } catch {
+      return true;
+    }
+  }, 'the engine to die');
+};
+const harvestable = async (launched, index, gate) => {
+  const engine = enginePid(launched);
+  process.kill(engine, 'SIGSTOP');
+  writeFileSync(gate, 'go');
+  await until(() => existsSync(join(launched.runDir, 'agents', String(index), 'result.json')), 'the return');
+  assert.ok(!readJournal(launched.runDir).some((r) => r.type === 'result' && r.index === index), 'the engine must not have seen it');
+  await killEngine(launched);
+};
+
+test('named accounts: cached and harvested rows keep the account and the tier they ran on', TIMEOUT, async () => {
+  const { p, env } = named([{ id: A }, { id: X }]);
+  const gate = p.scratch('gate');
+  const cx = (label, steps) => `agent(${lit(promptFor(steps, label))}, { label: ${lit(label)}, profile: 'cx', tier: 'ultrafast', stallMs: 0 })`;
+  const script = `${META()}const a = await ${cx('journaled', returns('a', { appliedTier: 'default' }, { sleep: 1500 }))};
+const b = await ${cx('harvested', turn({ appliedTier: 'default' }, { sleep: 1500 }, { waitFile: gate }, { return: 'b' }))};
+return [a, b];`;
+  const launched = await launch(p, script, NAMED, env);
+  await until(() => readJournal(launched.runDir).some((r) => r.type === 'tier' && r.index === 1), 'the second agent\'s tier in the journal');
+  await harvestable(launched, 1, gate);
+  const out = await p.run(['resume', launched.runId], env);
+  assert.equal(out.code, 0, out.stderr);
+  const { result, state, journal } = await finished(JSON.parse(out.stdout));
+  assert.deepEqual(result.value, ['a', 'b']);
+  assert.deepEqual(state.agents.map((a) => [a.label, a.state, a.account, a.tierApplied]), [['journaled', 'cached', X, 'standard'], ['harvested', 'cached', X, 'standard']]);
+  assert.ok(journal.some((r) => r.type === 'result' && r.harvested && r.account === X && r.tierApplied === 'standard'), JSON.stringify(journal));
+  const view = JSON.parse((await p.run(['status', launched.runId, '--json'])).stdout);
+  assert.deepEqual(view.agents.map((row) => [row.account, row.tierApplied]), [[X, 'standard'], [X, 'standard']]);
+});
+
+test('named accounts: a result harvested on A, or one that does not say where it ran, runs again when the list no longer allows it', TIMEOUT, async () => {
+  const { p, fake, env } = named([{ id: A }, { id: A2 }, { id: X }]);
+  const gate = p.scratch('gate');
+  const script = (account) => `${META()}return await agent(${lit(promptFor(turn({ waitFile: gate }, { return: 'done' })))}, { label: 'h', model: 'haiku', effort: 'low', stallMs: 0, accounts: [${lit(account)}] });`;
+  const launched = await launch(p, script('a@example.com'), NAMED_A_A2, env);
+  await until(() => fake.runs().length === 1, 'the agent to start');
+  await harvestable(launched, 0, gate);
+  const out = await p.run(['resume', launched.runId, '--script', p.script('a2.js', script('a2@example.com'))], env);
+  assert.equal(out.code, 0, out.stderr);
+  const moved = await finished(JSON.parse(out.stdout));
+  assert.equal(moved.result.value, 'done');
+  assert.ok(moved.journal.some((r) => r.type === 'result' && r.harvested && r.account === A), JSON.stringify(moved.journal));
+  assert.deepEqual(fake.runs().map((r) => r.account), [A, A2]);
+  assert.ok(moved.state.logs.some((l) => l.message === `h: its stored result ran on ${A}, which is not among its accounts now (${A2}), so it runs again`), JSON.stringify(moved.state.logs));
+  // A journal from before rows named their account: the result is not reused on a named run.
+  const file = join(launched.runDir, 'journal.jsonl');
+  writeFileSync(file, readLines(file).map((r) => JSON.stringify(r.type === 'result' ? { ...r, account: undefined } : r)).join('\n') + '\n');
+  const again = await p.run(['resume', launched.runId, '--script', p.script('a2b.js', script('a2@example.com'))], env);
+  assert.equal(again.code, 0, again.stderr);
+  const rerun = await finished(JSON.parse(again.stdout));
+  assert.ok(rerun.state.logs.some((l) => l.message === 'h: its stored result does not say which account it ran on, so it runs again'), JSON.stringify(rerun.state.logs));
+  assert.deepEqual(fake.runs().map((r) => r.account), [A, A2, A2]);
+});
+
+// D119, second review: a login the vendor rejects fails a named agent with the vendor's words, with one account named or
+// two; no other is started. The plain route's rotation (e2e-accounts, 'a rejected login ... moves too') is unchanged.
+test('named accounts: a rejected login fails the agent in the vendor\'s words, never moving it, with one account named or two', TIMEOUT, async () => {
+  for (const login of ['expired', 'absent']) {
+    for (const list of [[A], [A, B]]) {
+      const { p, fake, env } = named([{ id: A }, { id: B }, { id: X }]);
+      const scenario = { byAccount: { [A]: [...start, { login }], [B]: returns('never') } };
+      const launched = await launch(p, `${META()}return { v: await agent(${lit(promptFor(scenario))}, { label: 'l', model: 'haiku', effort: 'low', stallMs: 10000 }) };`, ['--named-accounts', '--accounts', `claude=${list.join(',')}`], env);
+      const { result, state } = await finished(launched);
+      const what = `${login}, ${list.length} named`;
+      assert.deepEqual(result.value, { v: null }, what);
+      assert.equal(state.agents[0].state, 'failed', what);
+      assert.match(state.agents[0].error, new RegExp(`^login rejected on ${A}: .*Please run /login.*; a run on named accounts does not move to another account$`), what);
+      neutral(state.agents[0].error);
+      assert.deepEqual(fake.runs().map((r) => r.account), [A], what);
+    }
+  }
+});
+
+// D119, second review (D93): on a named run the launcher's failures, and its refusals, are said without its name or path.
+test('named accounts: a missing or failing launcher, and a launcher refusal in its own words, are said without its name', TIMEOUT, async () => {
+  const { p, fake, env } = named([{ id: A }, { id: X }]);
+  const script = p.script('s.js', `${META()}return { v: await ${one('r', 'never')} };`);
+  const missing = await p.run(['run', script, ...NAMED], { env: { SWARM_AGENT_ACCOUNTS: join(p.dir, 'no-such', 'agent-accounts') } });
+  assert.notEqual(missing.code, 0);
+  assert.match(missing.stderr, /the account launcher's list could not be read: failed: .*the account launcher/);
+  neutral(missing.stderr);
+  const broken = join(p.dir, 'broken', 'agent-accounts');
+  mkdirSync(join(p.dir, 'broken'));
+  writeFileSync(broken, '#!/bin/sh\necho "agent-accounts: the cache is locked" >&2\nexit 1\n');
+  chmodSync(broken, 0o755);
+  const failing = await p.run(['run', script, ...NAMED], { env: { SWARM_AGENT_ACCOUNTS: broken } });
+  assert.notEqual(failing.code, 0);
+  assert.match(failing.stderr, /the account launcher's list could not be read: failed: the account launcher: the cache is locked/);
+  neutral(failing.stderr);
+  assert.deepEqual(runDirs(p), []);
+  fake.refuse(A, 'agent-accounts: account paused by /home/u/bin/agent-accounts');
+  const { state } = await finished(await launch(p, `${META()}return { v: await ${one('r', 'never')} };`, NAMED, env));
+  assert.match(state.agents[0].error, /launch on .* exited 78: .*the account launcher: account paused by the account launcher.*; a run on named accounts does not move to another account/);
+  neutral(state.agents[0].error);
+});
+
+// D119, second review: a named run is held to the accounts it names: agent()'s own list may name only those, and a custom
+// runner for Claude or Codex, which starts on its own login, is refused.
+test('named accounts: agent()\'s own accounts must be the run\'s, and a custom Claude runner is refused', TIMEOUT, async () => {
+  const { p, fake, env } = named([{ id: A }, { id: A2 }, { id: X }]);
+  const cfgPath = join(p.env.XDG_CONFIG_HOME, 'swarm', 'config.json');
+  const cfg = JSON.parse(readFileSync(cfgPath, 'utf8'));
+  cfg.runners.mine = { kind: 'custom', transcript: 'claude', command: [FAKE, '--as', 'claude', '--fake-root', p.dir] };
+  writeFileSync(cfgPath, JSON.stringify(cfg));
+  const { result } = await finished(await launch(p, `${META()}const tried = async (opts) => { try { await agent('p', { model: 'haiku', ...opts }); return 'started'; } catch (e) { return e.message; } };
+return [await tried({ label: 'out', accounts: ['a2@example.com'] }), await tried({ label: 'custom', runner: 'mine' })];`, NAMED, env));
+  assert.deepEqual(result.value, [
+    `agent(): accounts ${A2} not named for this run (claude: ${A}); a run on named accounts runs only on the accounts it names`,
+    'agent(): mine is a custom runner for claude, which starts on its own login; a run on named accounts starts claude agents only on the accounts it names',
+  ]);
+  for (const message of result.value) neutral(message);
+  assert.deepEqual(fake.runs(), []);
+});
+
+// D119, second review: whether an agent's own account can start is asked at its start, of the list then, not of the
+// list the launch read: one turned unstartable is refused, and once repaired it starts.
+test('named accounts: an agent\'s own account is checked at its start against the list then, both ways', TIMEOUT, async () => {
+  const { p, fake, env } = named([{ id: A }, { id: B }, { id: X }], { listMemoMs: 0 });
+  const [gate1, gate2] = [p.scratch('gate1'), p.scratch('gate2')];
+  // The gates hold on A alone: a list that holds B would be refused while B cannot start.
+  const held = (label, gate) => `agent(${lit(promptFor(turn({ waitFile: gate }, { return: label })))}, { label: ${lit(label)}, model: 'haiku', effort: 'low', stallMs: 0, accounts: ['a@example.com'] })`;
+  const onB = (label) => `agent(${lit(promptFor(returns(label)))}, { label: ${lit(label)}, model: 'haiku', effort: 'low', stallMs: 10000, accounts: ['b@example.com'] })`;
+  const launched = await launch(p, `${META()}await ${held('g1', gate1)};
+let first;
+try { first = await ${onB('b1')}; } catch (e) { first = e.message; }
+await ${held('g2', gate2)};
+return { first, second: await ${onB('b2')} };`, ['--named-accounts', '--accounts', `claude=${A},${B}`], env);
+  await until(() => fake.runs().length === 1, 'g1 to start');
+  fake.relist([{ id: A }, { id: B, spawnable: false }, { id: X }]);
+  writeFileSync(gate1, 'go');
+  await until(() => fake.runs().length === 2, 'g2 to start');
+  fake.relist([{ id: A }, { id: B }, { id: X }]);
+  writeFileSync(gate2, 'go');
+  const { result } = await finished(launched);
+  assert.match(result.value.first, new RegExp(`${B} cannot start \\(spawnable is false\\); a run on named accounts does not put another in its place`));
+  assert.equal(result.value.second, 'b2');
+  assert.deepEqual(fake.runs().map((r) => r.account), [A, A, B]);
+});
+
+// D119, second review: a refusal at the selector or the catalog makes agent() throw; a launcher refusal returns null.
+// parallel() turns both into null, so an eval cell is a gap either way.
+test('named accounts: a refusal at the selector throws, one by the launcher returns null, and parallel() makes both null', TIMEOUT, async () => {
+  const { p, fake, env } = named([{ id: A }, { id: X }]);
+  fake.refuse(A, 'paused');
+  const cx = (label) => `agent(${lit(promptFor(returns('never')))}, { label: ${lit(label)}, profile: 'cx', model: 'gpt-6.1-terra', effort: 'low', stallMs: 10000 })`;
+  const { result } = await finished(await launch(p, `${META()}const direct = {};
+try { direct.launcher = await ${one('l1', 'never')}; } catch (e) { direct.launcher = 'threw: ' + e.message; }
+try { direct.selector = await ${cx('s1')}; } catch (e) { direct.selector = 'threw: ' + e.message; }
+const fanned = await parallel([() => ${one('l2', 'never')}, () => ${cx('s2')}]);
+return { direct, fanned };`, ['--named-accounts', '--accounts', `claude=${A}`], env));
+  assert.equal(result.value.direct.launcher, null);
+  assert.match(result.value.direct.selector, /^threw: .*no codex account is named for this run/);
+  assert.deepEqual(result.value.fanned, [null, null]);
 });

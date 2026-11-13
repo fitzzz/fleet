@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import Ajv from 'ajv';
 import Ajv2019 from 'ajv/dist/2019.js';
 import Ajv2020 from 'ajv/dist/2020.js';
-import { PlanError, accountArgv, checkPlan, poolReset, qualify, accountEnv, writerLockClear } from './accounts.mjs';
+import { PlanError, accountArgv, checkPlan, neutralText, poolReset, qualify, accountEnv, writerLockClear } from './accounts.mjs';
 import { CONTROL_LIMIT_MS, HcError, hc, hcJson } from './hc.mjs';
 import { agentKey, canonicalOpts, helperKey } from './keys.mjs';
 import { TranscriptWatch, agyHome, agyTranscript, findMuseSession, museHome, readAgyLog, claudeProjectsDir, codexSqliteHome, codexThreadId, findClaudeTranscript, findCodexRollout, processesUnder, secondsSinceBoot, toolWorked } from './progress.mjs';
@@ -722,10 +722,12 @@ export function harvestResults(runDir, rows, journal) {
   const last = new Map();
   const starts = new Map();
   const tokens = new Map();
+  const tiers = new Map();
   for (const row of rows) {
     if (['starting', 'started', 'result', 'failed'].includes(row.type)) last.set(row.index, row);
     if (row.type === 'starting') starts.set(`${row.index}:${row.attempt}`, row);
     if (row.type === 'tokens') tokens.set(`${row.index}:${row.attempt}`, row.tokens);
+    if (row.type === 'tier') tiers.set(`${row.index}:${row.attempt}`, row.tierApplied);
   }
   for (const [index, row] of last) {
     if (row.type !== 'starting' && row.type !== 'started') continue;
@@ -737,8 +739,8 @@ export function harvestResults(runDir, rows, journal) {
     const harvested = {
       type: 'result', key: row.key, index, attempt: row.attempt, value: returned.value, terminal: row.terminal ?? null,
       worktree: row.worktree, branch: row.branch, harvested: true, account: row.account ?? null,
-      // The last count the dead engine journaled for this attempt (D55).
-      tokens: tokens.get(`${index}:${row.attempt}`) ?? null,
+      // The last count and tier the dead engine journaled for this attempt (D55, D119).
+      tokens: tokens.get(`${index}:${row.attempt}`) ?? null, tierApplied: tiers.get(`${index}:${row.attempt}`) ?? null,
     };
     journal.append(harvested);
     rows.push(harvested);
@@ -948,6 +950,11 @@ export class Fleet {
     // agent-accounts starts the vendor's program, which is not a custom runner's own.
     let accountKey = runnerKind(resolved.runner, runner) === 'custom' ? `custom ${resolved.runner}` : provider;
     let ownAccounts = null;
+    const named = this.run.accountSource === 'named';
+    // A custom runner starts on its own login: a run on named accounts does not run Claude or Codex that way (D119).
+    if (named && accountKey !== provider && ACCOUNT_VENDORS.includes(provider)) {
+      throw new TypeError(`agent(): ${resolved.runner} is a custom runner for ${provider}, which starts on its own login; a run on named accounts starts ${provider} agents only on the accounts it names`);
+    }
     if (rawOpts.accounts && !ACCOUNT_VENDORS.includes(provider)) throw new TypeError(`agent(): accounts needs a claude or codex runner; ${resolved.runner} runs on its own login`);
     // The proxy cannot be told which account to use, so named ones are dropped and said, never refused (G48, D66).
     if (rawOpts.accounts && this.run.accountSource === 'pool') {
@@ -956,7 +963,14 @@ export class Fleet {
       if (!provider || accountKey !== provider) throw new TypeError(`agent(): accounts needs a claude or codex runner; ${resolved.runner} runs on its own login`);
       if (!this.run.accountList) throw new TypeError(`agent(): accounts needs agent-accounts, and this run could not read it${this.run.accountsNote ? ` (${this.run.accountsNote})` : ''}`);
       ownAccounts = rawOpts.accounts.map((id) => qualify(provider, id));
-      checkPlan({ [provider]: ownAccounts }, this.run.accountList.accounts, { startable: this.run.accountSource === 'named' });
+      // Only what can never work, by the list read at launch or resume. Whether an account can start is asked at each
+      // start, of the list then (the pool's strict pick, D119).
+      checkPlan({ [provider]: ownAccounts }, this.run.accountList.accounts, { neutral: named });
+      // A run on named accounts runs only on the accounts it names (D119).
+      const outside = named ? ownAccounts.filter((id) => !(this.run.accounts?.[provider] ?? []).includes(id)) : [];
+      if (outside.length) {
+        throw new TypeError(`agent(): accounts ${outside.join(', ')} not named for this run (${provider}: ${(this.run.accounts?.[provider] ?? []).join(', ') || 'none'}); a run on named accounts runs only on the accounts it names`);
+      }
       accountKey = `${provider} (${ownAccounts.join(', ')})`;
     }
     const validate = rawOpts.schema ? compileSchema(rawOpts.schema) : null;
@@ -1038,11 +1052,16 @@ export class Fleet {
     // A stored value is held to the script's own schema, as a live return is.
     const fits = !known?.hasResult || !validate || validate(known.result.value);
     if (!fits) this.hooks.log(`${label}: its stored result does not match its schema, so it runs again`);
-    // On named accounts a stored result stands only for an account the agent may run on now (D119).
+    // On named accounts a stored result stands only for an account the agent may run on now, and one that does not say
+    // where it ran (an older journal) runs again (D119). agy and muse run on their own login and have no account.
     const ranOn = known?.hasResult ? known.result.account ?? null : null;
     const listed = ownAccounts ?? this.run.accounts?.[provider] ?? [];
-    const elsewhere = this.run.accountSource === 'named' && ranOn !== null && !listed.includes(ranOn);
-    if (elsewhere) this.hooks.log(`${label}: its stored result ran on ${ranOn}, which is not among its accounts now (${listed.join(', ') || 'none'}), so it runs again`);
+    const elsewhere = named && ACCOUNT_VENDORS.includes(provider) && known?.hasResult && !listed.includes(ranOn);
+    if (elsewhere) {
+      this.hooks.log(ranOn === null
+        ? `${label}: its stored result does not say which account it ran on, so it runs again`
+        : `${label}: its stored result ran on ${ranOn}, which is not among its accounts now (${listed.join(', ') || 'none'}), so it runs again`);
+    }
     if (known?.hasResult && fits && !elsewhere && !this.lanes.isDiverged(lane) && known.resultAt > this.lanes.perturbedAt(lane)) {
       // Calls further down this lane that ran before this result was replaced are stale.
       if (known.replaced) lane.perturbedAt = Math.max(lane.perturbedAt, known.resultAt);
@@ -1432,6 +1451,8 @@ export class Fleet {
     this.journal.append({
       type: 'starting', key: rec.key, index: rec.index, attempt: rec.attempt, label: rec.row.label,
       worktree: rec.row.worktree, branch: rec.row.branch, baseCommit: rec.baseCommit, schema: rec.opts.schema ?? null, kind: rec.row.kind,
+      // The account it starts on, for a result harvested when the engine died before hc run answered (D119).
+      account: rec.row.account,
       ...(rec.lanePrev !== undefined ? { lanePrev: rec.lanePrev } : {}),
       // A helper names its asker's key, its effort and its question's start, for a resume that takes the asker from the cache.
       ...(rec.parent ? { parentKey: rec.parent.key, effort: rec.row.effort, promptPreview: rec.row.promptPreview } : {}),
@@ -1878,6 +1899,8 @@ export class Fleet {
     if (word === rec.row.tierApplied) return;
     rec.row.tierApplied = word;
     this.#update(rec, {});
+    // Kept for a result harvested after the engine died, as its tokens are (D119).
+    this.journal.append({ type: 'tier', key: rec.key, index: rec.index, attempt: rec.attempt, tierApplied: word });
     if (rec.resolved.tier && rec.resolved.tier !== word) {
       const { model, effort } = rec.watch;
       const differs = [
@@ -2022,6 +2045,10 @@ export class Fleet {
       rec.left.set(from, null);
       rec.refusal = null;
       if (await this.#endForRestart(rec, { confirm: true })) return;
+      // A run on named accounts never moves an agent off an account whose login the vendor rejected (D119).
+      if (login && !pooled && this.run.accountSource === 'named' && ACCOUNT_VENDORS.includes(rec.provider)) {
+        return this.#endFailed(rec, `login rejected on ${from}: ${signal.reason}; a run on named accounts does not move to another account`);
+      }
       const sameLogin = pooled || !ACCOUNT_VENDORS.includes(rec.provider);
       await this.#openTerminal(rec, { resumePrompt: sameLogin ? POOL_PROMPT : MOVED_PROMPT, moved: { from, reason: signal.reason, seenAt } });
     });
@@ -2147,6 +2174,8 @@ export class Fleet {
     try {
       screen = launchExcerpt(readFileSync(join(this.#dir(rec), 'screen.txt'), 'utf8'));
     } catch {}
+    // On named accounts the launcher's words are shown without its name (D93, D119).
+    if (this.run.accountSource === 'named') screen = neutralText(screen);
     const why = `exited ${exitCode}${screen ? `: ${screen}` : ''}`;
     rec.refusal = `launch on ${from} ${why}`;
     this.hooks.log(`[${rec.row.label}] ${rec.refusal}`);

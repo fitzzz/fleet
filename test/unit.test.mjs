@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { after, test } from 'node:test';
 import * as accounts from '../src/accounts.mjs';
-import { AccountPool, PlanError, USAGE_FRESH_MS, accountArgv, accountEnv, checkPlan, defaultPlan, parsePlanFlags, poolReset, readCatalog, readPoolStatus, staleUsage, writerLockHeld } from '../src/accounts.mjs';
+import { AccountPool, PlanError, USAGE_FRESH_MS, accountArgv, neutralText, accountEnv, checkPlan, defaultPlan, parsePlanFlags, poolReset, readCatalog, readPoolStatus, staleUsage, writerLockHeld } from '../src/accounts.mjs';
 import { CODEX_AGENT_INSTRUCTIONS, ConfigError, buildHcRunArgv, launchExcerpt, buildRunnerArgv, claudeFolderServers, codexPermissionsChosen, codexWorktreeGrant, compileSchema, framePrompt, harvestResults, loadConfig, nameWithSuffix, resolveProfile, runnerProvider, outerClaudeMd, shellWord, swarmCommand, terminalName } from '../src/agents.mjs';
 import { hc, followEvents } from '../src/hc.mjs';
 import { Journal, fold, readRows } from '../src/journal.mjs';
@@ -900,6 +900,21 @@ test('harvest: a result delivered before hc run answered is found by its startin
   assert.deepEqual(harvestCase([starting, { type: 'failed', key: 'k', index: 0, attempt: 1 }], { attempt: 1, kind: 'text', value: 'v' }).added, []);
 });
 
+// D119: the starting row names the account, and the tier noted is journaled, so a result harvested when the engine
+// died before hc run answered keeps both, as it keeps its tokens. A journal from before either has null.
+test('harvest: a result delivered before hc run answered keeps the account its starting row names and the tier journaled', () => {
+  const starting = { type: 'starting', key: 'k', index: 0, attempt: 1, account: 'codex:x' };
+  const tier = { type: 'tier', key: 'k', index: 0, attempt: 1, tierApplied: 'standard' };
+  const { added } = harvestCase([starting, { ...tier, tierApplied: 'ultrafast' }, tier], { attempt: 1, kind: 'text', value: 'v' });
+  assert.deepEqual([added[0].account, added[0].tierApplied], ['codex:x', 'standard']);
+  // Another attempt's tier is not this one's; an older journal has neither.
+  assert.equal(harvestCase([{ ...starting, attempt: 2 }, tier], { attempt: 2, kind: 'text', value: 'v' }).added[0].tierApplied, null);
+  const old = harvestCase([{ type: 'starting', key: 'k', index: 0, attempt: 1 }], { attempt: 1, kind: 'text', value: 'v' }).added[0];
+  assert.deepEqual([old.account, old.tierApplied], [null, null]);
+  // The tier row is no row of the fold's.
+  assert.equal(fold([starting, tier]).get('k').hasResult, false);
+});
+
 test('fold: a starting row with no started row is a cut-off start that keeps its worktree', () => {
   const entry = fold([{ type: 'starting', key: 'k', index: 0, attempt: 1, worktree: '/w', branch: 'b', baseCommit: 'c' }]).get('k');
   assert.deepEqual([entry.started, entry.hasResult, entry.failed, entry.worktree, entry.branch, entry.baseCommit], [true, false, false, '/w', 'b', 'c']);
@@ -1535,9 +1550,49 @@ test('waitFor on named accounts: one account waits for each of its resets, under
       }
       assert.deepEqual(grants, [true, true, false], `${plan.join(',')} strict=${strict}`);
     }
+    // Only resets ahead go uncounted: one already past is no reset to wait for, so the third is declined.
+    const { pool: past } = poolOver([], { claude: ['claude:a'] }, 10, { strict: true });
+    const pastGrants = [];
+    for (let n = 0; n < 3; n++) {
+      past.exhaust('claude:a', t - 1000);
+      const wait = past.waitFor('claude');
+      pastGrants.push(Boolean(wait.first));
+      if (wait.until) t = wait.until + 1;
+    }
+    assert.deepEqual(pastGrants, [true, true, false]);
+    // agy and muse on a named run wait on their own login, which the plan does not name: two waits of a kind.
+    for (const vendor of ['agy', 'muse']) {
+      const { pool: own } = poolOver([], { claude: ['claude:a'] }, 10, { strict: true });
+      const grants = [];
+      for (let n = 0; n < 3; n++) {
+        own.exhaust(`${vendor}:native`, t + 3600000);
+        const wait = own.waitFor(vendor);
+        grants.push(Boolean(wait.first));
+        if (wait.until) t = wait.until + 1;
+      }
+      assert.deepEqual(grants, [true, true, false], vendor);
+    }
   } finally {
     Date.now = real;
   }
+});
+
+// D119: on named accounts a login the vendor rejected is an account that cannot start, for every agent: refused, never
+// passed over for another in the list. Off them, the next account is picked, as before.
+test('pick on named accounts: a rejected login is refused, not passed over; the plain route moves on', async () => {
+  const accounts = [catalogAccount('claude:a'), catalogAccount('claude:b')];
+  const { pool } = poolOver(accounts, { claude: ['claude:a', 'claude:b'] }, 10, { strict: true });
+  pool.exhaust('claude:a', null, true);
+  await assert.rejects(pool.pick('claude', 'm', new Set()), (e) => e instanceof PlanError && /claude:a cannot start \(its login was rejected\); a run on named accounts does not put another in its place/.test(e.message));
+  const { pool: plain } = poolOver(accounts, { claude: ['claude:a', 'claude:b'] });
+  plain.exhaust('claude:a', null, true);
+  assert.equal(await plain.pick('claude', 'm', new Set()), 'claude:b');
+});
+
+test('neutralText: the launcher\'s name and path become "the account launcher"', () => {
+  assert.equal(neutralText('agent-accounts: account paused'), 'the account launcher: account paused');
+  assert.equal(neutralText('/home/u/bin/agent-accounts list --json failed: x'), 'the account launcher list --json failed: x');
+  assert.equal(neutralText('nothing to change'), 'nothing to change');
 });
 
 // D119, after agent-accounts' refresh timers went off (Bahamut 2e21e16): its stale flag says nothing of age, so a reading
@@ -1555,6 +1610,12 @@ test('usage readings: an old or timeless one passes no account over and sets no 
     assert.equal(await pool.knownReset('claude:a', 'claude-opus-5-5'), fresh ? reset : null, `${name}: a reset to wait for`);
     const { pool: scoped } = poolOver([catalogAccount('claude:a', full(observed, { model_label: 'Fable' }))], { claude: ['claude:a'] });
     assert.equal(await scoped.limitScope('claude:a', 'claude-fable-5-2'), fresh ? 'claude-fable-5-2' : null, `${name}: one model held back`);
+  }
+  // knownReset goes by age alone: a recent reading flagged stale (a later read failed) still gives its reset, as on main.
+  for (const [age, expect] of [[60000, reset], [31 * 60000, null]]) {
+    const flagged = { usage: { stale: true, observed_at: at(Date.now() - age), windows: full(null).usage.windows } };
+    const { pool } = poolOver([catalogAccount('claude:a', flagged)], { claude: ['claude:a'] });
+    assert.equal(await pool.knownReset('claude:a', 'claude-opus-5-5'), expect, `flagged stale, ${age / 60000} min old`);
   }
   // The edge, and the launcher's own flag still counts.
   const now = Date.now();

@@ -66,9 +66,13 @@ export function defaultPlan(provider, { accounts, defaults }) {
 export const qualify = (provider, id) => (typeof id === 'string' && id && !id.includes(':') ? `${provider}:${id}` : id);
 export const qualifyPlan = (plan) => Object.fromEntries(Object.entries(plan).map(([provider, ids]) => [provider, Array.isArray(ids) ? ids.map((id) => qualify(provider, id)) : ids]));
 
+// A run on named accounts (D119) never shows a lead the launcher's own name (D93): its program, its path, its prefix.
+export const neutralText = (text) => String(text).replace(/\S*agent-accounts\b/g, 'the account launcher');
+
 // Throws on what can never work. An account that cannot start today is left to pick(), which skips it; with startable,
-// as in a run on named accounts (D119), it is refused here, so no other account ever takes its place.
-export function checkPlan(plan, accounts, { startable = false } = {}) {
+// as in a run on named accounts (D119), it is refused here, so no other account ever takes its place. neutral words
+// the errors for a run on named accounts.
+export function checkPlan(plan, accounts, { startable = false, neutral = startable } = {}) {
   const byId = new Map(accounts.map((a) => [a.id, a]));
   for (const [provider, ids] of Object.entries(plan)) {
     if (!PROVIDERS.includes(provider)) throw new PlanError(`accounts: unknown provider "${provider}"; use ${PROVIDERS.join(' or ')}`);
@@ -76,7 +80,7 @@ export function checkPlan(plan, accounts, { startable = false } = {}) {
     for (const id of ids) {
       if (id.endsWith(':main')) throw new PlanError(`accounts: ${id} is a mutable alias; name the concrete account`);
       const known = byId.get(id);
-      if (!known) throw new PlanError(startable ? `accounts: unknown account ${id}: the account launcher does not list it` : `accounts: unknown account ${id}. See: agent-accounts list`);
+      if (!known) throw new PlanError(neutral ? `accounts: unknown account ${id}: the account launcher does not list it` : `accounts: unknown account ${id}. See: agent-accounts list`);
       if (known.provider !== provider) throw new PlanError(`accounts: ${id} is a ${known.provider} account, not ${provider}`);
       const why = startable ? whyNotStartable(known) : null;
       if (why) throw new PlanError(`accounts: ${id} cannot start (${why}); a run on named accounts does not put another in its place`);
@@ -206,12 +210,13 @@ function appliesTo(window, model) {
 // A usage reading swarm acts on is one it can trust to be recent. agent-accounts' own stale flag is set only for a
 // missing or failed read, never for age (cache.py is_stale), and since Bahamut 2e21e16 nothing refreshes it on a timer,
 // so a reading that succeeded hours ago still says stale: false with its old figures. One with no read time, or read
-// more than USAGE_FRESH_MS ago (the old timer's cadence), counts as stale too (D119).
+// more than USAGE_FRESH_MS ago (the old timer's cadence), is old (oldUsage), and old counts as stale too (D119).
 export const USAGE_FRESH_MS = 30 * 60 * 1000;
-export const staleUsage = (usage, now = Date.now()) => {
+export const oldUsage = (usage, now = Date.now()) => {
   const readAt = Date.parse(usage?.observed_at ?? '');
-  return !usage || Boolean(usage.stale) || !Number.isFinite(readAt) || now - readAt > USAGE_FRESH_MS;
+  return !Number.isFinite(readAt) || now - readAt > USAGE_FRESH_MS;
 };
+export const staleUsage = (usage, now = Date.now()) => !usage || Boolean(usage.stale) || oldUsage(usage, now);
 
 // Stale figures count as below, since they may be old either way: they neither pass an account over nor set a wait.
 const belowLimit = (account, model) =>
@@ -235,9 +240,10 @@ export class AccountPool {
 
   // list is what the launch read, so the first look needs no second chance at the CLI.
   // statusCommand: the pool's status command, on a run whose accounts are the proxy's pool (D66).
-  // strict: a run on named accounts (D119). An account in a list that cannot start, now or later, is refused, never
-  // passed over for another; a Claude or Codex agent with no account named does not start; and an agent whose list is
-  // one account waits for each of that account's known resets under 24 h, with no count of waits.
+  // strict: a run on named accounts (D119). An account in a list that cannot start, now or later (its login rejected
+  // included), is refused, never passed over for another; a Claude or Codex agent with no account named does not
+  // start; and an agent whose list is one account waits for each of that account's known resets ahead under 24 h,
+  // with no count of those waits.
   constructor({ plan = {}, bin = null, log = () => {}, marginMs = 30000, list = null, memoMs = CATALOG_MEMO_MS, limitMs = CONTROL_LIMIT_MS, statusCommand = null, strict = false }) {
     Object.assign(this, { plan, bin, log, marginMs, memoMs, limitMs, statusCommand, strict });
     this.#catalog = list?.accounts ?? null;
@@ -294,7 +300,8 @@ export class AccountPool {
     if (!ids.length) return free(`${provider}:native`) ? `${provider}:native` : null;
     const accounts = new Map((await this.#accounts()).map((a) => [a.id, a]));
     const startable = ids.filter((id) => {
-      const why = whyNotStartable(accounts.get(id));
+      // On named accounts a login the vendor rejected is one that cannot start, for every agent (D119).
+      const why = whyNotStartable(accounts.get(id)) ?? (this.strict && this.#rejected.has(id) ? 'its login was rejected' : null);
       if (why && this.strict) throw new PlanError(`accounts: ${id} cannot start (${why}); a run on named accounts does not put another in its place`);
       if (why && !this.#skipLogged.has(id)) {
         this.#skipLogged.add(id);
@@ -332,8 +339,9 @@ export class AccountPool {
   async knownReset(id, model, modelOnly = false) {
     if (id.endsWith(':native')) return null;
     const account = (await this.#accounts().catch(() => [])).find((a) => a.id === id);
-    // An old reading's reset may have passed, or moved: it is not waited for.
-    if (staleUsage(account?.usage)) return null;
+    // An old reading's reset may have passed, or moved: it is not waited for. Only its age counts here: a recent reading
+    // flagged stale (a later read failed) still gives the reset it read, as before (D119).
+    if (oldUsage(account?.usage)) return null;
     const resets = (account?.usage?.windows ?? [])
       .filter((w) => appliesTo(w, model) && w.used_percent >= NEAR_LIMIT && (!modelOnly || modelWindow(w)))
       .map((w) => Date.parse(w.resets_at))
@@ -392,9 +400,11 @@ export class AccountPool {
     const holding = [...new Set([heldBy, markKey(heldBy, model)])].filter((key) => this.#exhausted.get(key) === at);
     const brief = holding.every((key) => this.#brief.has(key));
     const kind = at > (brief ? seenAt ?? now : now) ? 'ahead' : 'past';
-    // One named account waits for each of its own resets, however many: a five-hour window can come round again (D119).
-    const single = this.strict && ids.length === 1;
-    if (!single && shared[kind] >= MAX_WAITS) return { declined: `no account left and this run already waited for ${MAX_WAITS} resets` };
+    // One named account waits for each of its own resets ahead, however many: a five-hour window can come round again
+    // (D119). Only an account the plan names: an agy, muse or custom runner's own login keeps the count, and so does a
+    // reset already past, which is no reset to wait for.
+    const single = this.strict && this.planned(provider).length === 1;
+    if ((!single || kind === 'past') && shared[kind] >= MAX_WAITS) return { declined: `no account left and this run already waited for ${MAX_WAITS} resets` };
     shared[kind]++;
     shared.until = Math.max(at, now) + this.marginMs;
     this.#waits.set(waitKey, shared);

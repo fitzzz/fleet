@@ -4,7 +4,7 @@ import { accessSync, appendFileSync, constants, copyFileSync, existsSync, mkdirS
 import { cpus } from 'node:os';
 import { basename, delimiter, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { PROVIDERS, PlanError, checkPlan, defaultPlan, parsePlanFlags, qualifyPlan, readCatalog } from './accounts.mjs';
+import { PROVIDERS, PlanError, checkPlan, defaultPlan, neutralText, parsePlanFlags, qualifyPlan, readCatalog } from './accounts.mjs';
 import { AGY_REFUSED, ConfigError, EFFORTS, SWARM_BIN, MAX_INVALID, swarmCommand, PKG_ROOT, compileSchema, configPath, helperId, loadConfig, nameWithSuffix, shellWord, terminalName } from './agents.mjs';
 import { CONTROL_LIMIT_MS, HcError, coreAnswers, hc, hcJson, socketForbidden } from './hc.mjs';
 import { ScriptError, checkScript, scanAgentModels } from './meta.mjs';
@@ -45,7 +45,7 @@ const SPECS = {
       concurrency: { type: 'string', value: 'N', about: 'agents at once, 1 to 256 (default: the config, else min(16, max(2, cpus-2)))' },
       'keep-agents': { type: 'boolean', about: "leave each agent's terminal open after it returns" },
       accounts: { type: 'string', multiple: true, value: 'P=ID,ID', about: 'with "accounts": "pool" in config.json, as this deployment sets (not the built-in default), ignored with a flagged line: the proxy\'s pool picks the account for each request; with --named-accounts, the accounts this run uses' },
-      'named-accounts': { type: 'boolean', about: 'this run uses the accounts named with --accounts (or a plan in config.json) instead of the proxy\'s pool, whatever config.json says, and a resume keeps them. An account named that cannot start is refused, at launch, at resume and at each start, never replaced by another. An agent never moves outside its list; one whose list is one account waits for each of that account\'s known resets, however many, and fails, never moving, when the reset is more than 24 h away or none is known. A Claude or Codex agent whose provider has none named fails at its start. Each row names its account, and a tier follows that account\'s plan (D119)' },
+      'named-accounts': { type: 'boolean', about: 'this run uses the accounts named with --accounts (or a plan in config.json) instead of the proxy\'s pool, whatever config.json says, and a resume keeps them. An account named that cannot start, or whose login is rejected, is refused, at launch, at resume and at each start, never replaced by another. An agent runs only on the accounts the run names, and never moves outside its list; one whose list is one account waits for each of that account\'s known resets ahead, however many, and fails, never moving, when the reset is more than 24 h away or none is known. A Claude or Codex agent whose provider has none named fails at its start, and one on a custom runner is refused when agent() is called. Each row names its account, and a tier follows that account\'s plan (D119)' },
       wait: { type: 'boolean', about: 'block until the run ends and print its result' },
       json: { type: 'boolean', about: 'with --wait, print result.json (without --wait the output is JSON anyway)' },
     },
@@ -196,6 +196,9 @@ async function checkedAccounts(given, known, config, { strict = false } = {}) {
     agentAccountsPath = findProgram('agent-accounts', process.env.SWARM_AGENT_ACCOUNTS || known);
     list = await readCatalog(agentAccountsPath, { limitMs: config.recovery.listLimitMs });
   } catch (e) {
+    // A run on named accounts says what failed without the launcher's name or path (D93, D119).
+    if (strict && !agentAccountsPath) throw new e.constructor('the account launcher was not found');
+    if (strict) throw new e.constructor(`the account launcher's list could not be read: ${neutralText(e.message.split(agentAccountsPath).join('the account launcher').replace(/^the account launcher list --json /, ''))}`);
     if (Object.keys(named).length || !(e instanceof PlanError || e instanceof UsageError)) throw e;
     why = e.message;
   }
@@ -439,7 +442,7 @@ async function cmdRun(argv) {
   const configPlan = typeof config.accounts === 'string' ? {} : config.accounts;
   const plan = { ...configPlan, ...parsePlanFlags(o.accounts) };
   const namedRun = Boolean(o['named-accounts']);
-  if (namedRun && !Object.keys(plan).length) fail('--named-accounts needs the accounts to run on: --accounts claude=<id> and/or --accounts codex=<id>');
+  if (namedRun && !Object.keys(plan).length) fail('--named-accounts: name at least one account with --accounts or a plan in config.json (swarm help run)');
   const checked = await checkedAccounts(plan, undefined, namedRun ? { ...config, accounts: 'named' } : config, { strict: namedRun });
   if (namedRun) checked.accountSource = 'named';
   const stallMs = stallOption();
