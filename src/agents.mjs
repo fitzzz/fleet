@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import Ajv from 'ajv';
 import Ajv2019 from 'ajv/dist/2019.js';
 import Ajv2020 from 'ajv/dist/2020.js';
-import { PlanError, accountArgv, checkPlan, neutralText, poolReset, qualify, accountEnv, writerLockClear } from './accounts.mjs';
+import { PlanError, accountArgv, checkPlan, launcherRefusal, neutralText, poolReset, qualify, accountEnv, writerLockClear } from './accounts.mjs';
 import { CONTROL_LIMIT_MS, HcError, hc, hcJson } from './hc.mjs';
 import { agentKey, canonicalOpts, helperKey } from './keys.mjs';
 import { TranscriptWatch, agyHome, agyTranscript, findMuseSession, museHome, readAgyLog, claudeProjectsDir, codexSqliteHome, codexThreadId, findClaudeTranscript, findCodexRollout, processesUnder, secondsSinceBoot, toolWorked } from './progress.mjs';
@@ -1054,8 +1054,10 @@ export class Fleet {
     // A stored value is held to the script's own schema, as a live return is.
     const fits = !known?.hasResult || !validate || validate(known.result.value);
     if (!fits) this.hooks.log(`${label}: its stored result does not match its schema, so it runs again`);
-    // agy and muse run on their own login and have no account.
-    const elsewhere = named && ACCOUNT_VENDORS.includes(provider) && known?.hasResult && this.#ranElsewhere(label, known.result, ownAccounts ?? this.run.accounts?.[provider] ?? []);
+    // agy and muse run on their own login and have no account. The helpers a stored result brings back are held to the
+    // run's Claude accounts too.
+    const elsewhere = named && known?.hasResult && ((ACCOUNT_VENDORS.includes(provider) && this.#ranElsewhere(label, known.result, ownAccounts ?? this.run.accounts?.[provider] ?? []))
+      || this.#helpersElsewhere(label, key));
     if (known?.hasResult && fits && !elsewhere && !this.lanes.isDiverged(lane) && known.resultAt > this.lanes.perturbedAt(lane)) {
       // Calls further down this lane that ran before this result was replaced are stale.
       if (known.replaced) lane.perturbedAt = Math.max(lane.perturbedAt, known.resultAt);
@@ -1123,6 +1125,22 @@ export class Fleet {
       ? `${label}: its stored result does not say which account it ran on, so it runs again`
       : `${label}: its stored result ran on ${ranOn}, which is not among its accounts now (${listed.join(', ') || 'none'}), so it runs again`);
     return true;
+  }
+
+  // On named accounts, whether a helper result a stored result would bring back, or one under it, ran on an account
+  // the run does not name, or does not say (D119). Says which when one did.
+  #helpersElsewhere(label, key) {
+    const listed = this.run.accounts?.claude ?? [];
+    for (const [helperKey, known] of this.folded) {
+      if (known.parentKey !== key || !known.hasResult) continue;
+      const ranOn = known.result.account ?? null;
+      if (!listed.includes(ranOn)) {
+        this.hooks.log(`${label}: a helper result its stored result brings back ${ranOn === null ? 'does not say which account it ran on' : `ran on ${ranOn}, which is not among the run's Claude accounts (${listed.join(', ') || 'none'})`}, so it runs again`);
+        return true;
+      }
+      if (this.#helpersElsewhere(label, helperKey)) return true;
+    }
+    return false;
   }
 
   // A result the journal already holds: no terminal is started. It ended when the journal took its result, not now.
@@ -1478,10 +1496,14 @@ export class Fleet {
       if (this.stopping) return;
       // A skip or a retry asked for while it started, which may have cut the start short: none of the budget.
       if (rec.pendingOp) return this.#openTerminal(rec, start);
-      // A run on named accounts treats the launcher's refusal during Codex's MCP listing as one at the launch (D119).
-      if (e.launcherExit && this.run.accountSource === 'named') return this.#close(rec, () => this.#launchRefused(rec, e.launcherExit.code, e.launcherExit.output));
-      this.hooks.log(`${rec.row.label}: could not start: ${e.message}`);
-      rec.spawnError = e.message;
+      // A run on named accounts treats the launcher's refusal during Codex's MCP listing as one at the launch, and a
+      // launcher it cannot run as gone; anything else is retried, in words without the launcher's name (D119).
+      const named = this.run.accountSource === 'named';
+      if (e.launcherExit && named) return this.#close(rec, () => this.#launchRefused(rec, e.launcherExit.code, e.launcherExit.output));
+      if (e.launcherMissing && named) return this.#close(rec, () => this.#endFailed(rec, 'the account launcher was not found'));
+      const why = named ? neutralText(e.message.split(this.run.agentAccountsPath ?? '\0').join('the account launcher')) : e.message;
+      this.hooks.log(`${rec.row.label}: could not start: ${why}`);
+      rec.spawnError = why;
       await sleep(SPAWN_RETRY_MS);
       return this.#restart(rec, 'could not start', start);
     }
@@ -2183,12 +2205,18 @@ export class Fleet {
   // would not run it on this account. Only this attempt leaves the account, since one bad start says
   // little about the account as a whole. None of the budget goes on this. With nothing left, a resume
   // may have been what failed, so a fresh start gets its turn.
+  // What the agent's terminal showed when it was last torn down; empty if nothing was kept.
+  #screenText(rec) {
+    try {
+      return readFileSync(join(this.#dir(rec), 'screen.txt'), 'utf8');
+    } catch {
+      return '';
+    }
+  }
+
   async #launchRefused(rec, exitCode, output = null) {
     const from = rec.accountId;
-    let screen = '';
-    try {
-      screen = launchExcerpt(output ?? readFileSync(join(this.#dir(rec), 'screen.txt'), 'utf8'));
-    } catch {}
+    let screen = launchExcerpt(output ?? this.#screenText(rec));
     // On named accounts the launcher's words are shown without its name (D93, D119).
     if (this.run.accountSource === 'named') screen = neutralText(screen);
     const why = `exited ${exitCode}${screen ? `: ${screen}` : ''}`;
@@ -2342,10 +2370,12 @@ export class Fleet {
         if (signal.aborted) return fail(new Error('listing Codex\'s MCP servers was cut short'));
         if (err?.killed) return fail(new Error(`could not list Codex's MCP servers: no answer within ${limitMs} ms`));
         if (err) {
-          // Through the launcher, an exit with a code may be its refusal of the account, as at a terminal's launch: what
-          // it printed is kept for a run on named accounts to say (D119).
+          // Through the launcher, its refusal of the account (launcherRefusal), as at a terminal's launch: what it printed
+          // is kept for a run on named accounts to say (D119). Any other exit is Codex's own listing, which is retried.
           const failure = new Error(`could not list Codex's MCP servers: ${err.message}`);
-          if (account && Number.isInteger(err.code)) failure.launcherExit = { code: err.code, output: `${stdout}${stderr}` };
+          if (account && launcherRefusal(err.code, stderr)) failure.launcherExit = { code: err.code, output: `${stdout}${stderr}` };
+          // The launcher itself could not be run: gone, or not runnable.
+          if (account && (err.code === 'ENOENT' || err.code === 'EACCES')) failure.launcherMissing = true;
           return fail(failure);
         }
         try {
@@ -2654,7 +2684,7 @@ A resume does not reset the count: it runs the script from the start, and every 
     this.journal.append({
       type: 'result', key: rec.key, index: rec.index, attempt: rec.attempt, value: returned.value, terminal: rec.terminal ?? rec.lastTerminal,
       worktree: rec.row.worktree, branch: rec.row.branch, ranModel: rec.row.ranModel, ranEffort: rec.row.ranEffort, tokens: rec.row.tokens,
-      account: rec.row.account, tierApplied: rec.row.tierApplied,
+      account: rec.row.account, tierApplied: rec.startTier ?? null,
     });
     this.#update(rec, { state: 'returned', ...resultFields(returned.value) });
     await this.#teardown(rec);
@@ -2726,7 +2756,7 @@ A resume does not reset the count: it runs the script from the start, and every 
       this.journal.append({
         type: 'result', key: rec.key, index: rec.index, attempt: rec.attempt, value: screen, flagged, terminal: rec.terminal,
         worktree: rec.row.worktree, branch: rec.row.branch, ranModel: rec.row.ranModel, ranEffort: rec.row.ranEffort, tokens: rec.row.tokens,
-        account: rec.row.account, tierApplied: rec.row.tierApplied,
+        account: rec.row.account, tierApplied: rec.startTier ?? null,
       });
       await this.#cleanWorktree(rec);
       this.#settle(rec, 'done', { error: flagged, resultPreview: preview(screen), resultKind: 'text' }, screen);
@@ -3050,9 +3080,14 @@ ${deadline} Its stall timer is off until then.
       const exitCode = refusable ? (await hcJson(['get', rec.terminal], { limitMs: CONTROL_LIMIT_MS }).catch(() => null))?.exit_code : 0;
       const resumeFailed = rec.resumed && !rec.grew;
       const carryOn = rec.conversation && !resumeFailed;
-      if (!exitCode) this.hooks.log(`${rec.row.label}: terminal ended without a return; ${carryOn ? 'resuming its conversation' : 'starting it again'}`);
+      const again = carryOn ? 'resuming its conversation' : 'starting it again';
+      if (!exitCode) this.hooks.log(`${rec.row.label}: terminal ended without a return; ${again}`);
       if (await this.#endForRestart(rec)) return;
-      if (exitCode) return this.#launchRefused(rec, exitCode);
+      // On named accounts only the launcher's own refusal is one: any other early exit is the program's, which starts
+      // again on the same account (D119).
+      if (exitCode && this.run.accountSource === 'named' && !launcherRefusal(exitCode, this.#screenText(rec))) {
+        this.hooks.log(`${rec.row.label}: terminal ended without a return (exited ${exitCode}); ${again}`);
+      } else if (exitCode) return this.#launchRefused(rec, exitCode);
       await this.#restart(rec, 'exited', carryOn ? { resumePrompt: EXIT_PROMPT } : {});
     });
   }
@@ -3143,7 +3178,7 @@ ${deadline} Its stall timer is off until then.
         this.journal.append({
           type: 'result', key: rec.key, index: rec.index, attempt: rec.attempt, value: returned.value, terminal: rec.terminal,
           worktree: rec.row.worktree, branch: rec.row.branch, ranModel: rec.row.ranModel, ranEffort: rec.row.ranEffort, tokens: rec.row.tokens,
-          account: rec.row.account, tierApplied: rec.row.tierApplied,
+          account: rec.row.account, tierApplied: rec.startTier ?? null,
         });
         this.#update(rec, { state: 'done', endedAt: Date.now(), blockedKind: null, ...resultFields(returned.value) });
       } else if (rec.row.state === 'returned') {

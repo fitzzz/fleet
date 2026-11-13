@@ -411,7 +411,7 @@ test('a launch refused on the first account moves to the next, using none of the
   assert.deepEqual(attemptsOf(journal), [1, 1]);
   assert.equal(state.agents[0].moves[0].from, A);
   assert.deepEqual(fake.runs().map((r) => r.account), [B]);
-  assert.ok(logged(state, /launch on claude:a@example.com exited 78.*credentials are gone/), JSON.stringify(state.logs));
+  assert.ok(logged(state, /launch on claude:a@example.com exited 2: agent-accounts: credentials are gone/), JSON.stringify(state.logs));
 });
 
 test('after a limit, a refused fallback passes to the one after it, carrying the same conversation', TIMEOUT, async () => {
@@ -436,7 +436,7 @@ test('every account refusing declines with the refusal text', TIMEOUT, async () 
   assert.equal(state.agents[0].state, 'failed');
   assert.deepEqual(attemptsOf(journal), [1, 1]);
   const failed = state.logs.find((l) => l.message.startsWith('[x] failed: ')).message;
-  assert.equal(failed, `[x] failed: could not start on any account: ${A} exited 78: refused: first refusal; ${B} exited 78: refused: second refusal`);
+  assert.equal(failed, `[x] failed: could not start on any account: ${A} exited 2: agent-accounts: first refusal; ${B} exited 2: agent-accounts: second refusal`);
 });
 
 // Run wf_a2696d1c3b43: Codex refused a flag agent-accounts passed, on every account alike.
@@ -463,7 +463,7 @@ test('accounts used up by a limit keep the limit wording, though the last one re
   const scenario = { byAccount: { [A]: [...start, { say: 'x' }, { limit: 'model' }] } };
   const { result, state } = await finished(await launch(p, nullable(scenario, { label: 'x', stallMs: 10000 }), ['--accounts', `claude=${A},${B}`], env), QUICK);
   assert.deepEqual(result.value, { v: null });
-  assert.ok(logged(state, new RegExp(`^\\[x\\] failed: launch on ${B} exited 78: refused: no: no account left and no known reset$`)), JSON.stringify(state.logs));
+  assert.ok(logged(state, new RegExp(`^\\[x\\] failed: launch on ${B} exited 2: agent-accounts: no: no account left and no known reset$`)), JSON.stringify(state.logs));
 });
 
 test('a resume that fails on the only account left falls back to a fresh start there', TIMEOUT, async () => {

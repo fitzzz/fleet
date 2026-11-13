@@ -8,7 +8,7 @@
 // its scenario back from that transcript, so a conversation that is not there cannot be resumed.
 import { execFile, spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -19,6 +19,13 @@ const as = flag('--as');
 // Every Codex agent's Codex is asked which MCP servers to switch off, before it starts. From / it lists
 // only the person's own; anywhere else the folder adds one, in a trusted folder as a real Codex does.
 if (as === 'codex' && argv.includes('mcp') && argv.includes('list')) {
+  // <root>/mcp-fail-once: the next listing fails as Codex's own would (a config it cannot read), once.
+  const failOnce = join(flag('--fake-root') ?? '/nonexistent', 'mcp-fail-once');
+  try {
+    renameSync(failOnce, `${failOnce}.used`);
+    process.stderr.write('Error: failed to read config.toml\n');
+    process.exit(1);
+  } catch {}
   const servers = [{ name: 'rea', enabled: true, transport: { type: 'stdio', command: 'rea', env: { A: '1', B: '2' } } }, { name: 'off-already', enabled: false }];
   if (process.cwd() !== '/' && argv.some((a) => a.startsWith('projects='))) {
     // Codex lists env in any order: this one must still count as the person's own.

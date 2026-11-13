@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { after, test } from 'node:test';
 import * as accounts from '../src/accounts.mjs';
-import { AccountPool, PlanError, USAGE_FRESH_MS, accountArgv, launcherListFailure, neutralText, accountEnv, checkPlan, defaultPlan, parsePlanFlags, poolReset, readCatalog, readPoolStatus, staleUsage, writerLockHeld } from '../src/accounts.mjs';
+import { AccountPool, PlanError, USAGE_FRESH_MS, accountArgv, launcherListFailure, launcherRefusal, neutralText, accountEnv, checkPlan, defaultPlan, parsePlanFlags, poolReset, readCatalog, readPoolStatus, staleUsage, writerLockHeld } from '../src/accounts.mjs';
 import { CODEX_AGENT_INSTRUCTIONS, ConfigError, buildHcRunArgv, launchExcerpt, buildRunnerArgv, claudeFolderServers, codexPermissionsChosen, codexWorktreeGrant, compileSchema, framePrompt, harvestResults, loadConfig, nameWithSuffix, resolveProfile, runnerProvider, outerClaudeMd, shellWord, swarmCommand, terminalName } from '../src/agents.mjs';
 import { hc, followEvents } from '../src/hc.mjs';
 import { Journal, fold, readRows } from '../src/journal.mjs';
@@ -1603,17 +1603,36 @@ test('pick on named accounts: only the account it would start must be able to; a
   await assert.rejects(gone.pick('claude', 'm', new Set()), /claude:a cannot start \(it is no longer listed\)/);
 });
 
-test('neutralText: the launcher\'s name and path, in any spelling, become "the account launcher"', () => {
-  // The rest of the word goes with it, so a path's tail does, and so does a colon right after the name.
-  assert.equal(neutralText('agent-accounts: account paused'), 'the account launcher account paused');
+test('neutralText: the launcher\'s name and path, in any spelling, become "the account launcher", and what follows stays', () => {
+  assert.equal(neutralText('agent-accounts: account paused'), 'the account launcher: account paused');
   assert.equal(neutralText('/home/u/bin/agent-accounts list --json failed: x'), 'the account launcher list --json failed: x');
-  // The launcher's own error text (its cli.py) and a traceback's module path.
-  assert.equal(neutralText('claude: native executable resolves to an Agent Accounts launcher'), 'claude: native executable resolves to an the account launcher launcher');
-  assert.equal(neutralText('File "/usr/lib/agent_accounts/cli.py", line 594'), 'File the account launcher line 594');
+  // The launcher's own error text (its cli.py, printed after its prefix) and a traceback's module path.
+  assert.equal(neutralText('agent-accounts: claude: native executable resolves to an Agent Accounts launcher'), 'the account launcher: claude: native executable resolves to the account launcher');
+  assert.equal(neutralText('File "/usr/lib/python3/site-packages/agent_accounts/cli.py", line 594'), 'File "the account launcher", line 594');
+  assert.equal(neutralText('the agent-accounts launcher refused; a Agent_Accounts launcher too'), 'the account launcher refused; the account launcher too');
   assert.equal(neutralText('AGENT-ACCOUNTS failed'), 'the account launcher failed');
-  for (const text of ['Agent Accounts launcher', 'x/agent_accounts/cli.py', 'Agent-Accounts']) assert.doesNotMatch(neutralText(text), /agent[-_ ]accounts/i);
-  assert.equal(neutralText('nothing to change'), 'nothing to change');
-  assert.equal(launcherListFailure('/x/bin/agent-accounts list --json failed: agent-accounts: locked', '/x/bin/agent-accounts'), 'the account launcher\'s list could not be read: failed: the account launcher locked');
+  for (const text of ['Agent Accounts launcher', 'x/agent_accounts/cli.py', 'Agent-Accounts', '(see /opt/agent-accounts/bin)']) assert.doesNotMatch(neutralText(text), /agent[-_ ]accounts/i);
+  assert.equal(neutralText('nothing to change: an account, the launcher'), 'nothing to change: an account, the launcher');
+  assert.equal(launcherListFailure('/x/bin/agent-accounts list --json failed: agent-accounts: locked', '/x/bin/agent-accounts'), 'the account launcher\'s list could not be read: failed: the account launcher: locked');
+});
+
+// D119 (round 4): an own login on a named run keeps main's mark when the vendor rejects it: no later agent starts on it.
+test('pick on named accounts: a rejected own login (agy, muse) is marked as on main, so none starts on it', async () => {
+  for (const vendor of ['agy', 'muse']) {
+    const { pool } = poolOver([catalogAccount('claude:a')], { claude: ['claude:a'] }, 10, { strict: true });
+    pool.exhaust(`${vendor}:native`, null, true);
+    assert.equal(await pool.pick(vendor, 'm', new Set()), null, vendor);
+    assert.match(pool.waitFor(vendor).declined, /no known reset/, vendor);
+  }
+});
+
+test('launcherRefusal: exit 2 and a stderr line that starts with the launcher\'s name, nothing else', () => {
+  assert.equal(launcherRefusal(2, 'agent-accounts: claude:a needs reauth\n'), true);
+  assert.equal(launcherRefusal(2, 'some output\n  agent-accounts: refused\n'), true);
+  assert.equal(launcherRefusal(1, 'agent-accounts: refused'), false, 'another code is the program\'s');
+  assert.equal(launcherRefusal(2, 'Error: failed to read config.toml'), false, 'Codex\'s own exit 2');
+  assert.equal(launcherRefusal(2, 'usage: agent-accounts run ...'), false, 'argparse\'s usage line');
+  assert.equal(launcherRefusal('ENOENT', 'agent-accounts: x'), false);
 });
 
 // D119 (round 3): a rejected login plays no part in which account the rule picks; it refuses only the account picked.

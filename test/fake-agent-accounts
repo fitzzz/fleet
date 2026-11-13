@@ -1,7 +1,8 @@
 #!/bin/bash
 # Stands in for agent-accounts. list --json prints $FAKE_ACCOUNTS_DIR/list.json, which harness.mjs
 # writes in the real schema; hang-after and fail-after hold the number of good reads before it goes
-# wrong. run refuses what a required launch refuses, and any account with a file in refuse/, records
+# wrong. run refuses what a required launch refuses, and any account with a file in refuse/, as the real one does
+# (exit 2 and a line on stderr starting "agent-accounts: ", its cli.py), records
 # the launch in runs.jsonl, sets the account's home the way the real one does, then execs the provider.
 dir=$FAKE_ACCOUNTS_DIR
 case "$1" in
@@ -21,11 +22,11 @@ case "$1" in
     echo "$account" >> "$dir/asked.log"
     shift 5
     if [ "$AGENT_ACCOUNTS_ID" != "$account" ] || [ "$AGENT_ACCOUNTS_REQUIRED" != 1 ]; then
-      echo "refused: the account id and AGENT_ACCOUNTS_REQUIRED must be set"; exit 78
+      echo "agent-accounts: the account id and AGENT_ACCOUNTS_REQUIRED must be set" >&2; exit 2
     fi
-    case "$account" in "$provider":*) ;; *) echo "refused: $account is not a $provider account"; exit 78 ;; esac
-    case "$account" in *:main) echo "refused: main is an alias"; exit 78 ;; esac
-    if [ -e "$dir/refuse/$account" ]; then echo "refused: $(cat "$dir/refuse/$account")"; exit 78; fi
+    case "$account" in "$provider":*) ;; *) echo "agent-accounts: $account is not a $provider account" >&2; exit 2 ;; esac
+    case "$account" in *:main) echo "agent-accounts: main is an alias" >&2; exit 2 ;; esac
+    if [ -e "$dir/refuse/$account" ]; then echo "agent-accounts: $(cat "$dir/refuse/$account")" >&2; exit 2; fi
     # Codex's MCP listing before each start is not a launch, so it is not recorded.
     case " $* " in *" mcp list "*) ;; *)
     node -e 'require("fs").appendFileSync(process.argv[1], JSON.stringify({provider:process.argv[2],account:process.argv[3],at:Date.now(),argv:process.argv.slice(4)})+"\n")' "$dir/runs.jsonl" "$provider" "$account" "$@"

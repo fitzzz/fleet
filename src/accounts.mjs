@@ -67,8 +67,14 @@ export const qualify = (provider, id) => (typeof id === 'string' && id && !id.in
 export const qualifyPlan = (plan) => Object.fromEntries(Object.entries(plan).map(([provider, ids]) => [provider, Array.isArray(ids) ? ids.map((id) => qualify(provider, id)) : ids]));
 
 // A run on named accounts (D119) never shows a lead the launcher's own name (D93): its program, its path, its prefix,
-// in any spelling.
-export const neutralText = (text) => String(text).replace(/\S*agent[-_ ]accounts\S*/gi, 'the account launcher');
+// in any spelling and case. A phrase naming it, with its article and a following "launcher", is one launcher; a path
+// that holds it goes whole; a colon or quote after it stays.
+const LAUNCHER_NAME = /(?:\b(?:an?|the) )?[^\s:"'`,()]*agent[-_ ]accounts[^\s:"'`,()]*(?: launcher\b)?/gi;
+export const neutralText = (text) => String(text).replace(LAUNCHER_NAME, 'the account launcher');
+// How the launcher refuses a run: it exits 2 with a line on stderr that starts with its name (its cli.py, UsageError and
+// ReadError). Anything else is the program it started, which it execs (D119).
+export const launcherRefusal = (code, output) => code === 2 && /^\s*agent-accounts: /m.test(String(output));
+
 // readCatalog's error, for a run on named accounts: the program's path and its list command left out.
 export const launcherListFailure = (message, bin) =>
   `the account launcher's list could not be read: ${neutralText(String(message).split(bin).join('the account launcher').replace(/^the account launcher list --json /, ''))}`;
@@ -373,12 +379,14 @@ export class AccountPool {
   exhaust(id, until, login = false, model = null, brief = false) {
     // On named accounts a rejected login is kept apart from the usage marks, which stand as they are: pick refuses it
     // only when its rule picks that account (D119).
-    if (login && this.strict) {
+    // An own login (agy's, muse's, a provider with none named) keeps the mark it always had, which no pick looks past.
+    const named = this.strict && !id.endsWith(':native');
+    if (login && named) {
       this.#rejected.add(id);
       return;
     }
     if (login) this.#rejected.add(id);
-    const rejected = !this.strict && this.#rejected.has(id);
+    const rejected = !named && this.#rejected.has(id);
     const key = rejected ? id : markKey(id, model);
     const known = this.#exhausted.get(key) ?? 0;
     const standing = Math.max(known, key === id ? 0 : this.#exhausted.get(id) ?? 0);

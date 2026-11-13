@@ -147,8 +147,8 @@ function commandHelp(name) {
   return [`usage: ${synopsis(name)}`, about, '', 'Options:', ...rows.map(([left, text]) => `  ${left.padEnd(width)}  ${text}`), ...(notes ? ['', notes] : []), ''].join('\n');
 }
 
-function findProgram(name, override) {
-  if (override) return override;
+// The first runnable file of that name on PATH, or null.
+function onPath(name) {
   for (const dir of (process.env.PATH ?? '').split(delimiter)) {
     const path = join(dir, name);
     try {
@@ -156,7 +156,11 @@ function findProgram(name, override) {
       return path;
     } catch {}
   }
-  fail(`${name} was not found on PATH`);
+  return null;
+}
+
+function findProgram(name, override) {
+  return override || onPath(name) || fail(`${name} was not found on PATH`);
 }
 
 // The core starts programs with its own environment, so what a launch finds is kept in run.json.
@@ -194,10 +198,12 @@ async function checkedAccounts(given, known, config, { strict = false } = {}) {
   let why = null;
   try {
     agentAccountsPath = findProgram('agent-accounts', process.env.SWARM_AGENT_ACCOUNTS || known);
-    // A program named outright that is not there is as missing as one not on PATH (D119).
-    if (strict && !existsSync(agentAccountsPath)) {
-      agentAccountsPath = null;
-      fail('the account launcher was not found');
+    // A program named outright that is not there is as missing as one not on PATH; a bare name is looked up on PATH,
+    // as running it would (D119).
+    if (strict) {
+      const given = agentAccountsPath;
+      agentAccountsPath = given.includes('/') ? (existsSync(given) ? given : null) : onPath(given);
+      if (!agentAccountsPath) fail('the account launcher was not found');
     }
     list = await readCatalog(agentAccountsPath, { limitMs: config.recovery.listLimitMs });
   } catch (e) {

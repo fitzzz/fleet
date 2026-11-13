@@ -389,7 +389,7 @@ test('named accounts: after launch, a launcher refusal or an account turned unst
   const { result, state } = await finished(refused);
   assert.deepEqual(result.value, { v: null });
   assert.equal(state.agents[0].state, 'failed');
-  assert.match(state.agents[0].error, new RegExp(`launch on ${A} exited 78: .*paused for maintenance.*; a run on named accounts does not move to another account`));
+  assert.match(state.agents[0].error, new RegExp(`launch on ${A} exited 2: the account launcher: paused for maintenance; a run on named accounts does not move to another account`));
   // The launcher records only what it started: nothing, and A2 was never tried.
   assert.deepEqual(fake.runs(), []);
   // A turns unstartable after the launch's check, while the run waits at a gate: the next agent fails, A2 untouched.
@@ -602,12 +602,12 @@ test('named accounts: a missing or failing launcher, and a launcher refusal in i
   chmodSync(broken, 0o755);
   const failing = await p.run(['run', script, ...NAMED], { env: { SWARM_AGENT_ACCOUNTS: broken } });
   assert.notEqual(failing.code, 0);
-  assert.match(failing.stderr, /the account launcher's list could not be read: failed: the account launcher the cache is locked/);
+  assert.match(failing.stderr, /the account launcher's list could not be read: failed: the account launcher: the cache is locked/);
   neutral(failing.stderr);
   assert.deepEqual(runDirs(p), []);
-  fake.refuse(A, 'agent-accounts: account paused by /home/u/bin/agent-accounts');
+  fake.refuse(A, 'account paused by /home/u/bin/agent-accounts');
   const { state } = await finished(await launch(p, `${META()}return { v: await ${one('r', 'never')} };`, NAMED, env));
-  assert.match(state.agents[0].error, /launch on .* exited 78: .*the account launcher account paused by the account launcher.*; a run on named accounts does not move to another account/);
+  assert.match(state.agents[0].error, /launch on .* exited 2: the account launcher: account paused by the account launcher; a run on named accounts does not move to another account/);
   neutral(state.agents[0].error);
 });
 
@@ -703,13 +703,13 @@ test('named accounts: a list refresh that fails after launch is logged without t
 test('named accounts: a Codex launcher refusal during its MCP listing ends the agent with null, the reason, and no other account', TIMEOUT, async () => {
   const Y = 'codex:y@example.com';
   const { p, fake, env } = named([{ id: A }, { id: X }, { id: Y }]);
-  fake.refuse(X, 'agent-accounts: paused by /home/u/bin/agent-accounts');
+  fake.refuse(X, 'paused by /home/u/bin/agent-accounts');
   const { result, state } = await finished(await launch(p, `${META()}try { return { v: await agent(${lit(promptFor(returns('never')))}, { label: 'cx', profile: 'cx', model: 'gpt-6.1-terra', effort: 'low', stallMs: 10000 }) }; } catch (e) { return { threw: e.message }; }`, ['--named-accounts', '--accounts', `codex=${X},${Y}`], env));
   assert.deepEqual(result.value, { v: null });
   const row = state.agents[0];
   assert.equal(row.state, 'failed');
   assert.equal(row.attempt, 1);
-  assert.match(row.error, new RegExp(`^launch on ${X} exited 78: refused: the account launcher paused by the account launcher; a run on named accounts does not move to another account$`));
+  assert.match(row.error, new RegExp(`^launch on ${X} exited 2: the account launcher: paused by the account launcher; a run on named accounts does not move to another account$`));
   neutral(row.error);
   for (const line of state.logs) neutral(line.message);
   assert.ok(!logged(state, /could not start/), JSON.stringify(state.logs));
@@ -786,4 +786,95 @@ test('named accounts: a cut-off asker\'s helper result is reused only for an acc
       missing: ['ask/helper-1: its stored result does not say which account it ran on, so it runs again'],
     }[edit], edit);
   }
+});
+
+// D119, round 4: only the launcher's own refusal (exit 2 and its "agent-accounts: " line) ends a named agent. Codex's own
+// MCP listing that fails is retried on the same account, and so is a program that exits early at the terminal.
+test('named accounts: Codex\'s own listing failing once, and a program exiting early, start again on the same account', TIMEOUT, async () => {
+  const Y = 'codex:y@example.com';
+  const { p, fake, env } = named([{ id: A }, { id: X }, { id: Y }]);
+  writeFileSync(join(p.dir, 'mcp-fail-once'), '');
+  const cx = `agent(${lit(promptFor(returns('listed')))}, { label: 'cx', profile: 'cx', model: 'gpt-6.1-terra', effort: 'low', stallMs: 10000 })`;
+  // As in e2e-edges' early exit on every account: Codex printing an error and exiting before it does anything.
+  const early = `agent(${lit(promptFor({ attempts: { 1: [{ print: 'Error: it fell over' }, { exit: 1 }], 2: returns('second') } }))}, { label: 'early', profile: 'cx', model: 'gpt-6.1-terra', effort: 'low', stallMs: 10000 })`;
+  const { result, state } = await finished(await launch(p, `${META()}return [await ${cx}, await ${early}];`, ['--named-accounts', '--accounts', `codex=${X},${Y}`], env));
+  assert.deepEqual(result.value, ['listed', 'second']);
+  assert.ok(existsSync(join(p.dir, 'mcp-fail-once.used')), 'the listing failed once');
+  assert.ok(logged(state, /^cx: could not start: could not list Codex's MCP servers: /), JSON.stringify(state.logs));
+  assert.ok(logged(state, /^early: terminal ended without a return \(exited 1\); /), JSON.stringify(state.logs));
+  assert.deepEqual(state.agents.map((a) => [a.label, a.account, a.attempt]), [['cx', X, 2], ['early', X, 2]]);
+  assert.deepEqual([...new Set(fake.asked())], [X]);
+  for (const line of state.logs) neutral(line.message);
+});
+
+// D119, round 4: the launcher gone after the run's first read: a Codex start's MCP listing cannot run it, and the named
+// agent ends with null and a neutral reason, with no retries and no other account.
+test('named accounts: a launcher gone before a Codex start ends that agent with null, "the account launcher was not found"', TIMEOUT, async () => {
+  const { p, fake, env } = named([{ id: A }, { id: X }]);
+  const gate = p.scratch('gate');
+  const launched = await launch(p, `${META()}const g = await agent(${lit(promptFor(turn({ waitFile: gate }, { return: 'g' })))}, { label: 'g', model: 'haiku', effort: 'low', stallMs: 0 });
+let cx;
+try { cx = await agent(${lit(promptFor(returns('never')))}, { label: 'cx', profile: 'cx', model: 'gpt-6.1-terra', effort: 'low', stallMs: 10000 }); } catch (e) { cx = 'threw: ' + e.message; }
+return { g, cx };`, NAMED, env);
+  await until(() => fake.runs().length === 1, 'g to start');
+  rmSync(fake.env.SWARM_AGENT_ACCOUNTS);
+  writeFileSync(gate, 'go');
+  const { result, state } = await finished(launched);
+  assert.deepEqual(result.value, { g: 'g', cx: null });
+  const row = state.agents.find((a) => a.label === 'cx');
+  assert.deepEqual([row.state, row.attempt, row.error], ['failed', 1, 'the account launcher was not found']);
+  assert.ok(!logged(state, /could not start/), JSON.stringify(state.logs));
+  for (const line of state.logs) neutral(line.message);
+});
+
+// D119, round 4: a live result, like a harvested one, carries the tier of the start that produced it: after a move whose
+// new start saw no tier, none.
+test('named accounts: a live return after a move whose start saw no tier journals no tier', TIMEOUT, async () => {
+  const Y = 'codex:y@example.com';
+  const { p, env } = named([{ id: X }, { id: Y }]);
+  const steps = { byAccount: { [X]: [...start, { appliedTier: 'default' }, { sleep: 1500 }, { limit: 'reached' }], [Y]: [{ status: 'working' }, { return: 'moved' }, { status: 'done' }] } };
+  const { result, journal } = await finished(await launch(p, `${META()}return await agent(${lit(promptFor(steps))}, { label: 't', profile: 'cx', tier: 'ultrafast', stallMs: 10000 });`, ['--named-accounts', '--accounts', `codex=${X},${Y}`], env));
+  assert.equal(result.value, 'moved');
+  assert.ok(journal.some((r) => r.type === 'tier' && r.tierApplied === 'standard'), 'X\'s start saw its tier');
+  const row = journal.find((r) => r.type === 'result');
+  assert.deepEqual([row.harvested ?? false, row.account, row.tierApplied], [false, Y, null]);
+});
+
+// D119, round 4: a stored asker result is reused on a named run only if every helper result it brings back ran on one of
+// the run's Claude accounts; otherwise the asker runs again, and so its helper.
+test('named accounts: a cached asker whose helper result names no account, or one outside the run\'s, runs again', TIMEOUT, async () => {
+  for (const edit of ['none', 'outside', 'missing']) {
+    const { p, fake, env } = named([{ id: A }, { id: X }]);
+    const q = { steps: returns('helped'), tag: 'q' };
+    const launched = await launch(p, `${META()}return await agent(${lit(promptFor(turn({ askHelpers: [q] }, { return: 'asker done' })))}, { profile: 'fake', label: 'ask', helpers: true, stallMs: 10000 });`, NAMED, env);
+    await finished(launched);
+    const file = join(launched.runDir, 'journal.jsonl');
+    const keys = new Set(readLines(file).filter((r) => r.type === 'starting' && r.parentKey).map((r) => r.key));
+    const changed = (r) => (r.type !== 'result' || !keys.has(r.key) ? r : edit === 'outside' ? { ...r, account: 'claude:z@example.com' } : edit === 'missing' ? { ...r, account: undefined } : r);
+    writeFileSync(file, readLines(file).map((r) => JSON.stringify(changed(r))).join('\n') + '\n');
+    const before = fake.runs().length;
+    const out = await p.run(['resume', launched.runId], env);
+    assert.equal(out.code, 0, out.stderr);
+    const { result, state } = await finished(JSON.parse(out.stdout));
+    assert.equal(result.value, 'asker done', edit);
+    assert.equal(state.agents.find((a) => a.label === 'ask').state, edit === 'none' ? 'cached' : 'done', edit);
+    assert.deepEqual(fake.runs().slice(before).map((r) => r.account), edit === 'none' ? [] : [A], edit);
+    const said = state.logs.filter((l) => l.message.startsWith('ask: a helper result')).map((l) => l.message);
+    assert.deepEqual(said, {
+      none: [],
+      outside: [`ask: a helper result its stored result brings back ran on claude:z@example.com, which is not among the run's Claude accounts (${A}), so it runs again`],
+      missing: ['ask: a helper result its stored result brings back does not say which account it ran on, so it runs again'],
+    }[edit], edit);
+  }
+});
+
+// D119, round 4: SWARM_AGENT_ACCOUNTS given as a bare name is looked up on PATH, as running it would be.
+test('named accounts: a launcher named by a bare name is found on PATH', TIMEOUT, async () => {
+  const { p, fake } = named([{ id: A }, { id: X }]);
+  const env = { env: { SWARM_AGENT_ACCOUNTS: 'agent-accounts', PATH: `${dirname(fake.env.SWARM_AGENT_ACCOUNTS)}:${process.env.PATH}` } };
+  const launched = await launch(p, `${META()}return await ${one('a', 'found')};`, NAMED, env);
+  const { result } = await finished(launched);
+  assert.equal(result.value, 'found');
+  assert.equal(runJson(launched).agentAccountsPath, fake.env.SWARM_AGENT_ACCOUNTS);
+  assert.deepEqual(fake.runs().map((r) => r.account), [A]);
 });
