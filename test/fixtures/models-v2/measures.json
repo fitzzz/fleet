@@ -1,0 +1,5495 @@
+{
+  "schema": 2,
+  "asOf": "2026-11-12",
+  "boards": {
+    "aa-index": {
+      "name": "Composite index",
+      "what": "general work: the weighted composite of the parts below (the numbers Slopalytics plots)",
+      "unit": "points",
+      "decimals": 1,
+      "per": "task",
+      "efforts": "all",
+      "caveat": "Artificial Analysis run; repeats per cell not stated. A composite, not a test of any one kind of step.",
+      "axes": [
+        "quality",
+        "cost",
+        "minutes"
+      ],
+      "best": 64.5636,
+      "medianCost": 2.45844,
+      "medianMinutes": 9.55181,
+      "cells": [
+        {
+          "model": "claude-fable-5-1",
+          "effort": "low",
+          "family": "claude-fable-5-1",
+          "quality": 38.6836,
+          "cost": 4.47114,
+          "minutes": 7.633,
+          "tokens": 37836.5,
+          "rows": {
+            "quality": "artificialanalysis-107",
+            "cost": "r2-saved-cost-time-effort-57346",
+            "time": "r2-saved-cost-time-effort-57338",
+            "tokens": "r2-saved-cost-time-effort-57343"
+          },
+          "extra": {},
+          "q": 6,
+          "e": 4,
+          "s": 5,
+          "sum": 15,
+          "step": {
+            "points": -4.488,
+            "cost": 0.803546,
+            "time": 0.768836
+          },
+          "dominatedBy": {
+            "model": "claude-fable-5-2",
+            "effort": "low"
+          }
+        },
+        {
+          "model": "claude-fable-5-1",
+          "effort": "medium",
+          "family": "claude-fable-5-1",
+          "quality": 43.1716,
+          "cost": 5.56426,
+          "minutes": 9.928,
+          "tokens": 48545.5,
+          "rows": {
+            "quality": "artificialanalysis-213",
+            "cost": "r2-saved-cost-time-effort-57435",
+            "time": "r2-saved-cost-time-effort-57427",
+            "tokens": "r2-saved-cost-time-effort-57432"
+          },
+          "extra": {},
+          "q": 7,
+          "e": 4,
+          "s": 5,
+          "sum": 16,
+          "step": null,
+          "dominatedBy": {
+            "model": "claude-fable-5-2",
+            "effort": "medium"
+          }
+        },
+        {
+          "model": "claude-fable-5-1",
+          "effort": "high",
+          "family": "claude-fable-5-1",
+          "quality": 47.175,
+          "cost": 7.53996,
+          "minutes": 13.301,
+          "tokens": 66030.7,
+          "rows": {
+            "quality": "artificialanalysis-1",
+            "cost": "r2-saved-cost-time-effort-57257",
+            "time": "r2-saved-cost-time-effort-57249",
+            "tokens": "r2-saved-cost-time-effort-57254"
+          },
+          "extra": {},
+          "q": 7,
+          "e": 3,
+          "s": 5,
+          "sum": 15,
+          "step": {
+            "points": 4.0034,
+            "cost": 1.35507,
+            "time": 1.33975
+          },
+          "dominatedBy": {
+            "model": "claude-fable-5-2",
+            "effort": "medium"
+          }
+        },
+        {
+          "model": "claude-fable-5-1",
+          "effort": "xhigh",
+          "family": "claude-fable-5-1",
+          "quality": 50.0216,
+          "cost": 10.8475,
+          "minutes": 19.407,
+          "tokens": 97058.8,
+          "rows": {
+            "quality": "artificialanalysis-319",
+            "cost": "r2-saved-cost-time-effort-57524",
+            "time": "r2-saved-cost-time-effort-57516",
+            "tokens": "r2-saved-cost-time-effort-57521"
+          },
+          "extra": {},
+          "q": 8,
+          "e": 3,
+          "s": 4,
+          "sum": 15,
+          "step": {
+            "points": 6.85,
+            "cost": 1.9495,
+            "time": 1.95477
+          },
+          "dominatedBy": {
+            "model": "claude-fable-5-2",
+            "effort": "high"
+          }
+        },
+        {
+          "model": "claude-fable-5-1",
+          "effort": "max",
+          "family": "claude-fable-5-1",
+          "quality": 49.1602,
+          "cost": 12.994,
+          "minutes": 22.396,
+          "tokens": 117941.0,
+          "rows": {
+            "quality": "artificialanalysis-425",
+            "cost": "r2-saved-cost-time-effort-57613",
+            "time": "r2-saved-cost-time-effort-57605",
+            "tokens": "r2-saved-cost-time-effort-57610"
+          },
+          "extra": {},
+          "q": 8,
+          "e": 3,
+          "s": 4,
+          "sum": 15,
+          "step": {
+            "points": 5.9886,
+            "cost": 2.33526,
+            "time": 2.25584
+          },
+          "dominatedBy": {
+            "model": "claude-fable-5-2",
+            "effort": "high"
+          }
+        },
+        {
+          "model": "claude-fable-5-2",
+          "effort": "low",
+          "family": "claude-fable-5-2",
+          "quality": 53.9249,
+          "cost": 3.09724,
+          "minutes": 6.168,
+          "tokens": 35860.2,
+          "rows": {
+            "quality": "artificialanalysis-642",
+            "cost": "r2-saved-cost-time-effort-57791",
+            "time": "r2-saved-cost-time-effort-57783",
+            "tokens": "r2-saved-cost-time-effort-57788"
+          },
+          "extra": {},
+          "q": 8,
+          "e": 5,
+          "s": 6,
+          "sum": 19,
+          "step": {
+            "points": -2.4834,
+            "cost": 0.814504,
+            "time": 0.800623
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "claude-fable-5-2",
+          "effort": "medium",
+          "family": "claude-fable-5-2",
+          "quality": 56.4083,
+          "cost": 3.80261,
+          "minutes": 7.704,
+          "tokens": 43130.6,
+          "rows": {
+            "quality": "artificialanalysis-747",
+            "cost": "r2-saved-cost-time-effort-57880",
+            "time": "r2-saved-cost-time-effort-57872",
+            "tokens": "r2-saved-cost-time-effort-57877"
+          },
+          "extra": {},
+          "q": 9,
+          "e": 4,
+          "s": 5,
+          "sum": 18,
+          "step": null,
+          "dominatedBy": false
+        },
+        {
+          "model": "claude-fable-5-2",
+          "effort": "high",
+          "family": "claude-fable-5-2",
+          "quality": 61.8219,
+          "cost": 9.07841,
+          "minutes": 16.677,
+          "tokens": 97841.0,
+          "rows": {
+            "quality": "artificialanalysis-537",
+            "cost": "r2-saved-cost-time-effort-57702",
+            "time": "r2-saved-cost-time-effort-57694",
+            "tokens": "r2-saved-cost-time-effort-57699"
+          },
+          "extra": {},
+          "q": 10,
+          "e": 3,
+          "s": 4,
+          "sum": 17,
+          "step": {
+            "points": 5.4136,
+            "cost": 2.38742,
+            "time": 2.16472
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "claude-fable-5-2",
+          "effort": "xhigh",
+          "family": "claude-fable-5-2",
+          "quality": 62.2167,
+          "cost": 14.8286,
+          "minutes": 26.434,
+          "tokens": 161944.0,
+          "rows": {
+            "quality": "artificialanalysis-852",
+            "cost": "r2-saved-cost-time-effort-57969",
+            "time": "r2-saved-cost-time-effort-57961",
+            "tokens": "r2-saved-cost-time-effort-57966"
+          },
+          "extra": {},
+          "q": 10,
+          "e": 2,
+          "s": 4,
+          "sum": 16,
+          "step": {
+            "points": 5.8084,
+            "cost": 3.89958,
+            "time": 3.4312
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "claude-fable-5-2",
+          "effort": "max",
+          "family": "claude-fable-5-2",
+          "quality": 64.5636,
+          "cost": 26.5386,
+          "minutes": 47.514,
+          "tokens": 273776.0,
+          "rows": {
+            "quality": "artificialanalysis-957",
+            "cost": "r2-saved-cost-time-effort-58058",
+            "time": "r2-saved-cost-time-effort-58050",
+            "tokens": "r2-saved-cost-time-effort-58055"
+          },
+          "extra": {},
+          "q": 10,
+          "e": 2,
+          "s": 3,
+          "sum": 15,
+          "step": {
+            "points": 8.1553,
+            "cost": 6.97905,
+            "time": 6.16745
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "claude-haiku-5-5",
+          "effort": "low",
+          "family": "claude-haiku-5-5",
+          "quality": 18.618,
+          "cost": 0.0437577,
+          "minutes": 2.158,
+          "tokens": 28160.6,
+          "rows": {
+            "quality": "artificialanalysis-1208",
+            "cost": "r2-saved-cost-time-effort-58255",
+            "time": "r2-saved-cost-time-effort-58247",
+            "tokens": "r2-saved-cost-time-effort-58252"
+          },
+          "extra": {},
+          "q": 3,
+          "e": 10,
+          "s": 7,
+          "sum": 20,
+          "step": {
+            "points": -5.9833,
+            "cost": 0.476847,
+            "time": 0.540988
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "claude-haiku-5-5",
+          "effort": "medium",
+          "family": "claude-haiku-5-5",
+          "quality": 24.6013,
+          "cost": 0.0917646,
+          "minutes": 3.989,
+          "tokens": 53335.1,
+          "rows": {
+            "quality": "artificialanalysis-1313",
+            "cost": "r2-saved-cost-time-effort-58344",
+            "time": "r2-saved-cost-time-effort-58336",
+            "tokens": "r2-saved-cost-time-effort-58341"
+          },
+          "extra": {},
+          "q": 4,
+          "e": 10,
+          "s": 6,
+          "sum": 20,
+          "step": null,
+          "dominatedBy": {
+            "model": "gpt-6.1-terra",
+            "effort": "low"
+          }
+        },
+        {
+          "model": "claude-haiku-5-5",
+          "effort": "high",
+          "family": "claude-haiku-5-5",
+          "quality": 29.8743,
+          "cost": 0.15856,
+          "minutes": 6.433,
+          "tokens": 88064.3,
+          "rows": {
+            "quality": "artificialanalysis-1103",
+            "cost": "r2-saved-cost-time-effort-58166",
+            "time": "r2-saved-cost-time-effort-58158",
+            "tokens": "r2-saved-cost-time-effort-58163"
+          },
+          "extra": {},
+          "q": 5,
+          "e": 9,
+          "s": 6,
+          "sum": 20,
+          "step": {
+            "points": 5.273,
+            "cost": 1.7279,
+            "time": 1.61268
+          },
+          "dominatedBy": {
+            "model": "muse-ember-1.0",
+            "effort": "max"
+          }
+        },
+        {
+          "model": "claude-haiku-5-5",
+          "effort": "xhigh",
+          "family": "claude-haiku-5-5",
+          "quality": 34.6388,
+          "cost": 0.248361,
+          "minutes": 9.573,
+          "tokens": 136177.0,
+          "rows": {
+            "quality": "artificialanalysis-1418",
+            "cost": "r2-saved-cost-time-effort-58433",
+            "time": "r2-saved-cost-time-effort-58425",
+            "tokens": "r2-saved-cost-time-effort-58430"
+          },
+          "extra": {},
+          "q": 5,
+          "e": 8,
+          "s": 5,
+          "sum": 18,
+          "step": {
+            "points": 10.0375,
+            "cost": 2.7065,
+            "time": 2.39985
+          },
+          "dominatedBy": {
+            "model": "gpt-6.1-terra",
+            "effort": "medium"
+          }
+        },
+        {
+          "model": "claude-haiku-5-5",
+          "effort": "max",
+          "family": "claude-haiku-5-5",
+          "quality": 36.4845,
+          "cost": 0.411007,
+          "minutes": 14.735,
+          "tokens": 225966.0,
+          "rows": {
+            "quality": "artificialanalysis-1523",
+            "cost": "r2-saved-cost-time-effort-58522",
+            "time": "r2-saved-cost-time-effort-58514",
+            "tokens": "r2-saved-cost-time-effort-58519"
+          },
+          "extra": {},
+          "q": 6,
+          "e": 8,
+          "s": 4,
+          "sum": 18,
+          "step": {
+            "points": 11.8832,
+            "cost": 4.47893,
+            "time": 3.69391
+          },
+          "dominatedBy": {
+            "model": "gpt-6.1-sol",
+            "effort": "medium"
+          }
+        },
+        {
+          "model": "claude-opus-5",
+          "effort": "max",
+          "family": "claude-opus-5",
+          "quality": 44.1646,
+          "cost": 11.8215,
+          "minutes": 24.375,
+          "tokens": 118068.0,
+          "rows": {
+            "quality": "artificialanalysis-2338",
+            "cost": "r2-saved-cost-time-effort-59151",
+            "time": "r2-saved-cost-time-effort-59143",
+            "tokens": "r2-saved-cost-time-effort-59148"
+          },
+          "extra": {},
+          "q": 7,
+          "e": 3,
+          "s": 4,
+          "sum": 14,
+          "step": null,
+          "dominatedBy": {
+            "model": "claude-fable-5-2",
+            "effort": "high"
+          }
+        },
+        {
+          "model": "claude-opus-5-5",
+          "effort": "low",
+          "family": "claude-opus-5-5",
+          "quality": 34.7528,
+          "cost": 0.975529,
+          "minutes": 2.97,
+          "tokens": 19059.6,
+          "rows": {
+            "quality": "artificialanalysis-1775",
+            "cost": "r2-saved-cost-time-effort-58719",
+            "time": "r2-saved-cost-time-effort-58711",
+            "tokens": "r2-saved-cost-time-effort-58716"
+          },
+          "extra": {},
+          "q": 5,
+          "e": 6,
+          "s": 7,
+          "sum": 18,
+          "step": {
+            "points": -13.4553,
+            "cost": 0.397998,
+            "time": 0.417193
+          },
+          "dominatedBy": {
+            "model": "gpt-6.1-terra",
+            "effort": "medium"
+          }
+        },
+        {
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "family": "claude-opus-5-5",
+          "quality": 48.2081,
+          "cost": 2.45109,
+          "minutes": 7.119,
+          "tokens": 43816.5,
+          "rows": {
+            "quality": "artificialanalysis-1880",
+            "cost": "r2-saved-cost-time-effort-58808",
+            "time": "r2-saved-cost-time-effort-58800",
+            "tokens": "r2-saved-cost-time-effort-58805"
+          },
+          "extra": {},
+          "q": 7,
+          "e": 5,
+          "s": 5,
+          "sum": 17,
+          "step": null,
+          "dominatedBy": false
+        },
+        {
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "family": "claude-opus-5-5",
+          "quality": 51.836,
+          "cost": 3.46466,
+          "minutes": 9.499,
+          "tokens": 60071.0,
+          "rows": {
+            "quality": "artificialanalysis-1670",
+            "cost": "r2-saved-cost-time-effort-58630",
+            "time": "r2-saved-cost-time-effort-58622",
+            "tokens": "r2-saved-cost-time-effort-58627"
+          },
+          "extra": {},
+          "q": 8,
+          "e": 5,
+          "s": 5,
+          "sum": 18,
+          "step": {
+            "points": 3.6279,
+            "cost": 1.41352,
+            "time": 1.33432
+          },
+          "dominatedBy": {
+            "model": "claude-fable-5-2",
+            "effort": "low"
+          }
+        },
+        {
+          "model": "claude-opus-5-5",
+          "effort": "xhigh",
+          "family": "claude-opus-5-5",
+          "quality": 57.4447,
+          "cost": 6.04719,
+          "minutes": 15.784,
+          "tokens": 103395.0,
+          "rows": {
+            "quality": "artificialanalysis-1985",
+            "cost": "r2-saved-cost-time-effort-58897",
+            "time": "r2-saved-cost-time-effort-58889",
+            "tokens": "r2-saved-cost-time-effort-58894"
+          },
+          "extra": {},
+          "q": 9,
+          "e": 4,
+          "s": 4,
+          "sum": 17,
+          "step": {
+            "points": 9.2366,
+            "cost": 2.46714,
+            "time": 2.21717
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "claude-opus-5-5",
+          "effort": "max",
+          "family": "claude-opus-5-5",
+          "quality": 59.106,
+          "cost": 10.0364,
+          "minutes": 25.025,
+          "tokens": 173313.0,
+          "rows": {
+            "quality": "artificialanalysis-2090",
+            "cost": "r2-saved-cost-time-effort-58986",
+            "time": "r2-saved-cost-time-effort-58978",
+            "tokens": "r2-saved-cost-time-effort-58983"
+          },
+          "extra": {},
+          "q": 9,
+          "e": 3,
+          "s": 4,
+          "sum": 16,
+          "step": {
+            "points": 10.8979,
+            "cost": 4.09467,
+            "time": 3.51524
+          },
+          "dominatedBy": {
+            "model": "claude-fable-5-2",
+            "effort": "high"
+          }
+        },
+        {
+          "model": "claude-sonnet-5-5",
+          "effort": "low",
+          "family": "claude-sonnet-5-5",
+          "quality": 25.6497,
+          "cost": 0.511342,
+          "minutes": 2.534,
+          "tokens": 20856.4,
+          "rows": {
+            "quality": "artificialanalysis-2550",
+            "cost": "r2-saved-cost-time-effort-59329",
+            "time": "r2-saved-cost-time-effort-59321",
+            "tokens": "r2-saved-cost-time-effort-59326"
+          },
+          "extra": {},
+          "q": 4,
+          "e": 7,
+          "s": 7,
+          "sum": 18,
+          "step": {
+            "points": -5.1699,
+            "cost": 0.655016,
+            "time": 0.676274
+          },
+          "dominatedBy": {
+            "model": "gpt-6.1-sol",
+            "effort": "low"
+          }
+        },
+        {
+          "model": "claude-sonnet-5-5",
+          "effort": "medium",
+          "family": "claude-sonnet-5-5",
+          "quality": 30.8196,
+          "cost": 0.780656,
+          "minutes": 3.747,
+          "tokens": 30745.9,
+          "rows": {
+            "quality": "artificialanalysis-2654",
+            "cost": "r2-saved-cost-time-effort-59418",
+            "time": "r2-saved-cost-time-effort-59410",
+            "tokens": "r2-saved-cost-time-effort-59415"
+          },
+          "extra": {},
+          "q": 5,
+          "e": 7,
+          "s": 6,
+          "sum": 18,
+          "step": null,
+          "dominatedBy": {
+            "model": "gpt-6.1-terra",
+            "effort": "medium"
+          }
+        },
+        {
+          "model": "claude-sonnet-5-5",
+          "effort": "high",
+          "family": "claude-sonnet-5-5",
+          "quality": 41.5151,
+          "cost": 1.63613,
+          "minutes": 6.983,
+          "tokens": 58421.2,
+          "rows": {
+            "quality": "artificialanalysis-2446",
+            "cost": "r2-saved-cost-time-effort-59240",
+            "time": "r2-saved-cost-time-effort-59232",
+            "tokens": "r2-saved-cost-time-effort-59237"
+          },
+          "extra": {},
+          "q": 6,
+          "e": 6,
+          "s": 5,
+          "sum": 17,
+          "step": {
+            "points": 10.6955,
+            "cost": 2.09584,
+            "time": 1.86362
+          },
+          "dominatedBy": {
+            "model": "gpt-6.1-sol",
+            "effort": "medium"
+          }
+        },
+        {
+          "model": "claude-sonnet-5-5",
+          "effort": "xhigh",
+          "family": "claude-sonnet-5-5",
+          "quality": 49.924,
+          "cost": 4.09198,
+          "minutes": 14.637,
+          "tokens": 122205.0,
+          "rows": {
+            "quality": "artificialanalysis-2758",
+            "cost": "r2-saved-cost-time-effort-59507",
+            "time": "r2-saved-cost-time-effort-59499",
+            "tokens": "r2-saved-cost-time-effort-59504"
+          },
+          "extra": {},
+          "q": 8,
+          "e": 4,
+          "s": 4,
+          "sum": 16,
+          "step": {
+            "points": 19.1044,
+            "cost": 5.24172,
+            "time": 3.90633
+          },
+          "dominatedBy": {
+            "model": "claude-fable-5-2",
+            "effort": "medium"
+          }
+        },
+        {
+          "model": "claude-sonnet-5-5",
+          "effort": "max",
+          "family": "claude-sonnet-5-5",
+          "quality": 54.5413,
+          "cost": 10.0206,
+          "minutes": 32.607,
+          "tokens": 285387.0,
+          "rows": {
+            "quality": "artificialanalysis-2862",
+            "cost": "r2-saved-cost-time-effort-59596",
+            "time": "r2-saved-cost-time-effort-59588",
+            "tokens": "r2-saved-cost-time-effort-59593"
+          },
+          "extra": {},
+          "q": 8,
+          "e": 3,
+          "s": 3,
+          "sum": 14,
+          "step": {
+            "points": 23.7217,
+            "cost": 12.8361,
+            "time": 8.70216
+          },
+          "dominatedBy": {
+            "model": "claude-fable-5-2",
+            "effort": "high"
+          }
+        },
+        {
+          "model": "gemini-3.8-flash-low",
+          "effort": "low",
+          "family": "gemini-3.8-flash",
+          "quality": 22.5483,
+          "cost": null,
+          "minutes": null,
+          "tokens": null,
+          "rows": {
+            "quality": "artificialanalysis-3430",
+            "cost": null,
+            "time": null,
+            "tokens": null
+          },
+          "extra": {},
+          "q": 3,
+          "e": null,
+          "s": null,
+          "sum": null,
+          "step": {
+            "points": -7.5303,
+            "cost": null,
+            "time": null
+          },
+          "dominatedBy": null
+        },
+        {
+          "model": "gemini-3.8-flash-medium",
+          "effort": "medium",
+          "family": "gemini-3.8-flash",
+          "quality": 30.0786,
+          "cost": 6.25859,
+          "minutes": 12.809,
+          "tokens": 82068.0,
+          "rows": {
+            "quality": "artificialanalysis-3478",
+            "cost": "r2-saved-cost-time-effort-59807",
+            "time": "r2-saved-cost-time-effort-59799",
+            "tokens": "r2-saved-cost-time-effort-59804"
+          },
+          "extra": {},
+          "q": 5,
+          "e": 4,
+          "s": 5,
+          "sum": 14,
+          "step": null,
+          "dominatedBy": {
+            "model": "claude-fable-5-2",
+            "effort": "medium"
+          }
+        },
+        {
+          "model": "gemini-3.8-flash-high",
+          "effort": "high",
+          "family": "gemini-3.8-flash",
+          "quality": 30.8468,
+          "cost": 7.76601,
+          "minutes": 14.722,
+          "tokens": 98939.5,
+          "rows": {
+            "quality": "artificialanalysis-3586",
+            "cost": "r2-saved-cost-time-effort-59896",
+            "time": "r2-saved-cost-time-effort-59888",
+            "tokens": "r2-saved-cost-time-effort-59893"
+          },
+          "extra": {},
+          "q": 5,
+          "e": 3,
+          "s": 4,
+          "sum": 12,
+          "step": {
+            "points": 0.7682,
+            "cost": 1.24086,
+            "time": 1.14935
+          },
+          "dominatedBy": {
+            "model": "claude-fable-5-2",
+            "effort": "medium"
+          }
+        },
+        {
+          "model": "gemini-4-argon-high",
+          "effort": "high",
+          "family": "gemini-4-argon",
+          "quality": 50.4122,
+          "cost": 9.94661,
+          "minutes": 29.974,
+          "tokens": 116368.0,
+          "rows": {
+            "quality": "artificialanalysis-3701",
+            "cost": "r2-saved-cost-time-effort-59985",
+            "time": "r2-saved-cost-time-effort-59977",
+            "tokens": "r2-saved-cost-time-effort-59982"
+          },
+          "extra": {},
+          "q": 8,
+          "e": 3,
+          "s": 3,
+          "sum": 14,
+          "step": null,
+          "dominatedBy": {
+            "model": "claude-fable-5-2",
+            "effort": "high"
+          }
+        },
+        {
+          "model": "gemini-4-carbon-low",
+          "effort": "low",
+          "family": "gemini-4-carbon",
+          "quality": 54.2206,
+          "cost": 7.18658,
+          "minutes": 23.526,
+          "tokens": 86165.2,
+          "rows": {
+            "quality": "artificialanalysis-3810",
+            "cost": "r2-saved-cost-time-effort-60071",
+            "time": "r2-saved-cost-time-effort-60063",
+            "tokens": "r2-saved-cost-time-effort-60068"
+          },
+          "extra": {},
+          "q": 8,
+          "e": 3,
+          "s": 4,
+          "sum": 15,
+          "step": {
+            "points": -4.0382,
+            "cost": 1.09123,
+            "time": 1.00586
+          },
+          "dominatedBy": {
+            "model": "gemini-4-carbon-medium",
+            "effort": "medium"
+          }
+        },
+        {
+          "model": "gemini-4-carbon-medium",
+          "effort": "medium",
+          "family": "gemini-4-carbon",
+          "quality": 58.2588,
+          "cost": 6.58578,
+          "minutes": 23.389,
+          "tokens": 103012.0,
+          "rows": {
+            "quality": "artificialanalysis-3906",
+            "cost": "r2-saved-cost-time-effort-60157",
+            "time": "r2-saved-cost-time-effort-60149",
+            "tokens": "r2-saved-cost-time-effort-60154"
+          },
+          "extra": {},
+          "q": 9,
+          "e": 4,
+          "s": 4,
+          "sum": 17,
+          "step": null,
+          "dominatedBy": false
+        },
+        {
+          "model": "gemini-4-carbon-high",
+          "effort": "high",
+          "family": "gemini-4-carbon",
+          "quality": 60.0257,
+          "cost": 7.75555,
+          "minutes": 25.667,
+          "tokens": 122768.0,
+          "rows": {
+            "quality": "artificialanalysis-4003",
+            "cost": "r2-saved-cost-time-effort-60246",
+            "time": "r2-saved-cost-time-effort-60238",
+            "tokens": "r2-saved-cost-time-effort-60243"
+          },
+          "extra": {},
+          "q": 9,
+          "e": 3,
+          "s": 4,
+          "sum": 16,
+          "step": {
+            "points": 1.7669,
+            "cost": 1.17762,
+            "time": 1.0974
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "gpt-5.6-luna",
+          "effort": "max",
+          "family": "gpt-5.6-luna",
+          "quality": 23.7902,
+          "cost": 0.331263,
+          "minutes": 8.938,
+          "tokens": 59003.4,
+          "rows": {
+            "quality": "artificialanalysis-4491",
+            "cost": "r2-saved-cost-time-effort-60503",
+            "time": "r2-saved-cost-time-effort-60495",
+            "tokens": "r2-saved-cost-time-effort-60500"
+          },
+          "extra": {},
+          "q": 4,
+          "e": 8,
+          "s": 5,
+          "sum": 17,
+          "step": null,
+          "dominatedBy": {
+            "model": "gpt-6.1-terra",
+            "effort": "high"
+          }
+        },
+        {
+          "model": "gpt-5.6-terra",
+          "effort": "max",
+          "family": "gpt-5.6-terra",
+          "quality": 32.3434,
+          "cost": 3.7349,
+          "minutes": 11.315,
+          "tokens": 66249.3,
+          "rows": {
+            "quality": "artificialanalysis-5047",
+            "cost": "r2-saved-cost-time-effort-60801",
+            "time": "r2-saved-cost-time-effort-60793",
+            "tokens": "r2-saved-cost-time-effort-60798"
+          },
+          "extra": {},
+          "q": 5,
+          "e": 4,
+          "s": 5,
+          "sum": 14,
+          "step": null,
+          "dominatedBy": {
+            "model": "gpt-6-astra",
+            "effort": "high"
+          }
+        },
+        {
+          "model": "gpt-6-astra",
+          "effort": "low",
+          "family": "gpt-6-astra",
+          "quality": 43.335,
+          "cost": 1.42372,
+          "minutes": 3.999,
+          "tokens": 9125.81,
+          "rows": {
+            "quality": "artificialanalysis-6420",
+            "cost": "r2-saved-cost-time-effort-61958",
+            "time": "r2-saved-cost-time-effort-61950",
+            "tokens": "r2-saved-cost-time-effort-61955"
+          },
+          "extra": {},
+          "q": 7,
+          "e": 6,
+          "s": 6,
+          "sum": 19,
+          "step": {
+            "points": -8.2198,
+            "cost": 0.521043,
+            "time": 0.544156
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "gpt-6-astra",
+          "effort": "medium",
+          "family": "gpt-6-astra",
+          "quality": 51.5548,
+          "cost": 2.73244,
+          "minutes": 7.349,
+          "tokens": 18051.6,
+          "rows": {
+            "quality": "artificialanalysis-6528",
+            "cost": "r2-saved-cost-time-effort-62047",
+            "time": "r2-saved-cost-time-effort-62039",
+            "tokens": "r2-saved-cost-time-effort-62044"
+          },
+          "extra": {},
+          "q": 8,
+          "e": 5,
+          "s": 5,
+          "sum": 18,
+          "step": null,
+          "dominatedBy": false
+        },
+        {
+          "model": "gpt-6-astra",
+          "effort": "high",
+          "family": "gpt-6-astra",
+          "quality": 54.8498,
+          "cost": 3.23857,
+          "minutes": 9.531,
+          "tokens": 23133.5,
+          "rows": {
+            "quality": "artificialanalysis-6312",
+            "cost": "r2-saved-cost-time-effort-61869",
+            "time": "r2-saved-cost-time-effort-61861",
+            "tokens": "r2-saved-cost-time-effort-61866"
+          },
+          "extra": {},
+          "q": 8,
+          "e": 5,
+          "s": 5,
+          "sum": 18,
+          "step": {
+            "points": 3.295,
+            "cost": 1.18523,
+            "time": 1.29691
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "gpt-6-astra",
+          "effort": "xhigh",
+          "family": "gpt-6-astra",
+          "quality": 55.3057,
+          "cost": 3.65893,
+          "minutes": 11.573,
+          "tokens": 26723.8,
+          "rows": {
+            "quality": "artificialanalysis-6636",
+            "cost": "r2-saved-cost-time-effort-62136",
+            "time": "r2-saved-cost-time-effort-62128",
+            "tokens": "r2-saved-cost-time-effort-62133"
+          },
+          "extra": {},
+          "q": 9,
+          "e": 4,
+          "s": 5,
+          "sum": 18,
+          "step": {
+            "points": 3.7509,
+            "cost": 1.33907,
+            "time": 1.57477
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "gpt-6-astra",
+          "effort": "max",
+          "family": "gpt-6-astra",
+          "quality": 56.8539,
+          "cost": 6.24467,
+          "minutes": 24.736,
+          "tokens": 51973.2,
+          "rows": {
+            "quality": "artificialanalysis-6744",
+            "cost": "r2-saved-cost-time-effort-62225",
+            "time": "r2-saved-cost-time-effort-62217",
+            "tokens": "r2-saved-cost-time-effort-62222"
+          },
+          "extra": {},
+          "q": 9,
+          "e": 4,
+          "s": 4,
+          "sum": 17,
+          "step": {
+            "points": 5.2991,
+            "cost": 2.28538,
+            "time": 3.3659
+          },
+          "dominatedBy": {
+            "model": "claude-opus-5-5",
+            "effort": "xhigh"
+          }
+        },
+        {
+          "model": "gpt-6-luna",
+          "effort": "low",
+          "family": "gpt-6-luna",
+          "quality": 9.66611,
+          "cost": 0.00511526,
+          "minutes": 0.627,
+          "tokens": 3295.89,
+          "rows": {
+            "quality": "artificialanalysis-6965",
+            "cost": "r2-saved-cost-time-effort-62403",
+            "time": "r2-saved-cost-time-effort-62395",
+            "tokens": "r2-saved-cost-time-effort-62400"
+          },
+          "extra": {},
+          "q": 1,
+          "e": 10,
+          "s": 9,
+          "sum": 20,
+          "step": {
+            "points": -8.78809,
+            "cost": 0.12121,
+            "time": 0.180276
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "gpt-6-luna",
+          "effort": "medium",
+          "family": "gpt-6-luna",
+          "quality": 18.4542,
+          "cost": 0.0422018,
+          "minutes": 3.478,
+          "tokens": 19823.2,
+          "rows": {
+            "quality": "artificialanalysis-7070",
+            "cost": "r2-saved-cost-time-effort-62492",
+            "time": "r2-saved-cost-time-effort-62484",
+            "tokens": "r2-saved-cost-time-effort-62489"
+          },
+          "extra": {},
+          "q": 3,
+          "e": 10,
+          "s": 6,
+          "sum": 19,
+          "step": null,
+          "dominatedBy": false
+        },
+        {
+          "model": "gpt-6-luna",
+          "effort": "high",
+          "family": "gpt-6-luna",
+          "quality": 21.429,
+          "cost": 0.0729478,
+          "minutes": 5.708,
+          "tokens": 32839.1,
+          "rows": {
+            "quality": "artificialanalysis-6860",
+            "cost": "r2-saved-cost-time-effort-62314",
+            "time": "r2-saved-cost-time-effort-62306",
+            "tokens": "r2-saved-cost-time-effort-62311"
+          },
+          "extra": {},
+          "q": 3,
+          "e": 10,
+          "s": 6,
+          "sum": 19,
+          "step": {
+            "points": 2.9748,
+            "cost": 1.72855,
+            "time": 1.64117
+          },
+          "dominatedBy": {
+            "model": "gpt-6.1-terra",
+            "effort": "low"
+          }
+        },
+        {
+          "model": "gpt-6-luna",
+          "effort": "xhigh",
+          "family": "gpt-6-luna",
+          "quality": 23.4509,
+          "cost": 0.104093,
+          "minutes": 7.371,
+          "tokens": 43893.2,
+          "rows": {
+            "quality": "artificialanalysis-7280",
+            "cost": "r2-saved-cost-time-effort-62670",
+            "time": "r2-saved-cost-time-effort-62662",
+            "tokens": "r2-saved-cost-time-effort-62667"
+          },
+          "extra": {},
+          "q": 4,
+          "e": 10,
+          "s": 5,
+          "sum": 19,
+          "step": {
+            "points": 4.9967,
+            "cost": 2.46655,
+            "time": 2.11932
+          },
+          "dominatedBy": {
+            "model": "gpt-6.1-terra",
+            "effort": "low"
+          }
+        },
+        {
+          "model": "gpt-6-luna",
+          "effort": "max",
+          "family": "gpt-6-luna",
+          "quality": 27.8552,
+          "cost": 0.151956,
+          "minutes": 11.607,
+          "tokens": 75296.1,
+          "rows": {
+            "quality": "artificialanalysis-7385",
+            "cost": "r2-saved-cost-time-effort-62759",
+            "time": "r2-saved-cost-time-effort-62751",
+            "tokens": "r2-saved-cost-time-effort-62756"
+          },
+          "extra": {},
+          "q": 4,
+          "e": 9,
+          "s": 5,
+          "sum": 18,
+          "step": {
+            "points": 9.401,
+            "cost": 3.6007,
+            "time": 3.33726
+          },
+          "dominatedBy": {
+            "model": "muse-ember-1.0",
+            "effort": "max"
+          }
+        },
+        {
+          "model": "gpt-6-sol",
+          "effort": "max",
+          "family": "gpt-6-sol",
+          "quality": 44.1555,
+          "cost": 2.4658,
+          "minutes": 7.658,
+          "tokens": 53889.7,
+          "rows": {
+            "quality": "artificialanalysis-7657",
+            "cost": "r2-saved-cost-time-effort-62948",
+            "time": "r2-saved-cost-time-effort-62940",
+            "tokens": "r2-saved-cost-time-effort-62945"
+          },
+          "extra": {},
+          "q": 7,
+          "e": 5,
+          "s": 5,
+          "sum": 17,
+          "step": null,
+          "dominatedBy": {
+            "model": "gpt-6.1-sol",
+            "effort": "high"
+          }
+        },
+        {
+          "model": "gpt-6.1-sol",
+          "effort": "low",
+          "family": "gpt-6.1-sol",
+          "quality": 34.8029,
+          "cost": 0.161474,
+          "minutes": 1.852,
+          "tokens": 5837.99,
+          "rows": {
+            "quality": "artificialanalysis-5264",
+            "cost": "r2-saved-cost-time-effort-60979",
+            "time": "r2-saved-cost-time-effort-60971",
+            "tokens": "r2-saved-cost-time-effort-60976"
+          },
+          "extra": {},
+          "q": 5,
+          "e": 9,
+          "s": 7,
+          "sum": 21,
+          "step": {
+            "points": -11.544,
+            "cost": 0.4493,
+            "time": 0.437308
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "gpt-6.1-sol",
+          "effort": "medium",
+          "family": "gpt-6.1-sol",
+          "quality": 46.3469,
+          "cost": 0.35939,
+          "minutes": 4.235,
+          "tokens": 13518.3,
+          "rows": {
+            "quality": "artificialanalysis-5369",
+            "cost": "r2-saved-cost-time-effort-61068",
+            "time": "r2-saved-cost-time-effort-61060",
+            "tokens": "r2-saved-cost-time-effort-61065"
+          },
+          "extra": {},
+          "q": 7,
+          "e": 8,
+          "s": 6,
+          "sum": 21,
+          "step": null,
+          "dominatedBy": false
+        },
+        {
+          "model": "gpt-6.1-sol",
+          "effort": "high",
+          "family": "gpt-6.1-sol",
+          "quality": 50.3291,
+          "cost": 0.590985,
+          "minutes": 7.296,
+          "tokens": 22606.2,
+          "rows": {
+            "quality": "artificialanalysis-5159",
+            "cost": "r2-saved-cost-time-effort-60890",
+            "time": "r2-saved-cost-time-effort-60882",
+            "tokens": "r2-saved-cost-time-effort-60887"
+          },
+          "extra": {},
+          "q": 8,
+          "e": 7,
+          "s": 5,
+          "sum": 20,
+          "step": {
+            "points": 3.9822,
+            "cost": 1.64441,
+            "time": 1.72279
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "gpt-6.1-sol",
+          "effort": "xhigh",
+          "family": "gpt-6.1-sol",
+          "quality": 52.4582,
+          "cost": 0.763995,
+          "minutes": 9.764,
+          "tokens": 30241.2,
+          "rows": {
+            "quality": "artificialanalysis-5474",
+            "cost": "r2-saved-cost-time-effort-61157",
+            "time": "r2-saved-cost-time-effort-61149",
+            "tokens": "r2-saved-cost-time-effort-61154"
+          },
+          "extra": {},
+          "q": 8,
+          "e": 7,
+          "s": 5,
+          "sum": 20,
+          "step": {
+            "points": 6.1113,
+            "cost": 2.12581,
+            "time": 2.30555
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "gpt-6.1-sol",
+          "effort": "max",
+          "family": "gpt-6.1-sol",
+          "quality": 54.6087,
+          "cost": 1.27206,
+          "minutes": 21.885,
+          "tokens": 67823.7,
+          "rows": {
+            "quality": "artificialanalysis-5579",
+            "cost": "r2-saved-cost-time-effort-61246",
+            "time": "r2-saved-cost-time-effort-61238",
+            "tokens": "r2-saved-cost-time-effort-61243"
+          },
+          "extra": {},
+          "q": 8,
+          "e": 6,
+          "s": 4,
+          "sum": 18,
+          "step": {
+            "points": 8.2618,
+            "cost": 3.5395,
+            "time": 5.16765
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "gpt-6.1-terra",
+          "effort": "low",
+          "family": "gpt-6.1-terra",
+          "quality": 29.4169,
+          "cost": 0.0713376,
+          "minutes": 1.138,
+          "tokens": 4422.17,
+          "rows": {
+            "quality": "artificialanalysis-5793",
+            "cost": "r2-saved-cost-time-effort-61424",
+            "time": "r2-saved-cost-time-effort-61416",
+            "tokens": "r2-saved-cost-time-effort-61421"
+          },
+          "extra": {},
+          "q": 5,
+          "e": 10,
+          "s": 8,
+          "sum": 23,
+          "step": {
+            "points": -8.7483,
+            "cost": 0.422604,
+            "time": 0.415632
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "gpt-6.1-terra",
+          "effort": "medium",
+          "family": "gpt-6.1-terra",
+          "quality": 38.1652,
+          "cost": 0.168805,
+          "minutes": 2.738,
+          "tokens": 10875.5,
+          "rows": {
+            "quality": "artificialanalysis-5896",
+            "cost": "r2-saved-cost-time-effort-61513",
+            "time": "r2-saved-cost-time-effort-61505",
+            "tokens": "r2-saved-cost-time-effort-61510"
+          },
+          "extra": {},
+          "q": 6,
+          "e": 9,
+          "s": 7,
+          "sum": 22,
+          "step": null,
+          "dominatedBy": false
+        },
+        {
+          "model": "gpt-6.1-terra",
+          "effort": "high",
+          "family": "gpt-6.1-terra",
+          "quality": 42.4345,
+          "cost": 0.25928,
+          "minutes": 4.156,
+          "tokens": 16746.5,
+          "rows": {
+            "quality": "artificialanalysis-5690",
+            "cost": "r2-saved-cost-time-effort-61335",
+            "time": "r2-saved-cost-time-effort-61327",
+            "tokens": "r2-saved-cost-time-effort-61332"
+          },
+          "extra": {},
+          "q": 7,
+          "e": 8,
+          "s": 6,
+          "sum": 21,
+          "step": {
+            "points": 4.2693,
+            "cost": 1.53597,
+            "time": 1.5179
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "gpt-6.1-terra",
+          "effort": "xhigh",
+          "family": "gpt-6.1-terra",
+          "quality": 45.2501,
+          "cost": 0.400689,
+          "minutes": 6.32,
+          "tokens": 26199.7,
+          "rows": {
+            "quality": "artificialanalysis-6102",
+            "cost": "r2-saved-cost-time-effort-61691",
+            "time": "r2-saved-cost-time-effort-61683",
+            "tokens": "r2-saved-cost-time-effort-61688"
+          },
+          "extra": {},
+          "q": 7,
+          "e": 8,
+          "s": 6,
+          "sum": 21,
+          "step": {
+            "points": 7.0849,
+            "cost": 2.37368,
+            "time": 2.30825
+          },
+          "dominatedBy": {
+            "model": "gpt-6.1-sol",
+            "effort": "medium"
+          }
+        },
+        {
+          "model": "gpt-6.1-terra",
+          "effort": "max",
+          "family": "gpt-6.1-terra",
+          "quality": 51.3265,
+          "cost": 0.961108,
+          "minutes": 14.031,
+          "tokens": 59883.2,
+          "rows": {
+            "quality": "artificialanalysis-6205",
+            "cost": "r2-saved-cost-time-effort-61780",
+            "time": "r2-saved-cost-time-effort-61772",
+            "tokens": "r2-saved-cost-time-effort-61777"
+          },
+          "extra": {},
+          "q": 8,
+          "e": 6,
+          "s": 4,
+          "sum": 18,
+          "step": {
+            "points": 13.1613,
+            "cost": 5.6936,
+            "time": 5.12454
+          },
+          "dominatedBy": {
+            "model": "gpt-6.1-sol",
+            "effort": "xhigh"
+          }
+        },
+        {
+          "model": "muse-ember-1.0",
+          "effort": "xhigh",
+          "family": "muse-ember-1.0",
+          "quality": 34.115,
+          "cost": 0.116228,
+          "minutes": 2.688,
+          "tokens": 72364.9,
+          "rows": {
+            "quality": "artificialanalysis-7765",
+            "cost": "r2-saved-cost-time-effort-63034",
+            "time": "r2-saved-cost-time-effort-63026",
+            "tokens": "r2-saved-cost-time-effort-63031"
+          },
+          "extra": {},
+          "q": 5,
+          "e": 9,
+          "s": 7,
+          "sum": 21,
+          "step": null,
+          "dominatedBy": false
+        },
+        {
+          "model": "muse-ember-1.0",
+          "effort": "max",
+          "family": "muse-ember-1.0",
+          "quality": 36.0213,
+          "cost": 0.135936,
+          "minutes": 3.119,
+          "tokens": 84481.7,
+          "rows": {
+            "quality": "artificialanalysis-7860",
+            "cost": "r2-saved-cost-time-effort-63120",
+            "time": "r2-saved-cost-time-effort-63112",
+            "tokens": "r2-saved-cost-time-effort-63117"
+          },
+          "extra": {},
+          "q": 6,
+          "e": 9,
+          "s": 7,
+          "sum": 22,
+          "step": null,
+          "dominatedBy": false
+        },
+        {
+          "model": "muse-spark-1.3",
+          "effort": "max",
+          "family": "muse-spark-1.3",
+          "quality": 36.6172,
+          "cost": 2.38578,
+          "minutes": 11.219,
+          "tokens": 91113.8,
+          "rows": {
+            "quality": "artificialanalysis-8172",
+            "cost": "r2-saved-cost-time-effort-63247",
+            "time": "r2-saved-cost-time-effort-63239",
+            "tokens": "r2-saved-cost-time-effort-63244"
+          },
+          "extra": {},
+          "q": 6,
+          "e": 5,
+          "s": 5,
+          "sum": 16,
+          "step": null,
+          "dominatedBy": {
+            "model": "gpt-6.1-sol",
+            "effort": "xhigh"
+          }
+        },
+        {
+          "model": "muse-wonder-1.0",
+          "effort": "high",
+          "family": "muse-wonder-1.0",
+          "quality": 40.5266,
+          "cost": 4.56055,
+          "minutes": 10.15,
+          "tokens": 67926.9,
+          "rows": {
+            "quality": "artificialanalysis-8459",
+            "cost": "r2-saved-cost-time-effort-63372",
+            "time": "r2-saved-cost-time-effort-63364",
+            "tokens": "r2-saved-cost-time-effort-63369"
+          },
+          "extra": {},
+          "q": 6,
+          "e": 4,
+          "s": 5,
+          "sum": 15,
+          "step": null,
+          "dominatedBy": {
+            "model": "claude-fable-5-2",
+            "effort": "medium"
+          }
+        },
+        {
+          "model": "muse-wonder-1.0",
+          "effort": "max",
+          "family": "muse-wonder-1.0",
+          "quality": 43.5748,
+          "cost": 6.95204,
+          "minutes": 14.229,
+          "tokens": 96063.1,
+          "rows": {
+            "quality": "artificialanalysis-8555",
+            "cost": "r2-saved-cost-time-effort-63461",
+            "time": "r2-saved-cost-time-effort-63453",
+            "tokens": "r2-saved-cost-time-effort-63458"
+          },
+          "extra": {},
+          "q": 7,
+          "e": 4,
+          "s": 4,
+          "sum": 15,
+          "step": null,
+          "dominatedBy": {
+            "model": "claude-fable-5-2",
+            "effort": "medium"
+          }
+        },
+        {
+          "model": "muse-wonder-full-1.0",
+          "effort": "max",
+          "family": "muse-wonder-full-1.0",
+          "quality": 50.0772,
+          "cost": null,
+          "minutes": null,
+          "tokens": 88475.6,
+          "rows": {
+            "quality": "artificialanalysis-8403",
+            "cost": null,
+            "time": null,
+            "tokens": "r2-saved-cost-time-effort-63313"
+          },
+          "extra": {},
+          "q": 8,
+          "e": null,
+          "s": null,
+          "sum": null,
+          "step": null,
+          "dominatedBy": null
+        }
+      ],
+      "conflicts": []
+    },
+    "bughunt": {
+      "name": "Bug Hunt",
+      "what": "finding and fixing planted bugs in two production repositories",
+      "unit": "bugs of 105",
+      "decimals": 1,
+      "per": "run",
+      "efforts": "all",
+      "caveat": "2 or 3 runs a cell; repeat runs of one cell differ by up to 12 bugs.",
+      "axes": [
+        "quality",
+        "cost",
+        "minutes"
+      ],
+      "best": 58.0,
+      "medianCost": 11.245,
+      "medianMinutes": 39.1,
+      "cells": [
+        {
+          "model": "claude-fable-5",
+          "effort": "high",
+          "family": "claude-fable-5",
+          "quality": 24.0,
+          "cost": 74.52,
+          "minutes": 31.4,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1407",
+            "cost": "benchmarks-1409",
+            "time": "benchmarks-1408",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-1193"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-1197"
+            }
+          },
+          "q": 4,
+          "e": 2,
+          "s": 5,
+          "sum": 11,
+          "step": null,
+          "dominatedBy": {
+            "model": "claude-fable-5-2",
+            "effort": "medium"
+          }
+        },
+        {
+          "model": "claude-fable-5",
+          "effort": "max",
+          "family": "claude-fable-5",
+          "quality": 29.0,
+          "cost": 112.4,
+          "minutes": 57.3,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1383",
+            "cost": "benchmarks-1385",
+            "time": "benchmarks-1384",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-992"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-996"
+            }
+          },
+          "q": 5,
+          "e": 2,
+          "s": 4,
+          "sum": 11,
+          "step": null,
+          "dominatedBy": {
+            "model": "claude-fable-5-2",
+            "effort": "xhigh"
+          }
+        },
+        {
+          "model": "claude-fable-5-1",
+          "effort": "low",
+          "family": "claude-fable-5-1",
+          "quality": 29.0,
+          "cost": 33.0,
+          "minutes": 33.2,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1377",
+            "cost": "benchmarks-1379",
+            "time": "benchmarks-1378",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-972"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-976"
+            }
+          },
+          "q": 5,
+          "e": 3,
+          "s": 5,
+          "sum": 13,
+          "step": {
+            "points": 8.0,
+            "cost": 1.39064,
+            "time": 1.44348
+          },
+          "dominatedBy": {
+            "model": "claude-fable-5-2",
+            "effort": "medium"
+          }
+        },
+        {
+          "model": "claude-fable-5-1",
+          "effort": "medium",
+          "family": "claude-fable-5-1",
+          "quality": 21.0,
+          "cost": 23.73,
+          "minutes": 23.0,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1431",
+            "cost": "benchmarks-1433",
+            "time": "benchmarks-1432",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-1381"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-1385"
+            }
+          },
+          "q": 4,
+          "e": 4,
+          "s": 6,
+          "sum": 14,
+          "step": null,
+          "dominatedBy": {
+            "model": "claude-opus-5-5",
+            "effort": "medium"
+          }
+        },
+        {
+          "model": "claude-fable-5-1",
+          "effort": "high",
+          "family": "claude-fable-5-1",
+          "quality": 33.0,
+          "cost": 48.58,
+          "minutes": 36.3,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1314",
+            "cost": "benchmarks-1316",
+            "time": "benchmarks-1315",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-684"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-688"
+            }
+          },
+          "q": 6,
+          "e": 3,
+          "s": 5,
+          "sum": 14,
+          "step": {
+            "points": 12.0,
+            "cost": 2.0472,
+            "time": 1.57826
+          },
+          "dominatedBy": {
+            "model": "claude-fable-5-2",
+            "effort": "medium"
+          }
+        },
+        {
+          "model": "claude-fable-5-1",
+          "effort": "xhigh",
+          "family": "claude-fable-5-1",
+          "quality": 29.0,
+          "cost": 53.61,
+          "minutes": 59.5,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1380",
+            "cost": "benchmarks-1382",
+            "time": "benchmarks-1381",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-982"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-986"
+            }
+          },
+          "q": 5,
+          "e": 3,
+          "s": 4,
+          "sum": 12,
+          "step": {
+            "points": 8.0,
+            "cost": 2.25917,
+            "time": 2.58696
+          },
+          "dominatedBy": {
+            "model": "gpt-6-astra",
+            "effort": "xhigh"
+          }
+        },
+        {
+          "model": "claude-fable-5-1",
+          "effort": "max",
+          "family": "claude-fable-5-1",
+          "quality": 43.0,
+          "cost": 87.18,
+          "minutes": 73.1,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1226",
+            "cost": "benchmarks-1228",
+            "time": "benchmarks-1227",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-176"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-180"
+            }
+          },
+          "q": 7,
+          "e": 2,
+          "s": 4,
+          "sum": 13,
+          "step": {
+            "points": 22.0,
+            "cost": 3.67383,
+            "time": 3.17826
+          },
+          "dominatedBy": {
+            "model": "claude-fable-5-2",
+            "effort": "xhigh"
+          }
+        },
+        {
+          "model": "claude-fable-5-2",
+          "effort": "low",
+          "family": "claude-fable-5-2",
+          "quality": 41.0,
+          "cost": 24.32,
+          "minutes": 18.7,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1248",
+            "cost": "benchmarks-1250",
+            "time": "benchmarks-1249",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-282"
+            },
+            "published runs behind board entry": {
+              "value": 2,
+              "row": "r2-bughunt-merge-fix-286"
+            }
+          },
+          "q": 7,
+          "e": 4,
+          "s": 6,
+          "sum": 17,
+          "step": {
+            "points": -0.5,
+            "cost": 0.916008,
+            "time": 0.944444
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "claude-fable-5-2",
+          "effort": "medium",
+          "family": "claude-fable-5-2",
+          "quality": 41.5,
+          "cost": 26.55,
+          "minutes": 19.8,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1240",
+            "cost": "benchmarks-1242",
+            "time": "benchmarks-1241",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-252"
+            },
+            "published runs behind board entry": {
+              "value": 2,
+              "row": "r2-bughunt-merge-fix-256"
+            }
+          },
+          "q": 7,
+          "e": 4,
+          "s": 6,
+          "sum": 17,
+          "step": null,
+          "dominatedBy": false
+        },
+        {
+          "model": "claude-fable-5-2",
+          "effort": "high",
+          "family": "claude-fable-5-2",
+          "quality": 43.0,
+          "cost": 46.67,
+          "minutes": 39.5,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1220",
+            "cost": "benchmarks-1222",
+            "time": "benchmarks-1221",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-156"
+            },
+            "published runs behind board entry": {
+              "value": 2,
+              "row": "r2-bughunt-merge-fix-160"
+            }
+          },
+          "q": 7,
+          "e": 3,
+          "s": 5,
+          "sum": 15,
+          "step": {
+            "points": 1.5,
+            "cost": 1.75782,
+            "time": 1.99495
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "claude-fable-5-2",
+          "effort": "xhigh",
+          "family": "claude-fable-5-2",
+          "quality": 49.0,
+          "cost": 61.01,
+          "minutes": 57.0,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1195",
+            "cost": "benchmarks-1197",
+            "time": "benchmarks-1196",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-66"
+            },
+            "published runs behind board entry": {
+              "value": 3,
+              "row": "r2-bughunt-merge-fix-70"
+            }
+          },
+          "q": 8,
+          "e": 3,
+          "s": 4,
+          "sum": 15,
+          "step": {
+            "points": 7.5,
+            "cost": 2.29793,
+            "time": 2.87879
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "claude-fable-5-2",
+          "effort": "max",
+          "family": "claude-fable-5-2",
+          "quality": 58.0,
+          "cost": 139.65,
+          "minutes": 142.8,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1177",
+            "cost": "benchmarks-1179",
+            "time": "benchmarks-1178",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-6"
+            },
+            "published runs behind board entry": {
+              "value": 3,
+              "row": "r2-bughunt-merge-fix-10"
+            }
+          },
+          "q": 10,
+          "e": 1,
+          "s": 3,
+          "sum": 14,
+          "step": {
+            "points": 16.5,
+            "cost": 5.25989,
+            "time": 7.21212
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "claude-haiku-4-5",
+          "effort": null,
+          "family": "claude-haiku-4-5",
+          "quality": 1.5,
+          "cost": 2.22,
+          "minutes": 16.9,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1569",
+            "cost": "benchmarks-1571",
+            "time": "benchmarks-1570",
+            "tokens": null
+          },
+          "extra": {},
+          "q": 1,
+          "e": 7,
+          "s": 6,
+          "sum": 14,
+          "step": null,
+          "dominatedBy": {
+            "model": "gpt-6.1-terra",
+            "effort": "xhigh"
+          }
+        },
+        {
+          "model": "claude-haiku-5-5",
+          "effort": "low",
+          "family": "claude-haiku-5-5",
+          "quality": 11.0,
+          "cost": 1.61,
+          "minutes": 8.7,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1524",
+            "cost": "benchmarks-1526",
+            "time": "benchmarks-1525",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-2043"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-2047"
+            }
+          },
+          "q": 2,
+          "e": 8,
+          "s": 7,
+          "sum": 17,
+          "step": {
+            "points": -1.0,
+            "cost": 0.605263,
+            "time": 0.56129
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "claude-haiku-5-5",
+          "effort": "medium",
+          "family": "claude-haiku-5-5",
+          "quality": 12.0,
+          "cost": 2.66,
+          "minutes": 15.5,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1518",
+            "cost": "benchmarks-1520",
+            "time": "benchmarks-1519",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-2023"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-2027"
+            }
+          },
+          "q": 2,
+          "e": 7,
+          "s": 6,
+          "sum": 15,
+          "step": null,
+          "dominatedBy": false
+        },
+        {
+          "model": "claude-haiku-5-5",
+          "effort": "high",
+          "family": "claude-haiku-5-5",
+          "quality": 16.0,
+          "cost": 3.56,
+          "minutes": 19.3,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1491",
+            "cost": "benchmarks-1493",
+            "time": "benchmarks-1492",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-1809"
+            },
+            "published runs behind board entry": {
+              "value": 2,
+              "row": "r2-bughunt-merge-fix-1813"
+            }
+          },
+          "q": 3,
+          "e": 7,
+          "s": 6,
+          "sum": 16,
+          "step": {
+            "points": 4.0,
+            "cost": 1.33835,
+            "time": 1.24516
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "claude-haiku-5-5",
+          "effort": "xhigh",
+          "family": "claude-haiku-5-5",
+          "quality": 18.3,
+          "cost": 4.8,
+          "minutes": 24.1,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1470",
+            "cost": "benchmarks-1472",
+            "time": "benchmarks-1471",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-1628"
+            },
+            "published runs behind board entry": {
+              "value": 3,
+              "row": "r2-bughunt-merge-fix-1632"
+            }
+          },
+          "q": 3,
+          "e": 6,
+          "s": 6,
+          "sum": 15,
+          "step": {
+            "points": 6.3,
+            "cost": 1.80451,
+            "time": 1.55484
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "claude-haiku-5-5",
+          "effort": "max",
+          "family": "claude-haiku-5-5",
+          "quality": 21.5,
+          "cost": 5.83,
+          "minutes": 32.5,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1428",
+            "cost": "benchmarks-1430",
+            "time": "benchmarks-1429",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-1371"
+            },
+            "published runs behind board entry": {
+              "value": 2,
+              "row": "r2-bughunt-merge-fix-1375"
+            }
+          },
+          "q": 4,
+          "e": 6,
+          "s": 5,
+          "sum": 15,
+          "step": {
+            "points": 9.5,
+            "cost": 2.19173,
+            "time": 2.09677
+          },
+          "dominatedBy": {
+            "model": "gpt-6.1-sol",
+            "effort": "medium"
+          }
+        },
+        {
+          "model": "claude-opus-4-8",
+          "effort": "high",
+          "family": "claude-opus-4-8",
+          "quality": 9.0,
+          "cost": 21.3,
+          "minutes": 34.8,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1548",
+            "cost": "benchmarks-1550",
+            "time": "benchmarks-1549",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-2175"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-2179"
+            }
+          },
+          "q": 2,
+          "e": 4,
+          "s": 5,
+          "sum": 11,
+          "step": null,
+          "dominatedBy": {
+            "model": "claude-sonnet-5-5",
+            "effort": "high"
+          }
+        },
+        {
+          "model": "claude-opus-4-8",
+          "effort": "max",
+          "family": "claude-opus-4-8",
+          "quality": 15.0,
+          "cost": 58.11,
+          "minutes": 108.8,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1500",
+            "cost": "benchmarks-1502",
+            "time": "benchmarks-1501",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-1914"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-1918"
+            }
+          },
+          "q": 3,
+          "e": 3,
+          "s": 4,
+          "sum": 10,
+          "step": null,
+          "dominatedBy": {
+            "model": "gemini-4-carbon-medium",
+            "effort": "medium"
+          }
+        },
+        {
+          "model": "claude-opus-5",
+          "effort": "medium",
+          "family": "claude-opus-5",
+          "quality": 24.0,
+          "cost": 37.4,
+          "minutes": 30.5,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1404",
+            "cost": "benchmarks-1406",
+            "time": "benchmarks-1405",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-1183"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-1187"
+            }
+          },
+          "q": 4,
+          "e": 3,
+          "s": 5,
+          "sum": 12,
+          "step": null,
+          "dominatedBy": {
+            "model": "claude-fable-5-2",
+            "effort": "medium"
+          }
+        },
+        {
+          "model": "claude-opus-5",
+          "effort": "high",
+          "family": "claude-opus-5",
+          "quality": 21.0,
+          "cost": 41.51,
+          "minutes": 37.4,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1434",
+            "cost": "benchmarks-1436",
+            "time": "benchmarks-1435",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-1404"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-1408"
+            }
+          },
+          "q": 4,
+          "e": 3,
+          "s": 5,
+          "sum": 12,
+          "step": {
+            "points": -3.0,
+            "cost": 1.10989,
+            "time": 1.22623
+          },
+          "dominatedBy": {
+            "model": "claude-fable-5-2",
+            "effort": "medium"
+          }
+        },
+        {
+          "model": "claude-opus-5",
+          "effort": "xhigh",
+          "family": "claude-opus-5",
+          "quality": 26.0,
+          "cost": 63.25,
+          "minutes": 49.9,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1395",
+            "cost": "benchmarks-1397",
+            "time": "benchmarks-1396",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-1127"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-1131"
+            }
+          },
+          "q": 4,
+          "e": 3,
+          "s": 5,
+          "sum": 12,
+          "step": {
+            "points": 2.0,
+            "cost": 1.69118,
+            "time": 1.63607
+          },
+          "dominatedBy": {
+            "model": "claude-fable-5-2",
+            "effort": "high"
+          }
+        },
+        {
+          "model": "claude-opus-5",
+          "effort": "max",
+          "family": "claude-opus-5",
+          "quality": 27.0,
+          "cost": 54.94,
+          "minutes": 60.0,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1392",
+            "cost": "benchmarks-1394",
+            "time": "benchmarks-1393",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-1091"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-1095"
+            }
+          },
+          "q": 5,
+          "e": 3,
+          "s": 4,
+          "sum": 12,
+          "step": {
+            "points": 3.0,
+            "cost": 1.46898,
+            "time": 1.96721
+          },
+          "dominatedBy": {
+            "model": "gpt-6-astra",
+            "effort": "xhigh"
+          }
+        },
+        {
+          "model": "claude-opus-5-5",
+          "effort": "low",
+          "family": "claude-opus-5-5",
+          "quality": 22.3,
+          "cost": 8.34,
+          "minutes": 11.5,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1422",
+            "cost": "benchmarks-1424",
+            "time": "benchmarks-1423",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-1302"
+            },
+            "published runs behind board entry": {
+              "value": 3,
+              "row": "r2-bughunt-merge-fix-1306"
+            }
+          },
+          "q": 4,
+          "e": 5,
+          "s": 7,
+          "sum": 16,
+          "step": {
+            "points": -8.0,
+            "cost": 0.531888,
+            "time": 0.676471
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "family": "claude-opus-5-5",
+          "quality": 30.3,
+          "cost": 15.68,
+          "minutes": 17.0,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1359",
+            "cost": "benchmarks-1361",
+            "time": "benchmarks-1360",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-886"
+            },
+            "published runs behind board entry": {
+              "value": 3,
+              "row": "r2-bughunt-merge-fix-890"
+            }
+          },
+          "q": 5,
+          "e": 5,
+          "s": 6,
+          "sum": 16,
+          "step": null,
+          "dominatedBy": false
+        },
+        {
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "family": "claude-opus-5-5",
+          "quality": 31.7,
+          "cost": 22.25,
+          "minutes": 23.9,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1338",
+            "cost": "benchmarks-1340",
+            "time": "benchmarks-1339",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-803"
+            },
+            "published runs behind board entry": {
+              "value": 3,
+              "row": "r2-bughunt-merge-fix-807"
+            }
+          },
+          "q": 5,
+          "e": 4,
+          "s": 6,
+          "sum": 15,
+          "step": {
+            "points": 1.4,
+            "cost": 1.41901,
+            "time": 1.40588
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "claude-opus-5-5",
+          "effort": "xhigh",
+          "family": "claude-opus-5-5",
+          "quality": 36.0,
+          "cost": 34.98,
+          "minutes": 42.5,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1278",
+            "cost": "benchmarks-1280",
+            "time": "benchmarks-1279",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-499"
+            },
+            "published runs behind board entry": {
+              "value": 3,
+              "row": "r2-bughunt-merge-fix-503"
+            }
+          },
+          "q": 6,
+          "e": 3,
+          "s": 5,
+          "sum": 14,
+          "step": {
+            "points": 5.7,
+            "cost": 2.23087,
+            "time": 2.5
+          },
+          "dominatedBy": {
+            "model": "claude-fable-5-2",
+            "effort": "medium"
+          }
+        },
+        {
+          "model": "claude-opus-5-5",
+          "effort": "max",
+          "family": "claude-opus-5-5",
+          "quality": 41.7,
+          "cost": 58.53,
+          "minutes": 66.9,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1237",
+            "cost": "benchmarks-1239",
+            "time": "benchmarks-1238",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-242"
+            },
+            "published runs behind board entry": {
+              "value": 3,
+              "row": "r2-bughunt-merge-fix-246"
+            }
+          },
+          "q": 7,
+          "e": 3,
+          "s": 4,
+          "sum": 14,
+          "step": {
+            "points": 11.4,
+            "cost": 3.73278,
+            "time": 3.93529
+          },
+          "dominatedBy": {
+            "model": "gpt-6-astra",
+            "effort": "xhigh"
+          }
+        },
+        {
+          "model": "claude-sonnet-5",
+          "effort": "high",
+          "family": "claude-sonnet-5",
+          "quality": 9.0,
+          "cost": 11.38,
+          "minutes": 32.8,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1542",
+            "cost": "benchmarks-1544",
+            "time": "benchmarks-1543",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-2155"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-2159"
+            }
+          },
+          "q": 2,
+          "e": 5,
+          "s": 5,
+          "sum": 12,
+          "step": null,
+          "dominatedBy": {
+            "model": "gpt-6.1-sol",
+            "effort": "medium"
+          }
+        },
+        {
+          "model": "claude-sonnet-5",
+          "effort": "max",
+          "family": "claude-sonnet-5",
+          "quality": 9.0,
+          "cost": 17.96,
+          "minutes": 61.3,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1545",
+            "cost": "benchmarks-1547",
+            "time": "benchmarks-1546",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-2165"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-2169"
+            }
+          },
+          "q": 2,
+          "e": 4,
+          "s": 4,
+          "sum": 10,
+          "step": null,
+          "dominatedBy": {
+            "model": "gpt-6.1-terra",
+            "effort": "max"
+          }
+        },
+        {
+          "model": "claude-sonnet-5-5",
+          "effort": "low",
+          "family": "claude-sonnet-5-5",
+          "quality": 19.0,
+          "cost": 5.73,
+          "minutes": 8.5,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1458",
+            "cost": "benchmarks-1460",
+            "time": "benchmarks-1459",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-1536"
+            },
+            "published runs behind board entry": {
+              "value": 3,
+              "row": "r2-bughunt-merge-fix-1540"
+            }
+          },
+          "q": 3,
+          "e": 6,
+          "s": 7,
+          "sum": 16,
+          "step": {
+            "points": -4.3,
+            "cost": 0.515752,
+            "time": 0.488506
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "claude-sonnet-5-5",
+          "effort": "medium",
+          "family": "claude-sonnet-5-5",
+          "quality": 23.3,
+          "cost": 11.11,
+          "minutes": 17.4,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1410",
+            "cost": "benchmarks-1412",
+            "time": "benchmarks-1411",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-1216"
+            },
+            "published runs behind board entry": {
+              "value": 3,
+              "row": "r2-bughunt-merge-fix-1220"
+            }
+          },
+          "q": 4,
+          "e": 5,
+          "s": 6,
+          "sum": 15,
+          "step": null,
+          "dominatedBy": false
+        },
+        {
+          "model": "claude-sonnet-5-5",
+          "effort": "high",
+          "family": "claude-sonnet-5-5",
+          "quality": 34.3,
+          "cost": 19.85,
+          "minutes": 27.9,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1296",
+            "cost": "benchmarks-1298",
+            "time": "benchmarks-1297",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-598"
+            },
+            "published runs behind board entry": {
+              "value": 3,
+              "row": "r2-bughunt-merge-fix-602"
+            }
+          },
+          "q": 6,
+          "e": 4,
+          "s": 5,
+          "sum": 15,
+          "step": {
+            "points": 11.0,
+            "cost": 1.78668,
+            "time": 1.60345
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "claude-sonnet-5-5",
+          "effort": "xhigh",
+          "family": "claude-sonnet-5-5",
+          "quality": 36.0,
+          "cost": 42.86,
+          "minutes": 72.7,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1284",
+            "cost": "benchmarks-1286",
+            "time": "benchmarks-1285",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-519"
+            },
+            "published runs behind board entry": {
+              "value": 3,
+              "row": "r2-bughunt-merge-fix-523"
+            }
+          },
+          "q": 6,
+          "e": 3,
+          "s": 4,
+          "sum": 13,
+          "step": {
+            "points": 12.7,
+            "cost": 3.85779,
+            "time": 4.17816
+          },
+          "dominatedBy": {
+            "model": "gpt-6-astra",
+            "effort": "xhigh"
+          }
+        },
+        {
+          "model": "claude-sonnet-5-5",
+          "effort": "max",
+          "family": "claude-sonnet-5-5",
+          "quality": 51.3,
+          "cost": 154.03,
+          "minutes": 287.1,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1192",
+            "cost": "benchmarks-1194",
+            "time": "benchmarks-1193",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-56"
+            },
+            "published runs behind board entry": {
+              "value": 3,
+              "row": "r2-bughunt-merge-fix-60"
+            }
+          },
+          "q": 9,
+          "e": 1,
+          "s": 2,
+          "sum": 12,
+          "step": {
+            "points": 28.0,
+            "cost": 13.8641,
+            "time": 16.5
+          },
+          "dominatedBy": {
+            "model": "claude-fable-5-2",
+            "effort": "max"
+          }
+        },
+        {
+          "model": "gemini-3.8-flash-high",
+          "effort": "high",
+          "family": "gemini-3.8-flash",
+          "quality": 18.0,
+          "cost": 11.03,
+          "minutes": 38.7,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1482",
+            "cost": "benchmarks-1484",
+            "time": "benchmarks-1483",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-1707"
+            },
+            "published runs behind board entry": {
+              "value": 3,
+              "row": "r2-bughunt-merge-fix-1711"
+            }
+          },
+          "q": 3,
+          "e": 5,
+          "s": 5,
+          "sum": 13,
+          "step": null,
+          "dominatedBy": {
+            "model": "gpt-6.1-terra",
+            "effort": "max"
+          }
+        },
+        {
+          "model": "gemini-4-argon-low",
+          "effort": "low",
+          "family": "gemini-4-argon",
+          "quality": 35.3,
+          "cost": 6.47,
+          "minutes": 59.6,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1287",
+            "cost": "benchmarks-1289",
+            "time": "benchmarks-1288",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-542"
+            },
+            "published runs behind board entry": {
+              "value": 3,
+              "row": "r2-bughunt-merge-fix-546"
+            }
+          },
+          "q": 6,
+          "e": 6,
+          "s": 4,
+          "sum": 16,
+          "step": {
+            "points": -4.0,
+            "cost": 0.862667,
+            "time": 0.994992
+          },
+          "dominatedBy": {
+            "model": "gpt-6.1-terra",
+            "effort": "max"
+          }
+        },
+        {
+          "model": "gemini-4-argon-medium",
+          "effort": "medium",
+          "family": "gemini-4-argon",
+          "quality": 39.3,
+          "cost": 7.5,
+          "minutes": 59.9,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1260",
+            "cost": "benchmarks-1262",
+            "time": "benchmarks-1261",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-348"
+            },
+            "published runs behind board entry": {
+              "value": 3,
+              "row": "r2-bughunt-merge-fix-352"
+            }
+          },
+          "q": 7,
+          "e": 6,
+          "s": 4,
+          "sum": 17,
+          "step": null,
+          "dominatedBy": {
+            "model": "gpt-6.1-terra",
+            "effort": "max"
+          }
+        },
+        {
+          "model": "gemini-4-argon-high",
+          "effort": "high",
+          "family": "gemini-4-argon",
+          "quality": 40.7,
+          "cost": 7.16,
+          "minutes": 56.5,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1257",
+            "cost": "benchmarks-1259",
+            "time": "benchmarks-1258",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-312"
+            },
+            "published runs behind board entry": {
+              "value": 3,
+              "row": "r2-bughunt-merge-fix-316"
+            }
+          },
+          "q": 7,
+          "e": 6,
+          "s": 4,
+          "sum": 17,
+          "step": {
+            "points": 1.4,
+            "cost": 0.954667,
+            "time": 0.943239
+          },
+          "dominatedBy": {
+            "model": "gpt-6.1-terra",
+            "effort": "max"
+          }
+        },
+        {
+          "model": "gemini-4-carbon-medium",
+          "effort": "medium",
+          "family": "gemini-4-carbon",
+          "quality": 56.0,
+          "cost": 24.95,
+          "minutes": 81.1,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1186",
+            "cost": "benchmarks-1188",
+            "time": "benchmarks-1187",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-36"
+            },
+            "published runs behind board entry": {
+              "value": 3,
+              "row": "r2-bughunt-merge-fix-40"
+            }
+          },
+          "q": 10,
+          "e": 4,
+          "s": 4,
+          "sum": 18,
+          "step": null,
+          "dominatedBy": false
+        },
+        {
+          "model": "gemini-4-carbon-high",
+          "effort": "high",
+          "family": "gemini-4-carbon",
+          "quality": 57.3,
+          "cost": 31.32,
+          "minutes": 114.0,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1180",
+            "cost": "benchmarks-1182",
+            "time": "benchmarks-1181",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-16"
+            },
+            "published runs behind board entry": {
+              "value": 3,
+              "row": "r2-bughunt-merge-fix-20"
+            }
+          },
+          "q": 10,
+          "e": 4,
+          "s": 3,
+          "sum": 17,
+          "step": {
+            "points": 1.3,
+            "cost": 1.25531,
+            "time": 1.40567
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "gpt-5.6-luna",
+          "effort": "low",
+          "family": "gpt-5.6-luna",
+          "quality": 4.0,
+          "cost": 0.1,
+          "minutes": 5.8,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1563",
+            "cost": "benchmarks-1565",
+            "time": "benchmarks-1564",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-2251"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-2255"
+            }
+          },
+          "q": 1,
+          "e": 10,
+          "s": 8,
+          "sum": 19,
+          "step": {
+            "points": -5.0,
+            "cost": 0.30303,
+            "time": 0.376623
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "gpt-5.6-luna",
+          "effort": "medium",
+          "family": "gpt-5.6-luna",
+          "quality": 9.0,
+          "cost": 0.33,
+          "minutes": 15.4,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1536",
+            "cost": "benchmarks-1538",
+            "time": "benchmarks-1537",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-2122"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-2126"
+            }
+          },
+          "q": 2,
+          "e": 10,
+          "s": 6,
+          "sum": 18,
+          "step": null,
+          "dominatedBy": false
+        },
+        {
+          "model": "gpt-5.6-luna",
+          "effort": "high",
+          "family": "gpt-5.6-luna",
+          "quality": 13.0,
+          "cost": 0.57,
+          "minutes": 64.1,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1512",
+            "cost": "benchmarks-1514",
+            "time": "benchmarks-1513",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-1967"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-1971"
+            }
+          },
+          "q": 2,
+          "e": 9,
+          "s": 4,
+          "sum": 15,
+          "step": {
+            "points": 4.0,
+            "cost": 1.72727,
+            "time": 4.16234
+          },
+          "dominatedBy": {
+            "model": "gpt-6-luna",
+            "effort": "xhigh"
+          }
+        },
+        {
+          "model": "gpt-5.6-luna",
+          "effort": "xhigh",
+          "family": "gpt-5.6-luna",
+          "quality": 23.0,
+          "cost": 2.5,
+          "minutes": 135.6,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1413",
+            "cost": "benchmarks-1415",
+            "time": "benchmarks-1414",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-1239"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-1243"
+            }
+          },
+          "q": 4,
+          "e": 7,
+          "s": 3,
+          "sum": 14,
+          "step": {
+            "points": 14.0,
+            "cost": 7.57576,
+            "time": 8.80519
+          },
+          "dominatedBy": {
+            "model": "gpt-6.1-sol",
+            "effort": "medium"
+          }
+        },
+        {
+          "model": "gpt-5.6-luna",
+          "effort": "max",
+          "family": "gpt-5.6-luna",
+          "quality": 31.3,
+          "cost": 3.15,
+          "minutes": 187.1,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1347",
+            "cost": "benchmarks-1349",
+            "time": "benchmarks-1348",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-833"
+            },
+            "published runs behind board entry": {
+              "value": 3,
+              "row": "r2-bughunt-merge-fix-837"
+            }
+          },
+          "q": 5,
+          "e": 7,
+          "s": 3,
+          "sum": 15,
+          "step": {
+            "points": 22.3,
+            "cost": 9.54545,
+            "time": 12.1494
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "gpt-5.6-sol",
+          "effort": "medium",
+          "family": "gpt-5.6-sol",
+          "quality": 29.0,
+          "cost": 15.77,
+          "minutes": 47.6,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1374",
+            "cost": "benchmarks-1376",
+            "time": "benchmarks-1375",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-949"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-953"
+            }
+          },
+          "q": 5,
+          "e": 5,
+          "s": 5,
+          "sum": 15,
+          "step": null,
+          "dominatedBy": {
+            "model": "gpt-6.1-terra",
+            "effort": "max"
+          }
+        },
+        {
+          "model": "gpt-5.6-sol",
+          "effort": "high",
+          "family": "gpt-5.6-sol",
+          "quality": 34.0,
+          "cost": 33.92,
+          "minutes": 66.7,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1302",
+            "cost": "benchmarks-1304",
+            "time": "benchmarks-1303",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-631"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-635"
+            }
+          },
+          "q": 6,
+          "e": 3,
+          "s": 4,
+          "sum": 13,
+          "step": {
+            "points": 5.0,
+            "cost": 2.15092,
+            "time": 1.40126
+          },
+          "dominatedBy": {
+            "model": "gpt-6-astra",
+            "effort": "xhigh"
+          }
+        },
+        {
+          "model": "gpt-5.6-sol",
+          "effort": "xhigh",
+          "family": "gpt-5.6-sol",
+          "quality": 39.0,
+          "cost": 52.75,
+          "minutes": 126.2,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1263",
+            "cost": "benchmarks-1265",
+            "time": "benchmarks-1264",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-384"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-388"
+            }
+          },
+          "q": 7,
+          "e": 3,
+          "s": 3,
+          "sum": 13,
+          "step": {
+            "points": 10.0,
+            "cost": 3.34496,
+            "time": 2.65126
+          },
+          "dominatedBy": {
+            "model": "gemini-4-carbon-high",
+            "effort": "high"
+          }
+        },
+        {
+          "model": "gpt-5.6-sol",
+          "effort": "max",
+          "family": "gpt-5.6-sol",
+          "quality": 43.5,
+          "cost": 95.35,
+          "minutes": 253.1,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1214",
+            "cost": "benchmarks-1216",
+            "time": "benchmarks-1215",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-136"
+            },
+            "published runs behind board entry": {
+              "value": 2,
+              "row": "r2-bughunt-merge-fix-140"
+            }
+          },
+          "q": 8,
+          "e": 2,
+          "s": 2,
+          "sum": 12,
+          "step": {
+            "points": 14.5,
+            "cost": 6.04629,
+            "time": 5.31723
+          },
+          "dominatedBy": {
+            "model": "gemini-4-carbon-high",
+            "effort": "high"
+          }
+        },
+        {
+          "model": "gpt-5.6-terra",
+          "effort": "medium",
+          "family": "gpt-5.6-terra",
+          "quality": 15.0,
+          "cost": 3.87,
+          "minutes": 20.2,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1497",
+            "cost": "benchmarks-1499",
+            "time": "benchmarks-1498",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-1855"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-1859"
+            }
+          },
+          "q": 3,
+          "e": 7,
+          "s": 6,
+          "sum": 16,
+          "step": null,
+          "dominatedBy": {
+            "model": "claude-haiku-5-5",
+            "effort": "high"
+          }
+        },
+        {
+          "model": "gpt-5.6-terra",
+          "effort": "high",
+          "family": "gpt-5.6-terra",
+          "quality": 18.0,
+          "cost": 5.89,
+          "minutes": 28.1,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1473",
+            "cost": "benchmarks-1475",
+            "time": "benchmarks-1474",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-1664"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-1668"
+            }
+          },
+          "q": 3,
+          "e": 6,
+          "s": 5,
+          "sum": 14,
+          "step": {
+            "points": 3.0,
+            "cost": 1.52196,
+            "time": 1.39109
+          },
+          "dominatedBy": {
+            "model": "gpt-6.1-sol",
+            "effort": "low"
+          }
+        },
+        {
+          "model": "gpt-5.6-terra",
+          "effort": "xhigh",
+          "family": "gpt-5.6-terra",
+          "quality": 20.0,
+          "cost": 8.98,
+          "minutes": 56.6,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1446",
+            "cost": "benchmarks-1448",
+            "time": "benchmarks-1447",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-1457"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-1461"
+            }
+          },
+          "q": 3,
+          "e": 5,
+          "s": 4,
+          "sum": 12,
+          "step": {
+            "points": 5.0,
+            "cost": 2.32041,
+            "time": 2.80198
+          },
+          "dominatedBy": {
+            "model": "gpt-6.1-terra",
+            "effort": "max"
+          }
+        },
+        {
+          "model": "gpt-5.6-terra",
+          "effort": "max",
+          "family": "gpt-5.6-terra",
+          "quality": 32.0,
+          "cost": 27.98,
+          "minutes": 159.7,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1335",
+            "cost": "benchmarks-1337",
+            "time": "benchmarks-1336",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-793"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-797"
+            }
+          },
+          "q": 6,
+          "e": 4,
+          "s": 3,
+          "sum": 13,
+          "step": {
+            "points": 17.0,
+            "cost": 7.22997,
+            "time": 7.90594
+          },
+          "dominatedBy": {
+            "model": "gemini-4-carbon-medium",
+            "effort": "medium"
+          }
+        },
+        {
+          "model": "gpt-6-astra",
+          "effort": "low",
+          "family": "gpt-6-astra",
+          "quality": 27.0,
+          "cost": 11.69,
+          "minutes": 32.1,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1389",
+            "cost": "benchmarks-1391",
+            "time": "benchmarks-1390",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-1061"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-1065"
+            }
+          },
+          "q": 5,
+          "e": 5,
+          "s": 5,
+          "sum": 15,
+          "step": {
+            "points": -7.0,
+            "cost": 0.740811,
+            "time": 1.14643
+          },
+          "dominatedBy": {
+            "model": "gpt-6.1-sol",
+            "effort": "medium"
+          }
+        },
+        {
+          "model": "gpt-6-astra",
+          "effort": "medium",
+          "family": "gpt-6-astra",
+          "quality": 34.0,
+          "cost": 15.78,
+          "minutes": 28.0,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1299",
+            "cost": "benchmarks-1301",
+            "time": "benchmarks-1300",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-621"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-625"
+            }
+          },
+          "q": 6,
+          "e": 5,
+          "s": 5,
+          "sum": 16,
+          "step": null,
+          "dominatedBy": false
+        },
+        {
+          "model": "gpt-6-astra",
+          "effort": "high",
+          "family": "gpt-6-astra",
+          "quality": 35.0,
+          "cost": 20.6,
+          "minutes": 40.5,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1290",
+            "cost": "benchmarks-1292",
+            "time": "benchmarks-1291",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-552"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-556"
+            }
+          },
+          "q": 6,
+          "e": 4,
+          "s": 5,
+          "sum": 15,
+          "step": {
+            "points": 1.0,
+            "cost": 1.30545,
+            "time": 1.44643
+          },
+          "dominatedBy": {
+            "model": "gpt-6.1-terra",
+            "effort": "max"
+          }
+        },
+        {
+          "model": "gpt-6-astra",
+          "effort": "xhigh",
+          "family": "gpt-6-astra",
+          "quality": 43.0,
+          "cost": 24.22,
+          "minutes": 58.8,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1217",
+            "cost": "benchmarks-1219",
+            "time": "benchmarks-1218",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-146"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-150"
+            }
+          },
+          "q": 7,
+          "e": 4,
+          "s": 4,
+          "sum": 15,
+          "step": {
+            "points": 9.0,
+            "cost": 1.53485,
+            "time": 2.1
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "gpt-6-astra",
+          "effort": "max",
+          "family": "gpt-6-astra",
+          "quality": 45.0,
+          "cost": 33.03,
+          "minutes": 89.8,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1201",
+            "cost": "benchmarks-1203",
+            "time": "benchmarks-1202",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-86"
+            },
+            "published runs behind board entry": {
+              "value": 3,
+              "row": "r2-bughunt-merge-fix-90"
+            }
+          },
+          "q": 8,
+          "e": 3,
+          "s": 4,
+          "sum": 15,
+          "step": {
+            "points": 11.0,
+            "cost": 2.09316,
+            "time": 3.20714
+          },
+          "dominatedBy": {
+            "model": "gemini-4-carbon-medium",
+            "effort": "medium"
+          }
+        },
+        {
+          "model": "gpt-6-luna",
+          "effort": "low",
+          "family": "gpt-6-luna",
+          "quality": 4.0,
+          "cost": 0.2,
+          "minutes": 19.3,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1566",
+            "cost": "benchmarks-1568",
+            "time": "benchmarks-1567",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-2261"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-2265"
+            }
+          },
+          "q": 1,
+          "e": 10,
+          "s": 6,
+          "sum": 17,
+          "step": {
+            "points": 0.0,
+            "cost": 3.33333,
+            "time": 2.24419
+          },
+          "dominatedBy": {
+            "model": "gpt-6-luna",
+            "effort": "medium"
+          }
+        },
+        {
+          "model": "gpt-6-luna",
+          "effort": "medium",
+          "family": "gpt-6-luna",
+          "quality": 4.0,
+          "cost": 0.06,
+          "minutes": 8.6,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1560",
+            "cost": "benchmarks-1562",
+            "time": "benchmarks-1561",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-2241"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-2245"
+            }
+          },
+          "q": 1,
+          "e": 10,
+          "s": 7,
+          "sum": 18,
+          "step": null,
+          "dominatedBy": false
+        },
+        {
+          "model": "gpt-6-luna",
+          "effort": "high",
+          "family": "gpt-6-luna",
+          "quality": 9.0,
+          "cost": 0.13,
+          "minutes": 24.4,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1533",
+            "cost": "benchmarks-1535",
+            "time": "benchmarks-1534",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-2112"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-2116"
+            }
+          },
+          "q": 2,
+          "e": 10,
+          "s": 6,
+          "sum": 18,
+          "step": {
+            "points": 5.0,
+            "cost": 2.16667,
+            "time": 2.83721
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "gpt-6-luna",
+          "effort": "xhigh",
+          "family": "gpt-6-luna",
+          "quality": 14.0,
+          "cost": 0.39,
+          "minutes": 57.0,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1503",
+            "cost": "benchmarks-1505",
+            "time": "benchmarks-1504",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-1924"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-1928"
+            }
+          },
+          "q": 2,
+          "e": 10,
+          "s": 4,
+          "sum": 16,
+          "step": {
+            "points": 10.0,
+            "cost": 6.5,
+            "time": 6.62791
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "gpt-6-luna",
+          "effort": "max",
+          "family": "gpt-6-luna",
+          "quality": 18.3,
+          "cost": 0.52,
+          "minutes": 99.2,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1467",
+            "cost": "benchmarks-1469",
+            "time": "benchmarks-1468",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-1618"
+            },
+            "published runs behind board entry": {
+              "value": 3,
+              "row": "r2-bughunt-merge-fix-1622"
+            }
+          },
+          "q": 3,
+          "e": 9,
+          "s": 4,
+          "sum": 16,
+          "step": {
+            "points": 14.3,
+            "cost": 8.66667,
+            "time": 11.5349
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "gpt-6-sol",
+          "effort": "low",
+          "family": "gpt-6-sol",
+          "quality": 6.0,
+          "cost": 1.08,
+          "minutes": 11.1,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1557",
+            "cost": "benchmarks-1559",
+            "time": "benchmarks-1558",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-2231"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-2235"
+            }
+          },
+          "q": 1,
+          "e": 8,
+          "s": 7,
+          "sum": 16,
+          "step": {
+            "points": -8.0,
+            "cost": 0.451883,
+            "time": 0.453061
+          },
+          "dominatedBy": {
+            "model": "gpt-6.1-terra",
+            "effort": "medium"
+          }
+        },
+        {
+          "model": "gpt-6-sol",
+          "effort": "medium",
+          "family": "gpt-6-sol",
+          "quality": 14.0,
+          "cost": 2.39,
+          "minutes": 24.5,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1506",
+            "cost": "benchmarks-1508",
+            "time": "benchmarks-1507",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-1947"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-1951"
+            }
+          },
+          "q": 2,
+          "e": 7,
+          "s": 6,
+          "sum": 15,
+          "step": null,
+          "dominatedBy": false
+        },
+        {
+          "model": "gpt-6-sol",
+          "effort": "high",
+          "family": "gpt-6-sol",
+          "quality": 20.0,
+          "cost": 4.16,
+          "minutes": 33.9,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1440",
+            "cost": "benchmarks-1442",
+            "time": "benchmarks-1441",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-1437"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-1441"
+            }
+          },
+          "q": 3,
+          "e": 6,
+          "s": 5,
+          "sum": 14,
+          "step": {
+            "points": 6.0,
+            "cost": 1.74059,
+            "time": 1.38367
+          },
+          "dominatedBy": {
+            "model": "gpt-6.1-sol",
+            "effort": "medium"
+          }
+        },
+        {
+          "model": "gpt-6-sol",
+          "effort": "xhigh",
+          "family": "gpt-6-sol",
+          "quality": 25.0,
+          "cost": 7.67,
+          "minutes": 51.4,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1398",
+            "cost": "benchmarks-1400",
+            "time": "benchmarks-1399",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-1150"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-1154"
+            }
+          },
+          "q": 4,
+          "e": 6,
+          "s": 5,
+          "sum": 15,
+          "step": {
+            "points": 11.0,
+            "cost": 3.20921,
+            "time": 2.09796
+          },
+          "dominatedBy": {
+            "model": "gpt-6.1-terra",
+            "effort": "max"
+          }
+        },
+        {
+          "model": "gpt-6-sol",
+          "effort": "max",
+          "family": "gpt-6-sol",
+          "quality": 29.3,
+          "cost": 9.33,
+          "minutes": 63.4,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1368",
+            "cost": "benchmarks-1370",
+            "time": "benchmarks-1369",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-929"
+            },
+            "published runs behind board entry": {
+              "value": 3,
+              "row": "r2-bughunt-merge-fix-933"
+            }
+          },
+          "q": 5,
+          "e": 5,
+          "s": 4,
+          "sum": 14,
+          "step": {
+            "points": 15.3,
+            "cost": 3.90377,
+            "time": 2.58776
+          },
+          "dominatedBy": {
+            "model": "gpt-6.1-terra",
+            "effort": "max"
+          }
+        },
+        {
+          "model": "gpt-6.1-sol",
+          "effort": "low",
+          "family": "gpt-6.1-sol",
+          "quality": 22.5,
+          "cost": 1.34,
+          "minutes": 25.4,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1419",
+            "cost": "benchmarks-1421",
+            "time": "benchmarks-1420",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-1292"
+            },
+            "published runs behind board entry": {
+              "value": 2,
+              "row": "r2-bughunt-merge-fix-1296"
+            }
+          },
+          "q": 4,
+          "e": 8,
+          "s": 6,
+          "sum": 18,
+          "step": {
+            "points": -6.5,
+            "cost": 0.761364,
+            "time": 0.852349
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "gpt-6.1-sol",
+          "effort": "medium",
+          "family": "gpt-6.1-sol",
+          "quality": 29.0,
+          "cost": 1.76,
+          "minutes": 29.8,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1371",
+            "cost": "benchmarks-1373",
+            "time": "benchmarks-1372",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-939"
+            },
+            "published runs behind board entry": {
+              "value": 2,
+              "row": "r2-bughunt-merge-fix-943"
+            }
+          },
+          "q": 5,
+          "e": 8,
+          "s": 5,
+          "sum": 18,
+          "step": null,
+          "dominatedBy": false
+        },
+        {
+          "model": "gpt-6.1-sol",
+          "effort": "high",
+          "family": "gpt-6.1-sol",
+          "quality": 36.5,
+          "cost": 3.26,
+          "minutes": 70.3,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1272",
+            "cost": "benchmarks-1274",
+            "time": "benchmarks-1273",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-453"
+            },
+            "published runs behind board entry": {
+              "value": 2,
+              "row": "r2-bughunt-merge-fix-457"
+            }
+          },
+          "q": 6,
+          "e": 7,
+          "s": 4,
+          "sum": 17,
+          "step": {
+            "points": 7.5,
+            "cost": 1.85227,
+            "time": 2.35906
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "gpt-6.1-sol",
+          "effort": "xhigh",
+          "family": "gpt-6.1-sol",
+          "quality": 42.7,
+          "cost": 4.35,
+          "minutes": 98.7,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1229",
+            "cost": "benchmarks-1231",
+            "time": "benchmarks-1230",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-199"
+            },
+            "published runs behind board entry": {
+              "value": 3,
+              "row": "r2-bughunt-merge-fix-203"
+            }
+          },
+          "q": 7,
+          "e": 6,
+          "s": 4,
+          "sum": 17,
+          "step": {
+            "points": 13.7,
+            "cost": 2.47159,
+            "time": 3.31208
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "gpt-6.1-sol",
+          "effort": "max",
+          "family": "gpt-6.1-sol",
+          "quality": 44.3,
+          "cost": 5.88,
+          "minutes": 139.3,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1204",
+            "cost": "benchmarks-1206",
+            "time": "benchmarks-1205",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-96"
+            },
+            "published runs behind board entry": {
+              "value": 3,
+              "row": "r2-bughunt-merge-fix-100"
+            }
+          },
+          "q": 8,
+          "e": 6,
+          "s": 3,
+          "sum": 17,
+          "step": {
+            "points": 15.3,
+            "cost": 3.34091,
+            "time": 4.6745
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "gpt-6.1-terra",
+          "effort": "low",
+          "family": "gpt-6.1-terra",
+          "quality": 6.0,
+          "cost": 0.3,
+          "minutes": 10.1,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1554",
+            "cost": "benchmarks-1556",
+            "time": "benchmarks-1555",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-2221"
+            },
+            "published runs behind board entry": {
+              "value": 3,
+              "row": "r2-bughunt-merge-fix-2225"
+            }
+          },
+          "q": 1,
+          "e": 10,
+          "s": 7,
+          "sum": 18,
+          "step": {
+            "points": -1.3,
+            "cost": 0.967742,
+            "time": 1.05208
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "gpt-6.1-terra",
+          "effort": "medium",
+          "family": "gpt-6.1-terra",
+          "quality": 7.3,
+          "cost": 0.31,
+          "minutes": 9.6,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1551",
+            "cost": "benchmarks-1553",
+            "time": "benchmarks-1552",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-2211"
+            },
+            "published runs behind board entry": {
+              "value": 3,
+              "row": "r2-bughunt-merge-fix-2215"
+            }
+          },
+          "q": 1,
+          "e": 10,
+          "s": 7,
+          "sum": 18,
+          "step": null,
+          "dominatedBy": false
+        },
+        {
+          "model": "gpt-6.1-terra",
+          "effort": "high",
+          "family": "gpt-6.1-terra",
+          "quality": 9.7,
+          "cost": 0.56,
+          "minutes": 12.6,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1527",
+            "cost": "benchmarks-1529",
+            "time": "benchmarks-1528",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-2092"
+            },
+            "published runs behind board entry": {
+              "value": 3,
+              "row": "r2-bughunt-merge-fix-2096"
+            }
+          },
+          "q": 2,
+          "e": 9,
+          "s": 7,
+          "sum": 18,
+          "step": {
+            "points": 2.4,
+            "cost": 1.80645,
+            "time": 1.3125
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "gpt-6.1-terra",
+          "effort": "xhigh",
+          "family": "gpt-6.1-terra",
+          "quality": 11.3,
+          "cost": 0.75,
+          "minutes": 15.9,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1521",
+            "cost": "benchmarks-1523",
+            "time": "benchmarks-1522",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-2033"
+            },
+            "published runs behind board entry": {
+              "value": 3,
+              "row": "r2-bughunt-merge-fix-2037"
+            }
+          },
+          "q": 2,
+          "e": 9,
+          "s": 6,
+          "sum": 17,
+          "step": {
+            "points": 4.0,
+            "cost": 2.41935,
+            "time": 1.65625
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "gpt-6.1-terra",
+          "effort": "max",
+          "family": "gpt-6.1-terra",
+          "quality": 40.7,
+          "cost": 3.88,
+          "minutes": 37.3,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1254",
+            "cost": "benchmarks-1256",
+            "time": "benchmarks-1255",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-302"
+            },
+            "published runs behind board entry": {
+              "value": 3,
+              "row": "r2-bughunt-merge-fix-306"
+            }
+          },
+          "q": 7,
+          "e": 7,
+          "s": 5,
+          "sum": 19,
+          "step": {
+            "points": 33.4,
+            "cost": 12.5161,
+            "time": 3.88542
+          },
+          "dominatedBy": false
+        },
+        {
+          "model": "muse-spark-1.2",
+          "effort": "xhigh",
+          "family": "muse-spark-1.2",
+          "quality": 17.0,
+          "cost": 13.99,
+          "minutes": 35.7,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1488",
+            "cost": "benchmarks-1490",
+            "time": "benchmarks-1489",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-1750"
+            },
+            "published runs behind board entry": {
+              "value": 1,
+              "row": "r2-bughunt-merge-fix-1754"
+            }
+          },
+          "q": 3,
+          "e": 5,
+          "s": 5,
+          "sum": 13,
+          "step": null,
+          "dominatedBy": {
+            "model": "gpt-6.1-sol",
+            "effort": "medium"
+          }
+        },
+        {
+          "model": "muse-spark-1.3",
+          "effort": "low",
+          "family": "muse-spark-1.3",
+          "quality": 9.7,
+          "cost": 5.61,
+          "minutes": 36.4,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1530",
+            "cost": "benchmarks-1532",
+            "time": "benchmarks-1531",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-2102"
+            },
+            "published runs behind board entry": {
+              "value": 3,
+              "row": "r2-bughunt-merge-fix-2106"
+            }
+          },
+          "q": 2,
+          "e": 6,
+          "s": 5,
+          "sum": 13,
+          "step": {
+            "points": -3.3,
+            "cost": 0.607143,
+            "time": 0.624357
+          },
+          "dominatedBy": {
+            "model": "gpt-6.1-sol",
+            "effort": "medium"
+          }
+        },
+        {
+          "model": "muse-spark-1.3",
+          "effort": "medium",
+          "family": "muse-spark-1.3",
+          "quality": 13.0,
+          "cost": 9.24,
+          "minutes": 58.3,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1515",
+            "cost": "benchmarks-1517",
+            "time": "benchmarks-1516",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-2003"
+            },
+            "published runs behind board entry": {
+              "value": 3,
+              "row": "r2-bughunt-merge-fix-2007"
+            }
+          },
+          "q": 2,
+          "e": 5,
+          "s": 4,
+          "sum": 11,
+          "step": null,
+          "dominatedBy": {
+            "model": "gpt-6.1-terra",
+            "effort": "max"
+          }
+        },
+        {
+          "model": "muse-spark-1.3",
+          "effort": "high",
+          "family": "muse-spark-1.3",
+          "quality": 18.7,
+          "cost": 12.94,
+          "minutes": 75.6,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1464",
+            "cost": "benchmarks-1466",
+            "time": "benchmarks-1465",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-1608"
+            },
+            "published runs behind board entry": {
+              "value": 3,
+              "row": "r2-bughunt-merge-fix-1612"
+            }
+          },
+          "q": 3,
+          "e": 5,
+          "s": 4,
+          "sum": 12,
+          "step": {
+            "points": 5.7,
+            "cost": 1.40043,
+            "time": 1.29674
+          },
+          "dominatedBy": {
+            "model": "gpt-6.1-terra",
+            "effort": "max"
+          }
+        },
+        {
+          "model": "muse-spark-1.3",
+          "effort": "xhigh",
+          "family": "muse-spark-1.3",
+          "quality": 20.3,
+          "cost": 13.71,
+          "minutes": 63.8,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1437",
+            "cost": "benchmarks-1439",
+            "time": "benchmarks-1438",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-1414"
+            },
+            "published runs behind board entry": {
+              "value": 3,
+              "row": "r2-bughunt-merge-fix-1418"
+            }
+          },
+          "q": 4,
+          "e": 5,
+          "s": 4,
+          "sum": 13,
+          "step": {
+            "points": 7.3,
+            "cost": 1.48377,
+            "time": 1.09434
+          },
+          "dominatedBy": {
+            "model": "gpt-6.1-terra",
+            "effort": "max"
+          }
+        },
+        {
+          "model": "muse-spark-1.3",
+          "effort": "max",
+          "family": "muse-spark-1.3",
+          "quality": 32.2,
+          "cost": 18.11,
+          "minutes": 85.6,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1317",
+            "cost": "benchmarks-1319",
+            "time": "benchmarks-1318",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-707"
+            },
+            "published runs behind board entry": {
+              "value": 5,
+              "row": "r2-bughunt-merge-fix-711"
+            }
+          },
+          "q": 6,
+          "e": 4,
+          "s": 4,
+          "sum": 14,
+          "step": {
+            "points": 19.2,
+            "cost": 1.95996,
+            "time": 1.46827
+          },
+          "dominatedBy": {
+            "model": "gpt-6.1-terra",
+            "effort": "max"
+          }
+        },
+        {
+          "model": "muse-wonder-full-1.0-contributor",
+          "effort": "xhigh",
+          "family": "muse-wonder-full-1.0-contributor",
+          "quality": 41.5,
+          "cost": null,
+          "minutes": 90.5,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1243",
+            "cost": null,
+            "time": "benchmarks-1244",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-262"
+            },
+            "published runs behind board entry": {
+              "value": 2,
+              "row": "r2-bughunt-merge-fix-266"
+            }
+          },
+          "q": 7,
+          "e": null,
+          "s": 4,
+          "sum": null,
+          "step": null,
+          "dominatedBy": null
+        },
+        {
+          "model": "muse-wonder-full-1.0-contributor",
+          "effort": "max",
+          "family": "muse-wonder-full-1.0-contributor",
+          "quality": 42.0,
+          "cost": null,
+          "minutes": 145.3,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1235",
+            "cost": null,
+            "time": "benchmarks-1236",
+            "tokens": null
+          },
+          "extra": {
+            "false positive fixes": {
+              "value": 0,
+              "row": "r2-bughunt-merge-fix-232"
+            },
+            "published runs behind board entry": {
+              "value": 2,
+              "row": "r2-bughunt-merge-fix-236"
+            }
+          },
+          "q": 7,
+          "e": null,
+          "s": 3,
+          "sum": null,
+          "step": null,
+          "dominatedBy": null
+        }
+      ],
+      "conflicts": [
+        {
+          "model": "gemini-4-argon-high",
+          "effort": "high",
+          "metric": "planted bugs fixed",
+          "used": "benchmarks-1257",
+          "other": "r2-bughunt-merge-fix-4936"
+        },
+        {
+          "model": "gemini-4-argon-high",
+          "effort": "high",
+          "metric": "wall time per run",
+          "used": "benchmarks-1258",
+          "other": "r2-bughunt-merge-fix-4938"
+        },
+        {
+          "model": "gemini-4-argon-high",
+          "effort": "high",
+          "metric": "estimated or billed cost per run",
+          "used": "benchmarks-1259",
+          "other": "r2-bughunt-merge-fix-4939"
+        }
+      ]
+    },
+    "theo-8pr": {
+      "name": "Theo: 8-PR code review",
+      "what": "isolated reviews of 8 real pull requests",
+      "unit": "score",
+      "decimals": 1,
+      "per": "8 PRs",
+      "efforts": "top",
+      "caveat": "Single runs; time and cost logged for 4 of 11 cells.",
+      "axes": [
+        "quality",
+        "cost",
+        "minutes"
+      ],
+      "best": 35.0,
+      "medianCost": 36.94,
+      "medianMinutes": 107.0,
+      "cells": [
+        {
+          "model": "claude-fable-5-2",
+          "effort": "xhigh",
+          "family": "claude-fable-5-2",
+          "quality": 28.5,
+          "cost": 41.99,
+          "minutes": 61,
+          "tokens": null,
+          "rows": {
+            "quality": "video-195",
+            "cost": "video-203",
+            "time": "video-202",
+            "tokens": null
+          },
+          "extra": {
+            "findings": {
+              "value": 25,
+              "row": "video-196"
+            },
+            "valid findings": {
+              "value": 23,
+              "row": "video-197"
+            },
+            "recall of 33 known issues": {
+              "value": 22,
+              "row": "video-200"
+            }
+          },
+          "q": 8,
+          "e": 5,
+          "s": 6,
+          "sum": 19,
+          "step": null,
+          "dominatedBy": false
+        },
+        {
+          "model": "claude-fable-5-2",
+          "effort": "max",
+          "family": "claude-fable-5-2",
+          "quality": 32.5,
+          "cost": 73.51,
+          "minutes": 109,
+          "tokens": null,
+          "rows": {
+            "quality": "video-161",
+            "cost": "video-169",
+            "time": "video-168",
+            "tokens": null
+          },
+          "extra": {
+            "findings": {
+              "value": 26,
+              "row": "video-162"
+            },
+            "valid findings": {
+              "value": 24,
+              "row": "video-163"
+            },
+            "recall of 33 known issues": {
+              "value": 23,
+              "row": "video-166"
+            }
+          },
+          "q": 9,
+          "e": 4,
+          "s": 5,
+          "sum": 18,
+          "step": null,
+          "dominatedBy": false
+        },
+        {
+          "model": "claude-opus-5-5",
+          "effort": "xhigh",
+          "family": "claude-opus-5-5",
+          "quality": 31.5,
+          "cost": null,
+          "minutes": null,
+          "tokens": null,
+          "rows": {
+            "quality": "video-178",
+            "cost": null,
+            "time": null,
+            "tokens": null
+          },
+          "extra": {
+            "findings": {
+              "value": 22,
+              "row": "video-179"
+            },
+            "valid findings": {
+              "value": 21,
+              "row": "video-180"
+            },
+            "recall of 33 known issues": {
+              "value": 21,
+              "row": "video-183"
+            }
+          },
+          "q": 9,
+          "e": null,
+          "s": null,
+          "sum": null,
+          "step": null,
+          "dominatedBy": null
+        },
+        {
+          "model": "claude-opus-5-5",
+          "effort": "max",
+          "family": "claude-opus-5-5",
+          "quality": 30.0,
+          "cost": 36.94,
+          "minutes": 105,
+          "tokens": null,
+          "rows": {
+            "quality": "video-185",
+            "cost": "video-193",
+            "time": "video-192",
+            "tokens": null
+          },
+          "extra": {
+            "findings": {
+              "value": 21,
+              "row": "video-186"
+            },
+            "valid findings": {
+              "value": 20,
+              "row": "video-187"
+            },
+            "recall of 33 known issues": {
+              "value": 17,
+              "row": "video-190"
+            }
+          },
+          "q": 9,
+          "e": 5,
+          "s": 5,
+          "sum": 19,
+          "step": null,
+          "dominatedBy": false
+        },
+        {
+          "model": "claude-sonnet-5-5",
+          "effort": "xhigh",
+          "family": "claude-sonnet-5-5",
+          "quality": 31.5,
+          "cost": null,
+          "minutes": null,
+          "tokens": null,
+          "rows": {
+            "quality": "video-171",
+            "cost": null,
+            "time": null,
+            "tokens": null
+          },
+          "extra": {
+            "findings": {
+              "value": 29,
+              "row": "video-172"
+            },
+            "valid findings": {
+              "value": 24,
+              "row": "video-173"
+            },
+            "recall of 33 known issues": {
+              "value": 19,
+              "row": "video-176"
+            }
+          },
+          "q": 9,
+          "e": null,
+          "s": null,
+          "sum": null,
+          "step": null,
+          "dominatedBy": null
+        },
+        {
+          "model": "claude-sonnet-5-5",
+          "effort": "max",
+          "family": "claude-sonnet-5-5",
+          "quality": 35.0,
+          "cost": 25.85,
+          "minutes": 120,
+          "tokens": null,
+          "rows": {
+            "quality": "video-144",
+            "cost": "video-152",
+            "time": "video-151",
+            "tokens": null
+          },
+          "extra": {
+            "findings": {
+              "value": 33,
+              "row": "video-145"
+            },
+            "valid findings": {
+              "value": 28,
+              "row": "video-146"
+            },
+            "recall of 33 known issues": {
+              "value": 22,
+              "row": "video-149"
+            }
+          },
+          "q": 10,
+          "e": 6,
+          "s": 5,
+          "sum": 21,
+          "step": null,
+          "dominatedBy": false
+        },
+        {
+          "model": "gemini-4-argon-high",
+          "effort": "high",
+          "family": "gemini-4-argon",
+          "quality": 15.0,
+          "cost": null,
+          "minutes": null,
+          "tokens": null,
+          "rows": {
+            "quality": "video-212",
+            "cost": null,
+            "time": null,
+            "tokens": null
+          },
+          "extra": {
+            "findings": {
+              "value": 8,
+              "row": "video-213"
+            },
+            "valid findings": {
+              "value": 7,
+              "row": "video-214"
+            },
+            "recall of 33 known issues": {
+              "value": 6,
+              "row": "video-217"
+            }
+          },
+          "q": 4,
+          "e": null,
+          "s": null,
+          "sum": null,
+          "step": null,
+          "dominatedBy": null
+        },
+        {
+          "model": "gpt-6-astra",
+          "effort": "xhigh",
+          "family": "gpt-6-astra",
+          "quality": 14.0,
+          "cost": 20.69,
+          "minutes": null,
+          "tokens": null,
+          "rows": {
+            "quality": "r2-theo-evalboard-video-9",
+            "cost": "r2-theo-evalboard-video-16",
+            "time": null,
+            "tokens": null
+          },
+          "extra": {
+            "findings": {
+              "value": 7,
+              "row": "r2-theo-evalboard-video-10"
+            },
+            "valid findings": {
+              "value": 6,
+              "row": "r2-theo-evalboard-video-11"
+            },
+            "recall of 33 known issues": {
+              "value": 6,
+              "row": "r2-theo-evalboard-video-14"
+            }
+          },
+          "q": 4,
+          "e": 6,
+          "s": null,
+          "sum": null,
+          "step": null,
+          "dominatedBy": null
+        },
+        {
+          "model": "gpt-6.1-sol",
+          "effort": "xhigh",
+          "family": "gpt-6.1-sol",
+          "quality": 14.0,
+          "cost": null,
+          "minutes": null,
+          "tokens": null,
+          "rows": {
+            "quality": "r2-theo-evalboard-video-1",
+            "cost": null,
+            "time": null,
+            "tokens": null
+          },
+          "extra": {
+            "findings": {
+              "value": 6,
+              "row": "r2-theo-evalboard-video-2"
+            },
+            "valid findings": {
+              "value": 6,
+              "row": "r2-theo-evalboard-video-3"
+            },
+            "recall of 33 known issues": {
+              "value": 6,
+              "row": "r2-theo-evalboard-video-6"
+            }
+          },
+          "q": 4,
+          "e": null,
+          "s": null,
+          "sum": null,
+          "step": null,
+          "dominatedBy": null
+        },
+        {
+          "model": "gpt-6.1-terra",
+          "effort": "xhigh",
+          "family": "gpt-6.1-terra",
+          "quality": 20.5,
+          "cost": null,
+          "minutes": null,
+          "tokens": null,
+          "rows": {
+            "quality": "video-205",
+            "cost": null,
+            "time": null,
+            "tokens": null
+          },
+          "extra": {
+            "findings": {
+              "value": 13,
+              "row": "video-206"
+            },
+            "valid findings": {
+              "value": 11,
+              "row": "video-207"
+            },
+            "recall of 33 known issues": {
+              "value": 11,
+              "row": "video-210"
+            }
+          },
+          "q": 6,
+          "e": null,
+          "s": null,
+          "sum": null,
+          "step": null,
+          "dominatedBy": null
+        },
+        {
+          "model": "muse-wonder-full-1.0",
+          "effort": "xhigh",
+          "family": "muse-wonder-full-1.0",
+          "quality": 32.75,
+          "cost": null,
+          "minutes": null,
+          "tokens": null,
+          "rows": {
+            "quality": "video-154",
+            "cost": null,
+            "time": null,
+            "tokens": null
+          },
+          "extra": {
+            "findings": {
+              "value": 22,
+              "row": "video-155"
+            },
+            "valid findings": {
+              "value": 20,
+              "row": "video-156"
+            },
+            "recall of 33 known issues": {
+              "value": 17,
+              "row": "video-159"
+            }
+          },
+          "q": 9,
+          "e": null,
+          "s": null,
+          "sum": null,
+          "step": null,
+          "dominatedBy": null
+        }
+      ],
+      "conflicts": []
+    },
+    "livebench-design": {
+      "name": "LiveBench design",
+      "what": "LiveBench category design",
+      "unit": "%",
+      "decimals": 1,
+      "per": "task",
+      "efforts": "top",
+      "caveat": "Each model at its top effort only; the current models all land at Q9 or Q10, so it separates little.",
+      "axes": [
+        "quality"
+      ],
+      "best": 83.3,
+      "medianCost": null,
+      "medianMinutes": null,
+      "cells": [
+        {
+          "model": "claude-fable-5-1",
+          "effort": null,
+          "family": "claude-fable-5-1",
+          "quality": 81.6,
+          "cost": null,
+          "minutes": null,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1577",
+            "cost": null,
+            "time": null,
+            "tokens": null
+          },
+          "extra": {},
+          "q": 10,
+          "e": null,
+          "s": null,
+          "sum": null,
+          "step": null,
+          "dominatedBy": {
+            "model": "claude-opus-5-5",
+            "effort": null
+          }
+        },
+        {
+          "model": "claude-haiku-5-5",
+          "effort": null,
+          "family": "claude-haiku-5-5",
+          "quality": 79.3,
+          "cost": null,
+          "minutes": null,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1591",
+            "cost": null,
+            "time": null,
+            "tokens": null
+          },
+          "extra": {},
+          "q": 10,
+          "e": null,
+          "s": null,
+          "sum": null,
+          "step": null,
+          "dominatedBy": {
+            "model": "claude-opus-5-5",
+            "effort": null
+          }
+        },
+        {
+          "model": "claude-opus-5-5",
+          "effort": null,
+          "family": "claude-opus-5-5",
+          "quality": 83.3,
+          "cost": null,
+          "minutes": null,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1598",
+            "cost": null,
+            "time": null,
+            "tokens": null
+          },
+          "extra": {},
+          "q": 10,
+          "e": null,
+          "s": null,
+          "sum": null,
+          "step": null,
+          "dominatedBy": false
+        },
+        {
+          "model": "claude-sonnet-5-5",
+          "effort": null,
+          "family": "claude-sonnet-5-5",
+          "quality": 81.3,
+          "cost": null,
+          "minutes": null,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1605",
+            "cost": null,
+            "time": null,
+            "tokens": null
+          },
+          "extra": {},
+          "q": 10,
+          "e": null,
+          "s": null,
+          "sum": null,
+          "step": null,
+          "dominatedBy": {
+            "model": "claude-opus-5-5",
+            "effort": null
+          }
+        },
+        {
+          "model": "gpt-5.6-terra",
+          "effort": null,
+          "family": "gpt-5.6-terra",
+          "quality": 70.9,
+          "cost": null,
+          "minutes": null,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1633",
+            "cost": null,
+            "time": null,
+            "tokens": null
+          },
+          "extra": {},
+          "q": 9,
+          "e": null,
+          "s": null,
+          "sum": null,
+          "step": null,
+          "dominatedBy": {
+            "model": "claude-opus-5-5",
+            "effort": null
+          }
+        },
+        {
+          "model": "gpt-6-astra",
+          "effort": null,
+          "family": "gpt-6-astra",
+          "quality": 80.0,
+          "cost": null,
+          "minutes": null,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1640",
+            "cost": null,
+            "time": null,
+            "tokens": null
+          },
+          "extra": {},
+          "q": 10,
+          "e": null,
+          "s": null,
+          "sum": null,
+          "step": null,
+          "dominatedBy": {
+            "model": "claude-opus-5-5",
+            "effort": null
+          }
+        },
+        {
+          "model": "gpt-6-luna",
+          "effort": null,
+          "family": "gpt-6-luna",
+          "quality": 76.1,
+          "cost": null,
+          "minutes": null,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1647",
+            "cost": null,
+            "time": null,
+            "tokens": null
+          },
+          "extra": {},
+          "q": 9,
+          "e": null,
+          "s": null,
+          "sum": null,
+          "step": null,
+          "dominatedBy": {
+            "model": "claude-opus-5-5",
+            "effort": null
+          }
+        },
+        {
+          "model": "gpt-6.1-sol",
+          "effort": null,
+          "family": "gpt-6.1-sol",
+          "quality": 79.6,
+          "cost": null,
+          "minutes": null,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1654",
+            "cost": null,
+            "time": null,
+            "tokens": null
+          },
+          "extra": {},
+          "q": 10,
+          "e": null,
+          "s": null,
+          "sum": null,
+          "step": null,
+          "dominatedBy": {
+            "model": "claude-opus-5-5",
+            "effort": null
+          }
+        },
+        {
+          "model": "gpt-6.1-terra",
+          "effort": null,
+          "family": "gpt-6.1-terra",
+          "quality": 79.7,
+          "cost": null,
+          "minutes": null,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1661",
+            "cost": null,
+            "time": null,
+            "tokens": null
+          },
+          "extra": {},
+          "q": 10,
+          "e": null,
+          "s": null,
+          "sum": null,
+          "step": null,
+          "dominatedBy": {
+            "model": "claude-opus-5-5",
+            "effort": null
+          }
+        },
+        {
+          "model": "muse-spark-1.3",
+          "effort": null,
+          "family": "muse-spark-1.3",
+          "quality": 74.8,
+          "cost": null,
+          "minutes": null,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1668",
+            "cost": null,
+            "time": null,
+            "tokens": null
+          },
+          "extra": {},
+          "q": 9,
+          "e": null,
+          "s": null,
+          "sum": null,
+          "step": null,
+          "dominatedBy": {
+            "model": "claude-opus-5-5",
+            "effort": null
+          }
+        },
+        {
+          "model": "muse-wonder-1.0",
+          "effort": null,
+          "family": "muse-wonder-1.0",
+          "quality": 70.9,
+          "cost": null,
+          "minutes": null,
+          "tokens": null,
+          "rows": {
+            "quality": "benchmarks-1675",
+            "cost": null,
+            "time": null,
+            "tokens": null
+          },
+          "extra": {},
+          "q": 9,
+          "e": null,
+          "s": null,
+          "sum": null,
+          "step": null,
+          "dominatedBy": {
+            "model": "claude-opus-5-5",
+            "effort": null
+          }
+        }
+      ],
+      "conflicts": []
+    }
+  }
+}

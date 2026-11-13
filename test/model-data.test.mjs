@@ -346,33 +346,6 @@ test('import refuses an id twice in the input, an id whose prefix already has a 
 
 // --- The lookups, on a fixture folder.
 
-test('swarm models --kind lists the picks, then each board with its anchors and cells, best first; an unknown kind fails', () => {
-  const dir = fixtureFolder({ seed: true });
-  try {
-    const env = { SWARM_MODELS_DIR: dir };
-    const out = swarm(['models', '--kind', 'implement'], env);
-    assert.equal(out.status, 0, out.stderr);
-    assert.match(out.stdout, /^Picks for implement, from .*picks\.json:\n {2}Best quality: gemini-4-carbon-medium medium Q10 E4 S4 \(bughunt\)/);
-    const board = out.stdout.indexOf('Bug Hunt (bughunt)');
-    assert.ok(board > 0);
-    const firstCell = out.stdout.slice(board).split('\n')[3];
-    assert.match(firstCell, /^ {2}gemini-4-carbon-medium\s+medium\s+10 4 4\s+56\s+\$24\.95\s+81\.1 min\s+bm-1186 bm-1188 bm-1187/);
-    assert.match(out.stdout, /conflict: gemini-4-argon-high high planted bugs fixed: bm-1257 used, r2b-4936 differs/);
-    assert.match(out.stdout, /cell\(s\) of models swarm does not offer are hidden/);
-    const all = swarm(['models', '--kind', 'implement', '--all'], env);
-    assert.doesNotMatch(all.stdout, /are hidden/);
-    const json = JSON.parse(swarm(['models', '--kind', 'review', '--json'], env).stdout);
-    assert.deepEqual(json.boards.map((b) => b.id), ['theo-8pr']);
-    assert.equal(json.boards[0].cells[0].model, 'claude-sonnet-5-5');
-    assert.equal(json.picks[0].quality[0].model, 'claude-sonnet-5-5');
-    const bad = swarm(['models', '--kind', 'coding'], env);
-    assert.equal(bad.status, 1);
-    assert.match(bad.stderr, /unknown kind "coding"\. Known: plan, implement, large-repo/);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
 test('swarm models --row prints one row by short or full id; an unknown id fails', () => {
   const dir = fixtureFolder();
   try {
@@ -395,23 +368,23 @@ test('swarm models --row prints one row by short or full id; an unknown id fails
   }
 });
 
-test('swarm models <id> shows scores per board and effort, prices, a scheduled change, and picks; aliases resolve', () => {
+test('swarm models <id> shows score · $ · min per board and effort, prices, a scheduled change, and picks; aliases resolve', () => {
   const dir = fixtureFolder({ seed: true });
   try {
     const env = { SWARM_MODELS_DIR: dir };
     const carbon = swarm(['models', 'gemini-4-carbon-high'], env);
     assert.equal(carbon.status, 0, carbon.stderr);
-    assert.match(carbon.stdout, /Bug Hunt \(bughunt, implement\)\s+10 4 3/);
+    assert.match(carbon.stdout, /\n {2}Bug Hunt \(bughunt\) .* 57\.3 · \$31\.32 · 114m\n/);
     assert.match(carbon.stdout, /API standard input price, scheduled: 4 USD\/1M tokens {2}ve-605/);
     assert.match(carbon.stdout, /scheduled 2026-12-01: Gemini 4 Carbon API input and output prices double .* \(ve-605, ve-607\)/);
     const opus = swarm(['models', 'opus'], env);
     assert.match(opus.stdout, /^claude-opus-5-5 {2}\(claude\), asked as opus/);
     assert.match(opus.stdout, /API input price: 4 USD\/1M tokens {2}ve-159/);
-    assert.match(opus.stdout, /Picked for:/);
+    assert.match(opus.stdout, /\nStart pick for:/);
     const json = JSON.parse(swarm(['models', 'claude-sonnet-5-5', '--json'], env).stdout);
     assert.equal(json.runner, 'claude');
     assert.deepEqual(json.boards.find((b) => b.id === 'theo-8pr').efforts.max.q, 10);
-    assert.ok(json.picks.pickedFor.some((p) => p.kind === 'review' && p.column === 'quality'));
+    assert.deepEqual(Object.keys(json.picks), ['start', 'stepUp', 'cheaper', 'avoid']);
     const unknown = swarm(['models', 'gpt-99'], env);
     assert.equal(unknown.status, 1);
     assert.match(unknown.stderr, /unknown model "gpt-99"/);
@@ -525,7 +498,7 @@ test('a later run: rows with no family get one at import and reach the index, --
     const text = swarm(['models', 'gpt-7-nova'], env).stdout;
     assert.match(text, /API input price: 3 USD\/1M tokens {2}ved-1/);
     assert.match(text, /scheduled 2027-01-01: Nova input price rises \(ved-1\)/);
-    assert.match(text, /Bug Hunt \(bughunt, implement\)/);
+    assert.match(text, /\n {2}Bug Hunt \(bughunt\) /);
     // The command the merge uses to see the rule's family per row.
     const family = spawnSync(process.execPath, [DATA_CLI, 'family', '--rows', join(dir, 'new.jsonl')], { encoding: 'utf8' });
     assert.equal(family.stdout.split('\n')[1], 'vendors.20261201-1\tprice');
@@ -631,7 +604,7 @@ test('a new model sets a board\'s best on the committed data: depth data leaves 
     const childEnv = { SWARM_MODELS_DIR: models, SWARM_MODEL_CATALOG: env.SWARM_MODEL_CATALOG };
     const shown = swarm(['models', '--kind', 'implement'], childEnv);
     assert.match(shown.stdout, /^The picks are of \d{4}-\d\d-\d\d, before the newest rows \(data of 2026-12-01\)/);
-    assert.match(shown.stdout, /\n {2}gpt-7-nova\s+max\s+10 /);
+    assert.match(swarm(['models', 'gpt-7-nova'], childEnv).stdout, /\n {2}Bug Hunt \(bughunt\) .* 70\.0 · \$5\.00 · 30m\n/);
     assert.equal(JSON.parse(swarm(['models', '--kind', 'review', '--json'], childEnv).stdout).picksBehind.slice(0, 13), 'The picks are');
 
     // Depth update: the sync moves every derived field, ladders with them, and names the picks that no longer pass.

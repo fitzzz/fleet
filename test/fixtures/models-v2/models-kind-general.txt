@@ -1,0 +1,56 @@
+Picks for general (models/picks.json, data of 2026-11-12):
+  Start here: claude-opus-5-5 medium 48.2 · $2.45 · 7.1m (aa-index)
+              gpt-6.1-sol medium 46.3 · $0.36 · 4.2m (aa-index)
+  Step up: gpt-6.1-sol high 50.3 · $0.59 · 7.3m, +4.0 for 1.6x $, 1.7x min over gpt-6.1-sol medium (aa-index)
+           claude-opus-5-5 high 51.8 · $3.46 · 9.5m, +3.6 for 1.4x $, 1.3x min over claude-opus-5-5 medium (aa-index)
+             despite: Fable 5.2 low beats it on score, dollars and minutes, but draws on Fable's own weekly limit at about 2.4x the plan share per dollar (rule 7); this is the step that stays on the Opus limit.
+           claude-fable-5-2 medium 56.4 · $3.80 · 7.7m, +8.2 for 1.6x $, 1.1x min over claude-opus-5-5 medium (aa-index)
+  Cheaper: gpt-6.1-terra medium 38.2 · $0.17 · 2.7m, -8.2 for 0.5x $, 0.6x min over gpt-6.1-sol medium (aa-index)
+           gpt-6.1-terra low 29.4 · $0.07 · 1.1m, -8.7 for 0.4x $, 0.4x min over gpt-6.1-terra medium (aa-index)
+  Does not pay: claude-opus-5-5 max; claude-sonnet-5-5 medium
+  Evidence: medium: nine benchmarks at every effort, none of them glue work
+
+Composite index (aa-index): general work: the weighted composite of the parts below (the numbers Slopalytics plots). Every effort: this board decides effort. Score in points, dollars and minutes per task. 62 cells.
+  Artificial Analysis run; repeats per cell not stated. A composite, not a test of any one kind of step.
+  model                   effort  score  dollars  minutes  against its medium           rows (score cost time)
+  claude-fable-5-2        low     53.9   $3.10    6.2m     -2.5 for 0.8x $, 0.8x min    aa-642 r2c-57791 r2c-57783
+  claude-fable-5-2        medium  56.4   $3.80    7.7m     .                            aa-747 r2c-57880 r2c-57872   pick
+  claude-fable-5-2        high    61.8   $9.08    17m      +5.4 for 2.4x $, 2.2x min    aa-537 r2c-57702 r2c-57694
+  claude-fable-5-2        xhigh   62.2   $14.83   26m      +5.8 for 3.9x $, 3.4x min    aa-852 r2c-57969 r2c-57961
+  claude-fable-5-2        max     64.6   $26.54   48m      +8.2 for 7.0x $, 6.2x min    aa-957 r2c-58058 r2c-58050
+  claude-haiku-5-5        low     18.6   $0.04    2.2m     -6.0 for 0.5x $, 0.5x min    aa-1208 r2c-58255 r2c-58247
+  claude-haiku-5-5        medium  24.6   $0.09    4.0m     .                            aa-1313 r2c-58344 r2c-58336  beaten by gpt-6.1-terra low
+  claude-haiku-5-5        high    29.9   $0.16    6.4m     +5.3 for 1.7x $, 1.6x min    aa-1103 r2c-58166 r2c-58158  beaten by muse-ember-1.0 max
+  claude-haiku-5-5        xhigh   34.6   $0.25    9.6m     +10.0 for 2.7x $, 2.4x min   aa-1418 r2c-58433 r2c-58425  beaten by gpt-6.1-terra medium
+  claude-haiku-5-5        max     36.5   $0.41    15m      +11.9 for 4.5x $, 3.7x min   aa-1523 r2c-58522 r2c-58514  beaten by gpt-6.1-sol medium
+  claude-opus-5-5         low     34.8   $0.98    3.0m     -13.5 for 0.4x $, 0.4x min   aa-1775 r2c-58719 r2c-58711  beaten by gpt-6.1-terra medium
+  claude-opus-5-5         medium  48.2   $2.45    7.1m     .                            aa-1880 r2c-58808 r2c-58800  pick
+  claude-opus-5-5         high    51.8   $3.46    9.5m     +3.6 for 1.4x $, 1.3x min    aa-1670 r2c-58630 r2c-58622  pick beaten by claude-fable-5-2 low
+  claude-opus-5-5         xhigh   57.4   $6.05    16m      +9.2 for 2.5x $, 2.2x min    aa-1985 r2c-58897 r2c-58889
+  claude-opus-5-5         max     59.1   $10.04   25m      +10.9 for 4.1x $, 3.5x min   aa-2090 r2c-58986 r2c-58978  beaten by claude-fable-5-2 high
+  claude-sonnet-5-5       low     25.6   $0.51    2.5m     -5.2 for 0.7x $, 0.7x min    aa-2550 r2c-59329 r2c-59321  beaten by gpt-6.1-sol low
+  claude-sonnet-5-5       medium  30.8   $0.78    3.7m     .                            aa-2654 r2c-59418 r2c-59410  beaten by gpt-6.1-terra medium
+  claude-sonnet-5-5       high    41.5   $1.64    7.0m     +10.7 for 2.1x $, 1.9x min   aa-2446 r2c-59240 r2c-59232  beaten by gpt-6.1-sol medium
+  claude-sonnet-5-5       xhigh   49.9   $4.09    15m      +19.1 for 5.2x $, 3.9x min   aa-2758 r2c-59507 r2c-59499  beaten by claude-fable-5-2 medium
+  claude-sonnet-5-5       max     54.5   $10.02   33m      +23.7 for 12.8x $, 8.7x min  aa-2862 r2c-59596 r2c-59588  beaten by claude-fable-5-2 high
+  gemini-4-carbon-low     low     54.2   $7.19    24m      -4.0 for 1.1x $, 1.0x min    aa-3810 r2c-60071 r2c-60063  beaten by gemini-4-carbon-medium medium
+  gemini-4-carbon-medium  medium  58.3   $6.59    23m      .                            aa-3906 r2c-60157 r2c-60149
+  gemini-4-carbon-high    high    60.0   $7.76    26m      +1.8 for 1.2x $, 1.1x min    aa-4003 r2c-60246 r2c-60238
+  gpt-6-astra             low     43.3   $1.42    4.0m     -8.2 for 0.5x $, 0.5x min    aa-6420 r2c-61958 r2c-61950
+  gpt-6-astra             medium  51.6   $2.73    7.3m     .                            aa-6528 r2c-62047 r2c-62039
+  gpt-6-astra             high    54.8   $3.24    9.5m     +3.3 for 1.2x $, 1.3x min    aa-6312 r2c-61869 r2c-61861
+  gpt-6-astra             xhigh   55.3   $3.66    12m      +3.8 for 1.3x $, 1.6x min    aa-6636 r2c-62136 r2c-62128
+  gpt-6-astra             max     56.9   $6.24    25m      +5.3 for 2.3x $, 3.4x min    aa-6744 r2c-62225 r2c-62217  beaten by claude-opus-5-5 xhigh
+  gpt-6.1-sol             low     34.8   $0.16    1.9m     -11.5 for 0.4x $, 0.4x min   aa-5264 r2c-60979 r2c-60971
+  gpt-6.1-sol             medium  46.3   $0.36    4.2m     .                            aa-5369 r2c-61068 r2c-61060  pick
+  gpt-6.1-sol             high    50.3   $0.59    7.3m     +4.0 for 1.6x $, 1.7x min    aa-5159 r2c-60890 r2c-60882  pick
+  gpt-6.1-sol             xhigh   52.5   $0.76    9.8m     +6.1 for 2.1x $, 2.3x min    aa-5474 r2c-61157 r2c-61149
+  gpt-6.1-sol             max     54.6   $1.27    22m      +8.3 for 3.5x $, 5.2x min    aa-5579 r2c-61246 r2c-61238
+  gpt-6.1-terra           low     29.4   $0.07    1.1m     -8.7 for 0.4x $, 0.4x min    aa-5793 r2c-61424 r2c-61416  pick
+  gpt-6.1-terra           medium  38.2   $0.17    2.7m     .                            aa-5896 r2c-61513 r2c-61505  pick
+  gpt-6.1-terra           high    42.4   $0.26    4.2m     +4.3 for 1.5x $, 1.5x min    aa-5690 r2c-61335 r2c-61327
+  gpt-6.1-terra           xhigh   45.3   $0.40    6.3m     +7.1 for 2.4x $, 2.3x min    aa-6102 r2c-61691 r2c-61683  beaten by gpt-6.1-sol medium
+  gpt-6.1-terra           max     51.3   $0.96    14m      +13.2 for 5.7x $, 5.1x min   aa-6205 r2c-61780 r2c-61772  beaten by gpt-6.1-sol xhigh
+  24 more cell(s), of models the guide does not name or swarm does not offer: --all shows them.
+
+score · dollars · minutes are for one benchmark task or run: compare within a board. 'against its medium' is the score gained and the multiple of dollars and minutes. beaten by: that cell is at least as good on every axis and better on one. --scores adds the 1 to 10 Q E S columns.
