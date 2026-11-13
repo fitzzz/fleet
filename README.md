@@ -163,7 +163,7 @@ npm test
 
 This starts its own isolated `hc` core under a short temporary directory, runs `node --test` against
 it with a fake agent (`test/fake-agent.mjs`) that speaks OSC 7501 and can stand in for Claude, Codex, agy and muse
-with their real command lines and transcript formats, plus a fake `agent-accounts`, and stops only that
+with their real command lines and transcript formats, plus a stand-in for the account command, and stops only that
 core. Nothing real is started, and nothing is written under `~/.claude`, `~/.codex`, `~/.gemini` or muse's data home. The test harness
 refuses to run outside that environment, so do not call `node --test` directly. `npm test worktree` runs
 the test files whose name contains that word.

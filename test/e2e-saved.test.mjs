@@ -181,8 +181,8 @@ test('--skill prints the reference and profiles lists the merged config', TIMEOU
   assert.match(skill.stdout, /opt-in/i);
   assert.match(skill.stdout, /agentDetail/);
   // Agents run on the proxy's pool, so what a lead reads says nothing of agent-accounts (D93, stated by Fitz).
-  const skillFile = readFileSync(join(import.meta.dirname, '..', 'skill', 'SKILL.md'), 'utf8');
-  for (const text of [skill.stdout, skillFile]) {
+  const [skillFile, readme] = ['skill/SKILL.md', 'README.md'].map((f) => readFileSync(join(import.meta.dirname, '..', f), 'utf8'));
+  for (const text of [skill.stdout, skillFile, readme]) {
     assert.doesNotMatch(text, /agent-accounts/i);
     assert.doesNotMatch(text, /--accounts \w+=/, 'no --accounts example');
   }
