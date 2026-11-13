@@ -1,4 +1,10 @@
 Picks for review (models/picks.json, data of 2026-11-12):
+  Start here: `claude-opus-5-5` medium 30.3 · $15.68 · 17m (bm-1359). Second vendor when the diff matters: `gpt-6.1-sol` medium 29.0 · $1.76 · 30m (bm-1371)
+  Step up when a miss is costly: A stronger model, not more effort: `claude-fable-5-2` medium +11.2 for 1.7x $, 1.2x min (bm-1240). Second vendor `gpt-6.1-terra` max +11.7 for 2.2x $, 1.3x min: Terra 6.1 only works at max (bm-1254). Best and slowest: agy `gemini-4-carbon-medium` 56.0 · $24.95 · 81m (bm-1186)
+  Cheaper, for routine or bulk: None holds up: Opus 5.5 low is -8.0 (bm-1422)
+  Does not pay: More effort on one model: Opus 5.5 high +1.4 for 1.4x $, 1.4x min (bm-1338); its max is +0.2 for 2.2x $, 3.4x min against Fable 5.2 medium (bm-1237). A Codex model as a PR's only reviewer: Sol 6.1 and Astra at xhigh each found 6 of 33 known issues on Theo's 8-PR board, Claude models 17 to 23 (r2t-6, r2t-14, vi-190, vi-166)
+  Evidence, strong: every effort, 2 or 3 runs a cell; it scores fixes, not review comments
+Each pick's cell:
   Start here: claude-opus-5-5 medium 30.3 · $15.68 · 17m (bughunt)
               gpt-6.1-sol medium 29.0 · $1.76 · 30m (bughunt)
   Step up: claude-fable-5-2 medium 41.5 · $26.55 · 20m, +11.2 for 1.7x $, 1.2x min over claude-opus-5-5 medium (bughunt)
@@ -7,7 +13,6 @@ Picks for review (models/picks.json, data of 2026-11-12):
            gemini-4-carbon-medium medium 56.0 · $24.95 · 81m, +14.5 for 0.9x $, 4.1x min over claude-fable-5-2 medium (bughunt)
   Cheaper: none
   Does not pay: claude-opus-5-5 high; claude-opus-5-5 max
-  Evidence: strong: every effort, 2 or 3 runs a cell; it scores fixes, not review comments
 
 Bug Hunt (bughunt): finding and fixing planted bugs in two production repositories. Every effort: this board decides effort. Score in bugs of 105, dollars and minutes per run. 88 cells.
   2 or 3 runs a cell; repeat runs of one cell differ by up to 12 bugs.

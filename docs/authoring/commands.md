@@ -10,7 +10,7 @@ swarm approve <id> <index>    # answer Yes, once, to the permission prompt it wa
 swarm deny <id> <index> [reason]  # answer No; the reason goes to the agent, which does it another way
 swarm resume <id> [--script path] [--wait] [--json]   # keeps the first launch's --request, --args, --cwd, --concurrency, --keep-agents
 swarm rerun <id>              # the panel's Re-run: types /swarm or $swarm <request> into the lead again
-swarm check <path>            # meta and determinism scan, runs nothing
+swarm check <path> [--all]    # meta and determinism scan, runs nothing; advice on stderr
 swarm save <id> [--name N] [--user|--project]
 swarm saved                   # what can be run by name
 swarm profiles

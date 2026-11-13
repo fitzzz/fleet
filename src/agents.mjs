@@ -253,9 +253,9 @@ const TIERS = { standard: 'default', fast: 'priority', ultrafast: 'ultrafast' };
 const CLAUDE_ALIASES = ['fable', 'opus', 'sonnet', 'haiku'];
 const SANDBOXES = ['read-only', 'workspace-write', 'danger-full-access'];
 const PERMISSIONS = ['default', 'bypass'];
-const KNOWN_OPTS = ['label', 'phase', 'schema', 'isolation', 'profile', 'runner', 'model', 'effort', 'tier', 'sandbox', 'cwd', 'stallMs', 'toolStallMs', 'permissions', 'readOnly', 'accounts', 'helpers', 'kind'];
+export const KNOWN_OPTS = ['label', 'phase', 'schema', 'isolation', 'profile', 'runner', 'model', 'effort', 'tier', 'sandbox', 'cwd', 'stallMs', 'toolStallMs', 'permissions', 'readOnly', 'accounts', 'helpers', 'kind'];
 // Accepted so Claude Code workflow scripts run unchanged; they have no effect here.
-const IGNORED_OPTS = ['agentType', 'disallowedTools', 'bashCommandClamp'];
+export const IGNORED_OPTS = ['agentType', 'disallowedTools', 'bashCommandClamp'];
 
 // "pool": every agent runs on the proxy's pool, as the vendor's program run bare (D66). Its status command and the
 // file naming the repositories whose linked worktrees a Codex agent may write git metadata in.

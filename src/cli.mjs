@@ -12,9 +12,11 @@ import { CATALOG_PATH, RUNNERS, describeModel, discoverAll, mergeCatalog, modelF
 import { buildSummary, renderSummary } from './model-summary.mjs';
 import { DataError, KINDS, boardsFile, dataState, fullId, index as modelIndex, manifest as dataManifest, measures as readMeasures, modelsDir, picksFile, rowById, shortId, vendorFactRows } from './model-data.mjs';
 import { ENGINE_LOST, endStatus, notTypable, sendToLead, sweep } from './notify.mjs';
-import { BUILTIN_STEP_DOWN, DEFAULT_EFFORT, FALLBACK_MODELS, codexLeadTerminal, detectLead, leadDefault, terminalVendor } from './lead.mjs';
+import { BUILTIN_STEP_DOWN, DEFAULT_EFFORT, FALLBACK_MODELS, codexLeadTerminal, detectLead, leadDefault, leadProgram, terminalVendor } from './lead.mjs';
 import { listSaved, readsAsPath, saveWorkflow } from './registry.mjs';
-import { KIND_PAGE_BYTES, kindPage } from './model-guide.mjs';
+import { KIND_PAGE_BYTES, kindPage, kindRow } from './model-guide.mjs';
+import { ADVICE_BYTES, adviseScript, renderAdvice } from './advice.mjs';
+import { readPicks } from './kinds.mjs';
 import { PageError, TOPICS, joinSegments, readSegments, renderAll, renderPage } from './skill-pages.mjs';
 import { lockOwner, readJson, releaseDeadLock, releaseLock, runsRoot, takeLock, writeJsonAtomic } from './state.mjs';
 
@@ -91,7 +93,10 @@ const SPECS = {
     },
   },
   saved: { about: 'what can be run by name', options: { json: JSON_OUT } },
-  check: { args: '<path>', positionals: 1, about: 'meta and determinism scan; runs nothing' },
+  check: {
+    args: '<path>', positionals: 1, about: 'meta and determinism scan; runs nothing. Advice on stderr: each kind\'s start and step-up, and the pages for what the script uses',
+    options: { all: { type: 'boolean', about: `every line of advice, not only the first ${ADVICE_BYTES.toLocaleString('en')} bytes` } },
+  },
   models: {
     args: '[model]', positionals: [0, 1], about: 'the model ids each runner accepts, their efforts, tiers and spoken names; take ids from here. With a model id: its score, dollars and minutes per board and effort, its prices and the picks that name it',
     options: {
@@ -1038,6 +1043,13 @@ function cmdCheck(argv) {
   const meta = checkScript(readFileSync(path, 'utf8'));
   const flagged = unknownModels(readFileSync(path, 'utf8'));
   for (const line of flagged) process.stderr.write(`${line}\n`);
+  // Pointers to the picks and pages this script needs (D118): advice on stderr, after the script passed; never a refusal.
+  try {
+    const items = adviseScript(readFileSync(path, 'utf8'), { lead: leadProgram(), picks: readPicks(), catalog: readModelCatalog() });
+    process.stderr.write(renderAdvice(items, { limit: o.all ? null : ADVICE_BYTES, path: o._[0] }));
+  } catch (e) {
+    process.stderr.write(`swarm check: no advice this time (${e.message})\n`);
+  }
   printJson({ ok: true, name: meta.name, description: meta.description, whenToUse: meta.whenToUse ?? null, phases: meta.phases ?? [], ...(flagged.length ? { flagged } : {}) });
 }
 
@@ -1105,10 +1117,6 @@ const delta = (step, d = 1) => {
   const times = [['cost', '$'], ['time', 'min']].filter(([k]) => has(step[k])).map(([k, unit]) => `${fixed(step[k], 1)}x ${unit}`);
   return `${points.startsWith('-') ? points : `+${points}`}${times.length ? ` for ${times.join(', ')}` : ''}`;
 };
-const cellName = (c) => (!c.effort || c.model.endsWith(`-${c.effort}`) ? `\`${c.model}\`` : `\`${c.model}\` ${c.effort}`);
-const TEXT_FORMS = { '': cellName, v: (c) => values(c), d: (c) => delta(c.delta, c.decimals ?? 1), p: (c) => delta({ points: c.delta.points }, c.decimals ?? 1), q: (c) => fixed(c.quality, c.decimals ?? 1), c: dollars, t: minutes, b: (c) => `${cellName(c)} ${values(c)}` };
-// A picks.json column's text with its {n} and {n:form} filled from its cells.
-const columnText = (col) => col.text.replace(/\{(\d+)(?::([vdpqctb]))?\}/g, (_, i, form = '') => TEXT_FORMS[form](col.cells[Number(i)]));
 const scores = (c) => `${num(c.q)} ${num(c.e)} ${num(c.s)}`;
 
 // The columns of models/picks.json (PLAN section 4): a cell of the first three without `aside` is a pick.
@@ -1174,7 +1182,13 @@ function modelsByKind(o, catalog) {
   const lines = [];
   if (picksBehind) lines.push(picksBehind, '');
   if (kindPicks) {
+    // The row as the guide words it, from the renderer `swarm --skill models <kind>` and `swarm check` use (D118), so
+    // the roles and their order read the same everywhere; then each pick's cell, as before.
+    const row = kindRow(picks, o.kind);
     lines.push(`Picks for ${o.kind} (${join(modelsDir(), 'picks.json')}, data of ${picks.asOf}):`);
+    for (const c of row.columns) lines.push(`  ${c.title}: ${c.text ?? `not shown (${c.problem})`}`);
+    lines.push(`  Evidence${row.evidence.strength ? `, ${row.evidence.strength}` : ''}: ${row.evidence.text ?? `not shown (${row.evidence.problem})`}`);
+    lines.push('Each pick\'s cell:');
     for (const [col, label] of PICK_COLUMNS) {
       const cells = picksOf(kindPicks, col);
       if (!cells.length) lines.push(`  ${label}: none`);
@@ -1186,7 +1200,6 @@ function modelsByKind(o, catalog) {
     }
     const avoid = picksOf(kindPicks, 'avoid');
     lines.push(`  Does not pay: ${avoid.length ? avoid.map((c) => `${c.model} ${c.effort}`).join('; ') : 'none listed'}`);
-    if (kindPicks.evidence) lines.push(`  Evidence: ${kindPicks.evidence.strength}: ${columnText(kindPicks.evidence)}`);
     lines.push('');
   }
   if (fallback) lines.push(`No board measures ${o.kind} at every effort. Effort is decided on the composite index: swarm models --kind general.`, '');

@@ -160,24 +160,45 @@ export function renameMeta(source, newName) {
   return source.slice(0, prop.value.start) + JSON.stringify(newName) + source.slice(prop.value.end);
 }
 
+// Every direct agent() / agentDetail() call in the script's body, read without running anything: its line, the callee,
+// and its options as written. `form` is 'none' (no options argument), 'literal' (an object literal) or 'dynamic' (a
+// variable, a call, anything else). `open` is true when a literal also has a spread or a computed key, so a name not
+// among `props` may still be set. A call through another name (a wrapper's parameter, an alias) is not seen.
+export function agentCalls(ast) {
+  const calls = [];
+  walk(ast.body.slice(1), (node) => {
+    if (node.type !== 'CallExpression' || node.callee.type !== 'Identifier' || !['agent', 'agentDetail'].includes(node.callee.name)) return;
+    const opts = node.arguments[1];
+    const props = new Map();
+    let open = false;
+    if (opts?.type === 'ObjectExpression') {
+      for (const p of opts.properties) {
+        if (p.type === 'Property' && !p.computed) props.set(p.key.name ?? String(p.key.value), p.value);
+        else open = true;
+      }
+    }
+    calls.push({ line: node.loc.start.line, callee: node.callee.name, node, form: opts === undefined ? 'none' : opts.type === 'ObjectExpression' ? 'literal' : 'dynamic', props, open });
+  });
+  return calls;
+}
+
+// A plain string written in the source: a string literal or a template with no expression; null for anything else.
+export const literalText = (node) => (node?.type === 'Literal' && typeof node.value === 'string' ? node.value : node?.type === 'TemplateLiteral' && !node.expressions.length ? node.quasis[0].value.cooked : null);
+
 // The literal runner and model of each agent() / agentDetail() call whose options are an object literal, for the
 // model catalog's flag (D89). A model or runner that is not a plain string is not seen, and a call that names a
 // profile and no runner is skipped, as the profile holds the runner.
 export function scanAgentModels(source) {
   const { ast } = parseScript(source);
   const found = [];
-  const text = (node) => (node?.type === 'Literal' && typeof node.value === 'string' ? node.value : node?.type === 'TemplateLiteral' && !node.expressions.length ? node.quasis[0].value.cooked : null);
-  walk(ast.body.slice(1), (node) => {
-    if (node.type !== 'CallExpression' || node.callee.type !== 'Identifier' || !['agent', 'agentDetail'].includes(node.callee.name)) return;
-    const opts = node.arguments[1];
-    if (opts?.type !== 'ObjectExpression') return;
-    const get = (name) => opts.properties.find((p) => p.type === 'Property' && !p.computed && (p.key.name ?? p.key.value) === name)?.value;
-    const model = text(get('model'));
-    if (model === null) return;
-    const runner = text(get('runner'));
-    if (runner === null && get('runner') !== undefined) return;
-    if (runner === null && get('profile') !== undefined) return;
-    found.push({ line: node.loc.start.line, runner, model });
-  });
+  for (const { line, form, props } of agentCalls(ast)) {
+    if (form !== 'literal') continue;
+    const model = literalText(props.get('model'));
+    if (model === null) continue;
+    const runner = literalText(props.get('runner'));
+    if (runner === null && props.get('runner') !== undefined) continue;
+    if (runner === null && props.get('profile') !== undefined) continue;
+    found.push({ line, runner, model });
+  }
   return found;
 }

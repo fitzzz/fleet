@@ -1,4 +1,10 @@
 Picks for general (models/picks.json, data of 2026-11-12):
+  Start here: `claude-opus-5-5` medium 48.2 · $2.45 · 7.1m (aa-1880). Codex `gpt-6.1-sol` medium 46.3 · $0.36 · 4.2m (aa-5369)
+  Step up when a miss is costly: `gpt-6.1-sol` high +4.0 for 1.6x $, 1.7x min (aa-5159), or `claude-opus-5-5` high +3.6 for 1.4x $, 1.3x min (aa-1670). A stronger model does more: `claude-fable-5-2` medium +8.2 for 1.6x $, 1.1x min (aa-747; rule 7)
+  Cheaper, for routine or bulk: `gpt-6.1-terra` medium 38.2 · $0.17 · 2.7m (aa-5896). For steps with nothing to work out (reformat, rename, route) `gpt-6.1-terra` low 29.4 · $0.07 · 1.1m (aa-5793)
+  Does not pay: `max`: over its own xhigh Opus 5.5 gains +1.7 for 1.7x $, 1.6x min (aa-2090). Sonnet 5.5 below high: 30.8 at medium (aa-2654)
+  Evidence, medium: nine benchmarks at every effort, none of them glue work
+Each pick's cell:
   Start here: claude-opus-5-5 medium 48.2 · $2.45 · 7.1m (aa-index)
               gpt-6.1-sol medium 46.3 · $0.36 · 4.2m (aa-index)
   Step up: gpt-6.1-sol high 50.3 · $0.59 · 7.3m, +4.0 for 1.6x $, 1.7x min over gpt-6.1-sol medium (aa-index)
@@ -8,7 +14,6 @@ Picks for general (models/picks.json, data of 2026-11-12):
   Cheaper: gpt-6.1-terra medium 38.2 · $0.17 · 2.7m, -8.2 for 0.5x $, 0.6x min over gpt-6.1-sol medium (aa-index)
            gpt-6.1-terra low 29.4 · $0.07 · 1.1m, -8.7 for 0.4x $, 0.4x min over gpt-6.1-terra medium (aa-index)
   Does not pay: claude-opus-5-5 max; claude-sonnet-5-5 medium
-  Evidence: medium: nine benchmarks at every effort, none of them glue work
 
 Composite index (aa-index): general work: the weighted composite of the parts below (the numbers Slopalytics plots). Every effort: this board decides effort. Score in points, dollars and minutes per task. 62 cells.
   Artificial Analysis run; repeats per cell not stated. A composite, not a test of any one kind of step.

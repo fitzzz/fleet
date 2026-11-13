@@ -122,18 +122,44 @@ function table(picks) {
   return lines.join('\n');
 }
 
+// One kind's row of the table, as the guide words it (D118, merge 4): its label, its evidence and each column's text
+// with its title, filled by column(). The one renderer of a kind's picks: `swarm --skill models <kind>`,
+// `swarm models --kind <kind>` and `swarm check`'s pointers all print these texts, so every view keeps the role words
+// and their order ("First and in loops", the final review's "plus", the steering audit then the second pass). null when
+// the kind has no row. A part that is missing, or that does not render (a placeholder naming no cell, a cell without
+// the values its form needs), has text null and says why in `problem`; `missing` names those parts, evidence first.
+export function kindRow(picks, kind) {
+  const k = (picks?.kinds ?? []).find((x) => x.kind === kind);
+  if (!k) return null;
+  const render = (col) => {
+    if (!k[col]?.text) return { text: null, problem: `no ${col}` };
+    if (col === 'evidence' && !k[col].strength) return { text: null, problem: 'no evidence strength' };
+    try {
+      return { text: column(k[col]), problem: null };
+    } catch (e) {
+      return { text: null, problem: `${col} does not render: ${e.message}` };
+    }
+  };
+  const evidence = { strength: k.evidence?.strength ?? null, ...render('evidence') };
+  const columns = COLUMNS.map((col) => ({ col, title: COLUMN_TITLES[col], ...render(col) }));
+  const missing = [['evidence', evidence], ...columns.map((c) => [c.col, c])].filter(([, part]) => part.text === null).map(([name]) => name);
+  return { kind, label: k.label ?? null, evidence, columns, missing };
+}
+
 // One kind's picks as a short page (D118): the table's row, each column on its own line with the same text and roles,
 // so "first and in loops", "plus" and a step's order read as in the guide. null when the kind has no row. A row without
-// its evidence or one of its four columns is an error naming what is missing, never a page that reads "none listed",
-// since an empty column there could hide a role such as the final-review pair.
+// its evidence or one of its four columns, or with one that does not render, is an error naming what is missing, never
+// a page that reads "none listed", since an empty column there could hide a role such as the final-review pair.
 export const KIND_PAGE_BYTES = 3000;
 export function kindPage(picks, kind) {
-  const k = (picks.kinds ?? []).find((x) => x.kind === kind);
-  if (!k) return null;
-  const missing = ['evidence', ...COLUMNS].filter((col) => !k[col]?.text || (col === 'evidence' && !k[col].strength));
-  if (missing.length) throw new Error(`the ${kind} row of picks.json has no ${missing.join(', ')}`);
-  const lines = [`# models ${kind}: where to start, data of ${picks.asOf}`, '', `${k.label}.`, `Evidence, ${k.evidence.strength}: ${column(k.evidence)}.`, ''];
-  for (const col of COLUMNS) lines.push(`- **${COLUMN_TITLES[col]}:** ${column(k[col])}.`);
+  const row = kindRow(picks, kind);
+  if (!row) return null;
+  if (row.missing.length) {
+    const broken = [row.evidence, ...row.columns].map((part) => part.problem).filter((p) => p && / does not render: /.test(p));
+    throw new Error(`the ${kind} row of picks.json has no ${row.missing.join(', ')}${broken.length ? ` (${broken.join('; ')})` : ''}`);
+  }
+  const lines = [`# models ${kind}: where to start, data of ${picks.asOf}`, '', `${row.label ?? `\`${kind}\``}.`, `Evidence, ${row.evidence.strength}: ${row.evidence.text}.`, ''];
+  for (const c of row.columns) lines.push(`- **${c.title}:** ${c.text}.`);
   const text = lines.join('\n');
   lines.push('', `An id such as \`${ROW_ID.exec(text)?.[0] ?? 'aa-1880'}\` is an evidence row: \`swarm models --row <id>\` prints it.`,
     `Every board, cell and reason for this kind: \`swarm models --kind ${kind}\`. The rules for choosing: \`swarm --skill models\`.`);

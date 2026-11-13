@@ -1,11 +1,16 @@
 Picks for verify (models/picks.json, data of 2026-11-12):
+  Start here: A test, a schema or a diff that applies, where one can decide. Otherwise another vendor than the author, at medium: `gpt-6.1-sol` medium on Claude's work, `claude-opus-5-5` medium on Codex's
+  Step up when a miss is costly: For a verdict that gates a merge `gpt-6.1-terra` max: 40.7 · $3.88 · 37m on Bug Hunt, no wrong claim in 68 on one code audit, a median 7.7 min in our verify steps (bm-1254, vi-81..82, or-485)
+  Cheaper, for routine or bulk: A check in plain code
+  Does not pay: The author's own vendor as the only check
+  Evidence, proxy: no verify benchmark exists
+Each pick's cell:
   Start here: gpt-6.1-sol medium (no board: not measured on this kind)
               claude-opus-5-5 medium (no board: not measured on this kind)
   Step up: gpt-6.1-terra max 40.7 · $3.88 · 37m, +11.7 for 2.2x $, 1.3x min over gpt-6.1-sol medium (bughunt)
              because: Nothing measures verifying. Terra 6.1 is weak below max on every agentic board and at max costs $0.80 to $3.88 a task; our own verify steps already run on it.
   Cheaper: none
   Does not pay: none listed
-  Evidence: proxy: no verify benchmark exists
 
 No board measures verify at every effort. Effort is decided on the composite index: swarm models --kind general.
 

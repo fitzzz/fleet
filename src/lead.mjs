@@ -332,6 +332,16 @@ function vendorProgram(pid) {
   }
 }
 
+// The vendor program among this process's ancestors, by name only ('claude', 'codex', 'agy' or 'muse'), or null: a
+// cheap guess at the lead's runner for `swarm check`'s advice, which reads no transcript and asks no core.
+export function leadProgram(selfPid = process.pid) {
+  for (const pid of candidatePids(selfPid, [])) {
+    const name = vendorProgram(pid);
+    if (name) return name;
+  }
+  return null;
+}
+
 // Which CLI runs in a terminal now, 'claude', 'codex', 'agy' or 'muse', or null: what `swarm rerun` types depends on it.
 // Only the foreground program and its children count: what is typed goes to it, and swarm's own ancestors
 // may be another agent. Per process: the vendor's own record of it, as detectLead reads them, then its name,

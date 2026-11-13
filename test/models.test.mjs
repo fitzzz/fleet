@@ -345,8 +345,9 @@ test('swarm models --kind prints the plan\'s three examples: picks with their de
   assert.match(verify, /Not this kind of work: shown for reference, decides nothing\./);
   // A kind with no board at all: its picks, the fallback line and the closing note.
   const judge = byKind('judge');
-  assert.match(judge, /^Picks for judge \(models\/picks\.json, data of 2026-11-12\):\n {2}Start here: gpt-6\.1-sol medium \(no board: not measured on this kind\)\n/);
-  assert.match(judge, /\n {2}Step up: none\n {2}Cheaper: gpt-6\.1-terra low \(no board: not measured on this kind\)\n {2}Does not pay: none listed\n {2}Evidence: weak: /);
+  // The row in the guide's words (the renderer `swarm --skill models <kind>` uses, D118), then each pick's cell.
+  assert.match(judge, /^Picks for judge \(models\/picks\.json, data of 2026-11-12\):\n {2}Start here: Two judges of different vendors, .*\n {2}Step up when a miss is costly: .*\n {2}Cheaper, for routine or bulk: .*\n {2}Does not pay: .*\n {2}Evidence, weak: .*\nEach pick's cell:\n {2}Start here: gpt-6\.1-sol medium \(no board: not measured on this kind\)\n/);
+  assert.match(judge, /\n {2}Step up: none\n {2}Cheaper: gpt-6\.1-terra low \(no board: not measured on this kind\)\n {2}Does not pay: none listed\n\n/);
   assert.match(judge, /\n\nNo board measures judge at every effort\. .*\n\nscore · dollars · minutes are for one benchmark task/);
   // A board whose cells have no effort: '-' for it, and no "null" in a beaten-by mark.
   const plan = byKind('plan');
