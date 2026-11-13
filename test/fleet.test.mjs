@@ -622,16 +622,20 @@ A resume does not reset the count: it runs the script from the start, and every 
 // The flaky e2e-pool test, made certain (merge of 1761a61): on the pool a limit that keeps coming back is waited on at
 // most twice. Each limit's status says an account can serve, so the pool marks it briefly (now + limitMarginMs); that
 // wait is ahead by when the limit was seen, however long the teardown before the wait is asked for. Every other reset
-// is judged when the wait is asked for (Terra's P2 on 1761a61). The clock is the real one plus what the test adds while
-// a teardown is held: the 1st teardown (a brief mark) and the 3rd (a real reset, 400 ms ahead) take 2 s by the clock,
-// the others are not held. Limits: 1 brief, slow (ahead: wait); 2 brief (ahead: wait); 3 a real reset, slow (past at
-// its ask: wait); 4 brief (ahead, none left: the agent fails). On main e7c41a8 the 1st was past and a 5th limit was
-// waited for; on 1761a61 the 3rd was ahead by when it was seen and declined.
+// is judged when the wait is asked for (Terra's P2 on 1761a61). The test controls the clock for every teardown: the 1st
+// (a brief mark) and the 3rd (a real reset, 400 ms ahead) are held while it adds 2 s, so they are past at their asks,
+// and from before the 2nd and 4th limits until their waits are asked for it stands still, so those brief marks are
+// ahead at their asks whatever the machine's speed (Terra's P3 on 1e88d3a). Limits: 1 brief, slow (ahead by when it
+// was seen: wait); 2 brief (wait); 3 a real reset, slow (past at its ask: wait); 4 brief (ahead, none left: the agent
+// fails). Judged at the ask instead (main e7c41a8, or the Fleet not recording or passing seenAt) the four are past,
+// ahead, past, ahead, all waited for; on 1761a61 the 3rd is ahead by when it was seen and declined. The pool's margin
+// is 50 ms, not 0, so a timer that fires 1 ms early does not wake the agent before the brief mark it waited for
+// (Fable's P3 on 1e88d3a); the classification does not use it.
 test('pool: a brief mark is ahead by when its limit was seen, through a slow teardown; any other reset by its own ask', async () => {
   const projects = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'projects-'));
   mkdirSync(join(projects, 'p'));
   const recovery = { throttleSleepMs: 45000, busyWaitMs: 60000, errorWaitMs: 30000, authSettleMs: 5000, errorGraceMs: 30000, limitMarginMs: 1000, listLimitMs: 30000, listMemoMs: 30000, helperStartMs: 500, helperWaitMs: 30000, rolloutFlagMs: 120000, promptLookMs: 15000, permissionWaitMs: 300000, backgroundGraceMs: 10000, limitNoticeMs: 1800000 };
-  const pool = new AccountPool({ marginMs: 0 });
+  const pool = new AccountPool({ marginMs: 50 });
   const provider = (over) => ({ accounts_total: 2, accounts_usable: 2, exhausted: false, earliest_reset: null, reason: 'available', ...over });
   const usable = () => ({ schema_version: 1, live: true, providers: { claude: provider({}) }, models: {} });
   const usedUp = () => ({ schema_version: 1, live: true, providers: { claude: provider({ accounts_usable: 0, exhausted: true, earliest_reset: new Date(Date.now() + 400).toISOString(), reason: 'quota' }) }, models: {} });
@@ -649,7 +653,9 @@ test('pool: a brief mark is ahead by when its limit was seen, through a slow tea
   });
   const real = Date.now;
   let added = 0;
-  Date.now = () => real() + added;
+  let frozen = null;
+  Date.now = () => frozen ?? real() + added;
+  const waits = () => logs.filter((l) => /^\[p\] the claude pool is at a usage limit; waiting until /.test(l)).length;
   try {
     const value = fleet.call('p', { label: 'p', model: 'claude-haiku-4-5', stallMs: 5000 }, false);
     const rec = () => fleet.recs[0];
@@ -659,23 +665,31 @@ test('pool: a brief mark is ahead by when its limit was seen, through a slow tea
     for (let n = 1; !settled; n++) {
       await until(() => settled || rec().terminal === `t${n}`, `terminal t${n}`);
       if (settled) break;
+      const still = n === 2 || n === 4;
+      if (still) frozen = Date.now();
       appendFileSync(join(projects, 'p', `${rec().conversation?.id ?? rec().sessionId}.jsonl`), limitRow());
       if (n === 1 || n === 3) {
         await until(() => calls('kill').length >= n, `teardown ${n}`);
         added += 2000;
         writeFileSync(held(n), '');
       }
+      // The clock goes on from real time again, never back, so the wait's timer cannot end before its mark.
+      if (still) {
+        await until(() => settled || waits() >= n, `wait ${n} asked for`);
+        frozen = null;
+      }
       await until(() => settled || calls('run').length > n, `start ${n + 1}`);
     }
     assert.equal(await value, null);
   } finally {
     Date.now = real;
+    frozen = null;
     for (const n of [1, 3]) writeFileSync(held(n), '');
   }
   const lines = (pattern) => logs.filter((l) => pattern.test(l));
   assert.equal(lines(/^\[p\] the pool status says 2 of 2 claude accounts can serve claude-haiku-4-5; trying again at /).length, 3, logs.join('\n'));
   assert.equal(lines(/^\[p\] the pool status says its claude accounts are used up until /).length, 1, logs.join('\n'));
-  assert.equal(lines(/^\[p\] the claude pool is at a usage limit; waiting until /).length, 3, 'two waits for brief marks, ahead, and one for the reset past at its ask');
+  assert.equal(waits(), 3, 'two waits for brief marks, ahead, and one for the reset past at its ask');
   assert.equal(calls('run').length, 4, 'four starts: the first and one after each wait');
   assert.equal(fleet.recs[0].row.state, 'failed');
   assert.match(fleet.recs[0].row.error ?? JSON.stringify(fleet.recs[0].row), /usage limit: no account left and this run already waited for 2 resets/);

@@ -211,8 +211,8 @@ export class AccountPool {
   #exhausted = new Map();
   #rejected = new Set();
   #waits = new Map();
-  // The brief marks (see exhaust), by mark key: the time each was set to.
-  #brief = new Map();
+  // The mark keys whose mark in force is a brief one (see exhaust).
+  #brief = new Set();
   #catalog = null;
   #readAt = 0;
   #reading = null;
@@ -323,16 +323,22 @@ export class AccountPool {
   // that still stands. A rejected login has no reset to wait for. With a model, only that model is
   // held back on the account (see limitScope), and a mark on the whole account that still stands, which
   // holds the model too, is one that not knowing does not replace. brief is the pool's own short mark, set when its
-  // status says an account can serve (until now + limitMarginMs): waitFor judges it by when its limit was seen.
+  // status says an account can serve (until now + limitMarginMs): waitFor judges it by when its limit was seen. The key
+  // counts as brief only while that mark is the one in force: set when it is strictly later than what stood (or replaces
+  // an unknown reset), and cleared by any other limit that sets or ties the key's mark, so on a tie the real reset wins.
   exhaust(id, until, login = false, model = null, brief = false) {
     if (login) this.#rejected.add(id);
     const key = this.#rejected.has(id) ? id : markKey(id, model);
     const known = this.#exhausted.get(key) ?? 0;
     const standing = Math.max(known, key === id ? 0 : this.#exhausted.get(id) ?? 0);
-    if (this.#rejected.has(id)) this.#exhausted.set(key, Infinity);
-    else if (Number.isFinite(until)) this.#exhausted.set(key, known === Infinity ? until : Math.max(known, until));
-    else if (standing <= Date.now()) this.#exhausted.set(key, Infinity);
-    if (brief && Number.isFinite(until)) this.#brief.set(key, until);
+    let mark = null;
+    if (this.#rejected.has(id)) mark = Infinity;
+    else if (Number.isFinite(until)) mark = known === Infinity || until >= known ? until : null;
+    else if (standing <= Date.now()) mark = Infinity;
+    if (mark === null) return;
+    this.#exhausted.set(key, mark);
+    if (!brief || mark === Infinity) this.#brief.delete(key);
+    else if (mark !== known) this.#brief.add(key);
   }
 
   // By the list last read: an account that has gone from it, or that it says cannot start, cannot.
@@ -359,7 +365,9 @@ export class AccountPool {
     if (at === Infinity) return { declined: 'no account left and no known reset' };
     if (at - now > DAY_MS) return { declined: `no account left and the earliest reset, ${new Date(at).toISOString()}, is over 24 h away` };
     if (peek) return { until: Math.max(at, now) + this.marginMs, first: false };
-    const brief = [heldBy, markKey(heldBy, model)].some((key) => this.#exhausted.get(key) === at && this.#brief.get(key) === at);
+    // Brief only when every key that holds the account until this time is brief: a real reset that ties it wins.
+    const holding = [...new Set([heldBy, markKey(heldBy, model)])].filter((key) => this.#exhausted.get(key) === at);
+    const brief = holding.every((key) => this.#brief.has(key));
     const kind = at > (brief ? seenAt ?? now : now) ? 'ahead' : 'past';
     if (shared[kind] >= MAX_WAITS) return { declined: `no account left and this run already waited for ${MAX_WAITS} resets` };
     shared[kind]++;

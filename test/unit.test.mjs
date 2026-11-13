@@ -1448,6 +1448,61 @@ test('waitFor: an ordinary reset that passes between seeing its limit and asking
   assert.equal(two.waitFor('claude', null, { seenAt }).first, true, 'b\'s ordinary mark, past at the ask, is waited for with the past budget');
 }));
 
+// Terra's P3 and Fable's P4 on 1e88d3a: a brief mark and a real reset at the same millisecond. The origin is kept with
+// the mark in force, so the tie is the real reset's, in either order, on one key or across the account's and a model's.
+test('waitFor: a real reset that ties a brief mark is judged at the ask, in either order and either scope', () => withClock((clock) => {
+  const MODEL = 'claude-haiku-4-5';
+  const tie = (marks) => {
+    const { pool } = poolOver([], { claude: ['claude:a'] }, 50);
+    // Two resets ahead at the ask use up the waits for resets ahead.
+    for (let i = 0; i < 2; i++) {
+      pool.exhaust('claude:a', clock.t + 1000);
+      clock.t = pool.waitFor('claude', MODEL).until + 10;
+    }
+    const seenAt = clock.t;
+    for (const { brief, model } of marks) pool.exhaust('claude:a', seenAt + 50, false, model ? MODEL : null, brief);
+    clock.t += 200;
+    const wait = pool.waitFor('claude', MODEL, { seenAt });
+    if (wait.until) clock.t = wait.until + 10;
+    return wait;
+  };
+  const real = (model) => ({ brief: false, model });
+  const brief = (model) => ({ brief: true, model });
+  const cases = {
+    'one key, the brief mark first': [brief(true), real(true)],
+    'one key, the real reset first': [real(true), brief(true)],
+    'the account\'s real reset and the model\'s brief mark, the brief first': [brief(true), real(false)],
+    'the account\'s real reset and the model\'s brief mark, the real first': [real(false), brief(true)],
+    'the model\'s real reset and the account\'s brief mark, the brief first': [brief(false), real(true)],
+    'the model\'s real reset and the account\'s brief mark, the real first': [real(true), brief(false)],
+  };
+  for (const [what, marks] of Object.entries(cases)) assert.equal(tie(marks).first, true, `${what}: past at the ask, a wait for a reset past`);
+  // Controls: a brief mark alone, and one strictly later than a real reset, are judged by seenAt (ahead: none left).
+  assert.match(tie([brief(true)]).declined, /already waited for 2 resets/);
+  const { pool } = poolOver([], { claude: ['claude:a'] }, 50);
+  for (let i = 0; i < 2; i++) {
+    pool.exhaust('claude:a', clock.t + 1000);
+    clock.t = pool.waitFor('claude', MODEL).until + 10;
+  }
+  const seenAt = clock.t;
+  pool.exhaust('claude:a', seenAt + 40);
+  pool.exhaust('claude:a', seenAt + 50, false, MODEL, true);
+  clock.t += 200;
+  assert.match(pool.waitFor('claude', MODEL, { seenAt }).declined, /already waited for 2 resets/, 'the later brief mark is the one in force');
+  // A real reset that ties a brief mark on its key ends it there: the same key's later brief tie does not bring it back.
+  const { pool: again } = poolOver([], { claude: ['claude:a'] }, 50);
+  for (let i = 0; i < 2; i++) {
+    again.exhaust('claude:a', clock.t + 1000);
+    clock.t = again.waitFor('claude').until + 10;
+  }
+  const at = clock.t;
+  again.exhaust('claude:a', at + 50, false, null, true);
+  again.exhaust('claude:a', at + 50);
+  again.exhaust('claude:a', at + 50, false, null, true);
+  clock.t += 200;
+  assert.equal(again.waitFor('claude', null, { seenAt: at }).first, true);
+}));
+
 test('knownReset: the latest reset among the windows at the limit that apply', async () => {
   const at = (ms) => new Date(ms).toISOString();
   const t = Date.now() + 3600000;
