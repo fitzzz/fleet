@@ -1167,8 +1167,33 @@
    "kind": "review",
    "label": "`review`: find defects in a diff or PR. Bug Hunt (planted bugs fixed, of 105)",
    "start": {
-    "text": "{0:b} (bm-1359). Second vendor when the diff matters: {1:b} (bm-1371)",
+    "text": "First and in loops: {0:b}, {0:d} over Opus 5.5 medium (bm-1254); verify a finding before fixing it (rule 8). Claude {1:b} (bm-1359)",
     "cells": [
+     {
+      "board": "bughunt",
+      "model": "gpt-6.1-terra",
+      "effort": "max",
+      "vs": {
+       "model": "claude-opus-5-5",
+       "effort": "medium"
+      },
+      "because": "Approved by Fitz on 2026-11-13: on Bug Hunt it fixes the most bugs of any Codex or Claude cell up to Fable 5.2 medium, for a quarter of Opus 5.5 medium's dollars at 2.2x its minutes. Three runs of the cell gave 34, 42 and 46, so a review loop verifies a finding before fixing it.",
+      "quality": 40.7,
+      "cost": 3.88,
+      "minutes": 37.3,
+      "decimals": 1,
+      "rows": {
+       "quality": "benchmarks-1254",
+       "cost": "benchmarks-1256",
+       "time": "benchmarks-1255"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": 10.4,
+       "cost": 0.247449,
+       "time": 2.19412
+      }
+     },
      {
       "board": "bughunt",
       "model": "claude-opus-5-5",
@@ -1183,26 +1208,11 @@
        "time": "benchmarks-1360"
       },
       "beatenBy": false
-     },
-     {
-      "board": "bughunt",
-      "model": "gpt-6.1-sol",
-      "effort": "medium",
-      "quality": 29,
-      "cost": 1.76,
-      "minutes": 29.8,
-      "decimals": 1,
-      "rows": {
-       "quality": "benchmarks-1371",
-       "cost": "benchmarks-1373",
-       "time": "benchmarks-1372"
-      },
-      "beatenBy": false
      }
     ]
    },
    "stepUp": {
-    "text": "A stronger model, not more effort: {0} {0:d} (bm-1240). Second vendor {1} {1:d}: Terra 6.1 only works at max (bm-1254). Best and slowest: agy {2:b} (bm-1186)",
+    "text": "Final review (merge, or read by a person): {0} {0:d} (bm-1240) plus Terra 6.1 max. Best and slowest: agy {1:b} (bm-1186)",
     "cells": [
      {
       "board": "bughunt",
@@ -1226,31 +1236,6 @@
        "points": 11.2,
        "cost": 1.69324,
        "time": 1.16471
-      }
-     },
-     {
-      "board": "bughunt",
-      "model": "gpt-6.1-terra",
-      "effort": "max",
-      "vs": {
-       "model": "gpt-6.1-sol",
-       "effort": "medium"
-      },
-      "because": "Terra 6.1 fixes 7.3 bugs at medium and 11.3 at xhigh, 40.7 at max; at max it still costs $3.88 a run, a quarter of Opus 5.5 medium.",
-      "quality": 40.7,
-      "cost": 3.88,
-      "minutes": 37.3,
-      "decimals": 1,
-      "rows": {
-       "quality": "benchmarks-1254",
-       "cost": "benchmarks-1256",
-       "time": "benchmarks-1255"
-      },
-      "beatenBy": false,
-      "delta": {
-       "points": 11.7,
-       "cost": 2.20455,
-       "time": 1.25168
       }
      },
      {
@@ -1310,7 +1295,7 @@
     ]
    },
    "avoid": {
-    "text": "More effort on one model: Opus 5.5 high {0:d} (bm-1338); its max is {1:d} against Fable 5.2 medium (bm-1237). A Codex model as a PR's only reviewer: Sol 6.1 and Astra at xhigh each found 6 of 33 known issues on Theo's 8-PR board, Claude models 17 to 23 (r2t-6, r2t-14, vi-190, vi-166)",
+    "text": "More effort on one model: Opus 5.5 high {0:d} (bm-1338); its max is {1:d} against Fable 5.2 medium (bm-1237). A Codex model as a PR's only reviewer: Sol 6.1 and Astra xhigh each found 6 of 33 known issues on Theo's 8-PR board, Claude 17 to 23 (r2t-6, r2t-14, vi-190, vi-166)",
     "cells": [
      {
       "board": "bughunt",
@@ -1437,7 +1422,7 @@
    "kind": "large-repo",
    "label": "`large-repo`: read a big codebase and report. Theo's TS-Rust (TR) and T3 Code (T3) audits, score of 10",
    "start": {
-    "text": "The default at medium, {0} or {1}: not measured on this kind",
+    "text": "The default at medium, {0} or {1}, not measured here; the steering audit is a step up",
     "cells": [
      {
       "model": "claude-opus-5-5",
@@ -1452,29 +1437,13 @@
     ]
    },
    "stepUp": {
-    "text": "When the audit steers the run, the cheap measured cells: {0} T3 {0:v}, 0 of 68 claims wrong (vi-80..82); or {1} TR {1:v}, T3 {2:v}, 3 of 80 wrong (vi-1..3, vi-104..106)",
+    "text": "The steering audit: {0} TR {0:v}, 3 of 80 wrong (vi-1..3, vi-104..106); a second pass {1} T3 {1:v}, 0 of 68 wrong (vi-80..82); the lead reconciles them. Then design as `plan` at its step up",
     "cells": [
-     {
-      "board": "theo-t3code",
-      "model": "gpt-6.1-terra",
-      "effort": "max",
-      "because": "Both audits ran at xhigh and max only, so no lower effort is measured; this cell costs $0.80 and 8 minutes.",
-      "quality": 8.35,
-      "cost": 0.8,
-      "minutes": 8,
-      "decimals": 2,
-      "rows": {
-       "quality": "video-80",
-       "cost": "video-86",
-       "time": "video-85"
-      },
-      "beatenBy": false
-     },
      {
       "board": "theo-tsrust",
       "model": "gpt-6.1-sol",
       "effort": "max",
-      "because": "Both audits ran at xhigh and max only. This cell is on both, at $4.19 and $3.92 a run, where Opus 5.5 and Fable 5.2 at max cost $23 to $26.",
+      "because": "Approved by Fitz on 2026-11-13. Both audits ran at xhigh and max only. On TR it matches Opus 5.5 max (8.84 against 8.78) at $4.19 against $24.01.",
       "quality": 8.84,
       "cost": 4.19,
       "minutes": 29,
@@ -1488,22 +1457,19 @@
      },
      {
       "board": "theo-t3code",
-      "model": "gpt-6.1-sol",
+      "model": "gpt-6.1-terra",
       "effort": "max",
-      "aside": true,
-      "quality": 7.66,
-      "cost": 3.92,
-      "minutes": 31,
+      "because": "Approved by Fitz on 2026-11-13 as the second pass. Both audits ran at xhigh and max only, so no lower effort is measured; this cell costs $0.80 and 8 minutes, with no wrong claim.",
+      "quality": 8.35,
+      "cost": 0.8,
+      "minutes": 8,
       "decimals": 2,
       "rows": {
-       "quality": "video-104",
-       "cost": "video-110",
-       "time": "video-109"
+       "quality": "video-80",
+       "cost": "video-86",
+       "time": "video-85"
       },
-      "beatenBy": {
-       "model": "gpt-6.1-terra",
-       "effort": "max"
-      }
+      "beatenBy": false
      }
     ]
    },

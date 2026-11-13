@@ -68,16 +68,41 @@ test('docs/AUTHORING.md holds exactly the section models/guide.md and models/pic
 });
 
 // Holds until a research run updates the picks (its --sync moves `data` on): from then on the guide is checked as it
-// is, by the tests of the live files above and below. Without this, every later update would fail here.
-test('models/picks.json and models/guide.md are the version 2 seed, synced: the same picks and values, until a later run updates them', (t) => {
+// is, by the tests of the live files above and below. Without this, every later update would fail here. With the
+// seed's data, the picks and the guide are the seed's but for the two pick changes Fitz approved on 2026-11-13 (D98):
+// review starts at Terra 6.1 max, and large-repo's steering audit is Sol 6.1 max with a Terra 6.1 max second pass;
+// rule 4 names a start at max, and four lines of prose were shortened to keep the section under its cap.
+const D98_KINDS = ['review', 'large-repo'];
+const D98_PROSE = ['Data of ', '1. **', '4. **', '**Not in the data'];
+const D98_LINE = "The table's 45 picks by effort: low 3, medium 29, high 7, xhigh 2, max 4.";
+const changedLines = (a, b) => {
+  const [x, y] = [a.split('\n'), b.split('\n')];
+  assert.equal(x.length, y.length);
+  return x.flatMap((line, i) => (line === y[i] ? [] : [line]));
+};
+test('models/picks.json and models/guide.md are the version 2 seed with the D98 pick changes, synced, until a later run updates them', (t) => {
   const { data, ...p } = live.picks();
   if (data.batches !== 16 || data.amendments !== 0) {
     t.skip(`the picks are of ${data.batches} batches and ${data.amendments} amendments, after the seed's 16 and 0`);
     return;
   }
-  assert.deepEqual(p, picks());
-  assert.equal(live.guideMd, guideMd);
-  assert.equal(renderGuide(live.guideMd, live.picks()), expected);
+  const seed = picks();
+  const others = (x) => ({ ...x, kinds: x.kinds.filter((k) => !D98_KINDS.includes(k.kind)) });
+  assert.deepEqual(others(p), others(seed));
+  assert.deepEqual(p.kinds.map((k) => k.kind), seed.kinds.map((k) => k.kind));
+  const named = (k, col) => picksOf(p).filter((x) => x.kind === k && x.column === col).map(({ cell: c }) => `${c.model} ${c.effort}${c.board ? ` ${c.board}` : ''}`);
+  assert.deepEqual(named('review', 'start'), ['gpt-6.1-terra max bughunt', 'claude-opus-5-5 medium bughunt']);
+  assert.deepEqual(named('review', 'stepUp'), ['claude-fable-5-2 medium bughunt', 'gemini-4-carbon-medium medium bughunt']);
+  assert.deepEqual(named('large-repo', 'start'), ['claude-opus-5-5 medium', 'gpt-6.1-sol medium']);
+  assert.deepEqual(named('large-repo', 'stepUp'), ['gpt-6.1-sol max theo-tsrust', 'gpt-6.1-terra max theo-t3code']);
+  for (const k of D98_KINDS) for (const { cell } of picksOf({ kinds: p.kinds.filter((x) => x.kind === k) })) if (cell.effort === 'max') assert.match(cell.because, /^Approved by Fitz on 2026-11-13/);
+  const prose = changedLines(live.guideMd, guideMd);
+  assert.deepEqual(prose.map((line) => D98_PROSE.find((head) => line.startsWith(head))), D98_PROSE);
+  assert.ok(live.guideMd.includes('4. **xhigh and max are never a default, except a start the table names.**'));
+  const rendered = changedLines(renderGuide(live.guideMd, live.picks()), expected);
+  assert.deepEqual(rendered.filter((line) => line.startsWith('| `')).map((line) => line.split(':')[0]), ['| `review`', '| `large-repo`']);
+  assert.equal(rendered.length, D98_PROSE.length + D98_KINDS.length + 1);
+  assert.ok(rendered.some((line) => line.startsWith(`${D98_LINE} `)), rendered.join('\n'));
 });
 
 test('validatePicks finds no problem with the fixture rows and measures', () => {
