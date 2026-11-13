@@ -6,7 +6,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { after, test } from 'node:test';
 import * as accounts from '../src/accounts.mjs';
 import { AccountPool, PlanError, accountArgv, accountEnv, checkPlan, defaultPlan, parsePlanFlags, poolReset, readCatalog, readPoolStatus, writerLockHeld } from '../src/accounts.mjs';
-import { CODEX_AGENT_INSTRUCTIONS, ConfigError, buildHcRunArgv, launchExcerpt, buildRunnerArgv, claudeFolderServers, codexPermissionsChosen, codexWorktreeGrant, compileSchema, framePrompt, harvestResults, loadConfig, nameWithSuffix, resolveProfile, runnerProvider, shellWord, swarmCommand, terminalName } from '../src/agents.mjs';
+import { CODEX_AGENT_INSTRUCTIONS, ConfigError, buildHcRunArgv, launchExcerpt, buildRunnerArgv, claudeFolderServers, codexPermissionsChosen, codexWorktreeGrant, compileSchema, framePrompt, harvestResults, loadConfig, nameWithSuffix, resolveProfile, runnerProvider, outerClaudeMd, shellWord, swarmCommand, terminalName } from '../src/agents.mjs';
 import { hc, followEvents } from '../src/hc.mjs';
 import { Journal, fold, readRows } from '../src/journal.mjs';
 import { codexLeadMarks, leadDefault, pickCodexLead } from '../src/lead.mjs';
@@ -2307,4 +2307,31 @@ test('codex argv: the git grant is one more --add-dir after the agent\'s own fol
   const own = plain.indexOf('/r/agents/0');
   assert.deepEqual(granted, [...plain.slice(0, own + 1), '--add-dir', '/repo/.git/worktrees/w', ...plain.slice(own + 1)]);
   assert.deepEqual(buildRunnerArgv(resolved, {}, config, { ...at, gitGrant: null }), plain);
+});
+
+// D95: a prompt that sets no status, read off the screen. Lines are real screens' (runs wf_39b22f7c2699, wf_4a24d3140bc4,
+// wf_bc26971308cf and wf_7e228ec122e7); across the 12,795 saved screens of this machine only real dialogs read as one.
+test('screenPrompt reads a dialog on the screen, and not an input box; claudeExternalImports knows Claude Code\'s', async () => {
+  const { claudeExternalImports, screenPrompt } = await import('../src/permissions.mjs');
+  const rule = '─'.repeat(60);
+  const imports = [rule, '  Allow external CLAUDE.md file imports?', '  This project\'s CLAUDE.md or .claude/rules imports files outside the current working directory. Never allow this for third-party repositories.',
+    '  External imports:', '    /home/x/.herdr/worktrees/swarm/model-guide-v2/AGENTS.md', '  Important: Only use Claude Code with files you trust.', '  ❯ No, disable external imports', '    Yes, allow external imports', '  Enter to confirm · Esc to cancel'].join('\n');
+  assert.deepEqual(screenPrompt(imports), { question: 'Allow external CLAUDE.md file imports?', options: ['No, disable external imports', 'Yes, allow external imports'] });
+  assert.equal(claudeExternalImports(imports), true);
+  assert.equal(claudeExternalImports(imports.replace('❯ No, disable', '  No, disable').replace('    Yes, allow', '  ❯ Yes, allow')), false, 'only with No selected');
+  const model = ['  Switch model?', '  ❯ 1. Yes, switch to Opus 5.5', '    2. No, go back'].join('\n');
+  assert.deepEqual(screenPrompt(model), { question: 'Switch model?', options: ['1. Yes, switch to Opus 5.5', '2. No, go back'] }, 'numbered needs no hint');
+  const mcp = ['  MCP servers may execute code or access system resources.', '  ❯ Use this MCP server', '    Use this and all future MCP servers in this project', '    Continue without using this MCP server', '  Enter to confirm · Esc to cancel'].join('\n');
+  assert.equal(screenPrompt(mcp).options.length, 3);
+  // Input boxes: Claude Code's between rules, Codex's with its status lines right under it.
+  assert.equal(screenPrompt([rule, '❯ Try "fix lint errors"', rule, '  ⏵⏵ auto mode on (shift+tab to cycle)'].join('\n')), null);
+  assert.equal(screenPrompt(['› Ask Codex to do anything', '  GPT-6.1-Sol high · ~/w · Context 27% left', '  ← for agents · ? for shortcuts'].join('\n')), null);
+  assert.equal(screenPrompt('  ❯ No, disable external imports\n    Yes, allow external imports'), null, 'neither numbered nor a hint to confirm');
+});
+
+test('outerClaudeMd names the CLAUDE.md files from a worktree\'s parent up to the folder it was made from, as literal patterns', () => {
+  assert.deepEqual(outerClaudeMd('/r/x/.herdr/worktrees/wf_1-0', '/r/x').filter((e) => e.endsWith('/CLAUDE.md') && !e.includes('.claude/')),
+    ['/r/x/.herdr/worktrees/CLAUDE.md', '/r/x/.herdr/CLAUDE.md', '/r/x/CLAUDE.md']);
+  assert.ok(outerClaudeMd('/r/x/.herdr/worktrees/w', '/r/x').includes('/r/x/.claude/rules/**'));
+  assert.ok(outerClaudeMd('/r/a (1)/.herdr/worktrees/w', '/r/a (1)').includes('/r/a \\(1\\)/CLAUDE.md'), 'a glob character is escaped');
 });

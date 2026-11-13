@@ -33,6 +33,7 @@ The goal is always as much feature parity between the four runners as each vendo
 | Permission prompts sent to the lead (approve/deny) | ✅ | ✅ | ✅ | ✅ shell commands, also one stage at a time (D91); its prompts for network, file, tool and memory access are in its binary, not seen or read |
 | Tokens, and the model that ran, on the agent's row | ✅ | ✅ | ✅ from its log; flagged when agy swaps in its default model | ✅ |
 | Stall, stuck-in-a-tool and background-task handling | ✅ | ✅ | ✅ | ✅ |
+| A dialog swarm does not know, with no status, reaches the lead as blocked, not restarted (D95) | ✅ fake-agent tests; its external CLAUDE.md imports dialog is answered No, and a worktree agent does not load the outer CLAUDE.md (live) | ✅ same screen check, not seen live | ✅ same, not seen live | ✅ same, not seen live |
 | Resume when the terminal dies | ✅ same session | ✅ same thread | ✅ same conversation | ✅ same session |
 | Usage limit | ✅ moves account, or waits for the pool's reset | ✅ same | ⚠️ waits for its reset (`agy /usage`); a real limit not seen yet | ⚠️ waits for its reset (`muse usage`); a real limit not seen yet |
 | Login failure | ✅ moves to another account | ✅ moves to another account | ⚠️ waits at its sign-in screen and the lead is told; the 1 s sign-in shown at every start is not told (D81) | ⚠️ waits at its sign-in screen and the lead is told |

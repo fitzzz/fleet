@@ -331,6 +331,22 @@ async function callReturn(step) {
   if (step.logTo) appendFileSync(step.logTo, `${JSON.stringify(outcome)}\n`);
 }
 
+// A dialog the vendor reports no status for, as Claude Code's "Allow external CLAUDE.md file imports?" (D95): its lines are
+// drawn, and it waits until one of the keys in accept comes (Enter by default), recorded in logTo, then clears.
+async function dialog({ lines, accept = ['\r'], logTo = null }) {
+  process.stdout.write(`\x1b[2J\x1b[H${lines.join('\r\n')}\r\n`);
+  let from = allInput.length;
+  for (;;) {
+    while (allInput.length <= from) await sleep(20);
+    const keys = allInput.slice(from);
+    from = allInput.length;
+    if (!accept.includes(keys)) continue;
+    if (logTo) appendFileSync(logTo, `${JSON.stringify({ keys })}\n`);
+    process.stdout.write('\x1b[2J\x1b[H');
+    return;
+  }
+}
+
 // A permission prompt drawn and answered as Claude Code 2.1.321 and Codex 0.167.0 do (measured, see src/permissions.mjs).
 // Claude: 1 is Yes; 2 or Esc interrupts the turn; the arrows move, Tab on No opens a box whose text is the answer,
 // and the agent stays in its turn. With autoBlockMs it refuses by itself, as Claude Code does when nobody answers.
@@ -459,6 +475,7 @@ async function permissionPrompt({ vendor = as ?? 'claude', command = 'rm -f "$OU
 async function run(step) {
   if ('status' in step) status(step.status, step);
   else if ('permission' in step) await permissionPrompt(step.permission);
+  else if ('dialog' in step) await dialog(step.dialog);
   else if ('sleep' in step) await sleep(step.sleep);
   else if ('return' in step || 'raw' in step) await callReturn(step);
   else if ('print' in step) process.stdout.write(`${step.print}\r\n`);

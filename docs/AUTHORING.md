@@ -371,6 +371,7 @@ concurrency slot. Each attempt's screen and transcript path are kept in `agents/
 | Status `error` | Waits 30 s for it to clear, then reads the transcript for the reason |
 | Status `blocked` on a permission prompt swarm recognises | Timer off. You are told the command and the reason; answer with `swarm approve` or `swarm deny`. With no answer, Claude Code refuses its own after about 2 minutes, and swarm refuses any other after `recovery.permissionWaitMs` (5 minutes); the agent carries on without the command |
 | Status `blocked`, anything else | Timer off, you are told, it waits. Answer with `hc send --force`, since a plain send refuses a blocked terminal |
+| No status, and its screen sits unchanged on a dialog swarm does not know (an option list with one selected, numbered or with a hint to confirm), looked at every 15 s until the agent says it is working, then every quarter `stallMs` | Blocked as above, with `blockedKind: "prompt"` and the dialog's question; you are told, it is not restarted. Answer it with `hc keys <terminal> ...`; it carries on when its screen or status moves (D95). Claude Code's "Allow external CLAUDE.md file imports?" is answered No instead, logged as flagged |
 | Waiting on its own helper: a helper it asked for has not ended and its `swarm helper` is still waiting (touched in the last 30 s) | Both timers off. A command that was cut off, or killed, stops pausing them within 30 s, so an agent that then hangs is restarted as usual |
 | `swarm skip` or `swarm retry` while it is between terminals | Honoured before anything new starts |
 
@@ -670,7 +671,8 @@ Not in swarm v1: `workflow()` to nest one workflow in another throws, so compose
 script. `budget` is inert. `Math.random()` throws, because it would break resume; use `shuffle(items, seed)`.
 
 **Work that changes files in parallel** needs `isolation: 'worktree'`, otherwise agents overwrite each
-other. A worktree goes in `.herdr/worktrees/` in the repository. If the agent left it clean with no
+other. A worktree goes in `.herdr/worktrees/` in the repository, or in the linked worktree the agent's folder is in.
+A Claude agent in it does not load the CLAUDE.md files of the folders around it, only its worktree's own (D95). If the agent left it clean with no
 commits, it and its branch are removed; otherwise it is kept and `agentDetail` tells you where. Clean
 means no change, no new file (ignored ones included, whatever your git config hides from `git status`),
 no change in a checked-out submodule or in a file marked assume-unchanged or skip-worktree, and no
