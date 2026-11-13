@@ -299,10 +299,19 @@ export class AccountPool {
     }
     if (!ids.length) return free(`${provider}:native`) ? `${provider}:native` : null;
     const accounts = new Map((await this.#accounts()).map((a) => [a.id, a]));
+    // On named accounts only the account it would start is asked whether it can: the first free one under the line in
+    // plan order, else the first free one, as below. One that cannot is refused, never passed over for another, and so
+    // is one whose login the vendor rejected, which is not skipped as used up (D119). Another in the list that cannot
+    // start does not matter until a move within the list comes to it.
+    if (this.strict) {
+      const open = ids.filter((id) => this.#rejected.has(id) || free(id));
+      const id = open.find((x) => belowLimit(accounts.get(x) ?? {}, model)) ?? open[0] ?? null;
+      const why = id === null ? null : whyNotStartable(accounts.get(id)) ?? (this.#rejected.has(id) ? 'its login was rejected' : null);
+      if (why) throw new PlanError(`accounts: ${id} cannot start (${why}); a run on named accounts does not put another in its place`);
+      return id;
+    }
     const startable = ids.filter((id) => {
-      // On named accounts a login the vendor rejected is one that cannot start, for every agent (D119).
-      const why = whyNotStartable(accounts.get(id)) ?? (this.strict && this.#rejected.has(id) ? 'its login was rejected' : null);
-      if (why && this.strict) throw new PlanError(`accounts: ${id} cannot start (${why}); a run on named accounts does not put another in its place`);
+      const why = whyNotStartable(accounts.get(id));
       if (why && !this.#skipLogged.has(id)) {
         this.#skipLogged.add(id);
         this.log(`accounts: skipping ${id}: ${why}`);

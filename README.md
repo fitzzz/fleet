@@ -149,8 +149,8 @@ for the pool's reset (D66). For a run that must be held to accounts you name, su
 whatever `config.json` says, its agents start on those accounts, not the pool, `run.json` records
 `"accountSource": "named"`, and a resume keeps it. Agents run only on the accounts the run names: `agent()`'s own
 `accounts` may name only those, and a custom runner for Claude or Codex is refused. An account named that cannot start,
-or whose login the vendor rejects, is refused, at launch, at resume and at each start, never replaced by another; an
-agent never moves outside its list. One whose list is one account waits for each of that account's known resets ahead,
+or whose login the vendor rejects, is refused, at launch, at resume and at each start (where only the account it would
+start is asked), never replaced by another; an agent never moves outside its list. One whose list is one account waits for each of that account's known resets ahead,
 however many, and fails, never moving, when the reset is more than 24 h away or none is known (a reset is known from the
 vendor's message, or from a usage reading under 30 minutes old). A Claude or Codex agent whose provider has no account
 named fails at its start. A refusal at the start makes `agent()` throw, and one by the launcher or the vendor's login

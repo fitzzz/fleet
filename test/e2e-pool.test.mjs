@@ -629,8 +629,8 @@ return [await tried({ label: 'out', accounts: ['a2@example.com'] }), await tried
 test('named accounts: an agent\'s own account is checked at its start against the list then, both ways', TIMEOUT, async () => {
   const { p, fake, env } = named([{ id: A }, { id: B }, { id: X }], { listMemoMs: 0 });
   const [gate1, gate2] = [p.scratch('gate1'), p.scratch('gate2')];
-  // The gates hold on A alone: a list that holds B would be refused while B cannot start.
-  const held = (label, gate) => `agent(${lit(promptFor(turn({ waitFile: gate }, { return: label })))}, { label: ${lit(label)}, model: 'haiku', effort: 'low', stallMs: 0, accounts: ['a@example.com'] })`;
+  // The gates run on the run's list, [A, B]: g2 starts on A while B cannot start, as nothing is replaced.
+  const held = (label, gate) => `agent(${lit(promptFor(turn({ waitFile: gate }, { return: label })))}, { label: ${lit(label)}, model: 'haiku', effort: 'low', stallMs: 0 })`;
   const onB = (label) => `agent(${lit(promptFor(returns(label)))}, { label: ${lit(label)}, model: 'haiku', effort: 'low', stallMs: 10000, accounts: ['b@example.com'] })`;
   const launched = await launch(p, `${META()}await ${held('g1', gate1)};
 let first;
@@ -647,6 +647,23 @@ return { first, second: await ${onB('b2')} };`, ['--named-accounts', '--accounts
   assert.match(result.value.first, new RegExp(`${B} cannot start \\(spawnable is false\\); a run on named accounts does not put another in its place`));
   assert.equal(result.value.second, 'b2');
   assert.deepEqual(fake.runs().map((r) => r.account), [A, A, B]);
+});
+
+// D119 (swarm's lead, after round 2): with [A, B] and B unable to start, an agent's move within the list at A's usage
+// limit comes to B and is refused with the reason, never waiting on A or starting B.
+test('named accounts: a move within the list at a usage limit to an account that cannot start fails the agent with the reason', TIMEOUT, async () => {
+  const { p, fake, env } = named([{ id: A }, { id: B }, { id: X }], { listMemoMs: 0 });
+  const gate = p.scratch('gate');
+  const scenario = { byAccount: { [A]: [...start, { waitFile: gate }, { limit: 'model' }], [B]: returns('never') } };
+  const launched = await launch(p, `${META()}try { return await agent(${lit(promptFor(scenario))}, { label: 'm', model: 'haiku', effort: 'low', stallMs: 0 }); } catch (e) { return e.message; }`, ['--named-accounts', '--accounts', `claude=${A},${B}`], env);
+  await until(() => fake.runs().length === 1, 'the agent to start on A');
+  fake.relist([{ id: A }, { id: B, spawnable: false }, { id: X }]);
+  writeFileSync(gate, 'go');
+  const { result, state } = await finished(launched);
+  assert.match(result.value, new RegExp(`${B} cannot start \\(spawnable is false\\); a run on named accounts does not put another in its place`));
+  neutral(result.value);
+  assert.equal(state.agents[0].state, 'failed');
+  assert.deepEqual(fake.runs().map((r) => r.account), [A]);
 });
 
 // D119, second review: a refusal at the selector or the catalog makes agent() throw; a launcher refusal returns null.

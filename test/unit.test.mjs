@@ -1589,6 +1589,20 @@ test('pick on named accounts: a rejected login is refused, not passed over; the 
   assert.equal(await plain.pick('claude', 'm', new Set()), 'claude:b');
 });
 
+// D119 (swarm's lead, after round 2): the strict pick asks only the account it would start. B unable to start does not
+// stop an agent starting on A, as nothing is replaced; a move within the list that comes to B, at A's usage limit, is
+// refused with the reason.
+test('pick on named accounts: only the account it would start must be able to; a move to one that cannot is refused', async () => {
+  const accounts = [catalogAccount('claude:a'), catalogAccount('claude:b', { spawnable: false })];
+  const { pool } = poolOver(accounts, { claude: ['claude:a', 'claude:b'] }, 10, { strict: true });
+  assert.equal(await pool.pick('claude', 'm', new Set()), 'claude:a');
+  pool.exhaust('claude:a', Date.now() + 3600000);
+  await assert.rejects(pool.pick('claude', 'm', new Set()), (e) => e instanceof PlanError && /claude:b cannot start \(spawnable is false\); a run on named accounts does not put another in its place/.test(e.message));
+  // An account no longer listed, when it is the one it would start, is refused the same way.
+  const { pool: gone } = poolOver([catalogAccount('claude:b')], { claude: ['claude:a', 'claude:b'] }, 10, { strict: true });
+  await assert.rejects(gone.pick('claude', 'm', new Set()), /claude:a cannot start \(it is no longer listed\)/);
+});
+
 test('neutralText: the launcher\'s name and path become "the account launcher"', () => {
   assert.equal(neutralText('agent-accounts: account paused'), 'the account launcher: account paused');
   assert.equal(neutralText('/home/u/bin/agent-accounts list --json failed: x'), 'the account launcher list --json failed: x');
