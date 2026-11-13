@@ -118,11 +118,16 @@ test('the brief template keeps the rules and the row format, and every placehold
   // The contract the lookups depend on: every family by name, and how a number is replaced.
   for (const family of FAMILIES) assert.ok(template.includes(`- \`${family}\`: `), family);
   assert.ok(template.includes('`"replaces":"<earlier id>"`') && template.includes('`"family": null`') && template.includes('`"source":"vendors"`'));
-  for (const rule of ['**Never guess**', '**Flag, never drop.**', 'browser work runs at medium effort or lower', '**Read only** outside the work folder', '**Do not start other AI agents', '## The three scores', '`<source>.<yyyymmdd>-<n>`']) {
+  for (const rule of ['**Never guess**', '**Flag, never drop.**', 'browser work runs at medium effort or lower', '**Read only** outside the work folder', '**Do not start other AI agents', '## What swarm computes', '`<source>.<yyyymmdd>-<n>`']) {
     assert.ok(template.includes(rule), rule);
   }
   for (const kind of ['plan', 'implement', 'large-repo', 'review', 'verify', 'research', 'extract', 'judge', 'synthesize', 'browser', 'general']) assert.ok(template.includes(`\`${kind}\``), kind);
   assert.doesNotMatch(template, /\/home\//);
+  // Version 2's method (D111): raw values, each effort against medium, the board roles; and every effort recorded.
+  for (const words of ['**only they decide effort**', '`ladder`', '`spot`', '`near`', '`fallbackLadder`', '`step`', '`dominatedBy`', '**Start here**', '**Step up when a miss is costly**', '**Cheaper, for routine or bulk**', '**Does not pay**', '**record every effort a source publishes, not only its headline effort**']) {
+    assert.ok(template.includes(words), words);
+  }
+  assert.doesNotMatch(template, /three scores|Best quality|Economical|Fastest|Q7/);
   assert.throws(() => fillBrief('{{nope}}', { work: '/w', repo: '/r', date: '2026-01-01' }), /unknown placeholder \{\{nope\}\}/);
 });
 
@@ -171,7 +176,10 @@ const checked = { checked: 3, ok: 3, wrong: 0, unverifiable: 0, verdictsFile: 'v
 let importMore = {};
 let applyMore = {};
 let verifierAgrees = true;
-const MOVED = { superseded: ['superseded bm-1254: replaced by benchmarks.20261222-4'], scoresMoved: ['implement economical: m max on bughunt Q6 E7 S5, was Q7 E7 S5', 'ladder bughunt m: 5 5 6 6 6, was 6 6 7 7 7'], picksFailing: ['check 3: implement economical cell 0 (m max) is Q6, under Q7, with no despite'] };
+// The effort lines `node src/model-guide.mjs --check` prints, as the import, the reviewer and the cleanup report them.
+let efforts = {};
+const LINE = "The table's 46 picks by effort: low 3, medium 30, high 7, xhigh 2, max 4.";
+const MOVED = { superseded: ['superseded bm-1254: replaced by benchmarks.20261222-4'], scoresMoved: ['implement stepUp: m high on bughunt 38.0 · $4.10 · 30m, was 41.0 · $4.10 · 30m'], picksFailing: ['check 6: implement stepUp cell 0 (m high) gains -1.0 over m medium'] };
 const ANSWERS = [
   [/^(gather|browse|research2):(?!plan)/, gathered],
   [/^check2?:/, () => checked],
@@ -179,22 +187,23 @@ const ANSWERS = [
   [/^merge2?$/, () => ({ files: ['rows.jsonl'], rows: 9, summary: 'merged' })],
   [/^council1:/, () => ({ file: 'f', headline: 'h', requests: [{ what: 'w', why: 'y', where: 'x' }] })],
   [/^research2:plan$/, () => ({ tasks: [{ key: 'extra', task: 'get more', browser: true }], dropped: '' })],
-  [/^import$/, () => ({ commits: 'abc', rowsImported: 9, batches: ['benchmarks.20261222'], superseded: [], scoresMoved: [], picksFailing: [], tests: 'pass', notes: '', ...importMore })],
-  [/^propose$/, () => ({ changes: [{ id: 'c1', kind: 'review', column: 'quality', was: 'a', now: 'b', rows: ['bm-1'], why: 'better' }, { id: 'c2', kind: 'plan', column: 'economical', was: 'c', now: 'd', rows: ['bm-2'], why: 'cheaper' }], files: ['p'], summary: 's' })],
+  [/^import$/, () => ({ commits: 'abc', rowsImported: 9, batches: ['benchmarks.20261222'], superseded: [], scoresMoved: [], picksFailing: [], effortsBefore: efforts.before ?? LINE, tests: 'pass', notes: '', ...importMore })],
+  [/^propose$/, () => ({ changes: [{ id: 'c1', kind: 'review', column: 'stepUp', was: 'a', now: 'b', rows: ['bm-1'], why: 'better' }, { id: 'c2', kind: 'plan', column: 'cheaper', was: 'c', now: 'd', rows: ['bm-2'], why: 'cheaper' }], files: ['p'], summary: 's' })],
   [/^verify$/, () => ({ verdicts: [{ id: 'c1', agree: verifierAgrees, why: 'holds' }, { id: 'c2', agree: false, why: 'one source only' }], citations: { checked: 2, problems: [] }, summary: 's' })],
   [/^apply$/, () => ({ commits: 'def', applied: applyMore.applied ?? ['c1'], kept: applyMore.kept ?? [], tests: 'pass', notes: '' })],
   [/^blind$/, () => ({ moved: ['W', 'X', 'Y'], missing: ['Z'] })],
   [/^rank:/, () => ({ ranking: ['W', 'X', 'Y'], entries: [{ letter: 'W', best: 'b', flaws: 'f', citationsChecked: '3 ok' }] })],
   [/^decide$/, () => ({ basis: 'W', why: 'w', taken: [], items: [{ id: 'one', title: 'First', files: ['a'], brief: 'b' }, { id: 'two', title: 'Second', files: ['b'], brief: 'b' }], questions: ['Q1?'], notes: '' })],
   [/^build:/, () => ({ commits: 'x', tests: 'pass', notes: '' })],
-  [/^review$/, () => ({ tests: 'pass', findings: [{ severity: 'P2', where: 'a', problem: 'p', fix: 'f' }], summary: 's' })],
-  [/^cleanup$/, () => ({ outcomes: [{ finding: 'p', outcome: 'not fixed', why: 'disagree' }], tests: 'pass', commits: 'y' })],
+  [/^review$/, () => ({ tests: 'pass', efforts: efforts.review ?? LINE, findings: [{ severity: 'P2', where: 'a', problem: 'p', fix: 'f' }], summary: 's' })],
+  [/^cleanup$/, () => ({ outcomes: [{ finding: 'p', outcome: 'not fixed', why: 'disagree' }], tests: 'pass', commits: 'y', efforts: efforts.cleanup ?? LINE })],
 ];
 
 async function runScript(args, more = {}) {
   importMore = more.imported ?? {};
   applyMore = more.applied ?? {};
   verifierAgrees = more.verifierAgrees ?? true;
+  efforts = more.efforts ?? {};
   const calls = [];
   const logs = [];
   let reported = null;
@@ -276,7 +285,7 @@ test('the workflow at depth data: gathers, checks by another vendor, merges, imp
   assert.match(merge, /set "family": null, say why in note/);
   assert.match(merge, /Keep "replaces" on a row only when its check is ok and the checker found it the same measurement/);
   assert.deepEqual({ ...run.value, sources: undefined, imported: undefined, review: undefined, cleanup: undefined, merged: undefined, flagged: undefined },
-    { branch: 'swarm/import', worktree: '/repo/.herdr/worktrees/import', rowsAdded: 9, picksChanged: [], questions: ['review finding not fixed: p (disagree)'], council1: [], round2: null, built: null, sources: undefined, imported: undefined, review: undefined, cleanup: undefined, merged: undefined, flagged: undefined });
+    { branch: 'swarm/import', worktree: '/repo/.herdr/worktrees/import', rowsAdded: 9, picksChanged: [], questions: ['review finding not fixed: p (disagree)'], efforts: { before: LINE, after: LINE }, council1: [], round2: null, built: null, sources: undefined, imported: undefined, review: undefined, cleanup: undefined, merged: undefined, flagged: undefined });
   assert.match(run.reported, /9 rows imported on branch swarm\/import/);
   assert.match(run.reported, /Nothing is merged/);
   // The same args give the same prompts, so a resume hits the cache.
@@ -288,26 +297,26 @@ test('the workflow at depth data with rows that move the picks: nothing is appli
   const run = await runScript(args, { imported: MOVED });
   assert.ok(!run.labels.some((l) => ['propose', 'verify', 'apply'].includes(l)));
   assert.deepEqual(run.value.picksChanged, []);
-  assert.ok(run.value.flagged.some((line) => /^depth data applied no pick change: the new rows move 2 score\(s\) of the picks, and 1 guide check\(s\) would then fail \(check 3: implement economical/.test(line)));
-  assert.match(run.reported, /Scores the new rows would move \(not applied at depth data\): implement economical: m max on bughunt Q6/);
+  assert.ok(run.value.flagged.some((line) => /^depth data applied no pick change: the new rows move 1 score\(s\) of the picks, and 1 guide check\(s\) would then fail \(check 6: implement stepUp/.test(line)));
+  assert.match(run.reported, /Scores the new rows would move \(not applied at depth data\): implement stepUp: m high on bughunt 38\.0/);
   assert.match(run.reported, /Earlier rows replaced: superseded bm-1254: replaced by benchmarks\.20261222-4\./);
 });
 
 test('the workflow at depth update with a pick the new rows made fail: the scores and ladders are synced, the proposal must settle it, and the applier ends passing', async () => {
   // The verifier agrees with nothing, so the applier keeps the pick with a note and Fitz is asked.
-  const run = await runScript(scope(['--sources', 'vendors']), { imported: MOVED, verifierAgrees: false, applied: { applied: [], kept: ['implement economical: m max'] } });
+  const run = await runScript(scope(['--sources', 'vendors']), { imported: MOVED, verifierAgrees: false, applied: { applied: [], kept: ['implement stepUp: m high'] } });
   assert.deepEqual(run.labels, ['gather:vendors', 'check:vendors', 'merge', 'import', 'propose', 'verify', 'apply', 'review', 'cleanup']);
   const prompt = (label) => run.calls.find((c) => c.opts.label === label).prompt;
-  assert.match(prompt('import'), /3\. `node src\/model-guide\.mjs --sync`: it copies into models\/picks\.json every score, row and effort ladder/);
+  assert.match(prompt('import'), /3\. `node src\/model-guide\.mjs --sync`: it copies into models\/picks\.json every value, row and delta of a pick, the curve and the facts/);
   assert.match(prompt('import'), /this commit is the rows and the synced scores, not the finished change/);
   assert.doesNotMatch(prompt('import'), /--drift/);
-  assert.match(prompt('propose'), /these guide checks now fail:\n- check 3: implement economical cell 0 \(m max\) is Q6, under Q7, with no despite\nYour proposal must settle each of them/);
+  assert.match(prompt('propose'), /these guide checks now fail:\n- check 6: implement stepUp cell 0 \(m high\) gains -1\.0 over m medium\nYour proposal must settle each of them/);
   assert.match(prompt('apply'), /and only those:\n\[\]\n/);
   assert.match(prompt('apply'), /keep the pick as it is and give its cell a "despite"/);
   assert.match(prompt('apply'), /`npm test` must pass when you are done/);
   assert.deepEqual(run.value.picksChanged, []);
-  assert.ok(run.value.questions.includes('kept with a note, though the new rows made it fail a guide check: implement economical: m max'));
-  assert.match(run.reported, /Scores the new rows moved: implement economical/);
+  assert.ok(run.value.questions.includes('kept with a note, though the new rows made it fail a guide check: implement stepUp: m high'));
+  assert.match(run.reported, /Scores the new rows moved: implement stepUp/);
   // With no failing check and nothing agreed, there is nothing to apply.
   const quiet = await runScript(scope(['--sources', 'vendors']), { verifierAgrees: false });
   assert.ok(!quiet.labels.includes('apply'));
@@ -333,9 +342,9 @@ test('the workflow at depth update: only the changes the verifier agrees with ar
   // Proposer and verifier are of different vendors.
   const opts = Object.fromEntries(run.calls.map((c) => [c.opts.label, c.opts]));
   assert.notEqual(opts.propose.runner ?? 'claude', opts.verify.runner ?? 'claude');
-  assert.deepEqual(run.value.picksChanged, ['review quality: b']);
+  assert.deepEqual(run.value.picksChanged, ['review stepUp: b']);
   assert.equal(run.value.questions.length, 2);
-  assert.match(run.value.questions[0], /^plan economical: "c" -> "d" \(cheaper\); the verifier: one source only$/);
+  assert.match(run.value.questions[0], /^plan cheaper: "c" -> "d" \(cheaper\); the verifier: one source only$/);
 });
 
 test('the workflow at depth council: designs are moved under letters before ranking, and the decider sees no author', async () => {
@@ -358,6 +367,51 @@ test('the workflow at depth council: designs are moved under letters before rank
   assert.ok(run.logs.includes('council 2: 3 of 4 designs present'));
   assert.deepEqual(run.value.picksChanged, ['First', 'Second']);
   assert.deepEqual(run.value.questions, ['Q1?', 'review finding not fixed: p (disagree)']);
+});
+
+test('the workflow proposes, verifies and decides by version 2\'s method: effort only from ladder boards, medium first, xhigh and max with a reason (D111, D115)', async () => {
+  const run = await runScript(scope(['--sources', 'vendors']));
+  const call = (label) => run.calls.find((c) => c.opts.label === label);
+  const propose = call('propose').prompt;
+  assert.match(propose, /whether the start pick still holds \(the default model at medium unless the ladder board shows otherwise\), whether a step up now shows a gain over the cell it steps from, whether a cheaper cell exists, and what no longer pays/);
+  assert.match(propose, /Effort is decided only on a kind's ladder boards .*a board that ran top efforts only \(`spot`\) may change which model, never which effort/);
+  assert.match(propose, /A pick at xhigh or max needs `because` with its price\./);
+  assert.match(propose, /If the table asks for a measurement and the data now has it, drop the request and propose from the rows\./);
+  assert.match(call('verify').prompt, /Refuse a change that raises a pick's effort without a gain measured on a ladder board\./);
+  assert.deepEqual(call('propose').opts.schema.properties.changes.items.properties.column.enum, ['start', 'stepUp', 'cheaper', 'avoid', 'evidence', 'prose']);
+  // The picks per effort are taken before the import changes anything, and again by the reviewer and the cleanup.
+  assert.match(call('import').prompt, /1\. Before you change anything, `node src\/model-guide\.mjs --check`: put the line it ends with, the one that starts "The table's" and counts the picks per effort, in effortsBefore/);
+  for (const label of ['review', 'cleanup']) assert.match(call(label).prompt, /`node src\/model-guide\.mjs --check`.*put the line it ends with, the one that starts "The table's", in efforts/, label);
+  const council = await runScript(scope(['--depth', 'council', '--sources', 'vendors']));
+  for (const label of ['council1:astra', 'council2:astra', 'decide']) {
+    assert.match(council.calls.find((c) => c.opts.label === label).prompt, /effort only from boards that measured every effort|Effort is decided only on a kind's ladder boards/, label);
+  }
+  // Nothing a re-run reads still asks for version 1's columns or scores.
+  for (const c of [...run.calls, ...council.calls]) assert.doesNotMatch(c.prompt, /Best quality|Economical|Fastest|weak cell|\(Q, E, S\)|acceptable Q/, c.opts.label);
+});
+
+test('the run reports the picks per effort before and after, and flags a rise in xhigh or max without blocking anything', async () => {
+  const quiet = await runScript(scope(['--sources', 'vendors']));
+  assert.deepEqual(quiet.value.efforts, { before: LINE, after: LINE });
+  assert.ok(!quiet.value.flagged.some((line) => /picks rose/.test(line)));
+  assert.ok(quiet.reported.includes(`Picks by effort, before: ${LINE}; after: ${LINE}`));
+  // The cleanup's line is the branch as it ends; fewer top-effort picks are no flag.
+  const fewer = "The table's 45 picks by effort: low 3, medium 31, high 7, xhigh 1, max 3.";
+  assert.deepEqual((await runScript(scope(['--sources', 'vendors']), { efforts: { cleanup: fewer } })).value.efforts, { before: LINE, after: fewer });
+  assert.ok(!(await runScript(scope(['--sources', 'vendors']), { efforts: { cleanup: fewer } })).value.flagged.some((line) => /picks rose/.test(line)));
+  const more = "The table's 48 picks by effort: low 3, medium 29, high 7, xhigh 3, max 6.";
+  const run = await runScript(scope(['--sources', 'vendors']), { efforts: { cleanup: more } });
+  assert.deepEqual(run.labels, ['gather:vendors', 'check:vendors', 'merge', 'import', 'propose', 'verify', 'apply', 'review', 'cleanup']);
+  assert.ok(run.value.flagged.includes('picks rose at xhigh from 2 to 3 and at max from 4 to 6; each needs its "because" (swarm models --kind <kind> prints it)'));
+  assert.ok(run.reported.includes(`after: ${more}`));
+  assert.deepEqual(run.value.picksChanged, ['review stepUp: b']);
+  // With no cleanup line the reviewer's is the after; with neither, it is not reported and nothing is flagged.
+  const noCleanup = await runScript(scope(['--sources', 'vendors']), { efforts: { review: more, cleanup: '' } });
+  assert.equal(noCleanup.value.efforts.after, more);
+  const none = await runScript(scope(['--sources', 'vendors']), { efforts: { review: '', cleanup: '' } });
+  assert.equal(none.value.efforts.after, null);
+  assert.match(none.reported, /after: not reported/);
+  assert.ok(!none.value.flagged.some((line) => /picks rose/.test(line)));
 });
 
 test('the workflow starts no agent without the preparer\'s args', async () => {
