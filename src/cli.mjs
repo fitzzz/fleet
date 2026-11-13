@@ -44,7 +44,8 @@ const SPECS = {
       cwd: { type: 'string', value: 'D', about: 'the folder the run works in (default: this one)' },
       concurrency: { type: 'string', value: 'N', about: 'agents at once, 1 to 256 (default: the config, else min(16, max(2, cpus-2)))' },
       'keep-agents': { type: 'boolean', about: "leave each agent's terminal open after it returns" },
-      accounts: { type: 'string', multiple: true, value: 'P=ID,ID', about: 'with "accounts": "pool" in config.json, as this deployment sets (not the built-in default), ignored with a flagged line: the proxy\'s pool picks the account for each request' },
+      accounts: { type: 'string', multiple: true, value: 'P=ID,ID', about: 'with "accounts": "pool" in config.json, as this deployment sets (not the built-in default), ignored with a flagged line: the proxy\'s pool picks the account for each request; with --named-accounts, the accounts this run uses' },
+      'named-accounts': { type: 'boolean', about: 'this run uses the accounts named with --accounts instead of the proxy\'s pool, whatever config.json says, and a resume keeps them. Each must be able to start now or the run is refused; an agent never moves to an account outside its list and waits for its reset at a usage limit (D119)' },
       wait: { type: 'boolean', about: 'block until the run ends and print its result' },
       json: { type: 'boolean', about: 'with --wait, print result.json (without --wait the output is JSON anyway)' },
     },
@@ -177,7 +178,9 @@ const toolStallOption = () => windowOption('SWARM_TOOL_STALL_MS', 'tool timer');
 // after this one costs nothing. With "accounts": "pool" in config.json, agent-accounts is not called at all: every
 // agent runs as the vendor's program run bare, which the proxy's pool serves, and accounts named for the run are
 // kept in run.json for a later launch on agent-accounts but flagged and ignored here (D66).
-async function checkedAccounts(given, known, config) {
+// A run on named accounts (D119, --named-accounts) is the agent-accounts route with strict set: every account named must be
+// able to start now, or the run is refused rather than started on another.
+async function checkedAccounts(given, known, config, { strict = false } = {}) {
   const named = qualifyPlan(given);
   if (config.accounts === 'pool') {
     const ids = Object.entries(named).map(([provider, list]) => `${provider}=${[list].flat().join(',')}`).join(' ');
@@ -196,7 +199,7 @@ async function checkedAccounts(given, known, config) {
     if (Object.keys(named).length || !(e instanceof PlanError || e instanceof UsageError)) throw e;
     why = e.message;
   }
-  if (list) checkPlan(named, list.accounts);
+  if (list) checkPlan(named, list.accounts, { startable: strict });
   const accounts = { ...named };
   const native = [];
   for (const provider of PROVIDERS.filter((p) => !named[p])) {
@@ -237,7 +240,7 @@ function refuseIfDisabled() {
 function launchNotice(run, verb = 'started') {
   const named = run.namedAccounts ?? run.accounts ?? {};
   const pooled = Object.keys(named).length ? 'on the pool, which picks the account for each request; the accounts named are ignored' : 'on the pool, which picks the account for each request';
-  const accounts = run.accountSource === 'pool' ? `claude and codex ${pooled}` : PROVIDERS.map((p) => {
+  const accounts = run.accountSource === 'pool' ? `claude and codex ${pooled}` : (run.accountSource === 'named' ? 'named, not the pool: ' : '') + PROVIDERS.map((p) => {
     const ids = run.accounts?.[p] ?? [];
     if (!ids.length) return `${p} native login`;
     if (named[p]) return `${p}=${ids.join(',')}`;
@@ -427,9 +430,14 @@ async function cmdRun(argv) {
   const meta = checkScript(source);
   // Flagged, never refused (D89): the model may be one the catalog has not caught up with.
   for (const line of unknownModels(source)) process.stderr.write(`${line}\n`);
-  // config.accounts is a plan, or the name of where accounts come from (D66).
+  // config.accounts is a plan, or the name of where accounts come from (D66). --named-accounts routes this run by the
+  // accounts it names, never the pool, and records that in run.json, where a resume reads it (D119).
   const configPlan = typeof config.accounts === 'string' ? {} : config.accounts;
-  const checked = await checkedAccounts({ ...configPlan, ...parsePlanFlags(o.accounts) }, undefined, config);
+  const plan = { ...configPlan, ...parsePlanFlags(o.accounts) };
+  const namedRun = Boolean(o['named-accounts']);
+  if (namedRun && !Object.keys(plan).length) fail('--named-accounts needs the accounts to run on: --accounts claude=<id> and/or --accounts codex=<id>');
+  const checked = await checkedAccounts(plan, undefined, namedRun ? { ...config, accounts: 'named' } : config, { strict: namedRun });
+  if (namedRun) checked.accountSource = 'named';
   const stallMs = stallOption();
   const toolStallMs = toolStallOption();
   let scriptArgs = null;
@@ -598,8 +606,9 @@ async function relaunch(runDir, o) {
   }
   const config = loadConfig(run.configPath);
   // A resume keeps the route its run began on, whatever the config says now: runs begun on agent-accounts stay on
-  // it and only new runs take the pool (Fitz, 2026-11-10, D66). A run.json from before the pool has no source.
-  Object.assign(run, await checkedAccounts(run.namedAccounts ?? run.accounts ?? {}, run.agentAccountsPath, { ...config, accounts: run.accountSource ?? 'agent-accounts' }));
+  // it and only new runs take the pool (Fitz, 2026-11-10, D66). A run.json from before the pool has no source. A run on
+  // named accounts stays on them, each still one that can start (D119).
+  Object.assign(run, await checkedAccounts(run.namedAccounts ?? run.accounts ?? {}, run.agentAccountsPath, { ...config, accounts: run.accountSource ?? 'agent-accounts' }, { strict: run.accountSource === 'named' }));
   run.stallMs = stallOption() ?? run.stallMs;
   run.toolStallMs = toolStallOption() ?? run.toolStallMs;
   run.lead = process.env.HC_TERMINAL_ID ?? run.lead;

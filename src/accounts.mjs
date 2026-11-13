@@ -66,8 +66,9 @@ export function defaultPlan(provider, { accounts, defaults }) {
 export const qualify = (provider, id) => (typeof id === 'string' && id && !id.includes(':') ? `${provider}:${id}` : id);
 export const qualifyPlan = (plan) => Object.fromEntries(Object.entries(plan).map(([provider, ids]) => [provider, Array.isArray(ids) ? ids.map((id) => qualify(provider, id)) : ids]));
 
-// Throws on what can never work. An account that cannot start today is left to pick(), which skips it.
-export function checkPlan(plan, accounts) {
+// Throws on what can never work. An account that cannot start today is left to pick(), which skips it; with startable,
+// as in a run on named accounts (D119), it is refused here, so no other account ever takes its place.
+export function checkPlan(plan, accounts, { startable = false } = {}) {
   const byId = new Map(accounts.map((a) => [a.id, a]));
   for (const [provider, ids] of Object.entries(plan)) {
     if (!PROVIDERS.includes(provider)) throw new PlanError(`accounts: unknown provider "${provider}"; use ${PROVIDERS.join(' or ')}`);
@@ -77,6 +78,8 @@ export function checkPlan(plan, accounts) {
       const known = byId.get(id);
       if (!known) throw new PlanError(`accounts: unknown account ${id}. See: agent-accounts list`);
       if (known.provider !== provider) throw new PlanError(`accounts: ${id} is a ${known.provider} account, not ${provider}`);
+      const why = startable ? whyNotStartable(known) : null;
+      if (why) throw new PlanError(`accounts: ${id} cannot start (${why}); a run on named accounts does not put another in its place`);
     }
   }
 }

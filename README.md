@@ -144,7 +144,12 @@ tool in flight is restarted, and so is one whose tool has done nothing for `tool
 `SWARM_TOOL_STALL_MS`, 0 for off; a tool that prints or computes keeps it open). One whose terminal ends is resumed. All of it
 up to 6 attempts. Claude and Codex agents run on a local proxy's pool of accounts (CLIProxyAPI,
 `{"accounts": "pool"}` in `config.json`), which picks the account for each request, and one at a usage limit waits
-for the pool's reset (D66).
+for the pool's reset (D66). For a run that must be held to accounts you name, such as a model eval, start it with
+`swarm run --named-accounts`, naming each account with `--accounts` (`swarm help run`): whatever `config.json` says,
+its agents start on those accounts, not the pool, `run.json` records `"accountSource": "named"`, and a resume keeps it. Each account
+named must be able to start when the run begins or resumes, or swarm refuses rather than use another; an agent whose
+list is one account waits for that account's reset at a usage limit, and `agent(prompt, { accounts })` is honoured.
+A provider not named runs on the account launcher's own choice (D119).
 [docs/RECOVERY.md](docs/RECOVERY.md) has the rules.
 
 Run `swarm --help` for every command, `swarm <command> --help` for one command's options, and [docs/AUTHORING.md](docs/AUTHORING.md) for the script API,

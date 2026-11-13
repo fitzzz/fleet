@@ -956,7 +956,7 @@ export class Fleet {
       if (!provider || accountKey !== provider) throw new TypeError(`agent(): accounts needs a claude or codex runner; ${resolved.runner} runs on its own login`);
       if (!this.run.accountList) throw new TypeError(`agent(): accounts needs agent-accounts, and this run could not read it${this.run.accountsNote ? ` (${this.run.accountsNote})` : ''}`);
       ownAccounts = rawOpts.accounts.map((id) => qualify(provider, id));
-      checkPlan({ [provider]: ownAccounts }, this.run.accountList.accounts);
+      checkPlan({ [provider]: ownAccounts }, this.run.accountList.accounts, { startable: this.run.accountSource === 'named' });
       accountKey = `${provider} (${ownAccounts.join(', ')})`;
     }
     const validate = rawOpts.schema ? compileSchema(rawOpts.schema) : null;
