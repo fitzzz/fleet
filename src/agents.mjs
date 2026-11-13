@@ -14,7 +14,7 @@ import { TranscriptWatch, agyHome, agyTranscript, findMuseSession, museHome, rea
 import { DEFAULT_EFFORT, FALLBACK_MODELS } from './lead.mjs';
 import { modelFlag, readCatalog as readModelCatalog } from './models.mjs';
 import { KINDS, kindFlag, readPicks } from './kinds.mjs';
-import { approveKeys, claudeAmending, claudeDenyMoves, claudeOnNo, codexDenyKeys, readPermissionPrompt, samePrompt } from './permissions.mjs';
+import { approveKeys, claudeAmending, claudeDenyMoves, claudeExternalImports, claudeOnNo, codexDenyKeys, readPermissionPrompt, samePrompt, screenPrompt } from './permissions.mjs';
 import { configHome, readJson, writeJsonAtomic } from './state.mjs';
 
 export const PKG_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -270,11 +270,12 @@ const BUILTIN_CONFIG = {
   // How long the recovery paths sit still. Tests shrink these; nothing else should need to.
   // helperStartMs: an agent's own helpers have started by this long after its first transcript row, and its first
   // command has not. Measured: helpers up to 0.04 s after it, the first command from about 1 s (a row at 1.4 s, less the 0.4 s it can trail).
+  // promptLookMs: how often the screen of an agent that has not yet said it is working is looked at for a prompt (D95).
   // permissionWaitMs: how long a permission prompt waits for the lead's swarm approve or deny before swarm refuses it (D56).
   // backgroundGraceMs: once the background commands an idle agent waits on have all ended, how long Claude Code has to
   // start its own new turn before swarm takes the turn end as one without a return (D59).
   // limitNoticeMs: how long a provider's usage-limit wait must be, in all, before the lead is told of it (D87).
-  recovery: { throttleSleepMs: 45000, busyWaitMs: 60000, errorWaitMs: 30000, authSettleMs: 5000, errorGraceMs: 30000, limitMarginMs: 30000, listLimitMs: CONTROL_LIMIT_MS, listMemoMs: 30000, helperStartMs: 500, helperWaitMs: 30000, rolloutFlagMs: 120000, permissionWaitMs: 300000, backgroundGraceMs: 10000, limitNoticeMs: 1800000 },
+  recovery: { throttleSleepMs: 45000, busyWaitMs: 60000, errorWaitMs: 30000, authSettleMs: 5000, errorGraceMs: 30000, limitMarginMs: 30000, listLimitMs: CONTROL_LIMIT_MS, listMemoMs: 30000, helperStartMs: 500, helperWaitMs: 30000, rolloutFlagMs: 120000, promptLookMs: 15000, permissionWaitMs: 300000, backgroundGraceMs: 10000, limitNoticeMs: 1800000 },
   // How many agent() calls, and how many helpers, one run may start. Tests shrink these; nothing else should need to.
   limits: { calls: MAX_CALLS, helpers: MAX_HELPERS },
   transcripts: {},
@@ -423,7 +424,24 @@ export function resolveProfile(opts, config) {
 // sessionId names a new Claude conversation. resumeId is the conversation to carry on with; every
 // other flag stays as it was. gitGrant: a Codex agent's linked worktree metadata it may write (D66).
 // logFile: where an agy agent's log goes, which names its conversation (D70).
-export function buildRunnerArgv(resolved, opts, config, { swarm = SWARM_BIN, runDir, agentDir = runDir, cwd = null, mcpServers = [], prompt, sessionId = null, resumeId = null, helpers = false, gitGrant = null, logFile = null }) {
+// A worktree agent's folder sits inside the folder it was made from (<top>/.herdr/worktrees/<name>), and Claude Code loads
+// the CLAUDE.md of every folder above its own. Those outer files are the same repository's, at whatever the outer folder has,
+// and one that imports a file from its own folder (`@AGENTS.md`) makes Claude Code ask "Allow external CLAUDE.md file
+// imports?" whenever that folder is not the repository's main checkout (D95, measured with Claude Code 2.1.322: a worktree
+// nested in a linked worktree asks, one nested in the main checkout does not). The agent's worktree has its own copy, so
+// Claude Code is told not to load the outer ones: the folders from the worktree's parent up to <top>, as claudeMdExcludes,
+// whose entries are picomatch patterns (measured: no dialog then).
+const globLiteral = (path) => path.replace(/[\\*?[\]{}()!+@]/g, '\\$&');
+export function outerClaudeMd(worktree, top) {
+  const dirs = [];
+  for (let dir = dirname(worktree); ; dir = dirname(dir)) {
+    dirs.push(dir);
+    if (dir === top || dir === dirname(dir)) break;
+  }
+  return dirs.flatMap((dir) => ['CLAUDE.md', 'CLAUDE.local.md', join('.claude', 'CLAUDE.md')].map((file) => globLiteral(join(dir, file))).concat(`${globLiteral(join(dir, '.claude', 'rules'))}/**`));
+}
+
+export function buildRunnerArgv(resolved, opts, config, { swarm = SWARM_BIN, runDir, agentDir = runDir, cwd = null, mcpServers = [], claudeMdExcludes = [], prompt, sessionId = null, resumeId = null, helpers = false, gitGrant = null, logFile = null }) {
   const def = config.runners[resolved.runner];
   const start = [...def.command, ...(def.args ?? [])];
   const kind = runnerKind(resolved.runner, def);
@@ -441,8 +459,12 @@ export function buildRunnerArgv(resolved, opts, config, { swarm = SWARM_BIN, run
       // The folder's own .claude settings could add hooks, which run outside the sandbox: user settings only.
       ...(opts.readOnly ? ['--settings', claudeReadOnlySettings(cwd, agentDir), '--setting-sources', 'user', '--strict-mcp-config', '--tools', CLAUDE_READ_ONLY_TOOLS] : []),
       // The folder's own MCP servers (see claudeFolderServers): listed here, they neither ask nor start,
-      // whatever the folder's settings say, and the person's own servers and plugins stay on (measured).
-      ...(mcpServers.length && !opts.readOnly ? ['--settings', JSON.stringify({ disabledMcpjsonServers: mcpServers.map((server) => server.name) })] : []),
+      // whatever the folder's settings say, and the person's own servers and plugins stay on (measured). And a worktree
+      // agent's outer CLAUDE.md files (see outerClaudeMd), which would otherwise ask about their imports (D95).
+      ...(!opts.readOnly && (mcpServers.length || claudeMdExcludes.length) ? ['--settings', JSON.stringify({
+        ...(mcpServers.length ? { disabledMcpjsonServers: mcpServers.map((server) => server.name) } : {}),
+        ...(claudeMdExcludes.length ? { claudeMdExcludes } : {}),
+      })] : []),
       // The command as the prompt spells it, and the path as it is, should Claude match the words.
       '--allowedTools', ...new Set((helpers ? ['return', 'helper'] : ['return']).flatMap((command) => [`Bash(${shellWord(swarm)} ${command}:*)`, `Bash(${swarm} ${command}:*)`])),
       // AskUserQuestion: nobody is watching this agent. Claude Code denies it to its subagents too.
@@ -1610,7 +1632,7 @@ export class Fleet {
   #startPolling(rec) {
     clearInterval(rec.pollTimer);
     const now = performance.now();
-    Object.assign(rec, { lastProgress: now, lastGrowth: now, lastPoll: now, screenHash: null, screenAt: now, agentPids: null, toolWork: 0 });
+    Object.assign(rec, { lastProgress: now, lastGrowth: now, lastPoll: now, screenHash: null, screenAt: now, screenPrompt: null, agentPids: null, toolWork: 0 });
     this.#toolEnded(rec, now);
     if (!rec.provider) {
       this.#logOnce(`runner ${rec.resolved.runner} declares no transcript, so it has no progress signal and its agents have no stall timer`);
@@ -1666,9 +1688,11 @@ export class Fleet {
     // Off while a tool runs or the agent waits on someone, and it starts afresh when that ends.
     // Waiting on its own helpers is not a stall: its command sits idle until one answers (D51).
     const paused = frozen || rec.row.state === 'blocked' || rec.row.state === 'error' || this.#helping(rec);
+    // A prompt on its screen that swarm told the lead of (D95): looked at again until it moves.
+    if (rec.screenPrompt) this.#sampleScreen(rec, now);
     if (paused || inTool) rec.lastProgress = now;
     else if (rec.stallMs > 0 && now - rec.lastProgress >= rec.stallMs) this.#stalled(rec);
-    else if (rec.stallMs > 0 && now - rec.lastProgress >= rec.stallMs / 4) this.#sampleScreen(rec, now);
+    else if (rec.stallMs > 0 && now - rec.lastProgress >= this.#lookEvery(rec)) this.#sampleScreen(rec, now);
     if (!inTool && !rec.watch.polling) return this.#toolEnded(rec, now);
     if (paused) Object.assign(rec, { toolProgress: now, toolSample: null });
     else if (rec.toolStallMs > 0) this.#watchTool(rec, now);
@@ -1725,20 +1749,63 @@ export class Fleet {
   // window to write (seen: Claude essays restarted after 10 minutes). Claude Code counts each streamed
   // event, so a quiet transcript is checked against the screen, which changes while a reply is written
   // and not in a frozen process. A request that hangs is left to the vendor's own timeouts.
+  //
+  // A screen that sits on a prompt the vendor reports no status for is looked at too (D95): run wf_39b22f7c2699's five
+  // builders sat at Claude Code's "Allow external CLAUDE.md file imports?" with no status, and each was restarted six
+  // times over an hour with nothing told. Claude Code's external-imports dialog is answered No at first sight; any other
+  // prompt still on an unchanged screen at the next look makes the agent blocked, told to the lead, and not restarted,
+  // until its screen or its status moves. An agent whose terminal has not yet said it is working is looked at every
+  // promptLookMs, as such dialogs come before that (Claude Code sets no status at this one, measured; whether it has
+  // written transcript rows by then does not matter); one that has, every quarter window as before.
+  #lookEvery(rec) {
+    return rec.seenWorking ? rec.stallMs / 4 : Math.min(rec.stallMs / 4, this.config.recovery.promptLookMs);
+  }
+
   async #sampleScreen(rec, now) {
-    if (rec.sampling || now - rec.screenAt < rec.stallMs / 4) return;
+    if (rec.sampling || now - rec.screenAt < (rec.screenPrompt ? this.config.recovery.promptLookMs : this.#lookEvery(rec))) return;
     rec.sampling = true;
     const { terminal } = rec;
     try {
       const screen = await hc(['read', terminal], { limitMs: CONTROL_LIMIT_MS }).catch(() => null);
-      if (screen === null || rec.terminal !== terminal) return;
+      if (screen === null || rec.terminal !== terminal || rec.closing) return;
       const hash = createHash('sha256').update(screen).digest('hex');
-      if (rec.screenHash !== null && hash !== rec.screenHash) rec.lastProgress = performance.now();
+      const before = rec.screenHash;
+      if (before !== null && hash !== before) rec.lastProgress = performance.now();
       rec.screenHash = hash;
       rec.screenAt = performance.now();
+      if (rec.screenPrompt) {
+        if (hash !== rec.screenPrompt) this.#promptGone(rec);
+        return;
+      }
+      if (rec.row.state === 'blocked' || rec.answering) return;
+      if (rec.provider === 'claude' && claudeExternalImports(screen)) {
+        await hc(['keys', terminal, 'enter'], { limitMs: CONTROL_LIMIT_MS }).catch(() => {});
+        rec.lastProgress = performance.now();
+        this.hooks.log(`${rec.row.label}: flagged: Claude Code asked "Allow external CLAUDE.md file imports?" for a CLAUDE.md outside its folder; answered No, so it runs without that file`);
+        return;
+      }
+      const prompt = hash === before ? screenPrompt(screen) : null;
+      if (prompt) this.#promptSeen(rec, prompt, hash);
     } finally {
       rec.sampling = false;
     }
+  }
+
+  #promptSeen(rec, prompt, hash) {
+    rec.screenPrompt = hash;
+    rec.blockedTold = true;
+    const what = prompt.question || prompt.options[0];
+    this.#update(rec, { state: 'blocked', blockedKind: 'prompt', statusMsg: what });
+    this.hooks.log(`${rec.row.label}: flagged: its screen sits on a prompt swarm does not know ("${what}": ${prompt.options.join(' / ')}); told the lead, not restarted`);
+    this.#tellBlocked(rec);
+  }
+
+  // Its screen or status moved off the prompt: as it was, and its stall timer starts afresh.
+  #promptGone(rec) {
+    rec.screenPrompt = null;
+    rec.blockedTold = false;
+    rec.lastProgress = performance.now();
+    if (rec.row.state === 'blocked' && rec.row.blockedKind === 'prompt') this.#update(rec, { state: rec.seenWorking ? 'working' : 'starting', blockedKind: null, statusMsg: '' });
   }
 
   #readTranscript(rec) {
@@ -1753,6 +1820,7 @@ export class Fleet {
       }
     }
     if (rec.watch.read()) {
+      if (rec.screenPrompt) this.#promptGone(rec);
       rec.grew = true;
       rec.lastProgress = performance.now();
       rec.lastGrowth = rec.lastProgress;
@@ -2113,8 +2181,9 @@ export class Fleet {
     // agy: a log of its own for each start, which names its conversation (see #locate), and the agent it runs as.
     rec.agyLog = kind === 'agy' ? join(dir, `agy-${rec.attempt}-${Date.now()}.log`) : null;
     if (kind === 'agy') writeOwn(ownDir(join(ownDir(join(dir, '.agents')), 'agents')), `${AGY_AGENT}.md`, AGY_AGENT_DEFINITION);
+    const claudeMdExcludes = kind === 'claude' && rec.row.worktree && rec.top ? outerClaudeMd(rec.row.worktree, rec.top) : [];
     const native = buildRunnerArgv(rec.resolved, rec.opts, this.config, {
-      runDir: this.runDir, agentDir: dir, cwd, mcpServers, prompt, sessionId: known ? null : rec.sessionId, resumeId: known?.id ?? null, helpers: Boolean(canHelp(rec)), gitGrant, logFile: rec.agyLog,
+      runDir: this.runDir, agentDir: dir, cwd, mcpServers, claudeMdExcludes, prompt, sessionId: known ? null : rec.sessionId, resumeId: known?.id ?? null, helpers: Boolean(canHelp(rec)), gitGrant, logFile: rec.agyLog,
     });
     // Which Codex rollout is this start's own: the thread it resumes, or one begun from now on (see #locate).
     rec.spawnThread = known?.id ?? null;
@@ -2625,6 +2694,8 @@ A resume does not reset the count: it runs the script from the start, and every 
   #onStatus(rec, status) {
     const word = status?.state;
     if (!word || rec.closing) return;
+    // A status from the vendor says more than a prompt read off its screen (D95).
+    if (rec.screenPrompt) this.#promptGone(rec);
     const msg = status.msg ?? '';
     if (word !== 'blocked') {
       rec.blockedTold = false;

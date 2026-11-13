@@ -247,3 +247,47 @@ export function codexDenyKeys(prompt) {
   if (prompt.vendor === 'agy') return [String(prompt.options.find((o) => /^No, (cancel|deny access)$/.test(o.label)).n)];
   return [String(prompt.options.find((o) => /^No, and tell Codex/.test(o.label)).n)];
 }
+
+// Claude Code's dialog about CLAUDE.md imports from outside its folder (2.1.322, measured, D95). An ancestor folder's CLAUDE.md
+// is loaded too, and one that imports a file outside the agent's folder and outside the repository's main checkout asks:
+//   Allow external CLAUDE.md file imports?
+//   ...
+//   ❯ No, disable external imports
+//     Yes, allow external imports
+//   Enter to confirm · Esc to cancel
+// Enter on No answers it, and Claude Code carries on without the outer file. Yes is never pressed.
+export const claudeExternalImports = (screen) => {
+  const text = String(screen ?? '');
+  return /^\s*Allow external CLAUDE\.md file imports\?\s*$/m.test(text) && /^\s*❯\s*No, disable external imports\s*$/m.test(text);
+};
+
+// A screen that sits on a choice nobody told swarm about (D95): two or more option lines next to each other near the end of
+// the screen, one of them marked as selected (❯ › ⟩ >), the others starting where its text does, and either numbered or
+// followed by a hint to confirm or cancel. An input box is neither: Codex's `› Ask Codex to do anything` has its status
+// lines right under it, starting where its text does (seen in real screens). Its question is the nearest line above the
+// options that ends in "?", else the nearest line of text.
+const RULE_LINE = /^[\s─━═╌┄-]*$/;
+const MARKED = /^(\s*)[❯›⟩>]\s+(\S.*)$/;
+const CHOICE_HINT = /enter to (confirm|select|continue)|esc to (cancel|go back|exit)|press enter|↑\/↓|\(y\/n\)|\[y\/n\]/i;
+export function screenPrompt(screen) {
+  const lines = String(screen ?? '').split('\n').filter((l) => !/^\[hc\] /.test(l)).map((l) => l.replace(/\s+$/, ''));
+  while (lines.length && !lines.at(-1).trim()) lines.pop();
+  const from = Math.max(0, lines.length - 30);
+  for (let i = lines.length - 1; i >= from; i--) {
+    const m = MARKED.exec(lines[i]);
+    if (!m) continue;
+    const at = lines[i].length - m[2].length;
+    const option = (l) => l !== undefined && !RULE_LINE.test(l) && !MARKED.test(l) && l.length > at && /^\s*$/.test(l.slice(0, at)) && /\S/.test(l[at]);
+    let top = i;
+    let end = i;
+    while (option(lines[top - 1])) top--;
+    while (option(lines[end + 1])) end++;
+    if (end === top) continue;
+    const options = lines.slice(top, end + 1).map((l) => l.replace(MARKED, '$2').trim());
+    const numbered = options.every((o) => /^\d+\.\s/.test(o));
+    if (!numbered && !lines.slice(end + 1, end + 4).some((l) => CHOICE_HINT.test(l))) continue;
+    const above = lines.slice(Math.max(0, top - 15), top).map((l) => l.trim()).filter((l) => l && !RULE_LINE.test(l));
+    return { question: above.findLast((l) => l.endsWith('?')) ?? above.at(-1) ?? '', options };
+  }
+  return null;
+}
