@@ -89,7 +89,9 @@ test('models/picks.json and models/guide.md are the version 2 seed with the D98 
     return;
   }
   const seed = picks();
-  const others = (x) => ({ ...x, kinds: x.kinds.filter((k) => !D98_KINDS.includes(k.kind)) });
+  // Merge 5 of D118 took "(above)" out of the browser row's label: the browser rule is not above it on every page now.
+  const merge5 = (k) => (k.kind === 'browser' ? { ...k, label: k.label.replace('medium or lower (above).', 'medium or lower.') } : k);
+  const others = (x) => ({ ...x, kinds: x.kinds.filter((k) => !D98_KINDS.includes(k.kind)).map(merge5) });
   assert.deepEqual(others(p), others(seed));
   assert.deepEqual(p.kinds.map((k) => k.kind), seed.kinds.map((k) => k.kind));
   const named = (k, col) => picksOf(p).filter((x) => x.kind === k && x.column === col).map(({ cell: c }) => `${c.model} ${c.effort}${c.board ? ` ${c.board}` : ''}`);
@@ -102,8 +104,8 @@ test('models/picks.json and models/guide.md are the version 2 seed with the D98 
   assert.deepEqual(prose.map((line) => D98_PROSE.find((head) => line.startsWith(head))), D98_PROSE);
   assert.ok(live.guideMd.includes('4. **xhigh and max are never a default, except a start the table names.**'));
   const rendered = changedLines(renderGuide(live.guideMd, live.picks()), expected);
-  assert.deepEqual(rendered.filter((line) => line.startsWith('| `')).map((line) => line.split(':')[0]), ['| `review`', '| `large-repo`']);
-  assert.equal(rendered.length, D98_PROSE.length + D98_KINDS.length + 1);
+  assert.deepEqual(rendered.filter((line) => line.startsWith('| `')).map((line) => line.split(':')[0]), ['| `review`', '| `large-repo`', '| `browser`']);
+  assert.equal(rendered.length, D98_PROSE.length + D98_KINDS.length + 2);
   assert.ok(rendered.some((line) => line.startsWith(`${D98_LINE} `)), rendered.join('\n'));
 });
 
@@ -383,13 +385,20 @@ test('the implement-and-review example reviews at the guide\'s review start and 
   assert.doesNotMatch(example, /sonnet|profile: 'sol'/);
 });
 
-test('the advice above the guide sends a lead to the default first', () => {
-  assert.match(live.authoring, /The default above suits most steps: it is the first pick of nearly every kind in the table below\. Leave it only as that table says, one level at a time, and for a reason\./);
+// Since merge 5 of D118 the core (bare swarm --skill) holds this advice, and the guide's (above) is a route.
+test('the core sends a lead to the default first, and the guide says where the default is', () => {
+  const core = readSegments(ROOT).core;
+  assert.match(core, /- Start at medium on the default model: leave `model`, `effort` and `profile` out\./);
+  assert.match(core, /- Leave the default only for a measured reason\./);
   assert.doesNotMatch(live.authoring, /take the model and effort from that table/);
+  assert.match(live.guideMd, /Leave `model`, `effort` and `profile` out \(`swarm --skill profiles`\)/);
+  assert.doesNotMatch(live.authoring, /\(above\)/);
 });
 
-test('the skill points at the guide', () => {
-  assert.match(read(ROOT, 'skill', 'SKILL.md'), /read "Choosing the model and effort for each step" in `swarm --skill`\./);
+// NOTES item 2 of merge 5: SKILL.md sends a lead to bare swarm --skill, and the core names each kind's page.
+test('the skill points at the guide: the core names swarm --skill models <kind> for each kind it uses', () => {
+  assert.match(readSegments(ROOT).core, /read `swarm --skill models <kind>` once for each kind you will use/);
+  assert.match(read(ROOT, 'skill', 'SKILL.md'), /Run `swarm --skill` and follow what it prints before you write a script\./);
 });
 
 test('--check passes on the repository and ends with the effort line; it fails with the problem on a doctored picks file', () => {

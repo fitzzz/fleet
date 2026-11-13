@@ -83,16 +83,21 @@ shows it. To run it now: `systemctl --user start swarm-models-refresh.service`. 
 
 ## Model research
 
-Which model and effort to give each step comes from measured data, not from the model's name. `swarm --skill` prints
-a generated guide, "Choosing the model and effort for each step": a table of what each effort buys on general work,
+Which model and effort to give each step comes from measured data, not from the model's name. `swarm --skill models`
+prints a generated guide, "Choosing the model and effort for each step": a table of what each effort buys on general work,
 and per kind of work (`implement`, `review`, `research` and eight more) where to start (the default model at medium),
 a step up when a miss is costly (one level, with what it gains and what it multiplies the dollars and minutes by), a
 cheaper cell for routine or bulk steps, and what does not pay. Effort is decided only on boards that measured every
 effort; xhigh and max carry a written reason, and the guide counts its picks per effort (D100, D111, D112). A script
 names the step's kind with `agent(prompt, { kind: 'review', ... })`, and the run log flags a step at xhigh or max
-that no pick names, or one the table says does not pay (D105, D114). `swarm --skill models` prints that guide alone, and
-`swarm --skill models <kind>` one kind's row as a short page; `swarm --skill <topic>` prints one page of the handbook
-and `swarm --skill all` every page (D118).
+that no pick names, or one the table says does not pay (D105, D114). `swarm --skill models <kind>` prints one kind's
+row as a short page.
+
+What a lead reads before it writes a workflow is short (D118): the skill (`skill/SKILL.md`, about 1.7 KB) tells it to
+run `swarm --skill`, with one line for its own CLI, and bare `swarm --skill` prints the core, under 8 KB: when to start
+a workflow, how to choose the steps, how to write, check, run and report one, and which topic to read for anything
+more. `swarm --skill <topic>` prints one page (`swarm --skill --help` lists the topics and kinds), `swarm --skill
+models <kind>` one kind's picks, and `swarm --skill all` every page.
 
 `swarm models --kind <kind>` lists every measured cell of that kind, each effort against the same model's medium,
 with its evidence rows, `swarm models <model id>` one model's effort ladder, price and quota, `swarm models --row

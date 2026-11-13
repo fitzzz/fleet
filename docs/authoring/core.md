@@ -1,0 +1,83 @@
+# Write and run a swarm workflow
+
+swarm runs a JavaScript script that coordinates real terminal agents. Each worker is a separate process that a person can attach to. The script decides what happens next; workers do the file, shell and research work.
+
+Workflows are opt-in. Start one when the person asks for a workflow, a fleet, orchestration or a saved workflow, invokes this skill with a task, or a skill or command they asked you to follow calls for one. Otherwise say what the workflow would do and about how many agents it would start, and ask first. Do not start one because a task looks large. Size it to what was asked: "find any bugs" wants a few cheap agents, "be thorough" more.
+
+## Choose the steps
+
+Give each step a short `label` and a `kind`: `plan`, `implement`, `large-repo`, `review`, `verify`, `research`, `extract`, `judge`, `synthesize`, `browser` or `general`.
+
+Before writing the script, read `swarm --skill models <kind>` once for each kind you will use, also when you mean to leave model and effort out: the guide names exceptions to the default, and `kind` does not apply them for you. `swarm models --kind <kind>` has the measured cells. Take model ids from `swarm models`; never guess one.
+
+- Start at medium on the default model: leave `model`, `effort` and `profile` out. swarm takes the model from the lead, stepped down where configured. Read the defaults the launch reports; detection can fail.
+- Leave the default only for a measured reason. Go up one effort level where a miss is costly. Before a second level, compare a stronger model at a lower effort. Use xhigh or max only where the guide names them, and write the reason beside the step. Low is for steps with nothing to work out, unless the guide says otherwise.
+- Where a test or other check in plain code can decide, use it. Otherwise give `verify` and `judge` to a different vendor than the author, and to two vendors when a miss is costly. Report a split verdict; do not average it.
+- Scores have limits. Compare within one board, read small differences as noise, and say when quality is unmeasured. API dollars are not plan quota. A speed tier buys speed, not quality. A profile can set model, effort, tier and permissions: read `swarm --skill profiles` before using one.
+- Any step that drives a browser runs at medium or lower. When a higher-effort step needs browser evidence, a separate agent at medium or lower drives the browser and reports, and the other judges that report without opening one. Say so in both prompts.
+
+Do not name accounts: Claude and Codex agents use the configured pool, and other runners their own logins. Read the runner's topic before using agy, muse or a feature of one runner.
+
+## Write the script
+
+Put a `meta` of pure literals first, with a short specific name and a description. Top-level `await` and `return` work. The returned value must be JSON.
+
+```js
+export const meta = {
+  name: 'two-views',
+  description: 'Compare two independent explanations',
+};
+
+const question = args?.question ?? 'Explain this repository from README.md.';
+const answers = await parallel([
+  () => agent(question, { label: 'view:claude', runner: 'claude', kind: 'general', readOnly: true }),
+  () => agent(question, { label: 'view:codex', runner: 'codex', kind: 'general', readOnly: true }),
+]);
+return { answers: answers.filter((value) => value !== null), failures: failures() };
+```
+
+`agent(prompt, options)` gives text, or a value checked against `options.schema`. Workers are told how to deliver their result; you do not say it. Read `swarm --skill api` before adding a schema or an option you do not know; a schema's `format` is not checked.
+
+Use `pipeline(items, ...stages)` for several independent items with several stages: no item waits for another. A stage receives `(previous, originalItem, index)`. Use `parallel([() => ...])` when the next step needs every answer. Do not chain concurrent agents with `Promise.all` or other native combinators: only swarm's keep a resume working.
+
+Handle both ways a step fails: `agent()` can give `null` or reject. An uncaught rejection ends the script. `parallel` and `pipeline` turn a slot's exception into `null`, and `pipeline` ends that item there. Keep partial results and read `failures()` before you claim full coverage. `filter(Boolean)` also drops a valid `false`, `0` or empty string. If you cap or sample the work, return what was left out and why it stopped.
+
+Build prompts only from constants, `args` and earlier results. A script cannot read files, run commands, reach the network or import modules, and `Date.now()` and `Math.random()` throw: pass such values in through `args`, or get them from an agent. Await each fork before going on in its parent lane. Read `swarm --skill resume` before changing a workflow you will resume.
+
+`phase(title)` and `log(text)` show progress. `report(text)` gives the outcome in plain words when no lead will write the summary. `agentDetail()` also returns the worktree and branch an agent kept; `swarm --skill api` has its shape.
+
+Agents that edit files in parallel need `isolation: 'worktree'`. Give one step the job of integrating: worktrees do not merge themselves (`swarm --skill worktrees`). For work that must change nothing, use `readOnly: true` (`swarm --skill readonly`); a prompt or the `sandbox` option is not a guarantee. On muse it is only an instruction, and on a custom runner it has no effect.
+
+## Check, run and report
+
+1. Run `swarm check <script>`. Fix its errors, and read its flags and the topics it points to. It runs nothing, cannot see every computed option, and does not prove the script right.
+2. Run `swarm run <script> --request "<the person's own words>"`, with `--args` if needed. Read the launch output: the defaults it applied, and `notify`.
+3. Tell the person it started. With `notify: true`, swarm types `<swarm:end>` into your terminal when the run ends: start no watcher, polling, sleep or `codex-job`; carry on with other work or end your turn. With `notify: false`, do what the launch output says; from a plain terminal use `--wait`, `swarm watch` or `swarm status`.
+4. When the run ends, read the result, with its failures and the models that really ran. Run the `swarm summary` command the end message gives, then reply to the person. Both answer what they asked, in a few plain sentences: the verdict, the number, the fix, the catch. No field names, and no report of problems that did not happen.
+
+swarm restarts stalled agents itself. Act on a `<swarm:attention>` message when it asks you to. For a permission prompt, judge it and use the `swarm approve` or `swarm deny` command it gives; an approval is for that one command. For any other blocked agent, follow the message. Do not bypass permissions unless the person asked for it.
+
+## Read only the detail you need
+
+`swarm --skill <topic>`:
+
+| When | Topic |
+|---|---|
+| Options, schemas, return shapes, limits | `api` |
+| Launch output, the end message, summaries | `running` |
+| Choosing models, reading the evidence | `models` |
+| Choosing a workflow shape; it lists a page per pattern | `patterns` |
+| Failed, missing, partial or fallback results | `outcomes` |
+| Stalls, restarts, attention messages | `recovery` |
+| Blocked agents, permission prompts, settings | `permissions` |
+| Usage limits and resets on the pool | `accounts` |
+| Giving an agent helpers for reading | `helpers` |
+| Resuming or changing a run | `resume` |
+| Agents that must change nothing | `readonly` |
+| Parallel edits, kept branches, cleanup | `worktrees` |
+| Profiles, tiers, runner overrides | `profiles` |
+| One runner's setup and limits | `claude`, `codex`, `agy`, `muse` |
+| Saving or running a workflow by name | `saved` |
+
+`swarm --help` lists the commands and `swarm <command> --help` explains one. `swarm --skill all` prints the full reference.
+

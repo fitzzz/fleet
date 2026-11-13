@@ -14,8 +14,8 @@ section assumes it. Each agent runs as the bare `claude` or
   and, if it is live and says that provider, or only this agent's model, is used up, waits in state `limit` until
   its earliest reset under 24 h, then resumes the same conversation with "Your session stopped at a usage limit and
   waited for it to reset. Continue where you left off, and deliver your result with the same command." Same attempt,
-  no budget used; at most two waits of each kind per provider and model, and you are told only of a long one (see
-  "Usage limits" above). A status that says an account can serve waits 30 s and tries again, so a limit that keeps
+  no budget used; at most two waits of each kind per provider and model, and you are told only of a long one (`swarm --skill
+  recovery`). A status that says an account can serve waits 30 s and tries again, so a limit that keeps
   coming back ends after two waits. A status that is not live (the proxy could not be reached, or its readings are
   stale) is not taken as used up: swarm waits for the reset the agent's transcript gave, else the status's
   `retry_after_seconds`. With no time anywhere, `agent()` gives `null`, the log says why, and you are told.

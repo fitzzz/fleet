@@ -2125,7 +2125,7 @@
   },
   {
    "kind": "browser",
-   "label": "`browser`: drives a browser; medium or lower (above). AutomationBench-AA (SaaS workflows through tools)",
+   "label": "`browser`: drives a browser; medium or lower. AutomationBench-AA (SaaS workflows through tools)",
    "start": {
     "text": "{0:b} (r2c-61027). Claude {1:b} (r2c-58767)",
     "cells": [

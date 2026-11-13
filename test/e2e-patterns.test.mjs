@@ -1,5 +1,6 @@
 // Every complete example the skill prints, run against fake agents (D118, merge 4): each pattern page's code (its
-// shared constants, then its example, the patterns page's pipeline included) and the mixed-vendor script, as `swarm --skill <page>` prints them. The only
+// shared constants, then its example, the patterns page's pipeline included), the mixed-vendor script, and since merge
+// 5 the core's example (bare `swarm --skill`), as `swarm --skill <page>` prints them. The only
 // change is that agent() and agentDetail() go through a wrapper that puts the fake agent's scenario, chosen by the
 // call's label, in front of the prompt. An agent the plan marks SKIP waits until the test runs `swarm skip` on it,
 // so the example gets a real null from that call: the null cases are the ones a reader's script meets.
@@ -38,6 +39,31 @@ const fakeDetail = (prompt, opts) => agentDetail(scenario(opts.label) + prompt, 
   return `${META()}${prelude}${code}`;
 }
 
+// Merge 5 (D118): the core, what bare swarm --skill prints, has one complete example. It passes swarm check as printed,
+// and runs against fake agents: both views come back, and a view that gives null is dropped and named by failures().
+test('the core\'s example passes swarm check as printed, and runs: both answers, or one and the failure', TIMEOUT, async () => {
+  const code = blocks('core');
+  assert.equal(code.length, 1, 'the core prints one complete example');
+  assert.match(code[0], /^export const meta = \{/);
+  const p = fakes();
+  const path = join(p.work, 'two-views.js');
+  writeFileSync(path, code[0]);
+  const checked = await p.run(['check', path]);
+  assert.equal(checked.code, 0, checked.stderr);
+  assert.equal(JSON.parse(checked.stdout).ok, true, checked.stdout);
+  const both = await run('core', { 'view:claude': 'from claude', 'view:codex': 'from codex' }, { args: { question: 'Explain this.' }, p });
+  assert.deepEqual(both.value, { answers: ['from claude', 'from codex'], failures: [] });
+  // With no --args, args is null and the example falls back to its own question. A skipped view gives null, which
+  // the example drops; a skip is not a failure, so failures() has nothing.
+  const skipped = await run('core', { 'view:claude': 'from claude', 'view:codex': SKIP }, { args: null });
+  assert.deepEqual(skipped.value, { answers: ['from claude'], failures: [] });
+  // A view whose runner cannot start fails: its slot is null, and failures() names it.
+  const broken = project({ config: { runners: { codex: { kind: 'custom', command: [join(p.dir, 'no-such-program')], args: [] } }, profiles: { opus: { runner: 'claude' } } } });
+  const failed = await run('core', { 'view:claude': 'from claude', 'view:codex': 'never' }, { args: null, p: broken });
+  assert.deepEqual(failed.value.answers, ['from claude']);
+  assert.deepEqual(failed.value.failures.map((f) => f.label), ['view:codex']);
+});
+
 // A project whose claude and codex runners, and the opus profile, are the fake agent.
 const fakes = () => project({
   config: {
@@ -48,7 +74,7 @@ const fakes = () => project({
 
 // Runs a page's example with a plan; skips each SKIP agent once it is working; returns the run's end.
 async function run(page, plan, { args = {}, p = fakes() } = {}) {
-  const launched = await launch(p, script(page, plan), ['--args', JSON.stringify(args)]);
+  const launched = await launch(p, script(page, plan), args === null ? [] : ['--args', JSON.stringify(args)]);
   for (const label of Object.keys(plan).filter((l) => plan[l] === SKIP)) {
     const row = await until(() => readState(launched.runDir)?.agents.find((a) => a.label === label && a.state === 'working'), `${label} working`);
     const out = await p.run(['skip', launched.runId, String(row.index)]);

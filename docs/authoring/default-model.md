@@ -13,16 +13,11 @@ An `agent()` call with no `profile` and no `model` gets a default that swarm enf
   `gpt-6.1-sol` if it names `runner: 'codex'` (`gemini-4-carbon-medium` for `runner: 'agy'`, `muse-wonder-1.0` for
   `runner: 'muse'`), at `medium`.
 - **Effort is `medium`** whenever neither the call nor its profile sets one. No speed tier is set.
-- **A profile replaces the default as the base.** A call with `profile` starts from that profile's runner, model,
-  effort and tier, and its own `model`, `effort` and `tier` override them (see Profiles). So the default model above is
-  for a call with no `profile` and no `model`, and `medium` for one that also sets no `effort`.
 
 `swarm run` says what it applied, in its JSON (`defaults.leadModel`, `defaults.agents`) and in the launch
-notice ("Agents default to: ..."); read it before you wait. `swarm resume` keeps the first launch's default
-even if you now run another model, since it is part of each such agent's cache key. Override per agent with `model`, `effort`,
-`runner` or `profile`, for example `{ model: 'haiku', effort: 'low' }` or
-`{ runner: 'codex', model: 'gpt-6.1-terra', effort: 'low' }`. The step-down map is `stepDown` in
-`~/.config/swarm/config.json`; `swarm profiles` prints it.
-
-The default above suits most steps: it is the first pick of nearly every kind in the table below. Leave it only as that table says, one level at a time, and for a reason. When you name a model, take its id and efforts from `swarm models` (`--json` for a script); never guess an id from what the person says ("terra 6.1" is `gpt-6.1-terra`: the list's `say:` names map them). `swarm check` and `swarm run` flag a model that is not in it. The default differs from Claude Code's Workflow tool: its agents copy the lead's model, while swarm steps a Fable or Astra lead down and gives an agent of the other vendor that vendor's fallback.
+notice ("Agents default to: ..."). `swarm resume` keeps the first launch's default even if you now run another
+model, since it is part of each such agent's cache key. The step-down map is `stepDown` in
+`~/.config/swarm/config.json`; `swarm profiles` prints it. In `swarm models` (`--json` for a script) the `say:`
+names map a spoken name to its id ("terra 6.1" is `gpt-6.1-terra`); `swarm check` and `swarm run` flag a model
+that is not in it.
 

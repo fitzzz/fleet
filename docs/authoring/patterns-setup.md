@@ -1,8 +1,8 @@
 ## Patterns
 
 Pick a pattern by the task, compose them freely, and size it to the request: "find any bugs" wants a few
-cheap agents, "be thorough" more agents and verifiers. The six below are the
-common ones. The examples below use the defaults at medium, each call names its `kind`, a review step takes the
+cheap agents, "be thorough" more agents and verifiers. Six common ones have
+pages (`swarm --skill patterns`); their examples use the defaults at medium, each call names its `kind`, a review step takes the
 guide's review row (Terra 6.1 max on Codex, Opus 5.5 medium on Claude), and each defines its schemas. They share:
 
 ```js

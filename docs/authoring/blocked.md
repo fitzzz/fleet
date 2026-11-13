@@ -1,6 +1,6 @@
 **Blocked agents.** An agent in state `blocked` needs a person or you. You get one `<swarm:attention>` per blocked spell, if
 the run types into you, naming the agent and its terminal. A blocked agent has no stall timer, so it waits for you.
-A quiet one does not; see Recovery below.
+A quiet one does not (`swarm --skill recovery`).
 
 **Permission prompts.** When the agent waits on Claude Code's or Codex's own permission prompt, the message is
 `state="permission"` and says what it asks to run, and why (Claude Code's reason, such as "Dangerous rm operation
@@ -11,7 +11,7 @@ row. Judge it, and when it is fine, answer it yourself, or ask the user:
 - `swarm deny <id> <index> "<what to do instead>"` answers No. Your words reach the agent, which does that part
   another way and carries on in its work; without words it is told only that the command was refused.
 
-Each prints what it did, or fails saying why, and changes nothing then: the agent is not waiting on that prompt
+Do not type into its terminal for these. Each prints what it did, or fails saying why, and changes nothing then: the agent is not waiting on that prompt
 any more (you answered it, swarm or Claude Code refused it, someone answered it in the terminal, the agent ended),
 or what it waits on is not a prompt swarm recognises, which you answer by hand as below. Nobody answering is
 covered: Claude Code refuses its own prompt after about 2 minutes (it says when, and swarm cannot change that), and

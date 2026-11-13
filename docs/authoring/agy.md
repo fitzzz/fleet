@@ -9,7 +9,7 @@ throws and the pool does not apply to it; a usage limit waits for the reset `agy
 the same conversation.
 
 An agy agent runs in `--mode auto`: edits and the commands agy counts as safe run by themselves, and anything else
-asks, which you answer with `swarm approve` and `swarm deny` as for the other vendors (Permission prompts above). It
+asks, which you answer with `swarm approve` and `swarm deny` as for the other vendors (`swarm --skill permissions`). It
 runs as a custom agent, `swarm-worker`, written into its own folder: no subagents, no question tool, and none of
 your own or the folder's MCP servers, hooks, skills, plugins or rules (`AGENTS.md`, `GEMINI.md`); its tools are
 `read_file`, `edit_file`, `write_file`, `run_command`, `manage_task` and `search_web`. Its terminal sandbox is

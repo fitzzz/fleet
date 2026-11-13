@@ -1,4 +1,4 @@
-**Usage limits.** When a provider's agents wait in state `limit` (see Accounts below), you get one `state="limit"`
+**Usage limits.** When a provider's agents wait in state `limit` (`swarm --skill accounts`), you get one `state="limit"`
 notice per provider per wait, and only when the wait is long: 30 minutes or more from its first start to its latest end
 (`recovery.limitNoticeMs`). Waits of one provider, on any model, that follow each other within 5 minutes count as one
 wait, so an extension adds no notice; a shorter wait is only logged (`[label] ... waiting until <time>`). It says

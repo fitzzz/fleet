@@ -17,7 +17,7 @@ import { listSaved, readsAsPath, saveWorkflow } from './registry.mjs';
 import { KIND_PAGE_BYTES, kindPage, kindRow } from './model-guide.mjs';
 import { ADVICE_BYTES, adviseScript, catalogItems, renderAdvice } from './advice.mjs';
 import { readPicks } from './kinds.mjs';
-import { PageError, TOPICS, joinSegments, readSegments, renderAll, renderPage } from './skill-pages.mjs';
+import { PageError, TOPICS, readSegments, renderAll, renderPage } from './skill-pages.mjs';
 import { lockOwner, readJson, releaseDeadLock, releaseLock, runsRoot, takeLock, writeJsonAtomic } from './state.mjs';
 
 const VERSION = readJson(join(PKG_ROOT, 'package.json')).version;
@@ -1486,8 +1486,8 @@ function museAlert(cwd) {
 
 // Lines before the skill when the model data may mislead (D104): a listed model newer than the data, or data over 45 days
 // old. A broken or missing data folder prints nothing: the skill must always print. With a `budget` in bytes (a page,
-// D118) at most five newer models are named, passing over an id too long to fit, and the rest counted; the bare
-// handbook names them all.
+// D118; every route that prints them, the bare core too since merge 5) at most five newer models are named, passing
+// over an id too long to fit, and the rest counted. With no budget, all are named.
 const ALERT_MODELS = 5;
 function dataAlert(now = today(), budget = Infinity) {
   try {
@@ -1521,10 +1521,11 @@ function dataAlert(now = today(), budget = Infinity) {
   }
 }
 
-// swarm --skill (D118). Bare: the whole handbook, as it always was, joined from docs/authoring/*.md. <topic>: one page of it; models <kind>: that kind's
-// picks; all: every page once. Each reads files only: no herdr-core, no lead detection. Every page printed starts with
-// the muse lead's warning when it applies (D82), then the model-data lines on the handbook, on all and on the model
-// pages; on a page those lines before it are held to ENVELOPE_BYTES. A failure prints a short error, never a page.
+// swarm --skill (D118). Bare: the core, the short guide a lead reads first (merge 5), from docs/authoring/core.md.
+// <topic>: one page; models <kind>: that kind's picks; all: every page once. Each reads files only: no herdr-core, no
+// lead detection. Every page printed starts with the muse lead's warning when it applies (D82), then the model-data
+// lines (D104) on the core, on all and on the model pages, never on another topic; the lines before a page, the core's
+// too, are held to ENVELOPE_BYTES. A failure prints a short error, never a page.
 const ENVELOPE_BYTES = 1200;
 const SKILL_USAGE = `usage: swarm --skill [<topic> | models <kind> | all]\nTopics: ${TOPICS.join(', ')}\nKinds: ${KINDS.join(', ')}`;
 function cmdSkill(rest) {
@@ -1537,14 +1538,13 @@ function cmdSkill(rest) {
       throw e;
     }
   };
-  // The segment files joined, which is docs/AUTHORING.md without its generated line.
+  const room = (...before) => ENVELOPE_BYTES - Buffer.byteLength(before.join(''));
   if (!rest.length) {
-    const text = page(() => joinSegments(readSegments(PKG_ROOT)));
-    return process.stdout.write(muse + dataAlert() + text);
+    const text = page(() => renderPage(readSegments(PKG_ROOT), 'core', KINDS));
+    return process.stdout.write(muse + dataAlert(today(), room(muse)) + text);
   }
   const [topic, ...more] = rest;
   if (topic === '--help' || topic === '-h') return process.stdout.write(`${SKILL_USAGE}\n`);
-  const room = (...before) => ENVELOPE_BYTES - Buffer.byteLength(before.join(''));
   if (topic === 'models' && more.length) {
     if (more.length > 1) fail(`swarm --skill models takes one kind, not ${more.length} words.\n${SKILL_USAGE}`);
     const [kind] = more;

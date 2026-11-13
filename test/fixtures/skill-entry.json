@@ -1,14 +1,18 @@
 {
-  "about": "What a lead reads first before the skill is made short: skill/SKILL.md, then bare swarm --skill. Recorded on main 4814a7e plus merge 1's corrections; merge 1's last commit holds the full text for a diff (git show <that commit>:skill/SKILL.md). bytes.entry is the size at that baseline, not a live assertion: a model data refresh rewrites the generated part, which is held only under its cap. sha256 pins the hand-written text exactly. contracts are sentences a lead acts on, matched with runs of blank space as one space. See test/skill-entry.test.mjs. Merge 2 (D118) changed one thing recorded here at merge 1: an argument after --skill was ignored, so `--skill models` and `--skill no-such-topic x` printed the whole handbook; now a topic, `models <kind>` or `all` prints that route (routes below), and an unknown topic or a word too many exits 1 with a short error and nothing on stdout. Bare --skill, its warnings and every other value here are unchanged. Merge 4 (D118) changed the handbook's hand-written part on purpose, by 828 bytes: a paragraph in the running segment says what swarm check now prints on stderr and that it is advice, not a gate, and the commands segment's check line names --all and the advice. So bytes.handWritten (67226 to 68054), bytes.entry (89556 to 90384) and sha256.handWritten were updated, and protocol[\"swarm --skill\"] is now named in the handbook too (that paragraph names swarm --skill models <kind>). skill/SKILL.md is unchanged. The merge 4a review fixes reworded that running paragraph (it now names the unknown-model flag, which check prints in the same advice, and a kind written as a list instead of one agent being browser or another kind), 9 bytes more: bytes.handWritten 68054 to 68063, bytes.entry 90384 to 90393, and sha256.handWritten again. Merge 4b (D118), rebased onto merge 4a, changed the handbook's hand-written text on purpose too, so bytes.handWritten (68063 after merge 4a, now 70720), bytes.entry (90393 after merge 4a, now 93050) and sha256.handWritten were updated again: every pattern example now defines the schemas it uses and handles a null result (fanout names a missing angle and a merge that gave nothing, adversarial verification carries a missing verdict and leaves the claim open until every verdict is in, generate-and-filter names a generator that gave nothing and numbers the ideas itself, tournament crowns no one a judge did not pick and no one when under two attempts returned, and the patterns page's pipeline defines its files), the 1,000-call cap is one paragraph, the end of the mixed-vendor example moved from the agy and muse lead paragraph to that example, a worker's nested-workflow rule moved beside the workflow() rule, the api's accounts option says it is ignored on the pool, and seven parts got a bold lead. Merge 4b left skill/SKILL.md, the warnings, the routes, the commands, the protocol and the contracts as merge 4a has them.",
+  "about": "What a lead reads first: skill/SKILL.md, then bare swarm --skill. Merge 1 of D118 recorded it on main 4814a7e (its last commit holds that full text for a diff: git show <that commit>:skill/SKILL.md), when the entry was the 9,839-byte SKILL.md and the whole handbook (about 89.5 KB). Merge 2 made an argument after --skill a route (a topic, models <kind> or all; an unknown topic or a word too many exits 1 with a short error). Merge 4 changed the handbook's text on purpose (4a: what swarm check's advice is; 4b: the pattern examples, the 1,000-call cap stated once and other text fixes), and the handbook then printed 93,050 bytes with SKILL.md. Merge 5 (D118) is the switch, and made the core the entry: SKILL.md is the short bootstrap (one line for each lead's CLI, the muse rule first among them), and bare swarm --skill prints the core, docs/authoring/core.md, under its 8,000 bytes, with the warnings before it as before (muse's, then the model data's, held to 1,200 bytes as on a page). So this fixture now pins SKILL.md and the core: their bytes and sha256 exactly, and the caps (SKILL.md 1,800, the core 8,000, the lines before it 1,200). bytes.entry is SKILL.md plus the core. The old handWritten and generatedAtBaseline fields are gone: the model guide is no part of the entry now, it is the models page's generated part. protocol now says where each needle is named: in SKILL.md (skill), in the core (core), or on a topic page (topics, every page swarm --skill all prints after the core); many that were in SKILL.md or the handbook are now on a topic page the core routes to. contracts are the sentences a lead acts on in SKILL.md and in the core, matched with runs of blank space as one space; the old contracts' sentences are on the topic pages (the Re-run rule on resume, the summary rules and examples on running, filter((r) => r !== null) in the patterns' examples). routesNamed are the routes the core and SKILL.md name, each of which prints a whole page. leads are the bootstrap for each of the four lead CLIs. See test/skill-entry.test.mjs.",
+  "caps": {
+    "skillMd": 1800,
+    "core": 8000,
+    "warnings": 1200
+  },
   "bytes": {
-    "skillMd": 9839,
-    "handWritten": 70720,
-    "generatedAtBaseline": 12491,
-    "entry": 93050
+    "skillMd": 1675,
+    "core": 7836,
+    "entry": 9511
   },
   "sha256": {
-    "skillMd": "1c1659e33ab44335b0b76bcd1d8a5d46a746dc69fe3af76b08a15b81c877230c",
-    "handWritten": "0d682d6d73bde01f475ec9a5dda4216ad2f421c5a0184fb4492e1946049ad7b1"
+    "skillMd": "9153edf8c9b8770890cf8fea9e3f9745b52f6971a4dccd9e3bebdf67eaff778d",
+    "core": "b047ae23b6e52181c8fa35650c670497a459b229cd40242f21ddcfa0dd8df792"
   },
   "warnings": [
     "muse",
@@ -16,10 +20,12 @@
     "data-old"
   ],
   "routes": {
+    "bare": "# Write and run a swarm workflow\n",
     "pages": {
       "models": "# models: ",
       "api": "# api: ",
-      "all": "# Writing and running swarm workflows\n"
+      "running": "# running: ",
+      "all": "# Write and run a swarm workflow\n"
     },
     "kind": {
       "args": [
@@ -47,6 +53,80 @@
     ],
     "errorMaxBytes": 1000
   },
+  "routesNamed": [
+    "",
+    "accounts",
+    "agy",
+    "all",
+    "api",
+    "claude",
+    "codex",
+    "helpers",
+    "models",
+    "models <kind>",
+    "muse",
+    "outcomes",
+    "patterns",
+    "permissions",
+    "profiles",
+    "readonly",
+    "recovery",
+    "resume",
+    "running",
+    "saved",
+    "worktrees"
+  ],
+  "leads": {
+    "claude": {
+      "env": {
+        "CLAUDECODE": "1",
+        "HC_TERMINAL_ID": "t-lead"
+      },
+      "line": "**Claude Code:**",
+      "says": [
+        "run `swarm` as any shell command"
+      ],
+      "warning": false
+    },
+    "codex": {
+      "env": {
+        "CODEX_THREAD_ID": "00000000-0000-0000-0000-000000000000",
+        "HC_TERMINAL_ID": "t-lead"
+      },
+      "line": "**Codex:**",
+      "says": [
+        "`swarm --skill`, `check`, `status` and `result` work in your sandbox",
+        "sandbox_permissions: \"require_escalated\"",
+        "from the first try"
+      ],
+      "warning": false
+    },
+    "agy": {
+      "env": {
+        "HC_TERMINAL_ID": "t-lead"
+      },
+      "line": "**agy:**",
+      "says": [
+        "Run every `swarm` command outside it",
+        "`BypassSandbox` set to true"
+      ],
+      "warning": false
+    },
+    "muse": {
+      "env": {
+        "MUSE_SESSION_ID": "s1",
+        "HC_TERMINAL_ID": "t-lead"
+      },
+      "line": "**muse:**",
+      "says": [
+        "sandbox_permissions: \"require_escalated\"",
+        "starts with ⚠️",
+        "word for word and in bold, at the top of your first reply"
+      ],
+      "warning": true
+    }
+  },
+  "leadsNote": "Each lead as the entry sees it: the environment its terminal gives swarm (CLAUDECODE from Claude Code, CODEX_THREAD_ID from Codex, MUSE_SESSION_ID from muse; swarm reads no agy variable, as it finds an agy lead by its program among its ancestors, which --skill never looks at), its own line in SKILL.md, and whether muse's warning comes first. --skill reads no lead, so every lead but muse gets the core alone.",
   "generated": {
     "heading": "## Choosing the model and effort for each step",
     "source": "models/guide.md + models/picks.json, by node src/model-guide.mjs --write"
@@ -77,188 +157,208 @@
   "protocol": {
     "swarm --skill": [
       "skill",
-      "handbook"
+      "core",
+      "topics"
     ],
     "swarm check": [
-      "skill",
-      "handbook"
+      "core",
+      "topics"
     ],
     "swarm run": [
       "skill",
-      "handbook"
+      "core",
+      "topics"
     ],
     "--request": [
-      "skill",
-      "handbook"
+      "core",
+      "topics"
     ],
     "\"notify\":true": [
-      "skill",
-      "handbook"
+      "topics"
     ],
     "\"notify\":false": [
-      "skill",
-      "handbook"
+      "topics"
     ],
     "<swarm:end>": [
-      "skill",
-      "handbook"
+      "core",
+      "topics"
     ],
     "<swarm:attention": [
-      "skill",
-      "handbook"
+      "core",
+      "topics"
     ],
     "state=\"permission\"": [
-      "skill",
-      "handbook"
+      "topics"
     ],
     "swarm summary <id> --launch <terminal>": [
-      "skill",
-      "handbook"
+      "topics"
     ],
     "swarm approve <id> <index>": [
-      "skill",
-      "handbook"
+      "topics"
     ],
     "swarm deny <id> <index>": [
-      "skill",
-      "handbook"
+      "topics"
     ],
     "swarm rerun": [
-      "skill",
-      "handbook"
+      "topics"
     ],
     "swarm resume": [
-      "skill",
-      "handbook"
+      "topics"
     ],
     "swarm status": [
-      "handbook"
+      "core",
+      "topics"
     ],
     "swarm watch": [
-      "skill",
-      "handbook"
+      "core",
+      "topics"
     ],
     "swarm result": [
-      "skill",
-      "handbook"
+      "topics"
     ],
     "swarm skip <id> <index>": [
-      "handbook"
+      "topics"
     ],
     "swarm retry": [
-      "handbook"
+      "topics"
     ],
     "swarm stop": [
-      "handbook"
+      "topics"
     ],
     "swarm return": [
-      "skill",
-      "handbook"
+      "topics"
     ],
     "swarm helper": [
-      "skill",
-      "handbook"
+      "topics"
     ],
     "swarm models": [
-      "handbook"
+      "core",
+      "topics"
     ],
     "swarm profiles": [
-      "skill",
-      "handbook"
+      "topics"
     ],
     "swarm save": [
-      "handbook"
+      "topics"
     ],
     "export const meta": [
-      "handbook"
+      "core",
+      "topics"
     ],
     "agent(": [
-      "skill",
-      "handbook"
+      "core",
+      "topics"
     ],
     "agentDetail(": [
-      "handbook"
+      "core",
+      "topics"
     ],
     "parallel(": [
-      "skill",
-      "handbook"
+      "core",
+      "topics"
     ],
     "pipeline(": [
-      "skill",
-      "handbook"
+      "core",
+      "topics"
     ],
     "shuffle(": [
-      "skill",
-      "handbook"
+      "topics"
     ],
     "failures()": [
-      "skill",
-      "handbook"
+      "core",
+      "topics"
     ],
     "report(": [
-      "skill",
-      "handbook"
+      "core",
+      "topics"
     ],
     "phase(": [
-      "handbook"
+      "core",
+      "topics"
     ],
     "handlesFailures": [
-      "handbook"
+      "topics"
     ],
     "readOnly: true": [
-      "skill",
-      "handbook"
+      "core",
+      "topics"
     ],
     "isolation: 'worktree'": [
-      "handbook"
+      "core",
+      "topics"
     ],
     "kind:": [
-      "handbook"
+      "core",
+      "topics"
     ],
     "schema": [
-      "handbook"
+      "core",
+      "topics"
     ],
     "helpers: true": [
-      "skill",
-      "handbook"
+      "topics"
     ],
     "require_escalated": [
       "skill",
-      "handbook"
+      "topics"
     ],
     "BypassSandbox": [
       "skill",
-      "handbook"
+      "topics"
     ],
     "Models:": [
+      "topics"
+    ],
+    "swarm --skill models <kind>": [
+      "core",
+      "topics"
+    ],
+    "swarm --skill all": [
+      "core"
+    ],
+    "swarm models --kind": [
+      "core",
+      "topics"
+    ],
+    "args?.": [
+      "core"
+    ],
+    "sandbox_permissions": [
       "skill",
-      "handbook"
+      "topics"
     ]
   },
   "contracts": {
     "skill/SKILL.md": [
       "Run `swarm --skill` and follow what it prints before you write a script.",
-      "If its output says `\"notify\":true`, its `<swarm:end>` is typed into your terminal when it ends",
-      "With `\"notify\":false` nothing is typed: follow it with `swarm watch <id>`, then read `swarm result <id>`.",
-      "If its output says `\"notify\":true`, do not start `codex-job`, `swarm watch`, `sleep` or any polling",
-      "put that line, word for word and in bold, at the very top of your first reply to the user",
-      "Always pass the person's request in their own words",
-      "run its summary line, `swarm summary <id> --launch <terminal> \"<text>\"`, before you reply",
-      "Do not `swarm resume` the old run for it.",
-      "Do not type into its terminal for these.",
-      "Do not name accounts.",
-      "runs at `effort: 'medium'` or lower, on every model.",
-      "Drop failures with `filter((r) => r !== null)`"
+      "Do not read the full reference unless you need it.",
+      "each as a command of its own, with `sandbox_permissions: \"require_escalated\"` from the first try.",
+      "Run every `swarm` command outside it, with `BypassSandbox` set to true.",
+      "If the first line `swarm --skill` prints starts with ⚠️, put that line, word for word and in bold, at the top of your first reply, before you write or run anything.",
+      "Run `swarm` by name with plain arguments, no `$(...)`, so the person's own allow rule can match.",
+      "Do not change their permission settings."
     ],
-    "docs/AUTHORING.md": [
-      "**Workflows are opt-in.**",
-      "never guess an id from what the person says",
-      "gets `effort: 'medium'` or lower",
-      "nothing is typed and no `<swarm:end>` comes: follow the run with `swarm watch <id>` or `swarm status <id>`",
-      "`swarm run <script> --wait` is the other way",
-      "Always pass the person's request, in their own words",
-      "Drop failures with `results.filter((r) => r !== null)`",
-      "do not let a schema return a bare `null` as a valid answer"
+    "docs/authoring/core.md": [
+      "Workflows are opt-in.",
+      "Otherwise say what the workflow would do and about how many agents it would start, and ask first.",
+      "Do not start one because a task looks large.",
+      "read `swarm --skill models <kind>` once for each kind you will use",
+      "Take model ids from `swarm models`; never guess one.",
+      "Start at medium on the default model: leave `model`, `effort` and `profile` out.",
+      "Report a split verdict; do not average it.",
+      "Any step that drives a browser runs at medium or lower.",
+      "Do not name accounts",
+      "Handle both ways a step fails: `agent()` can give `null` or reject.",
+      "`filter(Boolean)` also drops a valid `false`, `0` or empty string.",
+      "Do not chain concurrent agents with `Promise.all` or other native combinators",
+      "Agents that edit files in parallel need `isolation: 'worktree'`.",
+      "Run `swarm run <script> --request \"<the person's own words>\"`",
+      "Tell the person it started.",
+      "start no watcher, polling, sleep or `codex-job`",
+      "Run the `swarm summary` command the end message gives, then reply to the person.",
+      "No field names, and no report of problems that did not happen.",
+      "judge it and use the `swarm approve` or `swarm deny` command it gives; an approval is for that one command.",
+      "Do not bypass permissions unless the person asked for it."
     ]
   }
 }

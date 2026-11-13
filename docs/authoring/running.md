@@ -1,13 +1,12 @@
 ## Running
 
 ```sh
-swarm run ./review.js --request "<the person's words>"   # always pass what they asked, in their words
-swarm run ./review.js --args '{"focus":"auth"}'   # returns at once, prints runId and paths
-swarm run review-changes                          # a saved workflow, by name
-swarm run - < script.js                           # from stdin
+swarm run ./review.js --request "<their words>" --args '{"focus":"auth"}'   # args: that JSON
+swarm run review-changes --request "<their words>"   # a saved workflow, by name
+swarm run - < script.js                              # the script from stdin
 ```
 
-Check the script first: `swarm check <script>` reads it without running it. Its stdout is the same JSON as before. On
+**What `swarm check` prints.** Its stdout is JSON. On
 stderr it adds advice, not a gate: nothing in it stops a run. A model it does not know, an unknown kind or option, an
 option with no effect, and a `kind` written as a list; a step with no `kind`; for each kind the script names, the
 start and step-up picks in the guide's words, with `swarm --skill models <kind>` for the rest; and the page for each
@@ -16,7 +15,7 @@ Options it cannot read (a variable, a spread, a wrapper's parameter, what a prof
 determined, never missing. It prints about 5,000 bytes at most, then how many lines it left out; `--all` prints every
 line.
 
-`run` returns immediately with `{"status":"async_launched","runId","notify",...}`. Keep working. With
+`run` returns at once with `{"status":"async_launched","runId","notify",...}`. With
 `"notify":true`, when the run ends you receive one `<swarm:end>` message, tagged by hc as coming from a child terminal;
 treat it as a report and read the result before you summarize it. It holds the first 8000 characters
 of the result and a path to the rest. You also get one if the run is stopped or its engine dies. With

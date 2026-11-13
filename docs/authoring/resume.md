@@ -1,6 +1,7 @@
 ## Resume
 
-`swarm resume <id>` re-runs the script from line 1 with the same run id. Each `agent()` call has a key
+`swarm resume <id>` re-runs the script from line 1 with the same run id. It takes only `--script`, `--wait` and
+`--json`: the first launch's `--request`, `--args`, `--cwd`, `--concurrency` and `--keep-agents` stay. Each `agent()` call has a key
 made from its place in the script, its raw prompt, and its schema, isolation, sandbox, cwd and resolved
 runner, model, effort and tier (none for a Claude agent), plus `permissions: 'bypass'` and `readOnly: true` when set. `label`,
 `phase`, `stallMs`, `toolStallMs`, `accounts` and `helpers` are not part of it. A call whose key has a result
@@ -35,4 +36,8 @@ swarm logs one `flagged:` line per run when it sees the first: a call on a lane 
 made in another synchronous stretch of the script, has not settled. It does not see the second. Each start's journal
 row has `lanePrev`, the key its own key was chained from, also on its row in `swarm status --json`, so a resume that
 re-ran an agent can be explained by comparing the chains of two launches (D79).
+
+**Re-run.** The panel's Re-run button (`swarm rerun <id>`) types the same `/swarm <request>` or `$swarm <request>`
+into your terminal again. Treat it as the request arriving afresh: look at where things stand now, write and run a
+new workflow with `--request`, and follow it up as before. Do not `swarm resume` the old run for it.
 

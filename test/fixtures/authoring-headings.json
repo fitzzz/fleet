@@ -25,5 +25,19 @@
     "### agy (Google's Antigravity CLI)",
     "### muse (Meta's Muse Code)",
     "## Saved workflows"
-  ]
+  ],
+  "merge5": {
+    "about": "Merge 5 of D118 made the short core the first part of the handbook (docs/authoring/core.md), in place of the intro segment. The intro's two headings went with it, so their anchors are gone on purpose; the core's own headings come first. Every other heading is where it was.",
+    "retired": [
+      "# Writing and running swarm workflows",
+      "## When to start one"
+    ],
+    "core": [
+      "# Write and run a swarm workflow",
+      "## Choose the steps",
+      "## Write the script",
+      "## Check, run and report",
+      "## Read only the detail you need"
+    ]
+  }
 }

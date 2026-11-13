@@ -8,14 +8,12 @@ or two short excerpts of the returned value; a stopped or failed run gets swarm'
 the text, swarm puts one status line such as `Done in 39s · 3 agents · 1 failed`.
 
 The summary is what the person sees first in Herdr's swarm panel, so write it for them, not for a
-program. Start from what they asked, the request you passed with `--request`, and work out what they
-wanted to know or have done. Then answer that, in plain English, as briefly as you can while keeping
-every detail that matters to them: the verdict, the number, the fix, the catch. Use technical terms only
-when the task itself was technical, and even then as plainly as you can. No field names, no JSON, no
-"the workflow returned". A caveat, a failure or a next step goes inside your sentences, not as a separate
-labelled item. Do not report problems that did not happen: no "nothing failed" or "no issues found"
-unless that absence is the answer they asked for. A few short sentences at most; a longer one is kept,
-with a note to you.
+program: start from the request you passed with `--request`, work out what they wanted to know or have done, and
+answer that in plain English, as briefly as you can while keeping every detail that matters to them (the core's
+rule). Use technical terms only when the task itself was technical, and then as plainly as you can. No JSON, no
+"the workflow returned". A caveat, a failure or a next step goes inside your sentences, not as a separate labelled
+item. "Nothing failed" or "no issues found" only when that absence is the answer they asked for. A longer summary
+is kept, with a note to you.
 
 | Asked | Summary |
 |---|---|

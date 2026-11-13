@@ -6,7 +6,7 @@ What effort buys on general work (an index over nine benchmarks):
 
 {{curve}}
 
-1. **Start at medium on the default model.** Leave `model`, `effort` and `profile` out (above), and pass `kind:` so the run can check it. Medium is where the curve bends: low to medium is the biggest step (Opus 5.5 {{f:opusMedium:d}}), and on both default models every later step buys fewer points per dollar and minute.
+1. **Start at medium on the default model.** Leave `model`, `effort` and `profile` out (`swarm --skill profiles`), and pass `kind:` so the run checks it. Medium is where the curve bends: low to medium is the biggest step (Opus 5.5 {{f:opusMedium:d}}), and on both default models every later step buys fewer points per dollar and minute.
 2. **Go up one level only where a miss is costly and the table shows a gain.** Costly means the output is merged, shipped, or steers later steps. Medium to high buys Opus 5.5 {{f:opusHigh:d}}.
 3. **Before a second level, change the model.** A stronger model at a lower effort beats a weaker one pushed up: Fable 5.2 low ({{f:fableLow:v}}) beats Opus 5.5 high ({{f:opusHigh:v}}) on all three, and Sol 6.1 high is {{f:solHighVsTerraMax:d}} against Terra 6.1 max.
 4. **xhigh and max are never a default, except a start the table names.** Medium to max buys Opus 5.5 {{f:opusMax:d}}. Use them only where the table names them, for the step everything hangs on, with the reason beside it.

@@ -13,9 +13,10 @@ import { GENERATED_LINE, PAGES, PageError, SEGMENTS, TOPICS, corpusFiles, corpus
 
 const ROOT = join(import.meta.dirname, '..');
 const SWARM = join(ROOT, 'bin', 'swarm');
-// Every segment's text, and their join: what bare --skill prints.
+// Every segment's text, and their join: docs/AUTHORING.md without its generated line. Bare --skill prints the core.
 const SEGS = readSegments(ROOT);
 const DOC = joinSegments(SEGS);
+const CORE = renderPage(SEGS, 'core', KINDS);
 const scratch = () => mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), 'sk'));
 
 // Data in date: no line before the page unless a test asks for one.
@@ -58,14 +59,22 @@ test('the model guide\'s two markers are both on the models page, and neither in
 
 test('a page ends with where the things it refers to are, when they are on another page', () => {
   const footer = (name) => /\*\*Not on this page:\*\* (.*)\n/.exec(renderPage(SEGS, name))?.[1] ?? '';
-  assert.match(footer('agy'), /Permission prompts: `swarm --skill permissions`/);
-  assert.match(footer('models'), /at the top of `swarm --skill`/);
-  assert.match(footer('profiles'), /"Which model your agents get", at the top of `swarm --skill`/);
+  // Merge 5 (D118): text that pointed "above" or "below" at another page's text says its route, and the see clause
+  // that said the same is gone.
+  const routes = { permissions: 'A quiet one does not (`swarm --skill recovery`).', recovery: '(`swarm --skill accounts`)', accounts: '(`swarm --skill\n  recovery`)',
+    agy: 'as for the other vendors (`swarm --skill permissions`)', patterns: 'as each pattern\'s example does.', api: '`swarm --skill outcomes` says how to read it.' };
+  for (const [page, route] of Object.entries(routes)) assert.ok(renderPage(SEGS, page).includes(route), `${page}: ${route}`);
+  for (const page of ['patterns', ...PAGES.filter((p) => p.role === 'pattern' && p.name !== 'mixed-vendor').map((p) => p.name)]) {
+    assert.ok(renderPage(SEGS, page).includes('Six common ones have\npages (`swarm --skill patterns`); their examples use'), page);
+  }
+  assert.match(renderPage(SEGS, 'models'), /Leave `model`, `effort` and `profile` out \(`swarm --skill profiles`\)/);
+  assert.match(renderPage(SEGS, 'profiles'), /## Which model your agents get[\s\S]*else the default above/, 'the default is above it on its own page');
+  for (const page of ['agy', 'models', 'accounts', 'permissions']) assert.equal(footer(page), '', page);
+  assert.equal(footer('profiles'), 'A whole script with a Claude implementer and a Codex reviewer: `swarm --skill mixed-vendor`.');
+  assert.equal(footer('recovery'), 'Blocked agents and permission prompts: `swarm --skill permissions`.');
   assert.match(footer('api'), /Accounts and the proxy's pool: `swarm --skill accounts`/);
-  assert.match(footer('api'), /`failures\(\)`: `swarm --skill outcomes`/);
-  assert.match(footer('accounts'), /"Usage limits": `swarm --skill recovery`/);
-  assert.match(footer('recovery'), /`swarm --skill permissions`.*`swarm --skill accounts`/);
-  assert.match(footer('permissions'), /`swarm --skill recovery`/);
+  assert.doesNotMatch(footer('api'), /outcomes/);
+  assert.match(footer('running'), /`swarm --skill codex`.*`swarm --skill resume`/);
   // Merge 4: a lead that types its vendor's name finds where the rest of that vendor's text is.
   assert.match(footer('claude'), /permission mode.*`AskUserQuestion`: `swarm --skill permissions`; `CLAUDE\.md` in a worktree: `swarm --skill worktrees`; Tiers.*`swarm --skill profiles`/);
   assert.match(footer('codex'), /Codex sandbox, `developer_instructions`.*: `swarm --skill permissions`; Tiers: `swarm --skill profiles`/);
@@ -113,7 +122,7 @@ test('a missing or empty segment file is an error naming it, never a page with a
   assert.throws(() => renderPage(SEGS, 'nope'), PageError);
   const dir = scratch();
   try {
-    assert.throws(() => readSegments(dir), (e) => e instanceof PageError && e.message.includes(join(dir, 'docs', 'authoring', 'intro.md')) && /ENOENT/.test(e.message));
+    assert.throws(() => readSegments(dir), (e) => e instanceof PageError && e.message.includes(join(dir, 'docs', 'authoring', 'core.md')) && /ENOENT/.test(e.message));
     cpSync(join(ROOT, 'docs', 'authoring'), join(dir, 'docs', 'authoring'), { recursive: true });
     assert.equal(joinSegments(readSegments(dir)), DOC);
     writeFileSync(join(dir, 'docs', 'authoring', 'helpers.md'), '\n');
@@ -187,8 +196,10 @@ test('every segment but the last ends with a blank line, so the handbook (the se
   for (const name of SEGMENTS.slice(0, -1)) assert.ok(SEGS[name].endsWith('\n\n'), `${name}.md ends with a blank line`);
 });
 
-test('every heading the handbook had before merge 3 is still in docs/AUTHORING.md, in the same order, so its anchors hold', () => {
-  const { headings } = JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures', 'authoring-headings.json'), 'utf8'));
+test('every heading the handbook had before merge 3 is still in docs/AUTHORING.md, in the same order, so its anchors hold, but the two merge 5 retired', () => {
+  const { headings: before, merge5 } = JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures', 'authoring-headings.json'), 'utf8'));
+  const headings = [...merge5.core, ...before.filter((h) => !merge5.retired.includes(h))];
+  assert.equal(before.length - headings.length + merge5.core.length, merge5.retired.length);
   const now = [];
   let code = false;
   for (const line of readFileSync(join(ROOT, 'docs', 'AUTHORING.md'), 'utf8').split('\n')) {
@@ -202,7 +213,7 @@ test('no segment names agent-accounts: what a lead reads describes only the prox
   for (const [name, text] of Object.entries(SEGS)) assert.ok(!/agent-accounts/i.test(text), `${name}.md names agent-accounts`);
 });
 
-test('every topic prints its whole page under its cap, titled, with no warnings, and the core is not a topic yet', () => {
+test('every topic prints its whole page under its cap, titled, with no warnings, and the core is no topic: bare --skill prints it', () => {
   const models = quietModels();
   try {
     for (const p of PAGES.filter((x) => x.role !== 'core')) {
@@ -328,7 +339,7 @@ test('through the command, a missing or empty segment exits 1 with the reason an
       const out = swarm(['--skill', ...args], env, { bin });
       assert.equal(out.status, 1, args.join(' '));
       assert.equal(out.stdout, '');
-      assert.match(out.stderr, new RegExp(`swarm --skill${args.length ? ` ${args.join(' ')}` : ''}: its text is missing, so nothing was printed: cannot read .*docs/authoring/intro\\.md: ENOENT`));
+      assert.match(out.stderr, new RegExp(`swarm --skill${args.length ? ` ${args.join(' ')}` : ''}: its text is missing, so nothing was printed: cannot read .*docs/authoring/core\\.md: ENOENT`));
     }
     cpSync(join(ROOT, 'docs', 'authoring'), join(dir, 'docs', 'authoring'), { recursive: true });
     writeFileSync(join(dir, 'docs', 'authoring', 'helpers.md'), '');
@@ -340,7 +351,7 @@ test('through the command, a missing or empty segment exits 1 with the reason an
     }
     // No AUTHORING.md in this copy: every route reads the segments, never the generated file.
     writeFileSync(join(dir, 'docs', 'authoring', 'helpers.md'), SEGS.helpers);
-    assert.equal(swarm(['--skill'], env, { bin }).stdout, DOC);
+    assert.equal(swarm(['--skill'], env, { bin }).stdout, CORE);
     assert.equal(swarm(['--skill', 'models', 'review'], env, { bin }).status, 0, 'models <kind> reads picks.json, not the handbook');
     rmSync(models, { recursive: true, force: true });
   } finally {
@@ -363,7 +374,7 @@ test('a mistyped topic or kind, or a word too many, is a short error with the na
     assert.equal(out.stdout, '', args.join(' '));
     assert.match(out.stderr, why);
     assert.match(out.stderr, /Kinds: plan, implement, large-repo, review/);
-    if (!/kind "/.test(out.stderr)) assert.match(out.stderr, /Topics: api, outcomes, models, .*mixed-vendor\n/);
+    if (!/kind "/.test(out.stderr)) assert.match(out.stderr, /Topics: running, api, outcomes, models, .*mixed-vendor\n/);
     assert.ok(Buffer.byteLength(out.stderr) < 1000, `${args.join(' ')}: ${Buffer.byteLength(out.stderr)} bytes`);
   }
 });
@@ -373,7 +384,7 @@ test('--skill --help and -h print the usage, the topics and the kinds, and exit 
     const out = swarm(['--skill', flag]);
     assert.equal(out.status, 0, flag);
     assert.equal(out.stderr, '');
-    assert.match(out.stdout, /^usage: swarm --skill \[<topic> \| models <kind> \| all\]\nTopics: api, outcomes, models, .*mixed-vendor\nKinds: plan, implement, large-repo, review/);
+    assert.match(out.stdout, /^usage: swarm --skill \[<topic> \| models <kind> \| all\]\nTopics: running, api, outcomes, models, .*mixed-vendor\nKinds: plan, implement, large-repo, review/);
   }
 });
 
@@ -383,7 +394,8 @@ test('all prints the core, then each page in order, every segment once and none 
     const out = swarm(['--skill', 'all'], { SWARM_MODELS_DIR: models });
     assert.equal(out.status, 0, out.stderr);
     assert.equal(out.stdout, renderAll(SEGS, KINDS));
-    assert.ok(out.stdout.startsWith('# Writing and running swarm workflows\n'));
+    assert.ok(out.stdout.startsWith('# Write and run a swarm workflow\n'));
+    assert.ok(out.stdout.startsWith(CORE.replace(/\n$/, '')), 'the core first');
     const at = PAGES.filter((p) => p.title).map((p) => out.stdout.indexOf(`\n# ${p.name}: ${p.title}\n`));
     assert.ok(at.every((i) => i > 0), 'every page has its title');
     assert.deepEqual(at, [...at].sort((a, b) => a - b), 'in PAGES order');
@@ -399,18 +411,21 @@ test('all prints the core, then each page in order, every segment once and none 
   }
 });
 
-test('bare --skill prints the handbook unchanged: the segments joined, without AUTHORING.md\'s generated line', () => {
+test('bare --skill prints the core (merge 5): docs/authoring/core.md, untitled, under its 8,000 bytes', () => {
   const models = quietModels();
   try {
     const out = swarm(['--skill'], { SWARM_MODELS_DIR: models }).stdout;
-    assert.equal(out, DOC);
+    assert.equal(out, CORE);
+    assert.equal(out, `${SEGS.core.replace(/\n+$/, '')}\n`);
+    assert.ok(Buffer.byteLength(out) <= 8000);
+    assert.deepEqual(PAGES.find((p) => p.name === 'core'), { name: 'core', role: 'core', cap: 8000, title: null, segments: ['core'] });
     assert.ok(!out.includes(GENERATED_LINE));
   } finally {
     rmSync(models, { recursive: true, force: true });
   }
 });
 
-test('the warnings: muse\'s first on every page, then the model data\'s on the handbook, all and the model pages; at most five models named on a page, within 1,200 bytes', () => {
+test('the warnings: muse\'s first on every page, then the model data\'s on the core, all and the model pages; at most five models named, within 1,200 bytes', () => {
   const dir = scratch();
   try {
     const day = (offset) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
@@ -427,21 +442,23 @@ test('the warnings: muse\'s first on every page, then the model data\'s on the h
     const AGE = /^Model data is 60 days old/;
     const at = { cwd: dir };
 
-    // The handbook names every newer model, as it always did.
+    // The core, like a page since merge 5 (item f of D118), names five newer models and counts the rest.
     const bare = swarm(['--skill'], muse, at).stdout.split('\n');
     assert.match(bare[0], MUSE);
     assert.equal(bare[1], '');
     assert.match(bare[2], DATA);
-    const newer = bare[2].replace(DATA, '').split('. They')[0].split(', ');
-    assert.ok(newer.length > 5, `the fixture makes ${newer.length} models newer`);
+    assert.match(bare[2], / and \d+ more\. They/);
+    const newer = bare[2].replace(DATA, '').split(' and ')[0].split(', ');
+    assert.equal(newer.length, 5);
     assert.match(bare[3], AGE);
+    assert.equal(bare[5], '# Write and run a swarm workflow');
 
     const all = swarm(['--skill', 'all'], muse, at).stdout;
     const lines = all.split('\n');
     assert.match(lines[0], MUSE);
-    assert.match(lines[2], new RegExp(`^Model data of \\S+ has nothing on: ${newer.slice(0, 5).join(', ')} and ${newer.length - 5} more\\. They`));
+    assert.equal(lines[2], bare[2]);
     assert.match(lines[3], AGE);
-    assert.equal(lines[5], '# Writing and running swarm workflows');
+    assert.equal(lines[5], '# Write and run a swarm workflow');
     assert.ok(Buffer.byteLength(lines.slice(0, 5).join('\n')) <= 1200, 'the lines before a page stay under 1,200 bytes');
 
     for (const args of [['--skill', 'models'], ['--skill', 'models', 'review']]) {
@@ -493,9 +510,7 @@ test('the lines before a page stay within 1,200 bytes, even with a very long mod
     runner.models = { [long]: { ...template, firstSeen: '2026-11-01' }, ...runner.models };
     writeFileSync(join(dir, 'catalog.json'), JSON.stringify(catalog));
     const env = { SWARM_MODELS_DIR: dir, SWARM_MODEL_CATALOG: join(dir, 'catalog.json'), MUSE_SESSION_ID: 's1', XDG_CONFIG_HOME: dir };
-    const bare = swarm(['--skill'], env, { cwd: dir }).stdout;
-    assert.ok(bare.includes(long), 'the fixture lists the long id as newer, and the handbook names it');
-    for (const args of [['all'], ['models'], ['models', 'review']]) {
+    for (const args of [[], ['all'], ['models'], ['models', 'review']]) {
       const out = swarm(['--skill', ...args], env, { cwd: dir }).stdout;
       const envelope = out.slice(0, out.indexOf('\n# '));
       assert.ok(Buffer.byteLength(envelope) <= 1200, `--skill ${args.join(' ')}: ${Buffer.byteLength(envelope)} bytes before the page`);
