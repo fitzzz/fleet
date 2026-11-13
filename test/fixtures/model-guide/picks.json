@@ -1,1725 +1,40 @@
 {
- "schema": 1,
+ "schema": 2,
  "asOf": "2026-11-12",
- "acceptable": 7,
- "weakAtOrBelow": 4,
- "ladders": [
-  {
-   "board": "aa-index",
-   "model": "claude-fable-5-2",
-   "efforts": [
-    "low",
-    "medium",
-    "high",
-    "xhigh",
-    "max"
-   ],
-   "q": [
-    8,
-    9,
-    10,
-    10,
-    10
-   ],
-   "rows": [
-    "artificialanalysis-642",
-    "artificialanalysis-747",
-    "artificialanalysis-537",
-    "artificialanalysis-852",
-    "artificialanalysis-957"
-   ]
-  },
-  {
-   "board": "bughunt",
-   "model": "claude-fable-5-2",
-   "efforts": [
-    "low",
-    "medium",
-    "high",
-    "xhigh",
-    "max"
-   ],
-   "q": [
-    7,
-    7,
-    7,
-    8,
-    10
-   ],
-   "rows": [
-    "benchmarks-1248",
-    "benchmarks-1240",
-    "benchmarks-1220",
-    "benchmarks-1195",
-    "benchmarks-1177"
-   ]
-  },
-  {
-   "board": "aa-index",
-   "model": "claude-opus-5-5",
-   "efforts": [
-    "low",
-    "medium",
-    "high",
-    "xhigh",
-    "max"
-   ],
-   "q": [
-    5,
-    7,
-    8,
-    9,
-    9
-   ],
-   "rows": [
-    "artificialanalysis-1775",
-    "artificialanalysis-1880",
-    "artificialanalysis-1670",
-    "artificialanalysis-1985",
-    "artificialanalysis-2090"
-   ]
-  },
-  {
-   "board": "bughunt",
-   "model": "claude-opus-5-5",
-   "efforts": [
-    "low",
-    "medium",
-    "high",
-    "xhigh",
-    "max"
-   ],
-   "q": [
-    4,
-    5,
-    5,
-    6,
-    7
-   ],
-   "rows": [
-    "benchmarks-1422",
-    "benchmarks-1359",
-    "benchmarks-1338",
-    "benchmarks-1278",
-    "benchmarks-1237"
-   ]
-  },
-  {
-   "board": "aa-index",
-   "model": "gpt-6-astra",
-   "efforts": [
-    "low",
-    "medium",
-    "high",
-    "xhigh",
-    "max"
-   ],
-   "q": [
-    7,
-    8,
-    8,
-    9,
-    9
-   ],
-   "rows": [
-    "artificialanalysis-6420",
-    "artificialanalysis-6528",
-    "artificialanalysis-6312",
-    "artificialanalysis-6636",
-    "artificialanalysis-6744"
-   ]
-  },
-  {
-   "board": "bughunt",
-   "model": "gpt-6-astra",
-   "efforts": [
-    "low",
-    "medium",
-    "high",
-    "xhigh",
-    "max"
-   ],
-   "q": [
-    5,
-    6,
-    6,
-    7,
-    8
-   ],
-   "rows": [
-    "benchmarks-1389",
-    "benchmarks-1299",
-    "benchmarks-1290",
-    "benchmarks-1217",
-    "benchmarks-1201"
-   ]
-  },
-  {
-   "board": "aa-index",
-   "model": "gpt-6.1-sol",
-   "efforts": [
-    "low",
-    "medium",
-    "high",
-    "xhigh",
-    "max"
-   ],
-   "q": [
-    5,
-    7,
-    8,
-    8,
-    8
-   ],
-   "rows": [
-    "artificialanalysis-5264",
-    "artificialanalysis-5369",
-    "artificialanalysis-5159",
-    "artificialanalysis-5474",
-    "artificialanalysis-5579"
-   ]
-  },
-  {
-   "board": "bughunt",
-   "model": "gpt-6.1-sol",
-   "efforts": [
-    "low",
-    "medium",
-    "high",
-    "xhigh",
-    "max"
-   ],
-   "q": [
-    4,
-    5,
-    6,
-    7,
-    8
-   ],
-   "rows": [
-    "benchmarks-1419",
-    "benchmarks-1371",
-    "benchmarks-1272",
-    "benchmarks-1229",
-    "benchmarks-1204"
-   ]
-  },
-  {
-   "board": "aa-index",
-   "model": "gpt-6.1-terra",
-   "efforts": [
-    "low",
-    "medium",
-    "high",
-    "xhigh",
-    "max"
-   ],
-   "q": [
-    5,
-    6,
-    7,
-    7,
-    8
-   ],
-   "rows": [
-    "artificialanalysis-5793",
-    "artificialanalysis-5896",
-    "artificialanalysis-5690",
-    "artificialanalysis-6102",
-    "artificialanalysis-6205"
-   ]
-  },
-  {
-   "board": "bughunt",
-   "model": "gpt-6.1-terra",
-   "efforts": [
-    "low",
-    "medium",
-    "high",
-    "xhigh",
-    "max"
-   ],
-   "q": [
-    1,
-    1,
-    2,
-    2,
-    7
-   ],
-   "rows": [
-    "benchmarks-1554",
-    "benchmarks-1551",
-    "benchmarks-1527",
-    "benchmarks-1521",
-    "benchmarks-1254"
-   ]
-  }
- ],
- "kinds": [
-  {
-   "kind": "implement",
-   "variant": null,
-   "label": "`implement`: change code, or find and fix bugs. Bug Hunt; TB is Terminal-Bench",
-   "quality": {
-    "text": "agy {0} (bm-1186..1188). {1} (bm-1195..1197). On TB {2} (bm-864..866)",
+ "curve": {
+  "board": "aa-index",
+  "efforts": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ],
+  "rows": [
+   {
+    "family": "claude-fable-5-2",
+    "label": "`claude-fable-5-2`",
     "cells": [
      {
-      "model": "gemini-4-carbon-medium",
-      "effort": "medium",
-      "board": "bughunt",
-      "q": 10,
-      "e": 4,
-      "s": 4,
-      "dominated": false,
+      "model": "claude-fable-5-2",
+      "effort": "low",
+      "quality": 53.9249,
+      "cost": 3.09724,
+      "minutes": 6.168,
+      "decimals": 1,
       "rows": {
-       "quality": "benchmarks-1186",
-       "cost": "benchmarks-1188",
-       "time": "benchmarks-1187"
+       "quality": "artificialanalysis-642",
+       "cost": "r2-saved-cost-time-effort-57791",
+       "time": "r2-saved-cost-time-effort-57783"
       }
      },
      {
       "model": "claude-fable-5-2",
-      "effort": "xhigh",
-      "board": "bughunt",
-      "despite": "Only Carbon medium beats it; it is the second vendor beside a model that is weeks old and whose agy quota is unmeasured.",
-      "q": 8,
-      "e": 3,
-      "s": 4,
-      "dominated": true,
-      "rows": {
-       "quality": "benchmarks-1195",
-       "cost": "benchmarks-1197",
-       "time": "benchmarks-1196"
-      }
-     },
-     {
-      "model": "claude-opus-5-5",
-      "effort": "high",
-      "board": "tb4-vals",
-      "q": 10,
-      "e": 6,
-      "s": 5,
-      "dominated": false,
-      "rows": {
-       "quality": "benchmarks-864",
-       "cost": "benchmarks-865",
-       "time": "benchmarks-866"
-      }
-     }
-    ]
-   },
-   "economical": {
-    "text": "{0} ($3.88 a run; bm-1254..1256) or {1} ($5.88; bm-1204..1206); both hold on TB (bm-124, bm-94)",
-    "cells": [
-     {
-      "model": "gpt-6.1-terra",
-      "effort": "max",
-      "board": "bughunt",
-      "q": 7,
-      "e": 7,
-      "s": 5,
-      "dominated": false,
-      "rows": {
-       "quality": "benchmarks-1254",
-       "cost": "benchmarks-1256",
-       "time": "benchmarks-1255"
-      }
-     },
-     {
-      "model": "gpt-6.1-sol",
-      "effort": "max",
-      "board": "bughunt",
-      "q": 8,
-      "e": 6,
-      "s": 3,
-      "dominated": false,
-      "rows": {
-       "quality": "benchmarks-1204",
-       "cost": "benchmarks-1206",
-       "time": "benchmarks-1205"
-      }
-     }
-    ]
-   },
-   "fastest": {
-    "text": "{0} (20 min a run; bm-1240..1242). On TB {1} (17 min a task; bm-840..842), but {2:s} on Bug Hunt (bm-1290)",
-    "cells": [
-     {
-      "model": "claude-fable-5-2",
       "effort": "medium",
-      "board": "bughunt",
-      "q": 7,
-      "e": 4,
-      "s": 6,
-      "dominated": false,
-      "rows": {
-       "quality": "benchmarks-1240",
-       "cost": "benchmarks-1242",
-       "time": "benchmarks-1241"
-      }
-     },
-     {
-      "model": "gpt-6-astra",
-      "effort": "high",
-      "board": "tb4-vals",
-      "q": 9,
-      "e": 5,
-      "s": 6,
-      "dominated": false,
-      "rows": {
-       "quality": "benchmarks-840",
-       "cost": "benchmarks-841",
-       "time": "benchmarks-842"
-      }
-     },
-     {
-      "model": "gpt-6-astra",
-      "effort": "high",
-      "board": "bughunt",
-      "aside": true,
-      "q": 6,
-      "e": 4,
-      "s": 5,
-      "dominated": true,
-      "rows": {
-       "quality": "benchmarks-1290",
-       "cost": "benchmarks-1292",
-       "time": "benchmarks-1291"
-      }
-     }
-    ]
-   },
-   "weak": {
-    "text": "Q4 or lower: Terra 6.1 below max, Haiku 5.5, Sonnet 5.5 low and medium, Opus 5.5 low, Sol 6.1 low (bm-1521, bm-1428, bm-1410, bm-1422, bm-1419). Opus 5.5 xhigh is {0:s} (bm-1278) though Opus tops TB. Unknown: Muse at medium or below",
-    "cells": [
-     {
-      "model": "claude-opus-5-5",
-      "effort": "xhigh",
-      "board": "bughunt",
-      "aside": true,
-      "q": 6,
-      "e": 3,
-      "s": 5,
-      "dominated": true,
-      "rows": {
-       "quality": "benchmarks-1278",
-       "cost": "benchmarks-1280",
-       "time": "benchmarks-1279"
-      }
-     },
-     {
-      "model": "gpt-6.1-terra",
-      "effort": "low",
-      "board": "bughunt",
-      "q": 1,
-      "e": 10,
-      "s": 7,
-      "dominated": true,
-      "rows": {
-       "quality": "benchmarks-1554",
-       "cost": "benchmarks-1556",
-       "time": "benchmarks-1555"
-      }
-     },
-     {
-      "model": "gpt-6.1-terra",
-      "effort": "medium",
-      "board": "bughunt",
-      "q": 1,
-      "e": 10,
-      "s": 7,
-      "dominated": true,
-      "rows": {
-       "quality": "benchmarks-1551",
-       "cost": "benchmarks-1553",
-       "time": "benchmarks-1552"
-      }
-     },
-     {
-      "model": "gpt-6.1-terra",
-      "effort": "high",
-      "board": "bughunt",
-      "q": 2,
-      "e": 9,
-      "s": 7,
-      "dominated": false,
-      "rows": {
-       "quality": "benchmarks-1527",
-       "cost": "benchmarks-1529",
-       "time": "benchmarks-1528"
-      }
-     },
-     {
-      "model": "gpt-6.1-terra",
-      "effort": "xhigh",
-      "board": "bughunt",
-      "q": 2,
-      "e": 9,
-      "s": 6,
-      "dominated": true,
-      "rows": {
-       "quality": "benchmarks-1521",
-       "cost": "benchmarks-1523",
-       "time": "benchmarks-1522"
-      }
-     },
-     {
-      "model": "claude-haiku-5-5",
-      "effort": "low",
-      "board": "bughunt",
-      "q": 2,
-      "e": 8,
-      "s": 7,
-      "dominated": true,
-      "rows": {
-       "quality": "benchmarks-1524",
-       "cost": "benchmarks-1526",
-       "time": "benchmarks-1525"
-      }
-     },
-     {
-      "model": "claude-haiku-5-5",
-      "effort": "medium",
-      "board": "bughunt",
-      "q": 2,
-      "e": 7,
-      "s": 6,
-      "dominated": true,
-      "rows": {
-       "quality": "benchmarks-1518",
-       "cost": "benchmarks-1520",
-       "time": "benchmarks-1519"
-      }
-     },
-     {
-      "model": "claude-haiku-5-5",
-      "effort": "high",
-      "board": "bughunt",
-      "q": 3,
-      "e": 7,
-      "s": 6,
-      "dominated": true,
-      "rows": {
-       "quality": "benchmarks-1491",
-       "cost": "benchmarks-1493",
-       "time": "benchmarks-1492"
-      }
-     },
-     {
-      "model": "claude-haiku-5-5",
-      "effort": "xhigh",
-      "board": "bughunt",
-      "q": 3,
-      "e": 6,
-      "s": 6,
-      "dominated": true,
-      "rows": {
-       "quality": "benchmarks-1470",
-       "cost": "benchmarks-1472",
-       "time": "benchmarks-1471"
-      }
-     },
-     {
-      "model": "claude-haiku-5-5",
-      "effort": "max",
-      "board": "bughunt",
-      "q": 4,
-      "e": 6,
-      "s": 5,
-      "dominated": true,
-      "rows": {
-       "quality": "benchmarks-1428",
-       "cost": "benchmarks-1430",
-       "time": "benchmarks-1429"
-      }
-     },
-     {
-      "model": "claude-sonnet-5-5",
-      "effort": "low",
-      "board": "bughunt",
-      "q": 3,
-      "e": 6,
-      "s": 7,
-      "dominated": false,
-      "rows": {
-       "quality": "benchmarks-1458",
-       "cost": "benchmarks-1460",
-       "time": "benchmarks-1459"
-      }
-     },
-     {
-      "model": "claude-sonnet-5-5",
-      "effort": "medium",
-      "board": "bughunt",
-      "q": 4,
-      "e": 5,
-      "s": 6,
-      "dominated": true,
-      "rows": {
-       "quality": "benchmarks-1410",
-       "cost": "benchmarks-1412",
-       "time": "benchmarks-1411"
-      }
-     },
-     {
-      "model": "claude-opus-5-5",
-      "effort": "low",
-      "board": "bughunt",
-      "q": 4,
-      "e": 5,
-      "s": 7,
-      "dominated": false,
-      "rows": {
-       "quality": "benchmarks-1422",
-       "cost": "benchmarks-1424",
-       "time": "benchmarks-1423"
-      }
-     },
-     {
-      "model": "gpt-6.1-sol",
-      "effort": "low",
-      "board": "bughunt",
-      "q": 4,
-      "e": 8,
-      "s": 6,
-      "dominated": false,
-      "rows": {
-       "quality": "benchmarks-1419",
-       "cost": "benchmarks-1421",
-       "time": "benchmarks-1420"
-      }
-     }
-    ]
-   },
-   "evidence": {
-    "strength": "strong",
-    "text": "2 or 3 runs a cell; TB has few efforts",
-    "cells": []
-   }
-  },
-  {
-   "kind": "implement",
-   "variant": "long",
-   "label": "`implement`, hours long. SM is SWE-Marathon; FS is FrontierSWE, max only",
-   "quality": {
-    "text": "{0} on FS (r2c-1..3). {1} on SM, {2:s} on FS (r2c-55691, r2c-10). On SM agy {3} matches it, cost not recorded (r2c-55487)",
-    "cells": [
-     {
-      "model": "claude-fable-5-2",
-      "effort": "max",
-      "board": "frontierswe",
-      "q": 10,
-      "e": 5,
-      "s": 5,
-      "dominated": false,
-      "rows": {
-       "quality": "r2-saved-cost-time-effort-1",
-       "cost": "r2-saved-cost-time-effort-2",
-       "time": "r2-saved-cost-time-effort-3"
-      }
-     },
-     {
-      "model": "claude-sonnet-5-5",
-      "effort": "max",
-      "board": "swe-marathon",
-      "q": 10,
-      "e": 2,
-      "s": 4,
-      "dominated": false,
-      "rows": {
-       "quality": "r2-saved-cost-time-effort-55691",
-       "cost": "r2-saved-cost-time-effort-55692",
-       "time": "r2-saved-cost-time-effort-55695"
-      }
-     },
-     {
-      "model": "claude-sonnet-5-5",
-      "effort": "max",
-      "board": "frontierswe",
-      "q": 9,
-      "e": 6,
-      "s": 5,
-      "dominated": false,
-      "rows": {
-       "quality": "r2-saved-cost-time-effort-10",
-       "cost": "r2-saved-cost-time-effort-11",
-       "time": "r2-saved-cost-time-effort-12"
-      }
-     },
-     {
-      "model": "gemini-4-carbon-high",
-      "effort": "high",
-      "board": "swe-marathon",
-      "q": 10,
-      "e": null,
-      "s": 4,
-      "dominated": null,
-      "rows": {
-       "quality": "r2-saved-cost-time-effort-55487",
-       "time": "r2-saved-cost-time-effort-55490"
-      }
-     }
-    ]
-   },
-   "economical": {
-    "text": "{0} on SM ($7.90 a trial; r2c-55686, r2c-55687)",
-    "cells": [
-     {
-      "model": "gpt-6.1-sol",
-      "effort": "max",
-      "board": "swe-marathon",
-      "despite": "Astra low ties it on Q and E and is faster, but Sol 6.1 max costs the fewest dollars and is also Q8 on Bug Hunt and Terminal-Bench, where Astra low is Q5 and Q7.",
-      "q": 8,
-      "e": 6,
-      "s": 4,
-      "dominated": true,
-      "rows": {
-       "quality": "r2-saved-cost-time-effort-55686",
-       "cost": "r2-saved-cost-time-effort-55687",
-       "time": "r2-saved-cost-time-effort-55690"
-      }
-     }
-    ]
-   },
-   "fastest": {
-    "text": "{0} on SM (47 min a trial; r2c-55511, r2c-55515), though {1:s} on Bug Hunt (bm-1389)",
-    "cells": [
-     {
-      "model": "gpt-6-astra",
-      "effort": "low",
-      "board": "swe-marathon",
-      "q": 8,
-      "e": 6,
-      "s": 6,
-      "dominated": false,
-      "rows": {
-       "quality": "r2-saved-cost-time-effort-55511",
-       "cost": "r2-saved-cost-time-effort-55512",
-       "time": "r2-saved-cost-time-effort-55515"
-      }
-     },
-     {
-      "model": "gpt-6-astra",
-      "effort": "low",
-      "board": "bughunt",
-      "aside": true,
-      "q": 5,
-      "e": 5,
-      "s": 5,
-      "dominated": true,
-      "rows": {
-       "quality": "benchmarks-1389",
-       "cost": "benchmarks-1391",
-       "time": "benchmarks-1390"
-      }
-     }
-    ]
-   },
-   "weak": {
-    "text": "Astra max on cost: {0:s} on FS, $1,030 a trial (r2c-4, r2c-5). Unknown: Fable 5.2 below max",
-    "cells": [
-     {
-      "model": "gpt-6-astra",
-      "effort": "max",
-      "board": "frontierswe",
-      "aside": true,
-      "q": 9,
-      "e": 2,
-      "s": 5,
-      "dominated": true,
-      "rows": {
-       "quality": "r2-saved-cost-time-effort-4",
-       "cost": "r2-saved-cost-time-effort-5",
-       "time": "r2-saved-cost-time-effort-6"
-      }
-     }
-    ]
-   },
-   "evidence": {
-    "strength": "medium",
-    "text": "the boards disagree: Haiku 5.5 max is {0:s} on SM, {1:s} on FS (r2c-55696, r2c-28)",
-    "cells": [
-     {
-      "model": "claude-haiku-5-5",
-      "effort": "max",
-      "board": "swe-marathon",
-      "aside": true,
-      "q": 9,
-      "e": 5,
-      "s": 5,
-      "dominated": false,
-      "rows": {
-       "quality": "r2-saved-cost-time-effort-55696",
-       "cost": "r2-saved-cost-time-effort-55697",
-       "time": "r2-saved-cost-time-effort-55700"
-      }
-     },
-     {
-      "model": "claude-haiku-5-5",
-      "effort": "max",
-      "board": "frontierswe",
-      "aside": true,
-      "q": 6,
-      "e": 8,
-      "s": 5,
-      "dominated": false,
-      "rows": {
-       "quality": "r2-saved-cost-time-effort-28",
-       "cost": "r2-saved-cost-time-effort-29",
-       "time": "r2-saved-cost-time-effort-30"
-      }
-     }
-    ]
-   }
-  },
-  {
-   "kind": "large-repo",
-   "variant": null,
-   "label": "`large-repo`: read a big codebase, report. TR, T3: Theo's TS-Rust and T3 Code audits",
-   "quality": {
-    "text": "{0} on TR, {1:s} on T3, 3 of 76 claims wrong (vi-7..9, vi-72..74). {2} on TR, {3:s} on T3, 3 of 80 wrong (vi-1..3, vi-104..106)",
-    "cells": [
-     {
-      "model": "claude-opus-5-5",
-      "effort": "max",
-      "board": "theo-tsrust",
-      "despite": "Top judge score on both boards; the cell that beats it on TR is measured on one board only.",
-      "q": 10,
-      "e": 4,
-      "s": 4,
-      "dominated": true,
-      "rows": {
-       "quality": "video-7",
-       "cost": "video-11",
-       "time": "video-10"
-      }
-     },
-     {
-      "model": "claude-opus-5-5",
-      "effort": "max",
-      "board": "theo-t3code",
-      "despite": "Top judge score on both boards; the cell that beats it on T3 is measured on one board only.",
-      "q": 10,
-      "e": 3,
-      "s": 4,
-      "dominated": true,
-      "rows": {
-       "quality": "video-72",
-       "cost": "video-78",
-       "time": "video-77"
-      }
-     },
-     {
-      "model": "gpt-6.1-sol",
-      "effort": "max",
-      "board": "theo-tsrust",
-      "despite": "Measured on both boards; Sol 6.1 xhigh, which beats it on TR, is not on T3.",
-      "q": 10,
-      "e": 7,
-      "s": 5,
-      "dominated": true,
-      "rows": {
-       "quality": "video-1",
-       "cost": "video-5",
-       "time": "video-4"
-      }
-     },
-     {
-      "model": "gpt-6.1-sol",
-      "effort": "max",
-      "board": "theo-t3code",
-      "despite": "Measured on both boards; Terra 6.1 max, which beats it on T3, is not on TR.",
-      "q": 9,
-      "e": 6,
-      "s": 5,
-      "dominated": true,
-      "rows": {
-       "quality": "video-104",
-       "cost": "video-110",
-       "time": "video-109"
-      }
-     }
-    ]
-   },
-   "economical": {
-    "text": "{0} on TR ($2.52; vi-19, vi-23) or {1} on T3 ($0.80, 0 of 68 claims wrong; vi-80..82, vi-86). Each is on one board only",
-    "cells": [
-     {
-      "model": "gpt-6.1-sol",
-      "effort": "xhigh",
-      "board": "theo-tsrust",
-      "q": 10,
-      "e": 8,
-      "s": 5,
-      "dominated": false,
-      "rows": {
-       "quality": "video-19",
-       "cost": "video-23",
-       "time": "video-22"
-      }
-     },
-     {
-      "model": "gpt-6.1-terra",
-      "effort": "max",
-      "board": "theo-t3code",
-      "q": 10,
-      "e": 8,
-      "s": 7,
-      "dominated": false,
-      "rows": {
-       "quality": "video-80",
-       "cost": "video-86",
-       "time": "video-85"
-      }
-     }
-    ]
-   },
-   "fastest": {
-    "text": "{0:m} on T3 (8 min; vi-85). On both boards {1}, {2:s} (25, 20 min; vi-37, vi-40, vi-88, vi-93)",
-    "cells": [
-     {
-      "model": "gpt-6.1-terra",
-      "effort": "max",
-      "board": "theo-t3code",
-      "aside": true,
-      "q": 10,
-      "e": 8,
-      "s": 7,
-      "dominated": false,
-      "rows": {
-       "quality": "video-80",
-       "cost": "video-86",
-       "time": "video-85"
-      }
-     },
-     {
-      "model": "claude-fable-5-2",
-      "effort": "max",
-      "board": "theo-tsrust",
-      "despite": "The fastest cell that is Q7 or more on both boards; the cells that beat it are on one board only or slower on the other.",
-      "q": 9,
-      "e": 4,
-      "s": 5,
-      "dominated": true,
-      "rows": {
-       "quality": "video-37",
-       "cost": "video-41",
-       "time": "video-40"
-      }
-     },
-     {
-      "model": "claude-fable-5-2",
-      "effort": "max",
-      "board": "theo-t3code",
-      "despite": "The fastest cell that is Q7 or more on both boards.",
-      "q": 9,
-      "e": 3,
-      "s": 5,
-      "dominated": true,
-      "rows": {
-       "quality": "video-88",
-       "cost": "video-94",
-       "time": "video-93"
-      }
-     }
-    ]
-   },
-   "weak": {
-    "text": "Muse Wonder max: 34 of 78 claims wrong (vi-61, vi-62, vi-129, vi-130). Argon high: 71 of 128 (vi-67, vi-68, vi-137, vi-138). Unknown: Carbon",
-    "cells": [
-     {
-      "model": "muse-wonder-1.0",
-      "effort": "max",
-      "board": "theo-tsrust",
-      "because": "13 of 32 checked claims wrong",
-      "q": 5,
-      "e": 7,
-      "s": 7,
-      "dominated": false,
-      "rows": {
-       "quality": "video-60",
-       "cost": "video-64",
-       "time": "video-63"
-      }
-     },
-     {
-      "model": "muse-wonder-1.0",
-      "effort": "max",
-      "board": "theo-t3code",
-      "because": "21 of 46 checked claims wrong",
-      "q": 6,
-      "e": 6,
-      "s": 7,
-      "dominated": true,
-      "rows": {
-       "quality": "video-128",
-       "cost": "video-134",
-       "time": "video-133"
-      }
-     },
-     {
-      "model": "gemini-4-argon-high",
-      "effort": "high",
-      "board": "theo-tsrust",
-      "because": "24 of 36 checked claims wrong",
-      "q": 5,
-      "e": 7,
-      "s": 4,
-      "dominated": true,
-      "rows": {
-       "quality": "video-66",
-       "cost": "video-70",
-       "time": "video-69"
-      }
-     },
-     {
-      "model": "gemini-4-argon-high",
-      "effort": "high",
-      "board": "theo-t3code",
-      "because": "47 of 92 checked claims wrong",
-      "q": 5,
-      "e": 7,
-      "s": 6,
-      "dominated": true,
-      "rows": {
-       "quality": "video-136",
-       "cost": "video-142",
-       "time": "video-141"
-      }
-     }
-    ]
-   },
-   "evidence": {
-    "strength": "weak",
-    "text": "single runs, judge not disclosed",
-    "cells": []
-   }
-  },
-  {
-   "kind": "review",
-   "variant": null,
-   "label": "`review`: report defects in a diff or PR. Theo's 8-PR board",
-   "quality": {
-    "text": "Two vendors. First {0} (vi-144) or {1} (vi-178). Second {2} (vi-154), or {3}: 12 confirmed, 0 refuted in a run of ours (oq-111, oq-112)",
-    "cells": [
-     {
-      "model": "claude-sonnet-5-5",
-      "effort": "max",
-      "board": "theo-8pr",
-      "q": 10,
-      "e": 6,
-      "s": 5,
-      "dominated": false,
-      "rows": {
-       "quality": "video-144",
-       "cost": "video-152",
-       "time": "video-151"
-      }
-     },
-     {
-      "model": "claude-opus-5-5",
-      "effort": "xhigh",
-      "board": "theo-8pr",
-      "q": 9,
-      "e": null,
-      "s": null,
-      "dominated": null,
-      "rows": {
-       "quality": "video-178"
-      }
-     },
-     {
-      "model": "muse-wonder-full-1.0",
-      "effort": "xhigh",
-      "board": "theo-8pr",
-      "q": 9,
-      "e": null,
-      "s": null,
-      "dominated": null,
-      "rows": {
-       "quality": "video-154"
-      }
-     },
-     {
-      "model": "gpt-6-astra",
-      "effort": "high",
-      "board": null,
-      "proxy": "One own run: findings counted by one triager, no board score.",
-      "q": null,
-      "e": null,
-      "s": null,
-      "dominated": null,
-      "rows": {}
-     }
-    ]
-   },
-   "economical": {
-    "text": "{0:m} again: the cheapest logged cell above Q4 ($26 for 8 PRs; vi-152). Wide net {1}: most confirmed, 15, and most refuted, 4, in that run (oq-117, oq-118)",
-    "cells": [
-     {
-      "model": "claude-sonnet-5-5",
-      "effort": "max",
-      "board": "theo-8pr",
-      "aside": true,
-      "q": 10,
-      "e": 6,
-      "s": 5,
-      "dominated": false,
-      "rows": {
-       "quality": "video-144",
-       "cost": "video-152",
-       "time": "video-151"
-      }
-     },
-     {
-      "model": "gpt-6.1-terra",
-      "effort": "max",
-      "board": null,
-      "proxy": "One own run: findings counted by one triager, no board score.",
-      "q": null,
-      "e": null,
-      "s": null,
-      "dominated": null,
-      "rows": {}
-     }
-    ]
-   },
-   "fastest": {
-    "text": "{0} (61 min for 8 PRs; vi-195, vi-202). Our Terra 6.1 max review agents: median 13 min, other tasks (or-479)",
-    "cells": [
-     {
-      "model": "claude-fable-5-2",
-      "effort": "xhigh",
-      "board": "theo-8pr",
-      "q": 8,
-      "e": 5,
-      "s": 6,
-      "dominated": false,
-      "rows": {
-       "quality": "video-195",
-       "cost": "video-203",
-       "time": "video-202"
-      }
-     }
-    ]
-   },
-   "weak": {
-    "text": "As the only reviewer, Q4: Sol 6.1 xhigh, Astra xhigh, Argon high (r2t-1, r2t-9, vi-212). In one run each of ours Carbon high had 5 of 16 findings confirmed, Muse Wonder Full high 0 of 5 (oq-62, oq-63, oq-57, oq-58)",
-    "cells": [
-     {
-      "model": "gpt-6.1-sol",
-      "effort": "xhigh",
-      "board": "theo-8pr",
-      "q": 4,
-      "e": null,
-      "s": null,
-      "dominated": null,
-      "rows": {
-       "quality": "r2-theo-evalboard-video-1"
-      }
-     },
-     {
-      "model": "gpt-6-astra",
-      "effort": "xhigh",
-      "board": "theo-8pr",
-      "q": 4,
-      "e": 6,
-      "s": null,
-      "dominated": null,
-      "rows": {
-       "quality": "r2-theo-evalboard-video-9",
-       "cost": "r2-theo-evalboard-video-16"
-      }
-     },
-     {
-      "model": "gemini-4-argon-high",
-      "effort": "high",
-      "board": "theo-8pr",
-      "q": 4,
-      "e": null,
-      "s": null,
-      "dominated": null,
-      "rows": {
-       "quality": "video-212"
-      }
-     },
-     {
-      "model": "gemini-4-carbon-high",
-      "effort": "high",
-      "board": null,
-      "because": "5 of 16 findings confirmed in one run of ours (oq-62, oq-63)",
-      "q": null,
-      "e": null,
-      "s": null,
-      "dominated": null,
-      "rows": {}
-     },
-     {
-      "model": "muse-wonder-full-1.0",
-      "effort": "high",
-      "board": null,
-      "because": "0 of 5 findings confirmed in one run of ours (oq-57, oq-58)",
-      "q": null,
-      "e": null,
-      "s": null,
-      "dominated": null,
-      "rows": {}
-     }
-    ]
-   },
-   "evidence": {
-    "strength": "medium",
-    "text": "single runs, 4 of 11 cells with time and cost; own runs, one triager",
-    "cells": []
-   }
-  },
-  {
-   "kind": "verify",
-   "variant": null,
-   "label": "`verify`: check a claim or a fix",
-   "quality": {
-    "text": "None is measured at verifying. Use another vendor than the author, told to run the evidence: {0} or {1} on Claude's work, {2} on Codex's (nearest: claims wrong reading code, 0 of 38, 0 of 34, 1 of 34; vi-2, vi-3, vi-14, vi-15, vi-8, vi-9)",
-    "cells": [
-     {
-      "model": "gpt-6.1-sol",
-      "effort": "max",
-      "board": null,
-      "proxy": "Wrong-claim counts on a large-repo audit, not a verify benchmark.",
-      "q": null,
-      "e": null,
-      "s": null,
-      "dominated": null,
-      "rows": {}
-     },
-     {
-      "model": "gpt-6-astra",
-      "effort": "xhigh",
-      "board": null,
-      "proxy": "Wrong-claim counts on a large-repo audit, not a verify benchmark.",
-      "q": null,
-      "e": null,
-      "s": null,
-      "dominated": null,
-      "rows": {}
-     },
-     {
-      "model": "claude-opus-5-5",
-      "effort": "max",
-      "board": null,
-      "proxy": "Wrong-claim counts on a large-repo audit, not a verify benchmark.",
-      "q": null,
-      "e": null,
-      "s": null,
-      "dominated": null,
-      "rows": {}
-     }
-    ]
-   },
-   "economical": {
-    "text": "{0}: 0 of 68 claims wrong on one board (vi-81, vi-82)",
-    "cells": [
-     {
-      "model": "gpt-6.1-terra",
-      "effort": "max",
-      "board": null,
-      "proxy": "Wrong-claim counts on a large-repo audit, not a verify benchmark.",
-      "q": null,
-      "e": null,
-      "s": null,
-      "dominated": null,
-      "rows": {}
-     }
-    ]
-   },
-   "fastest": {
-    "text": "Not measured. Our verify agents took a median 7.7 min on Terra 6.1 max, 2.3 on Sonnet 5.5 high, on other tasks, never scored (or-485, or-277)",
-    "cells": []
-   },
-   "weak": {
-    "text": "Unknown: every model, and any effort at medium or below",
-    "cells": []
-   },
-   "evidence": {
-    "strength": "proxy",
-    "text": "no verify benchmark exists",
-    "cells": []
-   }
-  },
-  {
-   "kind": "plan",
-   "variant": null,
-   "label": "`plan`",
-   "quality": {
-    "text": "{0}: first of five in one of our two contests, second at medium in the other (oq-46, oq-22). Then have another vendor review the plan",
-    "cells": [
-     {
-      "model": "gpt-6-astra",
-      "effort": "xhigh",
-      "board": null,
-      "proxy": "Places in two own contests, one judge each.",
-      "q": null,
-      "e": null,
-      "s": null,
-      "dominated": null,
-      "rows": {}
-     }
-    ]
-   },
-   "economical": {
-    "text": "{0}: second of five, above Opus 5.5 high and Sol 6.1 high (oq-22, oq-24, oq-25)",
-    "cells": [
-     {
-      "model": "gpt-6-astra",
-      "effort": "medium",
-      "board": null,
-      "proxy": "Places in two own contests, one judge each.",
-      "q": null,
-      "e": null,
-      "s": null,
-      "dominated": null,
-      "rows": {}
-     }
-    ]
-   },
-   "fastest": {
-    "text": "Not measured",
-    "cells": []
-   },
-   "weak": {
-    "text": "Opus 5.5 high, xhigh: fourth of five in both contests (oq-24, oq-49), yet first on LiveBench design (bm-1598). Unknown: Fable 5.2, Carbon",
-    "cells": []
-   },
-   "evidence": {
-    "strength": "weak",
-    "text": "two own contests; one board at top effort only",
-    "cells": []
-   }
-  },
-  {
-   "kind": "research",
-   "variant": null,
-   "label": "`research`. Argo-Bench",
-   "quality": {
-    "text": "{0} (bm-1677, bm-1679)",
-    "cells": [
-     {
-      "model": "claude-fable-5-2",
-      "effort": "xhigh",
-      "board": "argo",
-      "q": 10,
-      "e": 3,
-      "s": null,
-      "dominated": false,
-      "rows": {
-       "quality": "benchmarks-1677",
-       "cost": "benchmarks-1679"
-      }
-     }
-    ]
-   },
-   "economical": {
-    "text": "{0} ($0.50 a task against $13.32; bm-1692, bm-1694), or {1} ($4.84; bm-1680, bm-1682)",
-    "cells": [
-     {
-      "model": "gpt-6.1-sol",
-      "effort": "xhigh",
-      "board": "argo",
-      "q": 7,
-      "e": 7,
-      "s": null,
-      "dominated": false,
-      "rows": {
-       "quality": "benchmarks-1692",
-       "cost": "benchmarks-1694"
-      }
-     },
-     {
-      "model": "claude-opus-5-5",
-      "effort": "xhigh",
-      "board": "argo",
-      "q": 8,
-      "e": 4,
-      "s": null,
-      "dominated": false,
-      "rows": {
-       "quality": "benchmarks-1680",
-       "cost": "benchmarks-1682"
-      }
-     }
-    ]
-   },
-   "fastest": {
-    "text": "Not measured here. On the composite index Sol 6.1 xhigh takes 10 min a task, Fable 5.2 xhigh 26 (r2c-61149, r2c-57961)",
-    "cells": []
-   },
-   "weak": {
-    "text": "Haiku 5.5 xhigh {0:s} (bm-1707). Muse Wonder xhigh {1:s}, though 93.0 on LiveBench research (bm-1698, bm-1674). A step that drives a browser is `browser`",
-    "cells": [
-     {
-      "model": "claude-haiku-5-5",
-      "effort": "xhigh",
-      "board": "argo",
-      "q": 3,
-      "e": 6,
-      "s": null,
-      "dominated": true,
-      "rows": {
-       "quality": "benchmarks-1707",
-       "cost": "benchmarks-1709"
-      }
-     },
-     {
-      "model": "muse-wonder-1.0",
-      "effort": "xhigh",
-      "board": "argo",
-      "aside": true,
-      "q": 5,
-      "e": 4,
-      "s": null,
-      "dominated": true,
-      "rows": {
-       "quality": "benchmarks-1698",
-       "cost": "benchmarks-1700"
-      }
-     }
-    ]
-   },
-   "evidence": {
-    "strength": "medium",
-    "text": "one agentic board, one effort a model, no time",
-    "cells": []
-   }
-  },
-  {
-   "kind": "extract",
-   "variant": null,
-   "label": "`extract`: facts out of files or pages. LiveBench data analysis, top effort only",
-   "quality": {
-    "text": "At top effort {0:m}, {1:m}, {2:m} and {3:m} are all {0:s} (bm-1638, bm-1652, bm-1659, bm-1596)",
-    "cells": [
-     {
-      "model": "gpt-6-astra",
-      "effort": null,
-      "board": "livebench-data",
-      "q": 10,
-      "e": null,
-      "s": null,
-      "dominated": false,
-      "rows": {
-       "quality": "benchmarks-1638"
-      }
-     },
-     {
-      "model": "gpt-6.1-sol",
-      "effort": null,
-      "board": "livebench-data",
-      "q": 10,
-      "e": null,
-      "s": null,
-      "dominated": false,
-      "rows": {
-       "quality": "benchmarks-1652"
-      }
-     },
-     {
-      "model": "gpt-6.1-terra",
-      "effort": null,
-      "board": "livebench-data",
-      "q": 10,
-      "e": null,
-      "s": null,
-      "dominated": false,
-      "rows": {
-       "quality": "benchmarks-1659"
-      }
-     },
-     {
-      "model": "claude-opus-5-5",
-      "effort": null,
-      "board": "livebench-data",
-      "q": 10,
-      "e": null,
-      "s": null,
-      "dominated": false,
-      "rows": {
-       "quality": "benchmarks-1596"
-      }
-     }
-    ]
-   },
-   "economical": {
-    "text": "{0:m} at max: the cheapest of those at max on the composite index ($0.96 a task; r2c-61780). Plain reformatting any model does: Haiku 5.5 98.0 (r2j-103)",
-    "cells": [
-     {
-      "model": "gpt-6.1-terra",
-      "effort": null,
-      "board": "livebench-data",
-      "aside": true,
-      "q": 10,
-      "e": null,
-      "s": null,
-      "dominated": false,
-      "rows": {
-       "quality": "benchmarks-1659"
-      }
-     }
-    ]
-   },
-   "fastest": {
-    "text": "Not measured",
-    "cells": []
-   },
-   "weak": {
-    "text": "Sonnet 5.5 and Haiku 5.5 beyond reformatting: {0:s}, {1:s} (bm-1603, bm-1589). Unknown: efforts below the top",
-    "cells": [
-     {
-      "model": "claude-sonnet-5-5",
-      "effort": null,
-      "board": "livebench-data",
-      "aside": true,
-      "q": 7,
-      "e": null,
-      "s": null,
-      "dominated": true,
-      "rows": {
-       "quality": "benchmarks-1603"
-      }
-     },
-     {
-      "model": "claude-haiku-5-5",
-      "effort": null,
-      "board": "livebench-data",
-      "aside": true,
-      "q": 6,
-      "e": null,
-      "s": null,
-      "dominated": true,
-      "rows": {
-       "quality": "benchmarks-1589"
-      }
-     }
-    ]
-   },
-   "evidence": {
-    "strength": "weak",
-    "text": "one single-run board; effort not stated in its rows",
-    "cells": []
-   }
-  },
-  {
-   "kind": "judge",
-   "variant": null,
-   "label": "`judge`: rank or score others' output",
-   "quality": {
-    "text": "None is measured at judging. Two judges of different vendors, neither the author's, entries masked and in `shuffle()` order: for example {0} with {1} (composite index only: {2:s}, {3:s}; aa-1985, aa-5474)",
-    "cells": [
-     {
-      "model": "claude-opus-5-5",
-      "effort": "xhigh",
-      "board": null,
-      "proxy": "General index only; no judge accuracy row exists.",
-      "q": null,
-      "e": null,
-      "s": null,
-      "dominated": null,
-      "rows": {}
-     },
-     {
-      "model": "gpt-6.1-sol",
-      "effort": "xhigh",
-      "board": null,
-      "proxy": "General index only; no judge accuracy row exists.",
-      "q": null,
-      "e": null,
-      "s": null,
-      "dominated": null,
-      "rows": {}
-     },
-     {
-      "model": "claude-opus-5-5",
-      "effort": "xhigh",
-      "board": "aa-index",
-      "aside": true,
-      "q": 9,
-      "e": 4,
-      "s": 4,
-      "dominated": true,
-      "rows": {
-       "quality": "artificialanalysis-1985",
-       "cost": "r2-saved-cost-time-effort-58897",
-       "time": "r2-saved-cost-time-effort-58889"
-      }
-     },
-     {
-      "model": "gpt-6.1-sol",
-      "effort": "xhigh",
-      "board": "aa-index",
-      "aside": true,
-      "q": 8,
-      "e": 7,
-      "s": 5,
-      "dominated": false,
-      "rows": {
-       "quality": "artificialanalysis-5474",
-       "cost": "r2-saved-cost-time-effort-61157",
-       "time": "r2-saved-cost-time-effort-61149"
-      }
-     }
-    ]
-   },
-   "economical": {
-    "text": "The same; cheaper judges are unmeasured",
-    "cells": []
-   },
-   "fastest": {
-    "text": "Not measured",
-    "cells": []
-   },
-   "weak": {
-    "text": "Unknown: every model. Our two blind graders agreed weakly (rank correlation 0.26; data notes, OURS)",
-    "cells": []
-   },
-   "evidence": {
-    "strength": "none",
-    "text": "no judge accuracy row exists",
-    "cells": []
-   }
-  },
-  {
-   "kind": "synthesize",
-   "variant": null,
-   "label": "`synthesize`: merge reports",
-   "quality": {
-    "text": "{0}: one 25-item merge graded 5 5 5 5 and 5 4 5 4 by two blind graders, one of them Opus itself (r2o-49..56). Have the merge cite its sources and check coverage in code",
-    "cells": [
-     {
-      "model": "claude-opus-5-5",
-      "effort": "high",
-      "board": null,
-      "proxy": "One own merge, graded by two model graders.",
-      "q": null,
-      "e": null,
-      "s": null,
-      "dominated": null,
-      "rows": {}
-     }
-    ]
-   },
-   "economical": {
-    "text": "{0}: won both of its pairings with Opus 5.5 medium on short summaries (oq-34..37)",
-    "cells": [
-     {
-      "model": "gpt-6.1-sol",
-      "effort": "medium",
-      "board": null,
-      "proxy": "Two own pairings on short summaries.",
-      "q": null,
-      "e": null,
-      "s": null,
-      "dominated": null,
-      "rows": {}
-     }
-    ]
-   },
-   "fastest": {
-    "text": "Not measured",
-    "cells": []
-   },
-   "weak": {
-    "text": "Unknown: the rest, and faithful merging of long inputs",
-    "cells": []
-   },
-   "evidence": {
-    "strength": "weak",
-    "text": "own runs, few samples, model graders",
-    "cells": []
-   }
-  },
-  {
-   "kind": "browser",
-   "variant": null,
-   "label": "`browser`: drives a browser; medium or lower (above). OSWorld",
-   "quality": {
-    "text": "{0} (r2w-11, r2w-12)",
-    "cells": [
-     {
-      "model": "claude-sonnet-5-5",
-      "effort": "medium",
-      "board": "osworld",
-      "despite": "The cells that beat it are Haiku 5.5 at xhigh and max, which the rule for browser work (medium or lower, stated by Fitz) excludes.",
-      "q": 9,
-      "e": 3,
-      "s": null,
-      "dominated": true,
-      "rows": {
-       "quality": "r2-browser-low-medium-11",
-       "cost": "r2-browser-low-medium-12"
-      }
-     }
-    ]
-   },
-   "economical": {
-    "text": "{0} ($0.13 a task against $0.93; r2w-3, r2w-4)",
-    "cells": [
-     {
-      "model": "claude-haiku-5-5",
-      "effort": "medium",
-      "board": "osworld",
-      "q": 7,
-      "e": 6,
-      "s": null,
-      "dominated": false,
-      "rows": {
-       "quality": "r2-browser-low-medium-3",
-       "cost": "r2-browser-low-medium-4"
-      }
-     }
-    ]
-   },
-   "fastest": {
-    "text": "Not measured here. On the composite index both take about 4 min a task (r2c-59410, r2c-58336)",
-    "cells": []
-   },
-   "weak": {
-    "text": "Haiku 5.5 low {0:s} (r2w-1). Unknown at medium or lower: Codex, agy, muse",
-    "cells": [
-     {
-      "model": "claude-haiku-5-5",
-      "effort": "low",
-      "board": "osworld",
-      "aside": true,
-      "q": 6,
-      "e": 7,
-      "s": null,
-      "dominated": false,
-      "rows": {
-       "quality": "r2-browser-low-medium-1",
-       "cost": "r2-browser-low-medium-2"
-      }
-     }
-    ]
-   },
-   "evidence": {
-    "strength": "weak",
-    "text": "proxy: desktop tasks, not a browser; one vendor's graph read second hand",
-    "cells": []
-   }
-  },
-  {
-   "kind": "general",
-   "variant": null,
-   "label": "`general`: short answers, glue, sorting. The composite index; minutes are API time",
-   "quality": {
-    "text": "{0} (aa-747). Off Fable's limit {1} (aa-6636)",
-    "cells": [
-     {
-      "model": "claude-fable-5-2",
-      "effort": "medium",
-      "board": "aa-index",
-      "q": 9,
-      "e": 4,
-      "s": 5,
-      "dominated": false,
+      "quality": 56.4083,
+      "cost": 3.80261,
+      "minutes": 7.704,
+      "decimals": 1,
       "rows": {
        "quality": "artificialanalysis-747",
        "cost": "r2-saved-cost-time-effort-57880",
@@ -1727,84 +42,128 @@
       }
      },
      {
-      "model": "gpt-6-astra",
-      "effort": "xhigh",
-      "board": "aa-index",
-      "q": 9,
-      "e": 4,
-      "s": 5,
-      "dominated": false,
+      "model": "claude-fable-5-2",
+      "effort": "high",
+      "quality": 61.8219,
+      "cost": 9.07841,
+      "minutes": 16.677,
+      "decimals": 1,
       "rows": {
-       "quality": "artificialanalysis-6636",
-       "cost": "r2-saved-cost-time-effort-62136",
-       "time": "r2-saved-cost-time-effort-62128"
-      }
-     }
-    ]
-   },
-   "economical": {
-    "text": "{0} ($0.36 a task; aa-5369, r2c-61068), or high {1:s} ($0.59; aa-5159, r2c-60890)",
-    "cells": [
-     {
-      "model": "gpt-6.1-sol",
-      "effort": "medium",
-      "board": "aa-index",
-      "q": 7,
-      "e": 8,
-      "s": 6,
-      "dominated": false,
-      "rows": {
-       "quality": "artificialanalysis-5369",
-       "cost": "r2-saved-cost-time-effort-61068",
-       "time": "r2-saved-cost-time-effort-61060"
+       "quality": "artificialanalysis-537",
+       "cost": "r2-saved-cost-time-effort-57702",
+       "time": "r2-saved-cost-time-effort-57694"
       }
      },
      {
-      "model": "gpt-6.1-sol",
-      "effort": "high",
-      "board": "aa-index",
-      "q": 8,
-      "e": 7,
-      "s": 5,
-      "dominated": false,
+      "model": "claude-fable-5-2",
+      "effort": "xhigh",
+      "quality": 62.2167,
+      "cost": 14.8286,
+      "minutes": 26.434,
+      "decimals": 1,
       "rows": {
-       "quality": "artificialanalysis-5159",
-       "cost": "r2-saved-cost-time-effort-60890",
-       "time": "r2-saved-cost-time-effort-60882"
+       "quality": "artificialanalysis-852",
+       "cost": "r2-saved-cost-time-effort-57969",
+       "time": "r2-saved-cost-time-effort-57961"
+      }
+     },
+     {
+      "model": "claude-fable-5-2",
+      "effort": "max",
+      "quality": 64.5636,
+      "cost": 26.5386,
+      "minutes": 47.514,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-957",
+       "cost": "r2-saved-cost-time-effort-58058",
+       "time": "r2-saved-cost-time-effort-58050"
       }
      }
     ]
    },
-   "fastest": {
-    "text": "{0} (4 min a task; aa-5690, r2c-61327), level with Sol 6.1 medium (r2c-61060)",
+   {
+    "family": "claude-opus-5-5",
+    "label": "`claude-opus-5-5`",
     "cells": [
      {
-      "model": "gpt-6.1-terra",
-      "effort": "high",
-      "board": "aa-index",
-      "q": 7,
-      "e": 8,
-      "s": 6,
-      "dominated": false,
+      "model": "claude-opus-5-5",
+      "effort": "low",
+      "quality": 34.7528,
+      "cost": 0.975529,
+      "minutes": 2.97,
+      "decimals": 1,
       "rows": {
-       "quality": "artificialanalysis-5690",
-       "cost": "r2-saved-cost-time-effort-61335",
-       "time": "r2-saved-cost-time-effort-61327"
+       "quality": "artificialanalysis-1775",
+       "cost": "r2-saved-cost-time-effort-58719",
+       "time": "r2-saved-cost-time-effort-58711"
+      }
+     },
+     {
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "quality": 48.2081,
+      "cost": 2.45109,
+      "minutes": 7.119,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-1880",
+       "cost": "r2-saved-cost-time-effort-58808",
+       "time": "r2-saved-cost-time-effort-58800"
+      }
+     },
+     {
+      "model": "claude-opus-5-5",
+      "effort": "high",
+      "quality": 51.836,
+      "cost": 3.46466,
+      "minutes": 9.499,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-1670",
+       "cost": "r2-saved-cost-time-effort-58630",
+       "time": "r2-saved-cost-time-effort-58622"
+      }
+     },
+     {
+      "model": "claude-opus-5-5",
+      "effort": "xhigh",
+      "quality": 57.4447,
+      "cost": 6.04719,
+      "minutes": 15.784,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-1985",
+       "cost": "r2-saved-cost-time-effort-58897",
+       "time": "r2-saved-cost-time-effort-58889"
+      }
+     },
+     {
+      "model": "claude-opus-5-5",
+      "effort": "max",
+      "quality": 59.106,
+      "cost": 10.0364,
+      "minutes": 25.025,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-2090",
+       "cost": "r2-saved-cost-time-effort-58986",
+       "time": "r2-saved-cost-time-effort-58978"
       }
      }
     ]
    },
-   "weak": {
-    "text": "Q4 or lower: Sonnet 5.5 low, Haiku 5.5 low and medium (aa-2550, aa-1208, aa-1313). A Fable lead's default, {3}, is matched or beaten on all three by Sol 6.1 medium (aa-1880)",
+   {
+    "family": "claude-sonnet-5-5",
+    "label": "`claude-sonnet-5-5`",
     "cells": [
      {
       "model": "claude-sonnet-5-5",
       "effort": "low",
-      "board": "aa-index",
-      "q": 4,
-      "e": 7,
-      "s": 7,
-      "dominated": true,
+      "quality": 25.6497,
+      "cost": 0.511342,
+      "minutes": 2.534,
+      "decimals": 1,
       "rows": {
        "quality": "artificialanalysis-2550",
        "cost": "r2-saved-cost-time-effort-59329",
@@ -1812,13 +171,70 @@
       }
      },
      {
+      "model": "claude-sonnet-5-5",
+      "effort": "medium",
+      "quality": 30.8196,
+      "cost": 0.780656,
+      "minutes": 3.747,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-2654",
+       "cost": "r2-saved-cost-time-effort-59418",
+       "time": "r2-saved-cost-time-effort-59410"
+      }
+     },
+     {
+      "model": "claude-sonnet-5-5",
+      "effort": "high",
+      "quality": 41.5151,
+      "cost": 1.63613,
+      "minutes": 6.983,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-2446",
+       "cost": "r2-saved-cost-time-effort-59240",
+       "time": "r2-saved-cost-time-effort-59232"
+      }
+     },
+     {
+      "model": "claude-sonnet-5-5",
+      "effort": "xhigh",
+      "quality": 49.924,
+      "cost": 4.09198,
+      "minutes": 14.637,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-2758",
+       "cost": "r2-saved-cost-time-effort-59507",
+       "time": "r2-saved-cost-time-effort-59499"
+      }
+     },
+     {
+      "model": "claude-sonnet-5-5",
+      "effort": "max",
+      "quality": 54.5413,
+      "cost": 10.0206,
+      "minutes": 32.607,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-2862",
+       "cost": "r2-saved-cost-time-effort-59596",
+       "time": "r2-saved-cost-time-effort-59588"
+      }
+     }
+    ]
+   },
+   {
+    "family": "claude-haiku-5-5",
+    "label": "`claude-haiku-5-5`",
+    "cells": [
+     {
       "model": "claude-haiku-5-5",
       "effort": "low",
-      "board": "aa-index",
-      "q": 3,
-      "e": 10,
-      "s": 7,
-      "dominated": true,
+      "quality": 18.618,
+      "cost": 0.0437577,
+      "minutes": 2.158,
+      "decimals": 1,
       "rows": {
        "quality": "artificialanalysis-1208",
        "cost": "r2-saved-cost-time-effort-58255",
@@ -1828,11 +244,10 @@
      {
       "model": "claude-haiku-5-5",
       "effort": "medium",
-      "board": "aa-index",
-      "q": 4,
-      "e": 10,
-      "s": 6,
-      "dominated": true,
+      "quality": 24.6013,
+      "cost": 0.0917646,
+      "minutes": 3.989,
+      "decimals": 1,
       "rows": {
        "quality": "artificialanalysis-1313",
        "cost": "r2-saved-cost-time-effort-58344",
@@ -1840,31 +255,2136 @@
       }
      },
      {
+      "model": "claude-haiku-5-5",
+      "effort": "high",
+      "quality": 29.8743,
+      "cost": 0.15856,
+      "minutes": 6.433,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-1103",
+       "cost": "r2-saved-cost-time-effort-58166",
+       "time": "r2-saved-cost-time-effort-58158"
+      }
+     },
+     {
+      "model": "claude-haiku-5-5",
+      "effort": "xhigh",
+      "quality": 34.6388,
+      "cost": 0.248361,
+      "minutes": 9.573,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-1418",
+       "cost": "r2-saved-cost-time-effort-58433",
+       "time": "r2-saved-cost-time-effort-58425"
+      }
+     },
+     {
+      "model": "claude-haiku-5-5",
+      "effort": "max",
+      "quality": 36.4845,
+      "cost": 0.411007,
+      "minutes": 14.735,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-1523",
+       "cost": "r2-saved-cost-time-effort-58522",
+       "time": "r2-saved-cost-time-effort-58514"
+      }
+     }
+    ]
+   },
+   {
+    "family": "gpt-6-astra",
+    "label": "`gpt-6-astra`",
+    "cells": [
+     {
+      "model": "gpt-6-astra",
+      "effort": "low",
+      "quality": 43.335,
+      "cost": 1.42372,
+      "minutes": 3.999,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-6420",
+       "cost": "r2-saved-cost-time-effort-61958",
+       "time": "r2-saved-cost-time-effort-61950"
+      }
+     },
+     {
+      "model": "gpt-6-astra",
+      "effort": "medium",
+      "quality": 51.5548,
+      "cost": 2.73244,
+      "minutes": 7.349,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-6528",
+       "cost": "r2-saved-cost-time-effort-62047",
+       "time": "r2-saved-cost-time-effort-62039"
+      }
+     },
+     {
+      "model": "gpt-6-astra",
+      "effort": "high",
+      "quality": 54.8498,
+      "cost": 3.23857,
+      "minutes": 9.531,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-6312",
+       "cost": "r2-saved-cost-time-effort-61869",
+       "time": "r2-saved-cost-time-effort-61861"
+      }
+     },
+     {
+      "model": "gpt-6-astra",
+      "effort": "xhigh",
+      "quality": 55.3057,
+      "cost": 3.65893,
+      "minutes": 11.573,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-6636",
+       "cost": "r2-saved-cost-time-effort-62136",
+       "time": "r2-saved-cost-time-effort-62128"
+      }
+     },
+     {
+      "model": "gpt-6-astra",
+      "effort": "max",
+      "quality": 56.8539,
+      "cost": 6.24467,
+      "minutes": 24.736,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-6744",
+       "cost": "r2-saved-cost-time-effort-62225",
+       "time": "r2-saved-cost-time-effort-62217"
+      }
+     }
+    ]
+   },
+   {
+    "family": "gpt-6.1-sol",
+    "label": "`gpt-6.1-sol`",
+    "cells": [
+     {
+      "model": "gpt-6.1-sol",
+      "effort": "low",
+      "quality": 34.8029,
+      "cost": 0.161474,
+      "minutes": 1.852,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-5264",
+       "cost": "r2-saved-cost-time-effort-60979",
+       "time": "r2-saved-cost-time-effort-60971"
+      }
+     },
+     {
+      "model": "gpt-6.1-sol",
+      "effort": "medium",
+      "quality": 46.3469,
+      "cost": 0.35939,
+      "minutes": 4.235,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-5369",
+       "cost": "r2-saved-cost-time-effort-61068",
+       "time": "r2-saved-cost-time-effort-61060"
+      }
+     },
+     {
+      "model": "gpt-6.1-sol",
+      "effort": "high",
+      "quality": 50.3291,
+      "cost": 0.590985,
+      "minutes": 7.296,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-5159",
+       "cost": "r2-saved-cost-time-effort-60890",
+       "time": "r2-saved-cost-time-effort-60882"
+      }
+     },
+     {
+      "model": "gpt-6.1-sol",
+      "effort": "xhigh",
+      "quality": 52.4582,
+      "cost": 0.763995,
+      "minutes": 9.764,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-5474",
+       "cost": "r2-saved-cost-time-effort-61157",
+       "time": "r2-saved-cost-time-effort-61149"
+      }
+     },
+     {
+      "model": "gpt-6.1-sol",
+      "effort": "max",
+      "quality": 54.6087,
+      "cost": 1.27206,
+      "minutes": 21.885,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-5579",
+       "cost": "r2-saved-cost-time-effort-61246",
+       "time": "r2-saved-cost-time-effort-61238"
+      }
+     }
+    ]
+   },
+   {
+    "family": "gpt-6.1-terra",
+    "label": "`gpt-6.1-terra`",
+    "cells": [
+     {
+      "model": "gpt-6.1-terra",
+      "effort": "low",
+      "quality": 29.4169,
+      "cost": 0.0713376,
+      "minutes": 1.138,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-5793",
+       "cost": "r2-saved-cost-time-effort-61424",
+       "time": "r2-saved-cost-time-effort-61416"
+      }
+     },
+     {
+      "model": "gpt-6.1-terra",
+      "effort": "medium",
+      "quality": 38.1652,
+      "cost": 0.168805,
+      "minutes": 2.738,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-5896",
+       "cost": "r2-saved-cost-time-effort-61513",
+       "time": "r2-saved-cost-time-effort-61505"
+      }
+     },
+     {
+      "model": "gpt-6.1-terra",
+      "effort": "high",
+      "quality": 42.4345,
+      "cost": 0.25928,
+      "minutes": 4.156,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-5690",
+       "cost": "r2-saved-cost-time-effort-61335",
+       "time": "r2-saved-cost-time-effort-61327"
+      }
+     },
+     {
+      "model": "gpt-6.1-terra",
+      "effort": "xhigh",
+      "quality": 45.2501,
+      "cost": 0.400689,
+      "minutes": 6.32,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-6102",
+       "cost": "r2-saved-cost-time-effort-61691",
+       "time": "r2-saved-cost-time-effort-61683"
+      }
+     },
+     {
+      "model": "gpt-6.1-terra",
+      "effort": "max",
+      "quality": 51.3265,
+      "cost": 0.961108,
+      "minutes": 14.031,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-6205",
+       "cost": "r2-saved-cost-time-effort-61780",
+       "time": "r2-saved-cost-time-effort-61772"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "facts": {
+  "opusMedium": {
+   "board": "aa-index",
+   "model": "claude-opus-5-5",
+   "effort": "medium",
+   "vs": {
+    "model": "claude-opus-5-5",
+    "effort": "low"
+   },
+   "quality": 48.2081,
+   "cost": 2.45109,
+   "minutes": 7.119,
+   "decimals": 1,
+   "rows": {
+    "quality": "artificialanalysis-1880",
+    "cost": "r2-saved-cost-time-effort-58808",
+    "time": "r2-saved-cost-time-effort-58800"
+   },
+   "beatenBy": false,
+   "delta": {
+    "points": 13.4553,
+    "cost": 2.51258,
+    "time": 2.39697
+   }
+  },
+  "opusHigh": {
+   "board": "aa-index",
+   "model": "claude-opus-5-5",
+   "effort": "high",
+   "vs": {
+    "model": "claude-opus-5-5",
+    "effort": "medium"
+   },
+   "quality": 51.836,
+   "cost": 3.46466,
+   "minutes": 9.499,
+   "decimals": 1,
+   "rows": {
+    "quality": "artificialanalysis-1670",
+    "cost": "r2-saved-cost-time-effort-58630",
+    "time": "r2-saved-cost-time-effort-58622"
+   },
+   "beatenBy": {
+    "model": "claude-fable-5-2",
+    "effort": "low"
+   },
+   "delta": {
+    "points": 3.6279,
+    "cost": 1.41352,
+    "time": 1.33432
+   }
+  },
+  "opusMax": {
+   "board": "aa-index",
+   "model": "claude-opus-5-5",
+   "effort": "max",
+   "vs": {
+    "model": "claude-opus-5-5",
+    "effort": "medium"
+   },
+   "quality": 59.106,
+   "cost": 10.0364,
+   "minutes": 25.025,
+   "decimals": 1,
+   "rows": {
+    "quality": "artificialanalysis-2090",
+    "cost": "r2-saved-cost-time-effort-58986",
+    "time": "r2-saved-cost-time-effort-58978"
+   },
+   "beatenBy": {
+    "model": "claude-fable-5-2",
+    "effort": "high"
+   },
+   "delta": {
+    "points": 10.8979,
+    "cost": 4.09467,
+    "time": 3.51524
+   }
+  },
+  "fableLow": {
+   "board": "aa-index",
+   "model": "claude-fable-5-2",
+   "effort": "low",
+   "vs": {
+    "model": "claude-opus-5-5",
+    "effort": "high"
+   },
+   "quality": 53.9249,
+   "cost": 3.09724,
+   "minutes": 6.168,
+   "decimals": 1,
+   "rows": {
+    "quality": "artificialanalysis-642",
+    "cost": "r2-saved-cost-time-effort-57791",
+    "time": "r2-saved-cost-time-effort-57783"
+   },
+   "beatenBy": false,
+   "delta": {
+    "points": 2.0889,
+    "cost": 0.893952,
+    "time": 0.649332
+   }
+  },
+  "solHighVsTerraMax": {
+   "board": "aa-index",
+   "model": "gpt-6.1-sol",
+   "effort": "high",
+   "vs": {
+    "model": "gpt-6.1-terra",
+    "effort": "max"
+   },
+   "quality": 50.3291,
+   "cost": 0.590985,
+   "minutes": 7.296,
+   "decimals": 1,
+   "rows": {
+    "quality": "artificialanalysis-5159",
+    "cost": "r2-saved-cost-time-effort-60890",
+    "time": "r2-saved-cost-time-effort-60882"
+   },
+   "beatenBy": false,
+   "delta": {
+    "points": -0.9974,
+    "cost": 0.6149,
+    "time": 0.519991
+   }
+  },
+  "tbOpusLow": {
+   "board": "tb4-aa",
+   "model": "claude-opus-5-5",
+   "effort": "low",
+   "vs": {
+    "model": "claude-opus-5-5",
+    "effort": "medium"
+   },
+   "quality": 31.3131,
+   "cost": 2.07765,
+   "minutes": 5.887,
+   "decimals": 1,
+   "rows": {
+    "quality": "r2-saved-cost-time-effort-58682",
+    "cost": "r2-saved-cost-time-effort-58684",
+    "time": "r2-saved-cost-time-effort-58685"
+   },
+   "beatenBy": false,
+   "delta": {
+    "points": -21.2122,
+    "cost": 0.513891,
+    "time": 0.478929
+   }
+  },
+  "tbOpusMedium": {
+   "board": "tb4-aa",
+   "model": "claude-opus-5-5",
+   "effort": "medium",
+   "quality": 52.5253,
+   "cost": 4.04298,
+   "minutes": 12.292,
+   "decimals": 1,
+   "rows": {
+    "quality": "r2-saved-cost-time-effort-58771",
+    "cost": "r2-saved-cost-time-effort-58773",
+    "time": "r2-saved-cost-time-effort-58774"
+   },
+   "beatenBy": false
+  }
+ },
+ "kinds": [
+  {
+   "kind": "general",
+   "label": "`general`: glue, short answers, sorting, anything unnamed. The index above",
+   "start": {
+    "text": "{0:b} (aa-1880). Codex {1:b} (aa-5369)",
+    "cells": [
+     {
+      "board": "aa-index",
       "model": "claude-opus-5-5",
       "effort": "medium",
-      "board": "aa-index",
-      "aside": true,
-      "q": 7,
-      "e": 5,
-      "s": 5,
-      "dominated": true,
+      "quality": 48.2081,
+      "cost": 2.45109,
+      "minutes": 7.119,
+      "decimals": 1,
       "rows": {
        "quality": "artificialanalysis-1880",
        "cost": "r2-saved-cost-time-effort-58808",
        "time": "r2-saved-cost-time-effort-58800"
+      },
+      "beatenBy": false
+     },
+     {
+      "board": "aa-index",
+      "model": "gpt-6.1-sol",
+      "effort": "medium",
+      "quality": 46.3469,
+      "cost": 0.35939,
+      "minutes": 4.235,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-5369",
+       "cost": "r2-saved-cost-time-effort-61068",
+       "time": "r2-saved-cost-time-effort-61060"
+      },
+      "beatenBy": false
+     }
+    ]
+   },
+   "stepUp": {
+    "text": "{0} {0:d} (aa-5159), or {1} {1:d} (aa-1670). A stronger model does more: {2} {2:d} (aa-747; rule 7)",
+    "cells": [
+     {
+      "board": "aa-index",
+      "model": "gpt-6.1-sol",
+      "effort": "high",
+      "vs": {
+       "model": "gpt-6.1-sol",
+       "effort": "medium"
+      },
+      "quality": 50.3291,
+      "cost": 0.590985,
+      "minutes": 7.296,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-5159",
+       "cost": "r2-saved-cost-time-effort-60890",
+       "time": "r2-saved-cost-time-effort-60882"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": 3.9822,
+       "cost": 1.64441,
+       "time": 1.72279
+      }
+     },
+     {
+      "board": "aa-index",
+      "model": "claude-opus-5-5",
+      "effort": "high",
+      "vs": {
+       "model": "claude-opus-5-5",
+       "effort": "medium"
+      },
+      "despite": "Fable 5.2 low beats it on score, dollars and minutes, but draws on Fable's own weekly limit at about 2.4x the plan share per dollar (rule 7); this is the step that stays on the Opus limit.",
+      "quality": 51.836,
+      "cost": 3.46466,
+      "minutes": 9.499,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-1670",
+       "cost": "r2-saved-cost-time-effort-58630",
+       "time": "r2-saved-cost-time-effort-58622"
+      },
+      "beatenBy": {
+       "model": "claude-fable-5-2",
+       "effort": "low"
+      },
+      "delta": {
+       "points": 3.6279,
+       "cost": 1.41352,
+       "time": 1.33432
+      }
+     },
+     {
+      "board": "aa-index",
+      "model": "claude-fable-5-2",
+      "effort": "medium",
+      "vs": {
+       "model": "claude-opus-5-5",
+       "effort": "medium"
+      },
+      "quality": 56.4083,
+      "cost": 3.80261,
+      "minutes": 7.704,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-747",
+       "cost": "r2-saved-cost-time-effort-57880",
+       "time": "r2-saved-cost-time-effort-57872"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": 8.2002,
+       "cost": 1.5514,
+       "time": 1.08217
+      }
+     }
+    ]
+   },
+   "cheaper": {
+    "text": "{0:b} (aa-5896). For steps with nothing to work out (reformat, rename, route) {1:b} (aa-5793)",
+    "cells": [
+     {
+      "board": "aa-index",
+      "model": "gpt-6.1-terra",
+      "effort": "medium",
+      "vs": {
+       "model": "gpt-6.1-sol",
+       "effort": "medium"
+      },
+      "quality": 38.1652,
+      "cost": 0.168805,
+      "minutes": 2.738,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-5896",
+       "cost": "r2-saved-cost-time-effort-61513",
+       "time": "r2-saved-cost-time-effort-61505"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": -8.1817,
+       "cost": 0.469699,
+       "time": 0.646517
+      }
+     },
+     {
+      "board": "aa-index",
+      "model": "gpt-6.1-terra",
+      "effort": "low",
+      "vs": {
+       "model": "gpt-6.1-terra",
+       "effort": "medium"
+      },
+      "quality": 29.4169,
+      "cost": 0.0713376,
+      "minutes": 1.138,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-5793",
+       "cost": "r2-saved-cost-time-effort-61424",
+       "time": "r2-saved-cost-time-effort-61416"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": -8.7483,
+       "cost": 0.422604,
+       "time": 0.415632
+      }
+     }
+    ]
+   },
+   "avoid": {
+    "text": "`max`: over its own xhigh Opus 5.5 gains {0:d} (aa-2090). Sonnet 5.5 below high: {1:q} at medium (aa-2654)",
+    "cells": [
+     {
+      "board": "aa-index",
+      "model": "claude-opus-5-5",
+      "effort": "max",
+      "vs": {
+       "model": "claude-opus-5-5",
+       "effort": "xhigh"
+      },
+      "quality": 59.106,
+      "cost": 10.0364,
+      "minutes": 25.025,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-2090",
+       "cost": "r2-saved-cost-time-effort-58986",
+       "time": "r2-saved-cost-time-effort-58978"
+      },
+      "beatenBy": {
+       "model": "claude-fable-5-2",
+       "effort": "high"
+      },
+      "delta": {
+       "points": 1.6613,
+       "cost": 1.65968,
+       "time": 1.58547
+      }
+     },
+     {
+      "board": "aa-index",
+      "model": "claude-sonnet-5-5",
+      "effort": "medium",
+      "quality": 30.8196,
+      "cost": 0.780656,
+      "minutes": 3.747,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-2654",
+       "cost": "r2-saved-cost-time-effort-59418",
+       "time": "r2-saved-cost-time-effort-59410"
+      },
+      "beatenBy": false
+     }
+    ]
+   },
+   "evidence": {
+    "strength": "medium",
+    "text": "nine benchmarks at every effort, none of them glue work",
+    "cells": []
+   }
+  },
+  {
+   "kind": "implement",
+   "label": "`implement`: write or change code. Terminal-Bench 4.0 (TB), FrontierCode (FC)",
+   "start": {
+    "text": "{0} TB {0:v} (r2c-58771). Codex {1} TB {1:v} (r2c-61031)",
+    "cells": [
+     {
+      "board": "tb4-aa",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "quality": 52.5253,
+      "cost": 4.04298,
+      "minutes": 12.292,
+      "decimals": 1,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-58771",
+       "cost": "r2-saved-cost-time-effort-58773",
+       "time": "r2-saved-cost-time-effort-58774"
+      },
+      "beatenBy": false
+     },
+     {
+      "board": "tb4-aa",
+      "model": "gpt-6.1-sol",
+      "effort": "medium",
+      "quality": 47.9798,
+      "cost": 0.613755,
+      "minutes": 10.01,
+      "decimals": 1,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-61031",
+       "cost": "r2-saved-cost-time-effort-61033",
+       "time": "r2-saved-cost-time-effort-61034"
+      },
+      "beatenBy": false
+     }
+    ]
+   },
+   "stepUp": {
+    "text": "{0} {0:d} (r2c-58593); Codex {1} {1:d} (r2c-60853). A stronger model: {2} TB {2:v} (aa-780)",
+    "cells": [
+     {
+      "board": "tb4-aa",
+      "model": "claude-opus-5-5",
+      "effort": "high",
+      "vs": {
+       "model": "claude-opus-5-5",
+       "effort": "medium"
+      },
+      "quality": 56.5657,
+      "cost": 5.11891,
+      "minutes": 15.841,
+      "decimals": 1,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-58593",
+       "cost": "r2-saved-cost-time-effort-58595",
+       "time": "r2-saved-cost-time-effort-58596"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": 4.0404,
+       "cost": 1.26612,
+       "time": 1.28872
+      }
+     },
+     {
+      "board": "tb4-aa",
+      "model": "gpt-6.1-sol",
+      "effort": "high",
+      "vs": {
+       "model": "gpt-6.1-sol",
+       "effort": "medium"
+      },
+      "quality": 51.5152,
+      "cost": 0.828177,
+      "minutes": 14.088,
+      "decimals": 1,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-60853",
+       "cost": "r2-saved-cost-time-effort-60855",
+       "time": "r2-saved-cost-time-effort-60856"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": 3.5354,
+       "cost": 1.34936,
+       "time": 1.40739
+      }
+     },
+     {
+      "board": "tb4-aa",
+      "model": "claude-fable-5-2",
+      "effort": "medium",
+      "vs": {
+       "model": "claude-opus-5-5",
+       "effort": "medium"
+      },
+      "quality": 55.0505,
+      "cost": 5.25101,
+      "minutes": 11.284,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-780",
+       "cost": "artificialanalysis-782",
+       "time": "r2-saved-cost-time-effort-57846"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": 2.5252,
+       "cost": 1.2988,
+       "time": 0.917995
+      }
+     }
+    ]
+   },
+   "cheaper": {
+    "text": "For small mechanical edits {0} TB {0:v} (r2c-61298)",
+    "cells": [
+     {
+      "board": "tb4-aa",
+      "model": "gpt-6.1-terra",
+      "effort": "high",
+      "vs": {
+       "model": "gpt-6.1-sol",
+       "effort": "medium"
+      },
+      "quality": 41.9192,
+      "cost": 0.437542,
+      "minutes": 7.539,
+      "decimals": 1,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-61298",
+       "cost": "r2-saved-cost-time-effort-61300",
+       "time": "r2-saved-cost-time-effort-61301"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": -6.0606,
+       "cost": 0.712894,
+       "time": 0.753147
+      }
+     }
+    ]
+   },
+   "avoid": {
+    "text": "Low: Opus 5.5 {0:p}, Sol 6.1 {1:p} (r2c-58682, r2c-60942). `max`: over its own xhigh Opus 5.5 gains {2:d} (r2c-58949). Hours-long tasks: Astra low to max is {3:d} on SWE-Marathon (r2c-55472)",
+    "cells": [
+     {
+      "board": "tb4-aa",
+      "model": "claude-opus-5-5",
+      "effort": "low",
+      "vs": {
+       "model": "claude-opus-5-5",
+       "effort": "medium"
+      },
+      "quality": 31.3131,
+      "cost": 2.07765,
+      "minutes": 5.887,
+      "decimals": 1,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-58682",
+       "cost": "r2-saved-cost-time-effort-58684",
+       "time": "r2-saved-cost-time-effort-58685"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": -21.2122,
+       "cost": 0.513891,
+       "time": 0.478929
+      }
+     },
+     {
+      "board": "tb4-aa",
+      "model": "gpt-6.1-sol",
+      "effort": "low",
+      "vs": {
+       "model": "gpt-6.1-sol",
+       "effort": "medium"
+      },
+      "quality": 30.8081,
+      "cost": 0.382942,
+      "minutes": 5.504,
+      "decimals": 1,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-60942",
+       "cost": "r2-saved-cost-time-effort-60944",
+       "time": "r2-saved-cost-time-effort-60945"
+      },
+      "beatenBy": {
+       "model": "gpt-6.1-terra",
+       "effort": "medium"
+      },
+      "delta": {
+       "points": -17.1717,
+       "cost": 0.623933,
+       "time": 0.54985
+      }
+     },
+     {
+      "board": "tb4-aa",
+      "model": "claude-opus-5-5",
+      "effort": "max",
+      "vs": {
+       "model": "claude-opus-5-5",
+       "effort": "xhigh"
+      },
+      "quality": 59.596,
+      "cost": 13.1093,
+      "minutes": 36.523,
+      "decimals": 1,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-58949",
+       "cost": "r2-saved-cost-time-effort-58951",
+       "time": "r2-saved-cost-time-effort-58952"
+      },
+      "beatenBy": {
+       "model": "claude-opus-5-5",
+       "effort": "xhigh"
+      },
+      "delta": {
+       "points": 0.0,
+       "cost": 1.49337,
+       "time": 1.41157
+      }
+     },
+     {
+      "board": "swe-marathon",
+      "model": "gpt-6-astra",
+      "effort": "max",
+      "vs": {
+       "model": "gpt-6-astra",
+       "effort": "low"
+      },
+      "quality": 42.5,
+      "cost": 51.8423,
+      "minutes": 113.771,
+      "decimals": 1,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-55472",
+       "cost": "r2-saved-cost-time-effort-55473",
+       "time": "r2-saved-cost-time-effort-55476"
+      },
+      "beatenBy": {
+       "model": "gpt-6-astra",
+       "effort": "medium"
+      },
+      "delta": {
+       "points": 1.0526,
+       "cost": 3.52914,
+       "time": 2.44579
+      }
+     }
+    ]
+   },
+   "evidence": {
+    "strength": "strong",
+    "text": "two boards at every effort with cost and time; repeats not stated",
+    "cells": []
+   }
+  },
+  {
+   "kind": "review",
+   "label": "`review`: find defects in a diff or PR. Bug Hunt (planted bugs fixed, of 105)",
+   "start": {
+    "text": "{0:b} (bm-1359). Second vendor when the diff matters: {1:b} (bm-1371)",
+    "cells": [
+     {
+      "board": "bughunt",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "quality": 30.3,
+      "cost": 15.68,
+      "minutes": 17.0,
+      "decimals": 1,
+      "rows": {
+       "quality": "benchmarks-1359",
+       "cost": "benchmarks-1361",
+       "time": "benchmarks-1360"
+      },
+      "beatenBy": false
+     },
+     {
+      "board": "bughunt",
+      "model": "gpt-6.1-sol",
+      "effort": "medium",
+      "quality": 29.0,
+      "cost": 1.76,
+      "minutes": 29.8,
+      "decimals": 1,
+      "rows": {
+       "quality": "benchmarks-1371",
+       "cost": "benchmarks-1373",
+       "time": "benchmarks-1372"
+      },
+      "beatenBy": false
+     }
+    ]
+   },
+   "stepUp": {
+    "text": "A stronger model, not more effort: {0} {0:d} (bm-1240). Second vendor {1} {1:d}: Terra 6.1 only works at max (bm-1254). Best and slowest: agy {2:b} (bm-1186)",
+    "cells": [
+     {
+      "board": "bughunt",
+      "model": "claude-fable-5-2",
+      "effort": "medium",
+      "vs": {
+       "model": "claude-opus-5-5",
+       "effort": "medium"
+      },
+      "quality": 41.5,
+      "cost": 26.55,
+      "minutes": 19.8,
+      "decimals": 1,
+      "rows": {
+       "quality": "benchmarks-1240",
+       "cost": "benchmarks-1242",
+       "time": "benchmarks-1241"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": 11.2,
+       "cost": 1.69324,
+       "time": 1.16471
+      }
+     },
+     {
+      "board": "bughunt",
+      "model": "gpt-6.1-terra",
+      "effort": "max",
+      "vs": {
+       "model": "gpt-6.1-sol",
+       "effort": "medium"
+      },
+      "because": "Terra 6.1 fixes 7.3 bugs at medium and 11.3 at xhigh, 40.7 at max; at max it still costs $3.88 a run, a quarter of Opus 5.5 medium.",
+      "quality": 40.7,
+      "cost": 3.88,
+      "minutes": 37.3,
+      "decimals": 1,
+      "rows": {
+       "quality": "benchmarks-1254",
+       "cost": "benchmarks-1256",
+       "time": "benchmarks-1255"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": 11.7,
+       "cost": 2.20455,
+       "time": 1.25168
+      }
+     },
+     {
+      "board": "bughunt",
+      "model": "gemini-4-carbon-medium",
+      "effort": "medium",
+      "vs": {
+       "model": "claude-fable-5-2",
+       "effort": "medium"
+      },
+      "quality": 56.0,
+      "cost": 24.95,
+      "minutes": 81.1,
+      "decimals": 1,
+      "rows": {
+       "quality": "benchmarks-1186",
+       "cost": "benchmarks-1188",
+       "time": "benchmarks-1187"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": 14.5,
+       "cost": 0.939736,
+       "time": 4.09596
+      }
+     }
+    ]
+   },
+   "cheaper": {
+    "text": "None holds up: Opus 5.5 low is {0:p} (bm-1422)",
+    "cells": [
+     {
+      "board": "bughunt",
+      "model": "claude-opus-5-5",
+      "effort": "low",
+      "vs": {
+       "model": "claude-opus-5-5",
+       "effort": "medium"
+      },
+      "aside": true,
+      "quality": 22.3,
+      "cost": 8.34,
+      "minutes": 11.5,
+      "decimals": 1,
+      "rows": {
+       "quality": "benchmarks-1422",
+       "cost": "benchmarks-1424",
+       "time": "benchmarks-1423"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": -8.0,
+       "cost": 0.531888,
+       "time": 0.676471
+      }
+     }
+    ]
+   },
+   "avoid": {
+    "text": "More effort on one model: Opus 5.5 high {0:d} (bm-1338); its max is {1:d} against Fable 5.2 medium (bm-1237). A Codex model as a PR's only reviewer: Sol 6.1 and Astra at xhigh each found 6 of 33 known issues on Theo's 8-PR board, Claude models 17 to 23 (r2t-6, r2t-14, vi-190, vi-166)",
+    "cells": [
+     {
+      "board": "bughunt",
+      "model": "claude-opus-5-5",
+      "effort": "high",
+      "vs": {
+       "model": "claude-opus-5-5",
+       "effort": "medium"
+      },
+      "quality": 31.7,
+      "cost": 22.25,
+      "minutes": 23.9,
+      "decimals": 1,
+      "rows": {
+       "quality": "benchmarks-1338",
+       "cost": "benchmarks-1340",
+       "time": "benchmarks-1339"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": 1.4,
+       "cost": 1.41901,
+       "time": 1.40588
+      }
+     },
+     {
+      "board": "bughunt",
+      "model": "claude-opus-5-5",
+      "effort": "max",
+      "vs": {
+       "model": "claude-fable-5-2",
+       "effort": "medium"
+      },
+      "quality": 41.7,
+      "cost": 58.53,
+      "minutes": 66.9,
+      "decimals": 1,
+      "rows": {
+       "quality": "benchmarks-1237",
+       "cost": "benchmarks-1239",
+       "time": "benchmarks-1238"
+      },
+      "beatenBy": {
+       "model": "claude-fable-5-2",
+       "effort": "high"
+      },
+      "delta": {
+       "points": 0.2,
+       "cost": 2.20452,
+       "time": 3.37879
+      }
+     }
+    ]
+   },
+   "evidence": {
+    "strength": "strong",
+    "text": "every effort, 2 or 3 runs a cell; it scores fixes, not review comments",
+    "cells": []
+   }
+  },
+  {
+   "kind": "verify",
+   "label": "`verify`: check a claim, a fix or a result",
+   "start": {
+    "text": "A test, a schema or a diff that applies, where one can decide. Otherwise another vendor than the author, at medium: {0} on Claude's work, {1} on Codex's",
+    "cells": [
+     {
+      "model": "gpt-6.1-sol",
+      "effort": "medium",
+      "proxy": true
+     },
+     {
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "proxy": true
+     }
+    ]
+   },
+   "stepUp": {
+    "text": "For a verdict that gates a merge {0}: {0:v} on Bug Hunt, no wrong claim in 68 on one code audit, a median 7.7 min in our verify steps (bm-1254, vi-81..82, or-485)",
+    "cells": [
+     {
+      "board": "bughunt",
+      "model": "gpt-6.1-terra",
+      "effort": "max",
+      "vs": {
+       "model": "gpt-6.1-sol",
+       "effort": "medium"
+      },
+      "because": "Nothing measures verifying. Terra 6.1 is weak below max on every agentic board and at max costs $0.80 to $3.88 a task; our own verify steps already run on it.",
+      "quality": 40.7,
+      "cost": 3.88,
+      "minutes": 37.3,
+      "decimals": 1,
+      "rows": {
+       "quality": "benchmarks-1254",
+       "cost": "benchmarks-1256",
+       "time": "benchmarks-1255"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": 11.7,
+       "cost": 2.20455,
+       "time": 1.25168
+      }
+     }
+    ]
+   },
+   "cheaper": {
+    "text": "A check in plain code",
+    "cells": []
+   },
+   "avoid": {
+    "text": "The author's own vendor as the only check",
+    "cells": []
+   },
+   "evidence": {
+    "strength": "proxy",
+    "text": "no verify benchmark exists",
+    "cells": []
+   }
+  },
+  {
+   "kind": "large-repo",
+   "label": "`large-repo`: read a big codebase and report. Theo's TS-Rust (TR) and T3 Code (T3) audits, score of 10",
+   "start": {
+    "text": "The default at medium, {0} or {1}: not measured on this kind",
+    "cells": [
+     {
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "proxy": true
+     },
+     {
+      "model": "gpt-6.1-sol",
+      "effort": "medium",
+      "proxy": true
+     }
+    ]
+   },
+   "stepUp": {
+    "text": "When the audit steers the run, the cheap measured cells: {0} T3 {0:v}, 0 of 68 claims wrong (vi-80..82); or {1} TR {1:v}, T3 {2:v}, 3 of 80 wrong (vi-1..3, vi-104..106)",
+    "cells": [
+     {
+      "board": "theo-t3code",
+      "model": "gpt-6.1-terra",
+      "effort": "max",
+      "because": "Both audits ran at xhigh and max only, so no lower effort is measured; this cell costs $0.80 and 8 minutes.",
+      "quality": 8.35,
+      "cost": 0.8,
+      "minutes": 8,
+      "decimals": 2,
+      "rows": {
+       "quality": "video-80",
+       "cost": "video-86",
+       "time": "video-85"
+      },
+      "beatenBy": false
+     },
+     {
+      "board": "theo-tsrust",
+      "model": "gpt-6.1-sol",
+      "effort": "max",
+      "because": "Both audits ran at xhigh and max only. This cell is on both, at $4.19 and $3.92 a run, where Opus 5.5 and Fable 5.2 at max cost $23 to $26.",
+      "quality": 8.84,
+      "cost": 4.19,
+      "minutes": 29,
+      "decimals": 2,
+      "rows": {
+       "quality": "video-1",
+       "cost": "video-5",
+       "time": "video-4"
+      },
+      "beatenBy": false
+     },
+     {
+      "board": "theo-t3code",
+      "model": "gpt-6.1-sol",
+      "effort": "max",
+      "aside": true,
+      "quality": 7.66,
+      "cost": 3.92,
+      "minutes": 31,
+      "decimals": 2,
+      "rows": {
+       "quality": "video-104",
+       "cost": "video-110",
+       "time": "video-109"
+      },
+      "beatenBy": {
+       "model": "gpt-6.1-terra",
+       "effort": "max"
+      }
+     }
+    ]
+   },
+   "cheaper": {
+    "text": "Not measured",
+    "cells": []
+   },
+   "avoid": {
+    "text": "Claude at max: Opus 5.5 is {0:d} against Sol 6.1 max on TR (vi-7). Muse Wonder max: 34 of 78 claims wrong (vi-61..62, vi-129..130)",
+    "cells": [
+     {
+      "board": "theo-tsrust",
+      "model": "claude-opus-5-5",
+      "effort": "max",
+      "vs": {
+       "model": "gpt-6.1-sol",
+       "effort": "max"
+      },
+      "quality": 8.78,
+      "cost": 24.01,
+      "minutes": 50,
+      "decimals": 2,
+      "rows": {
+       "quality": "video-7",
+       "cost": "video-11",
+       "time": "video-10"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": -0.06,
+       "cost": 5.73031,
+       "time": 1.72414
+      }
+     }
+    ]
+   },
+   "evidence": {
+    "strength": "weak",
+    "text": "single runs, judge not disclosed, nothing below xhigh",
+    "cells": []
+   }
+  },
+  {
+   "kind": "plan",
+   "label": "`plan`: design before building. Two contests of five plans in our own runs",
+   "start": {
+    "text": "{0}: second of five, ahead of Opus 5.5 high and Sol 6.1 high (oq-22, oq-24, oq-25); index {0:v} (aa-6528). Or the default {1}, index {1:v} (aa-1880)",
+    "cells": [
+     {
+      "board": "aa-index",
+      "model": "gpt-6-astra",
+      "effort": "medium",
+      "quality": 51.5548,
+      "cost": 2.73244,
+      "minutes": 7.349,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-6528",
+       "cost": "r2-saved-cost-time-effort-62047",
+       "time": "r2-saved-cost-time-effort-62039"
+      },
+      "beatenBy": false
+     },
+     {
+      "board": "aa-index",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "quality": 48.2081,
+      "cost": 2.45109,
+      "minutes": 7.119,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-1880",
+       "cost": "r2-saved-cost-time-effort-58808",
+       "time": "r2-saved-cost-time-effort-58800"
+      },
+      "beatenBy": false
+     }
+    ]
+   },
+   "stepUp": {
+    "text": "{0}: first of five in the other contest (oq-46); on the index {0:d} over its medium (aa-6636)",
+    "cells": [
+     {
+      "board": "aa-index",
+      "model": "gpt-6-astra",
+      "effort": "xhigh",
+      "vs": {
+       "model": "gpt-6-astra",
+       "effort": "medium"
+      },
+      "because": "At xhigh it won the plan contest it entered (oq-46), and Astra's price barely rises with effort: xhigh costs 1.3x its medium on the index.",
+      "quality": 55.3057,
+      "cost": 3.65893,
+      "minutes": 11.573,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-6636",
+       "cost": "r2-saved-cost-time-effort-62136",
+       "time": "r2-saved-cost-time-effort-62128"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": 3.7509,
+       "cost": 1.33907,
+       "time": 1.57477
+      }
+     }
+    ]
+   },
+   "cheaper": {
+    "text": "Not measured",
+    "cells": []
+   },
+   "avoid": {
+    "text": "Opus 5.5 at high or xhigh for the plan itself: fourth of five both times (oq-24, oq-49)",
+    "cells": []
+   },
+   "evidence": {
+    "strength": "weak",
+    "text": "two contests, model judges; no plan board with efforts. Fable 5.2 was in neither: enter it at low, medium, high and xhigh in the next",
+    "cells": []
+   }
+  },
+  {
+   "kind": "research",
+   "label": "`research`: gather across sources, reason, write it up. AA-Briefcase (knowledge work, Elo), GDPval (Elo)",
+   "start": {
+    "text": "{0:b} (r2c-58763)",
+    "cells": [
+     {
+      "board": "briefcase",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "quality": 1620.14,
+      "cost": 4.39821,
+      "minutes": 13.552,
+      "decimals": 0,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-58763",
+       "cost": "r2-saved-cost-time-effort-58765",
+       "time": "r2-saved-cost-time-effort-58766"
+      },
+      "beatenBy": false
+     }
+    ]
+   },
+   "stepUp": {
+    "text": "{0} {0:d}, GDPval {1:d} (r2c-58585, r2c-58582). Effort keeps paying here, so for the one report the person reads {2} {2:d}, GDPval {3:d} (r2c-58852, r2c-58849)",
+    "cells": [
+     {
+      "board": "briefcase",
+      "model": "claude-opus-5-5",
+      "effort": "high",
+      "vs": {
+       "model": "claude-opus-5-5",
+       "effort": "medium"
+      },
+      "quality": 1682.43,
+      "cost": 6.27082,
+      "minutes": 17.888,
+      "decimals": 0,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-58585",
+       "cost": "r2-saved-cost-time-effort-58587",
+       "time": "r2-saved-cost-time-effort-58588"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": 62.29,
+       "cost": 1.42577,
+       "time": 1.31995
+      }
+     },
+     {
+      "board": "gdpval",
+      "model": "claude-opus-5-5",
+      "effort": "high",
+      "vs": {
+       "model": "claude-opus-5-5",
+       "effort": "medium"
+      },
+      "aside": true,
+      "quality": 1713.6,
+      "cost": null,
+      "minutes": null,
+      "decimals": 0,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-58582"
+      },
+      "beatenBy": {
+       "model": "claude-opus-5-5",
+       "effort": "max"
+      },
+      "delta": {
+       "points": 121.04,
+       "cost": null,
+       "time": null
+      }
+     },
+     {
+      "board": "briefcase",
+      "model": "claude-opus-5-5",
+      "effort": "xhigh",
+      "vs": {
+       "model": "claude-opus-5-5",
+       "effort": "medium"
+      },
+      "because": "The two knowledge-work boards are the only ones where each level keeps adding (Briefcase 1620, 1682, 1760, 1801; GDPval 1593, 1714, 1835, 1866 from medium to max); xhigh is for the single deliverable, at 2.8x the dollars.",
+      "quality": 1759.61,
+      "cost": 12.2662,
+      "minutes": 30.255,
+      "decimals": 0,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-58852",
+       "cost": "r2-saved-cost-time-effort-58854",
+       "time": "r2-saved-cost-time-effort-58855"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": 139.47,
+       "cost": 2.78891,
+       "time": 2.23251
+      }
+     },
+     {
+      "board": "gdpval",
+      "model": "claude-opus-5-5",
+      "effort": "xhigh",
+      "vs": {
+       "model": "claude-opus-5-5",
+       "effort": "medium"
+      },
+      "aside": true,
+      "quality": 1835.03,
+      "cost": null,
+      "minutes": null,
+      "decimals": 0,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-58849"
+      },
+      "beatenBy": {
+       "model": "claude-opus-5-5",
+       "effort": "max"
+      },
+      "delta": {
+       "points": 242.47,
+       "cost": null,
+       "time": null
+      }
+     }
+    ]
+   },
+   "cheaper": {
+    "text": "For fact-gathering sub-steps {0:b} (r2c-61023)",
+    "cells": [
+     {
+      "board": "briefcase",
+      "model": "gpt-6.1-sol",
+      "effort": "medium",
+      "vs": {
+       "model": "claude-opus-5-5",
+       "effort": "medium"
+      },
+      "quality": 1360.05,
+      "cost": 0.46437,
+      "minutes": 5.862,
+      "decimals": 0,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-61023",
+       "cost": "r2-saved-cost-time-effort-61025",
+       "time": "r2-saved-cost-time-effort-61026"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": -260.09,
+       "cost": 0.105582,
+       "time": 0.432556
+      }
+     }
+    ]
+   },
+   "avoid": {
+    "text": "Low: Opus 5.5 {0:p} (r2c-58674). Fable 5.2 medium: {1:d} against Opus 5.5 medium (r2c-57835)",
+    "cells": [
+     {
+      "board": "briefcase",
+      "model": "claude-opus-5-5",
+      "effort": "low",
+      "vs": {
+       "model": "claude-opus-5-5",
+       "effort": "medium"
+      },
+      "quality": 1278.95,
+      "cost": 1.15282,
+      "minutes": 4.166,
+      "decimals": 0,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-58674",
+       "cost": "r2-saved-cost-time-effort-58676",
+       "time": "r2-saved-cost-time-effort-58677"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": -341.19,
+       "cost": 0.262111,
+       "time": 0.307409
+      }
+     },
+     {
+      "board": "briefcase",
+      "model": "claude-fable-5-2",
+      "effort": "medium",
+      "vs": {
+       "model": "claude-opus-5-5",
+       "effort": "medium"
+      },
+      "quality": 1622.24,
+      "cost": 6.83525,
+      "minutes": 14.344,
+      "decimals": 0,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-57835",
+       "cost": "r2-saved-cost-time-effort-57837",
+       "time": "r2-saved-cost-time-effort-57838"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": 2.1,
+       "cost": 1.5541,
+       "time": 1.05844
       }
      }
     ]
    },
    "evidence": {
     "strength": "medium",
-    "text": "one composite index, not a glue benchmark",
+    "text": "two boards at every effort, GDPval without cost or time",
+    "cells": []
+   }
+  },
+  {
+   "kind": "extract",
+   "label": "`extract`: pull facts out of files or pages. GDP.pdf (questions on documents)",
+   "start": {
+    "text": "{0:b} (r2c-61043). Claude {1:b} (r2c-58783)",
+    "cells": [
+     {
+      "board": "gdppdf",
+      "model": "gpt-6.1-sol",
+      "effort": "medium",
+      "quality": 30.0,
+      "cost": 0.337478,
+      "minutes": 0.463,
+      "decimals": 1,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-61043",
+       "cost": "r2-saved-cost-time-effort-61045",
+       "time": "r2-saved-cost-time-effort-61046"
+      },
+      "beatenBy": false
+     },
+     {
+      "board": "gdppdf",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "despite": "Opus 5.5 low scores the same for 5% fewer dollars; the default is kept so a step that turns out to need thought does not collapse (rule 5).",
+      "quality": 25.6,
+      "cost": 0.795318,
+      "minutes": 0.725,
+      "decimals": 1,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-58783",
+       "cost": "r2-saved-cost-time-effort-58785",
+       "time": "r2-saved-cost-time-effort-58786"
+      },
+      "beatenBy": {
+       "model": "claude-opus-5-5",
+       "effort": "low"
+      }
+     }
+    ]
+   },
+   "stepUp": {
+    "text": "No effort pays: Sol 6.1 max is {0:d} (r2c-61221). For facts from the model's own knowledge, not a file, change the model: {1} scores {1:q} on AA-Omniscience, Opus 5.5 medium {2:q} (aa-683, r2c-58779)",
+    "cells": [
+     {
+      "board": "gdppdf",
+      "model": "gpt-6.1-sol",
+      "effort": "max",
+      "vs": {
+       "model": "gpt-6.1-sol",
+       "effort": "medium"
+      },
+      "aside": true,
+      "quality": 31.0,
+      "cost": 0.419866,
+      "minutes": 3.136,
+      "decimals": 1,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-61221",
+       "cost": "r2-saved-cost-time-effort-61223",
+       "time": "r2-saved-cost-time-effort-61224"
+      },
+      "beatenBy": {
+       "model": "gpt-6.1-sol",
+       "effort": "high"
+      },
+      "delta": {
+       "points": 1.0,
+       "cost": 1.24413,
+       "time": 6.77322
+      }
+     },
+     {
+      "board": "omniscience",
+      "model": "claude-fable-5-2",
+      "effort": "low",
+      "vs": {
+       "model": "claude-opus-5-5",
+       "effort": "medium"
+      },
+      "quality": 62.9333,
+      "cost": 0.0137502,
+      "minutes": 0.053,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-683",
+       "cost": "artificialanalysis-685",
+       "time": "r2-saved-cost-time-effort-57765"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": 23.1666,
+       "cost": 1.66829,
+       "time": 0.868852
+      }
+     },
+     {
+      "board": "omniscience",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "aside": true,
+      "quality": 39.7667,
+      "cost": 0.00824208,
+      "minutes": 0.061,
+      "decimals": 1,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-58779",
+       "cost": "r2-saved-cost-time-effort-58781",
+       "time": "r2-saved-cost-time-effort-58782"
+      },
+      "beatenBy": false
+     }
+    ]
+   },
+   "cheaper": {
+    "text": "{0:b} (r2c-61488)",
+    "cells": [
+     {
+      "board": "gdppdf",
+      "model": "gpt-6.1-terra",
+      "effort": "medium",
+      "vs": {
+       "model": "gpt-6.1-sol",
+       "effort": "medium"
+      },
+      "quality": 28.4,
+      "cost": 0.16671,
+      "minutes": 0.27,
+      "decimals": 1,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-61488",
+       "cost": "r2-saved-cost-time-effort-61490",
+       "time": "r2-saved-cost-time-effort-61491"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": -1.6,
+       "cost": 0.493988,
+       "time": 0.583153
+      }
+     }
+    ]
+   },
+   "avoid": {
+    "text": "Sonnet 5.5 and Haiku 5.5: 59.5 and 53.1 on LiveBench data analysis, Opus 5.5 80.3 (bm-1603, bm-1589, bm-1596)",
+    "cells": []
+   },
+   "evidence": {
+    "strength": "medium",
+    "text": "one document board at every effort; no model passes a third of it",
+    "cells": []
+   }
+  },
+  {
+   "kind": "judge",
+   "label": "`judge`: rank or score others' output",
+   "start": {
+    "text": "Two judges of different vendors, neither the author's, at medium, entries masked and in `shuffle()` order: {0} and {1}",
+    "cells": [
+     {
+      "model": "gpt-6.1-sol",
+      "effort": "medium",
+      "proxy": true
+     },
+     {
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "proxy": true
+     }
+    ]
+   },
+   "stepUp": {
+    "text": "None shows a gain: as judges the two were graded 5.00 and 4.75 of 5 at medium (r2o-193..200, r2o-305..312, r2o-225..232, r2o-257..264), 4.81 and 4.25 at high (r2o-105..112, r2o-281..288, r2o-65..72, r2o-217..224)",
+    "cells": []
+   },
+   "cheaper": {
+    "text": "For a first sort only {0}: graded 4.69 (r2o-89..96, r2o-177..184)",
+    "cells": [
+     {
+      "model": "gpt-6.1-terra",
+      "effort": "low",
+      "proxy": true
+     }
+    ]
+   },
+   "avoid": {
+    "text": "One judge alone, or a judge from the author's vendor. Averaging a split verdict: report it",
+    "cells": []
+   },
+   "evidence": {
+    "strength": "weak",
+    "text": "no judge benchmark; blind grades of our own runs, two samples a cell",
+    "cells": []
+   }
+  },
+  {
+   "kind": "synthesize",
+   "label": "`synthesize`: merge several reports into one. AA-Briefcase (Elo)",
+   "start": {
+    "text": "{0:b} (r2c-58763)",
+    "cells": [
+     {
+      "board": "briefcase",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "quality": 1620.14,
+      "cost": 4.39821,
+      "minutes": 13.552,
+      "decimals": 0,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-58763",
+       "cost": "r2-saved-cost-time-effort-58765",
+       "time": "r2-saved-cost-time-effort-58766"
+      },
+      "beatenBy": false
+     }
+    ]
+   },
+   "stepUp": {
+    "text": "For the final merge of a long run {0} {0:d} (r2c-58585)",
+    "cells": [
+     {
+      "board": "briefcase",
+      "model": "claude-opus-5-5",
+      "effort": "high",
+      "vs": {
+       "model": "claude-opus-5-5",
+       "effort": "medium"
+      },
+      "quality": 1682.43,
+      "cost": 6.27082,
+      "minutes": 17.888,
+      "decimals": 0,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-58585",
+       "cost": "r2-saved-cost-time-effort-58587",
+       "time": "r2-saved-cost-time-effort-58588"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": 62.29,
+       "cost": 1.42577,
+       "time": 1.31995
+      }
+     }
+    ]
+   },
+   "cheaper": {
+    "text": "For short summaries {0}: {0:v} on Briefcase, and it won both of its pairings with Opus 5.5 medium in our runs (r2c-61023, oq-34..37)",
+    "cells": [
+     {
+      "board": "briefcase",
+      "model": "gpt-6.1-sol",
+      "effort": "medium",
+      "vs": {
+       "model": "claude-opus-5-5",
+       "effort": "medium"
+      },
+      "quality": 1360.05,
+      "cost": 0.46437,
+      "minutes": 5.862,
+      "decimals": 0,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-61023",
+       "cost": "r2-saved-cost-time-effort-61025",
+       "time": "r2-saved-cost-time-effort-61026"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": -260.09,
+       "cost": 0.105582,
+       "time": 0.432556
+      }
+     }
+    ]
+   },
+   "avoid": {
+    "text": "Low: Opus 5.5 {0:p} (r2c-58674). An unchecked merge: have it cite its sources and check coverage in code",
+    "cells": [
+     {
+      "board": "briefcase",
+      "model": "claude-opus-5-5",
+      "effort": "low",
+      "vs": {
+       "model": "claude-opus-5-5",
+       "effort": "medium"
+      },
+      "quality": 1278.95,
+      "cost": 1.15282,
+      "minutes": 4.166,
+      "decimals": 0,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-58674",
+       "cost": "r2-saved-cost-time-effort-58676",
+       "time": "r2-saved-cost-time-effort-58677"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": -341.19,
+       "cost": 0.262111,
+       "time": 0.307409
+      }
+     }
+    ]
+   },
+   "evidence": {
+    "strength": "weak",
+    "text": "a knowledge-work board, not merging; two pairings in our own runs",
+    "cells": []
+   }
+  },
+  {
+   "kind": "browser",
+   "label": "`browser`: drives a browser; medium or lower (above). AutomationBench-AA (SaaS workflows through tools)",
+   "start": {
+    "text": "{0:b} (r2c-61027). Claude {1:b} (r2c-58767)",
+    "cells": [
+     {
+      "board": "automation-aa",
+      "model": "gpt-6.1-sol",
+      "effort": "medium",
+      "quality": 62.5735,
+      "cost": 0.196304,
+      "minutes": 2.347,
+      "decimals": 1,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-61027",
+       "cost": "r2-saved-cost-time-effort-61029",
+       "time": "r2-saved-cost-time-effort-61030"
+      },
+      "beatenBy": false
+     },
+     {
+      "board": "automation-aa",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "quality": 61.2174,
+      "cost": 0.638445,
+      "minutes": 2.447,
+      "decimals": 1,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-58767",
+       "cost": "r2-saved-cost-time-effort-58769",
+       "time": "r2-saved-cost-time-effort-58770"
+      },
+      "beatenBy": false
+     }
+    ]
+   },
+   "stepUp": {
+    "text": "None: medium is the cap, and high would add {0:p} on Opus 5.5, {1:p} on Sol 6.1 (r2c-58589, r2c-60849)",
+    "cells": [
+     {
+      "board": "automation-aa",
+      "model": "claude-opus-5-5",
+      "effort": "high",
+      "vs": {
+       "model": "claude-opus-5-5",
+       "effort": "medium"
+      },
+      "aside": true,
+      "quality": 63.2068,
+      "cost": 0.698612,
+      "minutes": 2.615,
+      "decimals": 1,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-58589",
+       "cost": "r2-saved-cost-time-effort-58591",
+       "time": "r2-saved-cost-time-effort-58592"
+      },
+      "beatenBy": {
+       "model": "claude-sonnet-5-5",
+       "effort": "xhigh"
+      },
+      "delta": {
+       "points": 1.9894,
+       "cost": 1.09424,
+       "time": 1.06866
+      }
+     },
+     {
+      "board": "automation-aa",
+      "model": "gpt-6.1-sol",
+      "effort": "high",
+      "vs": {
+       "model": "gpt-6.1-sol",
+       "effort": "medium"
+      },
+      "aside": true,
+      "quality": 64.4952,
+      "cost": 0.225781,
+      "minutes": 2.966,
+      "decimals": 1,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-60849",
+       "cost": "r2-saved-cost-time-effort-60851",
+       "time": "r2-saved-cost-time-effort-60852"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": 1.9217,
+       "cost": 1.15016,
+       "time": 1.26374
+      }
+     }
+    ]
+   },
+   "cheaper": {
+    "text": "{0:b} (r2c-59377); 66.0 on OSWorld desktop tasks (r2w-11). Codex {1:b} (r2c-61472)",
+    "cells": [
+     {
+      "board": "automation-aa",
+      "model": "claude-sonnet-5-5",
+      "effort": "medium",
+      "vs": {
+       "model": "claude-opus-5-5",
+       "effort": "medium"
+      },
+      "quality": 54.9096,
+      "cost": 0.262098,
+      "minutes": 1.49,
+      "decimals": 1,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-59377",
+       "cost": "r2-saved-cost-time-effort-59379",
+       "time": "r2-saved-cost-time-effort-59380"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": -6.3078,
+       "cost": 0.410526,
+       "time": 0.608909
+      }
+     },
+     {
+      "board": "automation-aa",
+      "model": "gpt-6.1-terra",
+      "effort": "medium",
+      "vs": {
+       "model": "gpt-6.1-sol",
+       "effort": "medium"
+      },
+      "quality": 57.8017,
+      "cost": 0.0956721,
+      "minutes": 1.809,
+      "decimals": 1,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-61472",
+       "cost": "r2-saved-cost-time-effort-61474",
+       "time": "r2-saved-cost-time-effort-61475"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": -4.7718,
+       "cost": 0.487367,
+       "time": 0.770771
+      }
+     }
+    ]
+   },
+   "avoid": {
+    "text": "Haiku 5.5: {0:q} at medium (r2c-58303). Low: Opus 5.5 {1:p}, Sol 6.1 {2:p} (r2c-58678, r2c-60938)",
+    "cells": [
+     {
+      "board": "automation-aa",
+      "model": "claude-haiku-5-5",
+      "effort": "medium",
+      "quality": 28.5896,
+      "cost": 0.0191399,
+      "minutes": 1.261,
+      "decimals": 1,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-58303",
+       "cost": "r2-saved-cost-time-effort-58305",
+       "time": "r2-saved-cost-time-effort-58306"
+      },
+      "beatenBy": false
+     },
+     {
+      "board": "automation-aa",
+      "model": "claude-opus-5-5",
+      "effort": "low",
+      "vs": {
+       "model": "claude-opus-5-5",
+       "effort": "medium"
+      },
+      "quality": 52.9254,
+      "cost": 0.492613,
+      "minutes": 1.853,
+      "decimals": 1,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-58678",
+       "cost": "r2-saved-cost-time-effort-58680",
+       "time": "r2-saved-cost-time-effort-58681"
+      },
+      "beatenBy": {
+       "model": "claude-sonnet-5-5",
+       "effort": "high"
+      },
+      "delta": {
+       "points": -8.292,
+       "cost": 0.771583,
+       "time": 0.757254
+      }
+     },
+     {
+      "board": "automation-aa",
+      "model": "gpt-6.1-sol",
+      "effort": "low",
+      "vs": {
+       "model": "gpt-6.1-sol",
+       "effort": "medium"
+      },
+      "quality": 52.5709,
+      "cost": 0.159439,
+      "minutes": 1.732,
+      "decimals": 1,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-60938",
+       "cost": "r2-saved-cost-time-effort-60940",
+       "time": "r2-saved-cost-time-effort-60941"
+      },
+      "beatenBy": {
+       "model": "gpt-6.1-terra",
+       "effort": "low"
+      },
+      "delta": {
+       "points": -10.0026,
+       "cost": 0.812205,
+       "time": 0.737963
+      }
+     }
+    ]
+   },
+   "evidence": {
+    "strength": "weak",
+    "text": "proxies: neither board drives a browser",
     "cells": []
    }
   }
- ],
- "data": {
-  "batches": 16,
-  "amendments": 0
- }
+ ]
 }
