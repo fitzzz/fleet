@@ -1,0 +1,3936 @@
+{
+ "schema": 1,
+ "asOf": "2026-11-12",
+ "rows": 94402,
+ "models": {
+  "claude-3-5-haiku": {
+   "": {
+    "rows": 3,
+    "family": {
+     "meta": 2,
+     "quality": 1
+    },
+    "kind": {
+     "implement": 1
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "claude-3-5-sonnet": {
+   "": {
+    "rows": 31,
+    "family": {
+     "meta": 1,
+     "quality": 30
+    },
+    "kind": {
+     "implement": 30
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "claude-3-7-sonnet": {
+   "": {
+    "rows": 10,
+    "family": {
+     "meta": 2,
+     "quality": 8
+    },
+    "kind": {
+     "general": 1,
+     "implement": 7
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "claude-fable-5": {
+   "": {
+    "rows": 1150,
+    "family": {
+     "cost": 186,
+     "meta": 4,
+     "ops": 6,
+     "price": 10,
+     "quality": 572,
+     "time": 185,
+     "tokens": 187
+    },
+    "kind": {
+     "general": 2,
+     "implement": 1119,
+     "large-repo": 1,
+     "research": 5
+    },
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 92,
+    "family": {
+     "cost": 12,
+     "meta": 1,
+     "ops": 7,
+     "quality": 44,
+     "time": 11,
+     "tokens": 17
+    },
+    "kind": {
+     "general": 11,
+     "implement": 26,
+     "research": 1,
+     "review": 51,
+     "verify": 2
+    },
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 26,
+    "family": {
+     "cost": 4,
+     "meta": 1,
+     "quality": 11,
+     "time": 3,
+     "tokens": 7
+    },
+    "kind": {
+     "general": 2,
+     "implement": 23
+    },
+    "newest": "2026-11-12"
+   },
+   "max": {
+    "rows": 355,
+    "family": {
+     "cost": 19,
+     "meta": 2,
+     "ops": 7,
+     "price": 8,
+     "quality": 290,
+     "time": 12,
+     "tokens": 17
+    },
+    "kind": {
+     "general": 2,
+     "implement": 66,
+     "research": 28,
+     "review": 51,
+     "synthesize": 14
+    },
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 26,
+    "family": {
+     "cost": 4,
+     "meta": 1,
+     "quality": 11,
+     "time": 3,
+     "tokens": 7
+    },
+    "kind": {
+     "general": 2,
+     "implement": 23
+    },
+    "newest": "2026-11-12"
+   },
+   "xhigh": {
+    "rows": 29,
+    "family": {
+     "cost": 5,
+     "meta": 1,
+     "quality": 12,
+     "time": 4,
+     "tokens": 7
+    },
+    "kind": {
+     "general": 2,
+     "implement": 26
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "claude-fable-5-1": {
+   "": {
+    "rows": 124,
+    "family": {
+     "cost": 8,
+     "meta": 4,
+     "ops": 6,
+     "price": 10,
+     "quality": 83,
+     "quota": 2,
+     "time": 5,
+     "tokens": 6
+    },
+    "kind": {
+     "browser": 4,
+     "extract": 4,
+     "general": 29,
+     "implement": 29,
+     "large-repo": 9,
+     "plan": 1,
+     "research": 8,
+     "review": 3,
+     "synthesize": 8,
+     "verify": 3
+    },
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 180,
+    "family": {
+     "cost": 47,
+     "meta": 2,
+     "ops": 10,
+     "price": 7,
+     "quality": 64,
+     "time": 21,
+     "tokens": 29
+    },
+    "kind": {
+     "general": 10,
+     "implement": 21,
+     "research": 16,
+     "review": 59,
+     "synthesize": 24
+    },
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 161,
+    "family": {
+     "cost": 47,
+     "meta": 2,
+     "ops": 7,
+     "price": 7,
+     "quality": 50,
+     "time": 19,
+     "tokens": 29
+    },
+    "kind": {
+     "general": 10,
+     "implement": 19,
+     "research": 15,
+     "review": 51,
+     "synthesize": 24
+    },
+    "newest": "2026-11-12"
+   },
+   "max": {
+    "rows": 1541,
+    "family": {
+     "cost": 236,
+     "meta": 2,
+     "ops": 7,
+     "price": 7,
+     "quality": 876,
+     "time": 202,
+     "tokens": 211
+    },
+    "kind": {
+     "general": 22,
+     "implement": 1167,
+     "large-repo": 7,
+     "research": 44,
+     "review": 51,
+     "synthesize": 24,
+     "verify": 2
+    },
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 213,
+    "family": {
+     "cost": 47,
+     "meta": 2,
+     "ops": 16,
+     "price": 7,
+     "quality": 87,
+     "time": 25,
+     "tokens": 29
+    },
+    "kind": {
+     "general": 10,
+     "implement": 19,
+     "judge": 22,
+     "plan": 24,
+     "research": 15,
+     "review": 51,
+     "synthesize": 24
+    },
+    "newest": "2026-11-12"
+   },
+   "xhigh": {
+    "rows": 173,
+    "family": {
+     "cost": 48,
+     "meta": 2,
+     "ops": 10,
+     "price": 7,
+     "quality": 56,
+     "time": 21,
+     "tokens": 29
+    },
+    "kind": {
+     "general": 12,
+     "implement": 21,
+     "plan": 8,
+     "research": 15,
+     "review": 51,
+     "synthesize": 24
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "claude-fable-5-2": {
+   "": {
+    "rows": 94,
+    "family": {
+     "cost": 11,
+     "meta": 6,
+     "ops": 10,
+     "price": 11,
+     "quality": 34,
+     "quota": 6,
+     "time": 7,
+     "tokens": 9
+    },
+    "kind": {
+     "browser": 1,
+     "general": 14,
+     "implement": 21,
+     "judge": 6,
+     "large-repo": 8,
+     "research": 10,
+     "review": 1,
+     "verify": 3
+    },
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 366,
+    "family": {
+     "cost": 77,
+     "meta": 4,
+     "ops": 25,
+     "price": 13,
+     "quality": 139,
+     "time": 44,
+     "tokens": 64
+    },
+    "kind": {
+     "general": 14,
+     "implement": 57,
+     "judge": 7,
+     "plan": 7,
+     "research": 20,
+     "review": 91,
+     "synthesize": 24
+    },
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 288,
+    "family": {
+     "cost": 74,
+     "meta": 4,
+     "ops": 10,
+     "price": 13,
+     "quality": 96,
+     "time": 36,
+     "tokens": 55
+    },
+    "kind": {
+     "general": 13,
+     "implement": 26,
+     "research": 20,
+     "review": 77,
+     "synthesize": 24
+    },
+    "newest": "2026-11-12"
+   },
+   "max": {
+    "rows": 617,
+    "family": {
+     "cost": 85,
+     "meta": 5,
+     "ops": 13,
+     "price": 13,
+     "quality": 388,
+     "time": 44,
+     "tokens": 69
+    },
+    "kind": {
+     "browser": 1,
+     "general": 27,
+     "implement": 72,
+     "large-repo": 14,
+     "research": 48,
+     "review": 113,
+     "synthesize": 27,
+     "verify": 1
+    },
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 345,
+    "family": {
+     "cost": 77,
+     "meta": 4,
+     "ops": 26,
+     "price": 13,
+     "quality": 115,
+     "time": 46,
+     "tokens": 64
+    },
+    "kind": {
+     "general": 13,
+     "implement": 44,
+     "plan": 8,
+     "research": 20,
+     "review": 85,
+     "synthesize": 24,
+     "verify": 7
+    },
+    "newest": "2026-11-12"
+   },
+   "xhigh": {
+    "rows": 411,
+    "family": {
+     "cost": 83,
+     "meta": 4,
+     "ops": 26,
+     "price": 13,
+     "quality": 164,
+     "time": 48,
+     "tokens": 73
+    },
+    "kind": {
+     "browser": 7,
+     "extract": 3,
+     "general": 13,
+     "implement": 29,
+     "plan": 6,
+     "research": 28,
+     "review": 147,
+     "synthesize": 29,
+     "verify": 7
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "claude-haiku-4-5": {
+   "": {
+    "rows": 65,
+    "family": {
+     "cost": 11,
+     "meta": 4,
+     "ops": 6,
+     "price": 11,
+     "quality": 21,
+     "time": 4,
+     "tokens": 8
+    },
+    "kind": {
+     "general": 4,
+     "implement": 21,
+     "research": 8,
+     "review": 3
+    },
+    "newest": "2026-11-12"
+   },
+   "default": {
+    "rows": 74,
+    "family": {
+     "cost": 8,
+     "ops": 10,
+     "quality": 28,
+     "time": 8,
+     "tokens": 20
+    },
+    "kind": {
+     "review": 74
+    },
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 1,
+    "family": {
+     "quality": 1
+    },
+    "kind": {
+     "implement": 1
+    },
+    "newest": "2026-11-12"
+   },
+   "xhigh": {
+    "rows": 1,
+    "family": {
+     "quality": 1
+    },
+    "kind": {
+     "implement": 1
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "claude-haiku-5-5": {
+   "": {
+    "rows": 88,
+    "family": {
+     "cost": 12,
+     "meta": 5,
+     "ops": 8,
+     "price": 11,
+     "quality": 35,
+     "quota": 1,
+     "time": 3,
+     "tokens": 13
+    },
+    "kind": {
+     "browser": 1,
+     "extract": 4,
+     "general": 11,
+     "implement": 21,
+     "large-repo": 6,
+     "plan": 1,
+     "research": 11,
+     "synthesize": 5,
+     "verify": 3
+    },
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 198,
+    "family": {
+     "cost": 51,
+     "meta": 2,
+     "ops": 10,
+     "price": 7,
+     "quality": 67,
+     "quota": 1,
+     "time": 21,
+     "tokens": 39
+    },
+    "kind": {
+     "browser": 2,
+     "general": 21,
+     "implement": 15,
+     "research": 15,
+     "review": 77,
+     "synthesize": 24,
+     "verify": 2
+    },
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 275,
+    "family": {
+     "cost": 50,
+     "meta": 2,
+     "ops": 34,
+     "price": 7,
+     "quality": 115,
+     "quota": 1,
+     "time": 29,
+     "tokens": 37
+    },
+    "kind": {
+     "browser": 2,
+     "general": 30,
+     "implement": 29,
+     "judge": 14,
+     "research": 15,
+     "review": 51,
+     "synthesize": 42,
+     "verify": 14
+    },
+    "newest": "2026-11-12"
+   },
+   "max": {
+    "rows": 1537,
+    "family": {
+     "cost": 235,
+     "meta": 2,
+     "ops": 10,
+     "price": 7,
+     "quality": 859,
+     "quota": 1,
+     "time": 202,
+     "tokens": 221
+    },
+    "kind": {
+     "browser": 2,
+     "general": 12,
+     "implement": 1157,
+     "research": 41,
+     "review": 77,
+     "synthesize": 24
+    },
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 159,
+    "family": {
+     "cost": 47,
+     "meta": 2,
+     "ops": 7,
+     "price": 7,
+     "quality": 49,
+     "quota": 1,
+     "time": 17,
+     "tokens": 29
+    },
+    "kind": {
+     "browser": 2,
+     "general": 12,
+     "implement": 13,
+     "research": 15,
+     "review": 51,
+     "synthesize": 24
+    },
+    "newest": "2026-11-12"
+   },
+   "xhigh": {
+    "rows": 219,
+    "family": {
+     "cost": 55,
+     "meta": 2,
+     "ops": 13,
+     "price": 7,
+     "quality": 68,
+     "quota": 1,
+     "time": 23,
+     "tokens": 50
+    },
+    "kind": {
+     "browser": 2,
+     "general": 12,
+     "implement": 13,
+     "research": 23,
+     "review": 103,
+     "synthesize": 24
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "claude-mythos-5": {
+   "": {
+    "rows": 10,
+    "family": {
+     "meta": 4,
+     "price": 6
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "max": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "xhigh": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   }
+  },
+  "claude-mythos-5-1": {
+   "": {
+    "rows": 12,
+    "family": {
+     "meta": 4,
+     "price": 6,
+     "quality": 2
+    },
+    "kind": {
+     "general": 2
+    },
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "max": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "xhigh": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   }
+  },
+  "claude-mythos-5-2": {
+   "": {
+    "rows": 14,
+    "family": {
+     "meta": 4,
+     "price": 8,
+     "quality": 2
+    },
+    "kind": {
+     "general": 2
+    },
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "max": {
+    "rows": 3,
+    "family": {
+     "meta": 1,
+     "quality": 2
+    },
+    "kind": {
+     "implement": 1,
+     "research": 1
+    },
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "xhigh": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   }
+  },
+  "claude-opus-4-0": {
+   "": {
+    "rows": 19,
+    "family": {
+     "meta": 4,
+     "ops": 5,
+     "price": 7,
+     "quality": 3
+    },
+    "kind": {
+     "general": 1,
+     "implement": 2
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "claude-opus-4-1": {
+   "": {
+    "rows": 25,
+    "family": {
+     "meta": 4,
+     "ops": 6,
+     "price": 7,
+     "quality": 6,
+     "tokens": 2
+    },
+    "kind": {
+     "general": 1,
+     "implement": 5
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "claude-opus-4-5": {
+   "": {
+    "rows": 46,
+    "family": {
+     "cost": 3,
+     "meta": 5,
+     "ops": 6,
+     "price": 11,
+     "quality": 16,
+     "time": 2,
+     "tokens": 3
+    },
+    "kind": {
+     "general": 1,
+     "implement": 20
+    },
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 3,
+    "family": {
+     "meta": 1,
+     "quality": 2
+    },
+    "kind": {
+     "general": 1,
+     "implement": 1
+    },
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 3,
+    "family": {
+     "meta": 1,
+     "quality": 2
+    },
+    "kind": {
+     "implement": 2
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "claude-opus-4-6": {
+   "": {
+    "rows": 44,
+    "family": {
+     "cost": 2,
+     "meta": 5,
+     "ops": 6,
+     "price": 10,
+     "quality": 17,
+     "time": 1,
+     "tokens": 3
+    },
+    "kind": {
+     "general": 1,
+     "implement": 18,
+     "verify": 1
+    },
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 2,
+    "family": {
+     "meta": 1,
+     "quality": 1
+    },
+    "kind": {
+     "verify": 1
+    },
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "max": {
+    "rows": 6,
+    "family": {
+     "meta": 2,
+     "price": 2,
+     "quality": 2
+    },
+    "kind": {
+     "general": 2
+    },
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   }
+  },
+  "claude-opus-4-7": {
+   "": {
+    "rows": 35,
+    "family": {
+     "cost": 3,
+     "meta": 5,
+     "ops": 6,
+     "price": 10,
+     "quality": 6,
+     "time": 2,
+     "tokens": 3
+    },
+    "kind": {
+     "general": 1,
+     "implement": 8,
+     "research": 1,
+     "verify": 1
+    },
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 4,
+    "family": {
+     "cost": 1,
+     "meta": 1,
+     "quality": 2
+    },
+    "kind": {
+     "general": 2,
+     "verify": 1
+    },
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 3,
+    "family": {
+     "cost": 1,
+     "meta": 1,
+     "quality": 1
+    },
+    "kind": {
+     "general": 2
+    },
+    "newest": "2026-11-12"
+   },
+   "max": {
+    "rows": 13,
+    "family": {
+     "cost": 3,
+     "meta": 2,
+     "price": 2,
+     "quality": 4,
+     "time": 2
+    },
+    "kind": {
+     "general": 3,
+     "implement": 6
+    },
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 3,
+    "family": {
+     "cost": 1,
+     "meta": 1,
+     "quality": 1
+    },
+    "kind": {
+     "general": 2
+    },
+    "newest": "2026-11-12"
+   },
+   "xhigh": {
+    "rows": 3,
+    "family": {
+     "cost": 1,
+     "meta": 1,
+     "quality": 1
+    },
+    "kind": {
+     "general": 2
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "claude-opus-4-8": {
+   "": {
+    "rows": 1160,
+    "family": {
+     "cost": 188,
+     "meta": 6,
+     "ops": 6,
+     "price": 12,
+     "quality": 572,
+     "quota": 1,
+     "time": 187,
+     "tokens": 188
+    },
+    "kind": {
+     "general": 1,
+     "implement": 1125,
+     "research": 5,
+     "verify": 1
+    },
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 90,
+    "family": {
+     "cost": 11,
+     "meta": 1,
+     "ops": 10,
+     "quality": 39,
+     "time": 12,
+     "tokens": 17
+    },
+    "kind": {
+     "general": 2,
+     "implement": 26,
+     "review": 55,
+     "verify": 1
+    },
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 26,
+    "family": {
+     "cost": 4,
+     "meta": 1,
+     "quality": 11,
+     "time": 3,
+     "tokens": 7
+    },
+    "kind": {
+     "general": 2,
+     "implement": 23
+    },
+    "newest": "2026-11-12"
+   },
+   "max": {
+    "rows": 113,
+    "family": {
+     "cost": 16,
+     "meta": 2,
+     "ops": 7,
+     "price": 8,
+     "quality": 52,
+     "time": 11,
+     "tokens": 17
+    },
+    "kind": {
+     "general": 3,
+     "implement": 31,
+     "research": 2,
+     "review": 51,
+     "synthesize": 14
+    },
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 26,
+    "family": {
+     "cost": 4,
+     "meta": 1,
+     "quality": 11,
+     "time": 3,
+     "tokens": 7
+    },
+    "kind": {
+     "general": 2,
+     "implement": 23
+    },
+    "newest": "2026-11-12"
+   },
+   "xhigh": {
+    "rows": 26,
+    "family": {
+     "cost": 4,
+     "meta": 1,
+     "quality": 11,
+     "time": 3,
+     "tokens": 7
+    },
+    "kind": {
+     "general": 2,
+     "implement": 23
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "claude-opus-5": {
+   "": {
+    "rows": 1160,
+    "family": {
+     "cost": 186,
+     "meta": 6,
+     "ops": 6,
+     "price": 12,
+     "quality": 577,
+     "quota": 1,
+     "time": 185,
+     "tokens": 187
+    },
+    "kind": {
+     "browser": 2,
+     "general": 3,
+     "implement": 1122,
+     "research": 5
+    },
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 1216,
+    "family": {
+     "cost": 195,
+     "meta": 2,
+     "ops": 7,
+     "price": 8,
+     "quality": 614,
+     "time": 192,
+     "tokens": 198
+    },
+    "kind": {
+     "general": 2,
+     "implement": 1135,
+     "research": 1,
+     "review": 51,
+     "synthesize": 14,
+     "verify": 1
+    },
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 1163,
+    "family": {
+     "cost": 189,
+     "meta": 2,
+     "price": 8,
+     "quality": 590,
+     "time": 186,
+     "tokens": 188
+    },
+    "kind": {
+     "general": 2,
+     "implement": 1135,
+     "synthesize": 14
+    },
+    "newest": "2026-11-12"
+   },
+   "max": {
+    "rows": 446,
+    "family": {
+     "cost": 58,
+     "meta": 2,
+     "ops": 7,
+     "price": 7,
+     "quality": 313,
+     "time": 23,
+     "tokens": 36
+    },
+    "kind": {
+     "general": 21,
+     "implement": 81,
+     "research": 43,
+     "review": 51,
+     "synthesize": 24,
+     "verify": 2
+    },
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 1214,
+    "family": {
+     "cost": 195,
+     "meta": 2,
+     "ops": 7,
+     "price": 8,
+     "quality": 612,
+     "time": 192,
+     "tokens": 198
+    },
+    "kind": {
+     "general": 2,
+     "implement": 1135,
+     "review": 51,
+     "synthesize": 14
+    },
+    "newest": "2026-11-12"
+   },
+   "xhigh": {
+    "rows": 1219,
+    "family": {
+     "cost": 196,
+     "meta": 2,
+     "ops": 7,
+     "price": 8,
+     "quality": 616,
+     "time": 192,
+     "tokens": 198
+    },
+    "kind": {
+     "general": 3,
+     "implement": 1137,
+     "review": 53,
+     "synthesize": 14
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "claude-opus-5-5": {
+   "": {
+    "rows": 188,
+    "family": {
+     "cost": 15,
+     "meta": 6,
+     "ops": 15,
+     "price": 14,
+     "quality": 107,
+     "quota": 7,
+     "time": 9,
+     "tokens": 15
+    },
+    "kind": {
+     "browser": 6,
+     "extract": 4,
+     "general": 30,
+     "implement": 65,
+     "large-repo": 8,
+     "plan": 1,
+     "research": 14,
+     "review": 1,
+     "synthesize": 8,
+     "verify": 11
+    },
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 417,
+    "family": {
+     "cost": 57,
+     "meta": 2,
+     "ops": 40,
+     "price": 7,
+     "quality": 208,
+     "time": 39,
+     "tokens": 64
+    },
+    "kind": {
+     "general": 13,
+     "implement": 109,
+     "judge": 22,
+     "plan": 27,
+     "research": 15,
+     "review": 109,
+     "synthesize": 40,
+     "verify": 11
+    },
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 250,
+    "family": {
+     "cost": 57,
+     "meta": 2,
+     "ops": 20,
+     "price": 7,
+     "quality": 70,
+     "time": 31,
+     "tokens": 63
+    },
+    "kind": {
+     "general": 13,
+     "implement": 30,
+     "research": 15,
+     "review": 111,
+     "synthesize": 24,
+     "verify": 7
+    },
+    "newest": "2026-11-12"
+   },
+   "max": {
+    "rows": 1631,
+    "family": {
+     "cost": 246,
+     "meta": 2,
+     "ops": 14,
+     "price": 7,
+     "quality": 908,
+     "time": 214,
+     "tokens": 240
+    },
+    "kind": {
+     "general": 23,
+     "implement": 1186,
+     "judge": 2,
+     "large-repo": 14,
+     "research": 44,
+     "review": 113,
+     "synthesize": 24,
+     "verify": 1
+    },
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 293,
+    "family": {
+     "cost": 55,
+     "meta": 2,
+     "ops": 29,
+     "price": 7,
+     "quality": 113,
+     "time": 31,
+     "tokens": 56
+    },
+    "kind": {
+     "browser": 8,
+     "general": 13,
+     "implement": 22,
+     "judge": 23,
+     "plan": 2,
+     "research": 16,
+     "review": 103,
+     "synthesize": 45
+    },
+    "newest": "2026-11-12"
+   },
+   "xhigh": {
+    "rows": 1413,
+    "family": {
+     "cost": 240,
+     "meta": 2,
+     "ops": 25,
+     "price": 7,
+     "quality": 690,
+     "time": 211,
+     "tokens": 238
+    },
+    "kind": {
+     "general": 13,
+     "implement": 1131,
+     "large-repo": 6,
+     "plan": 9,
+     "research": 23,
+     "review": 138,
+     "synthesize": 24
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "claude-sonnet-4-0": {
+   "": {
+    "rows": 29,
+    "family": {
+     "cost": 1,
+     "meta": 4,
+     "price": 5,
+     "quality": 18,
+     "time": 1
+    },
+    "kind": {
+     "general": 1,
+     "implement": 19
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "claude-sonnet-4-5": {
+   "": {
+    "rows": 44,
+    "family": {
+     "cost": 3,
+     "meta": 4,
+     "ops": 6,
+     "price": 11,
+     "quality": 15,
+     "time": 2,
+     "tokens": 3
+    },
+    "kind": {
+     "general": 2,
+     "implement": 18
+    },
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 1,
+    "family": {
+     "quality": 1
+    },
+    "kind": {
+     "implement": 1
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "claude-sonnet-4-6": {
+   "": {
+    "rows": 35,
+    "family": {
+     "cost": 3,
+     "meta": 5,
+     "ops": 6,
+     "price": 10,
+     "quality": 5,
+     "time": 2,
+     "tokens": 4
+    },
+    "kind": {
+     "general": 1,
+     "implement": 9,
+     "verify": 1
+    },
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 26,
+    "family": {
+     "cost": 4,
+     "meta": 1,
+     "quality": 11,
+     "time": 3,
+     "tokens": 7
+    },
+    "kind": {
+     "general": 2,
+     "implement": 23
+    },
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 3,
+    "family": {
+     "cost": 1,
+     "meta": 1,
+     "quality": 1
+    },
+    "kind": {
+     "general": 2
+    },
+    "newest": "2026-11-12"
+   },
+   "max": {
+    "rows": 6,
+    "family": {
+     "cost": 1,
+     "meta": 2,
+     "price": 2,
+     "quality": 1
+    },
+    "kind": {
+     "general": 2
+    },
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 3,
+    "family": {
+     "cost": 1,
+     "meta": 1,
+     "quality": 1
+    },
+    "kind": {
+     "general": 2
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "claude-sonnet-5": {
+   "": {
+    "rows": 46,
+    "family": {
+     "cost": 5,
+     "meta": 5,
+     "ops": 6,
+     "price": 10,
+     "quality": 10,
+     "time": 4,
+     "tokens": 6
+    },
+    "kind": {
+     "browser": 1,
+     "general": 2,
+     "implement": 15,
+     "research": 4
+    },
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 1215,
+    "family": {
+     "cost": 194,
+     "meta": 2,
+     "ops": 7,
+     "price": 7,
+     "quality": 620,
+     "time": 192,
+     "tokens": 193
+    },
+    "kind": {
+     "general": 11,
+     "implement": 1132,
+     "review": 44,
+     "synthesize": 14,
+     "verify": 2
+    },
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 1157,
+    "family": {
+     "cost": 187,
+     "meta": 2,
+     "price": 7,
+     "quality": 588,
+     "time": 185,
+     "tokens": 188
+    },
+    "kind": {
+     "general": 2,
+     "implement": 1129,
+     "synthesize": 14
+    },
+    "newest": "2026-11-12"
+   },
+   "max": {
+    "rows": 1216,
+    "family": {
+     "cost": 196,
+     "meta": 2,
+     "ops": 7,
+     "price": 8,
+     "quality": 613,
+     "time": 192,
+     "tokens": 198
+    },
+    "kind": {
+     "general": 2,
+     "implement": 1137,
+     "review": 51,
+     "synthesize": 14
+    },
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 1157,
+    "family": {
+     "cost": 187,
+     "meta": 2,
+     "price": 7,
+     "quality": 588,
+     "time": 185,
+     "tokens": 188
+    },
+    "kind": {
+     "general": 2,
+     "implement": 1129,
+     "synthesize": 14
+    },
+    "newest": "2026-11-12"
+   },
+   "xhigh": {
+    "rows": 1167,
+    "family": {
+     "cost": 189,
+     "meta": 2,
+     "price": 7,
+     "quality": 595,
+     "time": 185,
+     "tokens": 189
+    },
+    "kind": {
+     "general": 2,
+     "implement": 1131,
+     "research": 8,
+     "synthesize": 14
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "claude-sonnet-5-5": {
+   "": {
+    "rows": 87,
+    "family": {
+     "cost": 13,
+     "meta": 5,
+     "ops": 8,
+     "price": 7,
+     "quality": 35,
+     "quota": 1,
+     "time": 4,
+     "tokens": 14
+    },
+    "kind": {
+     "browser": 1,
+     "extract": 4,
+     "general": 10,
+     "implement": 17,
+     "large-repo": 6,
+     "plan": 1,
+     "research": 11,
+     "synthesize": 5,
+     "verify": 11
+    },
+    "newest": "2026-11-12"
+   },
+   "between tools": {
+    "rows": 2,
+    "family": {
+     "cost": 1,
+     "quality": 1
+    },
+    "kind": {
+     "general": 2
+    },
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 250,
+    "family": {
+     "cost": 55,
+     "meta": 2,
+     "ops": 23,
+     "price": 7,
+     "quality": 79,
+     "time": 28,
+     "tokens": 56
+    },
+    "kind": {
+     "general": 12,
+     "implement": 13,
+     "research": 23,
+     "review": 103,
+     "synthesize": 24,
+     "verify": 16
+    },
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 297,
+    "family": {
+     "cost": 55,
+     "meta": 2,
+     "ops": 36,
+     "price": 7,
+     "quality": 116,
+     "time": 26,
+     "tokens": 55
+    },
+    "kind": {
+     "general": 49,
+     "implement": 13,
+     "research": 15,
+     "review": 103,
+     "synthesize": 24
+    },
+    "newest": "2026-11-12"
+   },
+   "max": {
+    "rows": 1600,
+    "family": {
+     "cost": 242,
+     "meta": 2,
+     "ops": 13,
+     "price": 7,
+     "quality": 892,
+     "time": 210,
+     "tokens": 234
+    },
+    "kind": {
+     "general": 21,
+     "implement": 1162,
+     "large-repo": 14,
+     "research": 41,
+     "review": 113,
+     "synthesize": 24,
+     "verify": 1
+    },
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 235,
+    "family": {
+     "cost": 56,
+     "meta": 2,
+     "ops": 20,
+     "price": 7,
+     "quality": 68,
+     "quota": 1,
+     "time": 26,
+     "tokens": 55
+    },
+    "kind": {
+     "browser": 2,
+     "general": 12,
+     "implement": 13,
+     "research": 23,
+     "review": 103,
+     "synthesize": 24
+    },
+    "newest": "2026-11-12"
+   },
+   "xhigh": {
+    "rows": 227,
+    "family": {
+     "cost": 54,
+     "meta": 2,
+     "ops": 13,
+     "price": 7,
+     "quality": 79,
+     "time": 22,
+     "tokens": 50
+    },
+    "kind": {
+     "general": 12,
+     "implement": 15,
+     "research": 23,
+     "review": 110,
+     "synthesize": 24,
+     "verify": 1
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "gemini-3.8-flash-high": {
+   "": {
+    "rows": 15,
+    "family": {
+     "meta": 3,
+     "price": 12
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 268,
+    "family": {
+     "cost": 63,
+     "meta": 2,
+     "ops": 13,
+     "price": 7,
+     "quality": 92,
+     "time": 28,
+     "tokens": 63
+    },
+    "kind": {
+     "general": 21,
+     "implement": 44,
+     "research": 25,
+     "review": 109,
+     "synthesize": 24,
+     "verify": 2
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "gemini-3.8-flash-low": {
+   "": {
+    "rows": 15,
+    "family": {
+     "meta": 3,
+     "price": 12
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 37,
+    "family": {
+     "meta": 2,
+     "ops": 7,
+     "price": 7,
+     "quality": 18,
+     "time": 2,
+     "tokens": 1
+    },
+    "kind": {
+     "synthesize": 13
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "gemini-3.8-flash-medium": {
+   "": {
+    "rows": 15,
+    "family": {
+     "meta": 3,
+     "price": 12
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 135,
+    "family": {
+     "cost": 44,
+     "meta": 2,
+     "ops": 3,
+     "price": 7,
+     "quality": 37,
+     "time": 15,
+     "tokens": 27
+    },
+    "kind": {
+     "general": 12,
+     "implement": 36,
+     "research": 15,
+     "synthesize": 24
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "gemini-4-argon-high": {
+   "": {
+    "rows": 16,
+    "family": {
+     "meta": 4,
+     "price": 12
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 1415,
+    "family": {
+     "cost": 245,
+     "meta": 2,
+     "ops": 13,
+     "price": 8,
+     "quality": 673,
+     "time": 215,
+     "tokens": 259
+    },
+    "kind": {
+     "general": 21,
+     "implement": 1138,
+     "large-repo": 14,
+     "research": 23,
+     "review": 150,
+     "synthesize": 24,
+     "verify": 2
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "gemini-4-argon-low": {
+   "": {
+    "rows": 16,
+    "family": {
+     "meta": 4,
+     "price": 12
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 127,
+    "family": {
+     "cost": 14,
+     "meta": 1,
+     "ops": 13,
+     "quality": 39,
+     "time": 16,
+     "tokens": 44
+    },
+    "kind": {
+     "implement": 17,
+     "review": 109
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "gemini-4-argon-medium": {
+   "": {
+    "rows": 16,
+    "family": {
+     "meta": 4,
+     "price": 12
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 132,
+    "family": {
+     "cost": 16,
+     "meta": 1,
+     "ops": 13,
+     "quality": 42,
+     "time": 16,
+     "tokens": 44
+    },
+    "kind": {
+     "general": 2,
+     "implement": 20,
+     "review": 109
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "gemini-4-carbon-high": {
+   "": {
+    "rows": 16,
+    "family": {
+     "meta": 4,
+     "price": 12
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 1188,
+    "family": {
+     "cost": 53,
+     "meta": 2,
+     "ops": 13,
+     "price": 8,
+     "quality": 671,
+     "time": 204,
+     "tokens": 237
+    },
+    "kind": {
+     "general": 21,
+     "implement": 949,
+     "research": 15,
+     "review": 134,
+     "synthesize": 24,
+     "verify": 2
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "gemini-4-carbon-low": {
+   "": {
+    "rows": 16,
+    "family": {
+     "meta": 4,
+     "price": 12
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 104,
+    "family": {
+     "cost": 40,
+     "meta": 2,
+     "price": 8,
+     "quality": 25,
+     "time": 10,
+     "tokens": 19
+    },
+    "kind": {
+     "general": 12,
+     "implement": 13,
+     "research": 16,
+     "synthesize": 21
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "gemini-4-carbon-medium": {
+   "": {
+    "rows": 16,
+    "family": {
+     "meta": 4,
+     "price": 12
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 214,
+    "family": {
+     "cost": 52,
+     "meta": 2,
+     "ops": 13,
+     "price": 8,
+     "quality": 61,
+     "time": 23,
+     "tokens": 55
+    },
+    "kind": {
+     "general": 12,
+     "implement": 14,
+     "research": 15,
+     "review": 109,
+     "synthesize": 21
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "gpt-5.5": {
+   "": {
+    "rows": 55,
+    "family": {
+     "cost": 8,
+     "meta": 4,
+     "ops": 6,
+     "price": 13,
+     "quality": 12,
+     "time": 6,
+     "tokens": 6
+    },
+    "kind": {
+     "general": 3,
+     "implement": 26
+    },
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 51,
+    "family": {
+     "cost": 6,
+     "meta": 2,
+     "price": 8,
+     "quality": 25,
+     "time": 3,
+     "tokens": 7
+    },
+    "kind": {
+     "general": 2,
+     "implement": 23,
+     "synthesize": 14
+    },
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 40,
+    "family": {
+     "cost": 4,
+     "meta": 3,
+     "price": 8,
+     "quality": 15,
+     "time": 3,
+     "tokens": 7
+    },
+    "kind": {
+     "general": 2,
+     "implement": 23,
+     "synthesize": 3
+    },
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 51,
+    "family": {
+     "cost": 6,
+     "meta": 2,
+     "price": 8,
+     "quality": 25,
+     "time": 3,
+     "tokens": 7
+    },
+    "kind": {
+     "general": 2,
+     "implement": 23,
+     "synthesize": 14
+    },
+    "newest": "2026-11-12"
+   },
+   "xhigh": {
+    "rows": 58,
+    "family": {
+     "cost": 8,
+     "meta": 2,
+     "price": 8,
+     "quality": 28,
+     "time": 5,
+     "tokens": 7
+    },
+    "kind": {
+     "general": 3,
+     "implement": 29,
+     "synthesize": 14
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "gpt-5.6-luna": {
+   "": {
+    "rows": 67,
+    "family": {
+     "cost": 7,
+     "meta": 3,
+     "ops": 6,
+     "price": 25,
+     "quality": 6,
+     "quota": 10,
+     "time": 4,
+     "tokens": 6
+    },
+    "kind": {
+     "general": 2,
+     "implement": 12,
+     "research": 4,
+     "review": 2
+    },
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 1210,
+    "family": {
+     "cost": 194,
+     "meta": 2,
+     "ops": 7,
+     "price": 8,
+     "quality": 611,
+     "time": 190,
+     "tokens": 198
+    },
+    "kind": {
+     "general": 2,
+     "implement": 1129,
+     "review": 53,
+     "synthesize": 14
+    },
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 1205,
+    "family": {
+     "cost": 192,
+     "meta": 2,
+     "ops": 7,
+     "price": 8,
+     "quality": 609,
+     "time": 189,
+     "tokens": 198
+    },
+    "kind": {
+     "general": 2,
+     "implement": 1126,
+     "review": 51,
+     "synthesize": 14
+    },
+    "newest": "2026-11-12"
+   },
+   "max": {
+    "rows": 1351,
+    "family": {
+     "cost": 241,
+     "meta": 2,
+     "ops": 13,
+     "price": 7,
+     "quality": 641,
+     "time": 209,
+     "tokens": 238
+    },
+    "kind": {
+     "general": 12,
+     "implement": 1153,
+     "research": 17,
+     "review": 103,
+     "synthesize": 24
+    },
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 1208,
+    "family": {
+     "cost": 193,
+     "meta": 2,
+     "ops": 7,
+     "price": 8,
+     "quality": 610,
+     "time": 190,
+     "tokens": 198
+    },
+    "kind": {
+     "general": 2,
+     "implement": 1129,
+     "review": 51,
+     "synthesize": 14
+    },
+    "newest": "2026-11-12"
+   },
+   "none": {
+    "rows": 1106,
+    "family": {
+     "cost": 181,
+     "quality": 563,
+     "time": 181,
+     "tokens": 181
+    },
+    "kind": {
+     "implement": 1106
+    },
+    "newest": "2026-11-12"
+   },
+   "xhigh": {
+    "rows": 1211,
+    "family": {
+     "cost": 194,
+     "meta": 2,
+     "ops": 7,
+     "price": 8,
+     "quality": 612,
+     "time": 190,
+     "tokens": 198
+    },
+    "kind": {
+     "general": 2,
+     "implement": 1129,
+     "review": 53,
+     "synthesize": 14,
+     "verify": 1
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "gpt-5.6-sol": {
+   "": {
+    "rows": 83,
+    "family": {
+     "cost": 6,
+     "meta": 4,
+     "ops": 6,
+     "price": 32,
+     "quality": 18,
+     "quota": 7,
+     "time": 4,
+     "tokens": 6
+    },
+    "kind": {
+     "browser": 2,
+     "general": 5,
+     "implement": 18,
+     "large-repo": 1,
+     "research": 5
+    },
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 1215,
+    "family": {
+     "cost": 194,
+     "meta": 2,
+     "ops": 7,
+     "price": 8,
+     "quality": 610,
+     "time": 191,
+     "tokens": 203
+    },
+    "kind": {
+     "general": 2,
+     "implement": 1129,
+     "review": 58,
+     "synthesize": 14
+    },
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 1157,
+    "family": {
+     "cost": 187,
+     "meta": 2,
+     "price": 8,
+     "quality": 588,
+     "time": 184,
+     "tokens": 188
+    },
+    "kind": {
+     "general": 2,
+     "implement": 1129,
+     "synthesize": 14
+    },
+    "newest": "2026-11-12"
+   },
+   "max": {
+    "rows": 1487,
+    "family": {
+     "cost": 203,
+     "meta": 2,
+     "ops": 10,
+     "price": 8,
+     "quality": 860,
+     "time": 196,
+     "tokens": 208
+    },
+    "kind": {
+     "general": 2,
+     "implement": 1172,
+     "research": 28,
+     "review": 77,
+     "synthesize": 14
+    },
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 1208,
+    "family": {
+     "cost": 193,
+     "meta": 2,
+     "ops": 7,
+     "price": 8,
+     "quality": 610,
+     "time": 190,
+     "tokens": 198
+    },
+    "kind": {
+     "general": 2,
+     "implement": 1129,
+     "review": 51,
+     "synthesize": 14
+    },
+    "newest": "2026-11-12"
+   },
+   "none": {
+    "rows": 1106,
+    "family": {
+     "cost": 181,
+     "quality": 563,
+     "time": 181,
+     "tokens": 181
+    },
+    "kind": {
+     "implement": 1106
+    },
+    "newest": "2026-11-12"
+   },
+   "xhigh": {
+    "rows": 1224,
+    "family": {
+     "cost": 195,
+     "meta": 2,
+     "ops": 7,
+     "price": 8,
+     "quality": 623,
+     "time": 191,
+     "tokens": 198
+    },
+    "kind": {
+     "general": 11,
+     "implement": 1131,
+     "research": 1,
+     "review": 53,
+     "synthesize": 14,
+     "verify": 2
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "gpt-5.6-terra": {
+   "": {
+    "rows": 86,
+    "family": {
+     "cost": 6,
+     "meta": 3,
+     "ops": 6,
+     "price": 25,
+     "quality": 26,
+     "quota": 10,
+     "time": 4,
+     "tokens": 6
+    },
+    "kind": {
+     "browser": 2,
+     "extract": 4,
+     "general": 6,
+     "implement": 16,
+     "plan": 1,
+     "research": 5,
+     "synthesize": 5
+    },
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 1208,
+    "family": {
+     "cost": 193,
+     "meta": 2,
+     "ops": 7,
+     "price": 7,
+     "quality": 611,
+     "time": 190,
+     "tokens": 198
+    },
+    "kind": {
+     "general": 2,
+     "implement": 1129,
+     "review": 51,
+     "synthesize": 14
+    },
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 1157,
+    "family": {
+     "cost": 187,
+     "meta": 2,
+     "price": 7,
+     "quality": 589,
+     "time": 184,
+     "tokens": 188
+    },
+    "kind": {
+     "general": 2,
+     "implement": 1129,
+     "synthesize": 14
+    },
+    "newest": "2026-11-12"
+   },
+   "max": {
+    "rows": 1299,
+    "family": {
+     "cost": 235,
+     "meta": 2,
+     "ops": 7,
+     "price": 7,
+     "quality": 628,
+     "time": 203,
+     "tokens": 217
+    },
+    "kind": {
+     "general": 12,
+     "implement": 1153,
+     "research": 17,
+     "review": 51,
+     "synthesize": 24
+    },
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 1208,
+    "family": {
+     "cost": 193,
+     "meta": 2,
+     "ops": 7,
+     "price": 7,
+     "quality": 611,
+     "time": 190,
+     "tokens": 198
+    },
+    "kind": {
+     "general": 2,
+     "implement": 1129,
+     "review": 51,
+     "synthesize": 14
+    },
+    "newest": "2026-11-12"
+   },
+   "none": {
+    "rows": 1106,
+    "family": {
+     "cost": 181,
+     "quality": 563,
+     "time": 181,
+     "tokens": 181
+    },
+    "kind": {
+     "implement": 1106
+    },
+    "newest": "2026-11-12"
+   },
+   "xhigh": {
+    "rows": 1223,
+    "family": {
+     "cost": 195,
+     "meta": 2,
+     "ops": 7,
+     "price": 7,
+     "quality": 623,
+     "time": 191,
+     "tokens": 198
+    },
+    "kind": {
+     "general": 11,
+     "implement": 1131,
+     "review": 53,
+     "synthesize": 14,
+     "verify": 2
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "gpt-6-astra": {
+   "": {
+    "rows": 169,
+    "family": {
+     "cost": 12,
+     "meta": 3,
+     "ops": 6,
+     "price": 35,
+     "quality": 86,
+     "quota": 14,
+     "time": 4,
+     "tokens": 9
+    },
+    "kind": {
+     "browser": 8,
+     "extract": 4,
+     "general": 22,
+     "implement": 35,
+     "large-repo": 7,
+     "plan": 1,
+     "research": 14,
+     "review": 3,
+     "synthesize": 8,
+     "verify": 3
+    },
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 1346,
+    "family": {
+     "cost": 231,
+     "meta": 2,
+     "ops": 15,
+     "price": 7,
+     "quality": 654,
+     "quota": 2,
+     "time": 205,
+     "tokens": 230
+    },
+    "kind": {
+     "general": 12,
+     "implement": 1146,
+     "research": 15,
+     "review": 77,
+     "synthesize": 24
+    },
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 1264,
+    "family": {
+     "cost": 226,
+     "meta": 2,
+     "ops": 7,
+     "price": 7,
+     "quality": 600,
+     "time": 199,
+     "tokens": 223
+    },
+    "kind": {
+     "general": 12,
+     "implement": 1120,
+     "research": 15,
+     "review": 51,
+     "synthesize": 24
+    },
+    "newest": "2026-11-12"
+   },
+   "max": {
+    "rows": 1648,
+    "family": {
+     "cost": 248,
+     "meta": 2,
+     "ops": 13,
+     "price": 7,
+     "quality": 906,
+     "time": 218,
+     "tokens": 254
+    },
+    "kind": {
+     "general": 22,
+     "implement": 1215,
+     "large-repo": 15,
+     "research": 44,
+     "review": 103,
+     "synthesize": 24,
+     "verify": 2
+    },
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 1304,
+    "family": {
+     "cost": 226,
+     "meta": 2,
+     "ops": 13,
+     "price": 7,
+     "quality": 638,
+     "time": 201,
+     "tokens": 217
+    },
+    "kind": {
+     "general": 12,
+     "implement": 1116,
+     "judge": 14,
+     "plan": 30,
+     "research": 15,
+     "review": 51,
+     "synthesize": 24
+    },
+    "newest": "2026-11-12"
+   },
+   "none": {
+    "rows": 2,
+    "family": {
+     "cost": 1,
+     "quality": 1
+    },
+    "kind": {
+     "general": 2
+    },
+    "newest": "2026-11-12"
+   },
+   "xhigh": {
+    "rows": 1355,
+    "family": {
+     "cost": 234,
+     "meta": 2,
+     "ops": 23,
+     "price": 7,
+     "quality": 655,
+     "quota": 4,
+     "time": 204,
+     "tokens": 226
+    },
+    "kind": {
+     "browser": 8,
+     "general": 12,
+     "implement": 1123,
+     "large-repo": 6,
+     "plan": 8,
+     "research": 23,
+     "review": 82,
+     "synthesize": 24,
+     "verify": 7
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "gpt-6-luna": {
+   "": {
+    "rows": 101,
+    "family": {
+     "cost": 8,
+     "meta": 3,
+     "ops": 6,
+     "price": 25,
+     "quality": 39,
+     "quota": 10,
+     "time": 4,
+     "tokens": 6
+    },
+    "kind": {
+     "browser": 1,
+     "extract": 4,
+     "general": 2,
+     "implement": 16,
+     "large-repo": 6,
+     "plan": 1,
+     "research": 11,
+     "synthesize": 5,
+     "verify": 3
+    },
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 157,
+    "family": {
+     "cost": 46,
+     "meta": 2,
+     "ops": 7,
+     "price": 7,
+     "quality": 49,
+     "time": 17,
+     "tokens": 29
+    },
+    "kind": {
+     "general": 12,
+     "implement": 13,
+     "research": 15,
+     "review": 51,
+     "synthesize": 24
+    },
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 167,
+    "family": {
+     "cost": 47,
+     "meta": 2,
+     "ops": 7,
+     "price": 7,
+     "quality": 57,
+     "time": 18,
+     "tokens": 29
+    },
+    "kind": {
+     "general": 21,
+     "implement": 13,
+     "research": 15,
+     "review": 51,
+     "synthesize": 24,
+     "verify": 1
+    },
+    "newest": "2026-11-12"
+   },
+   "max": {
+    "rows": 1333,
+    "family": {
+     "cost": 236,
+     "meta": 2,
+     "ops": 13,
+     "price": 7,
+     "quality": 639,
+     "time": 206,
+     "tokens": 230
+    },
+    "kind": {
+     "general": 21,
+     "implement": 1125,
+     "research": 16,
+     "review": 103,
+     "synthesize": 24,
+     "verify": 2
+    },
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 167,
+    "family": {
+     "cost": 47,
+     "meta": 2,
+     "ops": 7,
+     "price": 7,
+     "quality": 57,
+     "time": 18,
+     "tokens": 29
+    },
+    "kind": {
+     "general": 21,
+     "implement": 13,
+     "research": 15,
+     "review": 51,
+     "synthesize": 24,
+     "verify": 1
+    },
+    "newest": "2026-11-12"
+   },
+   "none": {
+    "rows": 2,
+    "family": {
+     "cost": 1,
+     "quality": 1
+    },
+    "kind": {
+     "general": 2
+    },
+    "newest": "2026-11-12"
+   },
+   "xhigh": {
+    "rows": 165,
+    "family": {
+     "cost": 48,
+     "meta": 2,
+     "ops": 7,
+     "price": 7,
+     "quality": 54,
+     "time": 17,
+     "tokens": 30
+    },
+    "kind": {
+     "general": 12,
+     "implement": 13,
+     "research": 23,
+     "review": 51,
+     "synthesize": 24
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "gpt-6-sol": {
+   "": {
+    "rows": 64,
+    "family": {
+     "cost": 4,
+     "meta": 3,
+     "ops": 6,
+     "price": 25,
+     "quality": 8,
+     "quota": 10,
+     "time": 3,
+     "tokens": 5
+    },
+    "kind": {
+     "implement": 8,
+     "research": 4
+    },
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 79,
+    "family": {
+     "cost": 9,
+     "meta": 2,
+     "ops": 7,
+     "price": 8,
+     "quality": 37,
+     "time": 6,
+     "tokens": 10
+    },
+    "kind": {
+     "general": 2,
+     "review": 51,
+     "synthesize": 14
+    },
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 79,
+    "family": {
+     "cost": 9,
+     "meta": 2,
+     "ops": 7,
+     "price": 8,
+     "quality": 37,
+     "time": 6,
+     "tokens": 10
+    },
+    "kind": {
+     "general": 2,
+     "review": 51,
+     "synthesize": 14
+    },
+    "newest": "2026-11-12"
+   },
+   "max": {
+    "rows": 1333,
+    "family": {
+     "cost": 237,
+     "meta": 2,
+     "ops": 13,
+     "price": 7,
+     "quality": 638,
+     "time": 206,
+     "tokens": 230
+    },
+    "kind": {
+     "general": 21,
+     "implement": 1125,
+     "research": 16,
+     "review": 103,
+     "synthesize": 24,
+     "verify": 2
+    },
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 79,
+    "family": {
+     "cost": 9,
+     "meta": 2,
+     "ops": 7,
+     "price": 8,
+     "quality": 37,
+     "time": 6,
+     "tokens": 10
+    },
+    "kind": {
+     "general": 2,
+     "review": 51,
+     "synthesize": 14
+    },
+    "newest": "2026-11-12"
+   },
+   "none": {
+    "rows": 2,
+    "family": {
+     "cost": 1,
+     "quality": 1
+    },
+    "kind": {
+     "general": 2
+    },
+    "newest": "2026-11-12"
+   },
+   "xhigh": {
+    "rows": 87,
+    "family": {
+     "cost": 11,
+     "meta": 2,
+     "ops": 7,
+     "price": 8,
+     "quality": 42,
+     "time": 6,
+     "tokens": 11
+    },
+    "kind": {
+     "general": 2,
+     "research": 8,
+     "review": 51,
+     "synthesize": 14
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "gpt-6.1-sol": {
+   "": {
+    "rows": 115,
+    "family": {
+     "cost": 9,
+     "meta": 4,
+     "ops": 6,
+     "price": 31,
+     "quality": 40,
+     "quota": 14,
+     "time": 3,
+     "tokens": 8
+    },
+    "kind": {
+     "browser": 1,
+     "extract": 4,
+     "general": 4,
+     "implement": 20,
+     "large-repo": 6,
+     "plan": 1,
+     "research": 11,
+     "synthesize": 5,
+     "verify": 3
+    },
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 413,
+    "family": {
+     "cost": 54,
+     "meta": 2,
+     "ops": 44,
+     "price": 7,
+     "quality": 221,
+     "quota": 4,
+     "time": 32,
+     "tokens": 49
+    },
+    "kind": {
+     "general": 10,
+     "implement": 132,
+     "judge": 22,
+     "plan": 24,
+     "research": 15,
+     "review": 89,
+     "synthesize": 24,
+     "verify": 7
+    },
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 197,
+    "family": {
+     "cost": 51,
+     "meta": 2,
+     "ops": 13,
+     "price": 7,
+     "quality": 57,
+     "quota": 2,
+     "time": 22,
+     "tokens": 43
+    },
+    "kind": {
+     "general": 18,
+     "implement": 13,
+     "research": 15,
+     "review": 77,
+     "synthesize": 24
+    },
+    "newest": "2026-11-12"
+   },
+   "max": {
+    "rows": 1347,
+    "family": {
+     "cost": 237,
+     "meta": 2,
+     "ops": 13,
+     "price": 7,
+     "quality": 648,
+     "time": 208,
+     "tokens": 232
+    },
+    "kind": {
+     "general": 19,
+     "implement": 1127,
+     "large-repo": 14,
+     "research": 16,
+     "review": 103,
+     "synthesize": 24,
+     "verify": 2
+    },
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 273,
+    "family": {
+     "cost": 51,
+     "meta": 2,
+     "ops": 19,
+     "price": 7,
+     "quality": 125,
+     "quota": 2,
+     "time": 24,
+     "tokens": 43
+    },
+    "kind": {
+     "general": 10,
+     "implement": 13,
+     "judge": 23,
+     "plan": 2,
+     "research": 15,
+     "review": 77,
+     "synthesize": 68
+    },
+    "newest": "2026-11-12"
+   },
+   "xhigh": {
+    "rows": 260,
+    "family": {
+     "cost": 54,
+     "meta": 2,
+     "ops": 16,
+     "price": 7,
+     "quality": 103,
+     "time": 26,
+     "tokens": 52
+    },
+    "kind": {
+     "general": 10,
+     "implement": 14,
+     "large-repo": 6,
+     "research": 23,
+     "review": 132,
+     "synthesize": 24
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "gpt-6.1-terra": {
+   "": {
+    "rows": 102,
+    "family": {
+     "cost": 10,
+     "meta": 3,
+     "ops": 6,
+     "price": 21,
+     "quality": 38,
+     "quota": 14,
+     "time": 1,
+     "tokens": 9
+    },
+    "kind": {
+     "browser": 1,
+     "extract": 4,
+     "general": 4,
+     "implement": 8,
+     "large-repo": 6,
+     "plan": 1,
+     "research": 7,
+     "review": 8,
+     "synthesize": 5,
+     "verify": 11
+    },
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 223,
+    "family": {
+     "cost": 54,
+     "meta": 2,
+     "ops": 16,
+     "price": 7,
+     "quality": 65,
+     "quota": 2,
+     "time": 24,
+     "tokens": 53
+    },
+    "kind": {
+     "general": 10,
+     "implement": 13,
+     "research": 15,
+     "review": 103,
+     "synthesize": 24,
+     "verify": 8
+    },
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 277,
+    "family": {
+     "cost": 51,
+     "meta": 2,
+     "ops": 25,
+     "price": 7,
+     "quality": 112,
+     "time": 30,
+     "tokens": 50
+    },
+    "kind": {
+     "general": 10,
+     "implement": 13,
+     "judge": 22,
+     "plan": 7,
+     "research": 15,
+     "review": 109,
+     "synthesize": 48
+    },
+    "newest": "2026-11-12"
+   },
+   "max": {
+    "rows": 1120,
+    "family": {
+     "cost": 61,
+     "meta": 2,
+     "ops": 51,
+     "price": 7,
+     "quality": 903,
+     "quota": 2,
+     "time": 37,
+     "tokens": 57
+    },
+    "kind": {
+     "extract": 2,
+     "general": 19,
+     "implement": 24,
+     "judge": 14,
+     "large-repo": 9,
+     "plan": 33,
+     "research": 17,
+     "review": 727,
+     "synthesize": 24,
+     "verify": 158
+    },
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 207,
+    "family": {
+     "cost": 51,
+     "meta": 2,
+     "ops": 13,
+     "price": 7,
+     "quality": 63,
+     "time": 22,
+     "tokens": 49
+    },
+    "kind": {
+     "general": 10,
+     "implement": 13,
+     "research": 15,
+     "review": 103,
+     "synthesize": 24
+    },
+    "newest": "2026-11-12"
+   },
+   "xhigh": {
+    "rows": 222,
+    "family": {
+     "cost": 53,
+     "meta": 2,
+     "ops": 13,
+     "price": 7,
+     "quality": 75,
+     "time": 22,
+     "tokens": 50
+    },
+    "kind": {
+     "general": 10,
+     "implement": 13,
+     "research": 23,
+     "review": 110,
+     "synthesize": 24
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "gpt-daybreak-blue-latest": {
+   "": {
+    "rows": 11,
+    "family": {
+     "meta": 5,
+     "quota": 6
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   }
+  },
+  "gpt-daybreak-red-latest": {
+   "": {
+    "rows": 18,
+    "family": {
+     "meta": 5,
+     "price": 7,
+     "quota": 6
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   }
+  },
+  "muse-ember-1.0": {
+   "": {
+    "rows": 29,
+    "family": {
+     "cost": 1,
+     "meta": 6,
+     "price": 6,
+     "quality": 13,
+     "quota": 1,
+     "time": 1,
+     "tokens": 1
+    },
+    "kind": {
+     "implement": 7,
+     "large-repo": 6,
+     "verify": 3
+    },
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 2,
+    "family": {
+     "meta": 2
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 16,
+    "family": {
+     "meta": 2,
+     "ops": 5,
+     "quality": 6,
+     "time": 2,
+     "tokens": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "max": {
+    "rows": 205,
+    "family": {
+     "cost": 64,
+     "meta": 5,
+     "price": 12,
+     "quality": 61,
+     "time": 28,
+     "tokens": 35
+    },
+    "kind": {
+     "general": 19,
+     "implement": 23,
+     "research": 20,
+     "synthesize": 21,
+     "verify": 1
+    },
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 12,
+    "family": {
+     "meta": 2,
+     "ops": 3,
+     "quality": 4,
+     "time": 2,
+     "tokens": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "minimal": {
+    "rows": 2,
+    "family": {
+     "meta": 2
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "xhigh": {
+    "rows": 193,
+    "family": {
+     "cost": 63,
+     "meta": 5,
+     "price": 12,
+     "quality": 51,
+     "time": 27,
+     "tokens": 35
+    },
+    "kind": {
+     "general": 10,
+     "implement": 23,
+     "research": 20,
+     "synthesize": 21
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "muse-spark-1.2": {
+   "": {
+    "rows": 22,
+    "family": {
+     "cost": 3,
+     "meta": 4,
+     "price": 3,
+     "quality": 6,
+     "time": 3,
+     "tokens": 3
+    },
+    "kind": {
+     "implement": 15
+    },
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 2,
+    "family": {
+     "meta": 2
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 2,
+    "family": {
+     "meta": 2
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "max": {
+    "rows": 243,
+    "family": {
+     "cost": 3,
+     "quality": 239,
+     "time": 1
+    },
+    "kind": {
+     "implement": 35,
+     "research": 26
+    },
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 2,
+    "family": {
+     "meta": 2
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "minimal": {
+    "rows": 2,
+    "family": {
+     "meta": 2
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "xhigh": {
+    "rows": 102,
+    "family": {
+     "cost": 11,
+     "meta": 3,
+     "ops": 7,
+     "price": 8,
+     "quality": 52,
+     "time": 9,
+     "tokens": 12
+    },
+    "kind": {
+     "general": 8,
+     "implement": 23,
+     "review": 44,
+     "synthesize": 14
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "muse-spark-1.2-contributor": {
+   "": {
+    "rows": 6,
+    "family": {
+     "meta": 3,
+     "price": 3
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "minimal": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "xhigh": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   }
+  },
+  "muse-spark-1.3": {
+   "": {
+    "rows": 42,
+    "family": {
+     "cost": 5,
+     "meta": 4,
+     "price": 3,
+     "quality": 24,
+     "time": 3,
+     "tokens": 3
+    },
+    "kind": {
+     "browser": 1,
+     "extract": 4,
+     "general": 3,
+     "implement": 12,
+     "plan": 1,
+     "research": 9,
+     "synthesize": 5
+    },
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 136,
+    "family": {
+     "cost": 16,
+     "meta": 2,
+     "ops": 13,
+     "quality": 44,
+     "time": 16,
+     "tokens": 45
+    },
+    "kind": {
+     "implement": 17,
+     "research": 8,
+     "review": 109
+    },
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 111,
+    "family": {
+     "cost": 12,
+     "meta": 2,
+     "ops": 13,
+     "quality": 36,
+     "time": 12,
+     "tokens": 36
+    },
+    "kind": {
+     "review": 109
+    },
+    "newest": "2026-11-12"
+   },
+   "max": {
+    "rows": 1648,
+    "family": {
+     "cost": 247,
+     "meta": 3,
+     "ops": 19,
+     "price": 7,
+     "quality": 893,
+     "time": 215,
+     "tokens": 264
+    },
+    "kind": {
+     "general": 20,
+     "implement": 1169,
+     "research": 45,
+     "review": 165,
+     "synthesize": 24
+    },
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 111,
+    "family": {
+     "cost": 12,
+     "meta": 2,
+     "ops": 13,
+     "quality": 36,
+     "time": 12,
+     "tokens": 36
+    },
+    "kind": {
+     "review": 109
+    },
+    "newest": "2026-11-12"
+   },
+   "minimal": {
+    "rows": 19,
+    "family": {
+     "cost": 2,
+     "meta": 2,
+     "quality": 3,
+     "time": 4,
+     "tokens": 8
+    },
+    "kind": {
+     "implement": 17
+    },
+    "newest": "2026-11-12"
+   },
+   "xhigh": {
+    "rows": 159,
+    "family": {
+     "cost": 18,
+     "meta": 3,
+     "ops": 13,
+     "price": 7,
+     "quality": 56,
+     "time": 18,
+     "tokens": 44
+    },
+    "kind": {
+     "implement": 23,
+     "review": 109,
+     "synthesize": 14
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "muse-spark-1.3-contributor": {
+   "": {
+    "rows": 6,
+    "family": {
+     "meta": 3,
+     "price": 3
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "max": {
+    "rows": 2,
+    "family": {
+     "meta": 2
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "minimal": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "xhigh": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   }
+  },
+  "muse-wonder-1.0": {
+   "": {
+    "rows": 42,
+    "family": {
+     "cost": 3,
+     "meta": 4,
+     "price": 4,
+     "quality": 31
+    },
+    "kind": {
+     "browser": 1,
+     "extract": 4,
+     "general": 3,
+     "implement": 4,
+     "large-repo": 6,
+     "plan": 1,
+     "research": 7,
+     "synthesize": 5,
+     "verify": 3
+    },
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 102,
+    "family": {
+     "cost": 39,
+     "meta": 3,
+     "price": 7,
+     "quality": 23,
+     "time": 11,
+     "tokens": 19
+    },
+    "kind": {
+     "general": 10,
+     "implement": 13,
+     "research": 15,
+     "synthesize": 21
+    },
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 2,
+    "family": {
+     "meta": 2
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "max": {
+    "rows": 1116,
+    "family": {
+     "cost": 49,
+     "meta": 3,
+     "ops": 6,
+     "price": 7,
+     "quality": 625,
+     "time": 200,
+     "tokens": 226
+    },
+    "kind": {
+     "general": 20,
+     "implement": 941,
+     "large-repo": 15,
+     "research": 15,
+     "review": 56,
+     "synthesize": 24,
+     "verify": 2
+    },
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 2,
+    "family": {
+     "meta": 2
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "minimal": {
+    "rows": 2,
+    "family": {
+     "meta": 2
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "xhigh": {
+    "rows": 16,
+    "family": {
+     "cost": 3,
+     "meta": 2,
+     "quality": 9,
+     "time": 1,
+     "tokens": 1
+    },
+    "kind": {
+     "implement": 6,
+     "research": 8
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "muse-wonder-1.0-contributor": {
+   "": {
+    "rows": 3,
+    "family": {
+     "meta": 3
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "max": {
+    "rows": 29,
+    "family": {
+     "cost": 3,
+     "meta": 1,
+     "ops": 3,
+     "quality": 7,
+     "time": 3,
+     "tokens": 12
+    },
+    "kind": {
+     "review": 28
+    },
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "minimal": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "xhigh": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   }
+  },
+  "muse-wonder-full-1.0": {
+   "": {
+    "rows": 7,
+    "family": {
+     "meta": 4,
+     "price": 2,
+     "quality": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 15,
+    "family": {
+     "meta": 1,
+     "quality": 14
+    },
+    "kind": {
+     "review": 14
+    },
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "max": {
+    "rows": 1000,
+    "family": {
+     "cost": 1,
+     "meta": 2,
+     "quality": 610,
+     "time": 184,
+     "tokens": 203
+    },
+    "kind": {
+     "general": 13,
+     "implement": 933,
+     "large-repo": 14,
+     "research": 6,
+     "synthesize": 17,
+     "verify": 1
+    },
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "minimal": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "xhigh": {
+    "rows": 9,
+    "family": {
+     "meta": 1,
+     "quality": 8
+    },
+    "kind": {
+     "implement": 1,
+     "review": 7
+    },
+    "newest": "2026-11-12"
+   }
+  },
+  "muse-wonder-full-1.0-contributor": {
+   "": {
+    "rows": 3,
+    "family": {
+     "meta": 3
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "high": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "low": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "max": {
+    "rows": 71,
+    "family": {
+     "meta": 1,
+     "ops": 10,
+     "quality": 29,
+     "time": 9,
+     "tokens": 22
+    },
+    "kind": {
+     "review": 70
+    },
+    "newest": "2026-11-12"
+   },
+   "medium": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "minimal": {
+    "rows": 1,
+    "family": {
+     "meta": 1
+    },
+    "kind": {},
+    "newest": "2026-11-12"
+   },
+   "xhigh": {
+    "rows": 71,
+    "family": {
+     "meta": 1,
+     "ops": 10,
+     "quality": 29,
+     "time": 9,
+     "tokens": 22
+    },
+    "kind": {
+     "review": 70
+    },
+    "newest": "2026-11-12"
+   }
+  }
+ }
+}

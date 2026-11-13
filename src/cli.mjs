@@ -8,7 +8,8 @@ import { PROVIDERS, PlanError, checkPlan, defaultPlan, parsePlanFlags, qualifyPl
 import { AGY_REFUSED, ConfigError, EFFORTS, SWARM_BIN, MAX_INVALID, swarmCommand, PKG_ROOT, compileSchema, configPath, helperId, loadConfig, nameWithSuffix, shellWord, terminalName } from './agents.mjs';
 import { CONTROL_LIMIT_MS, HcError, coreAnswers, hc, hcJson, socketForbidden } from './hc.mjs';
 import { ScriptError, checkScript, scanAgentModels } from './meta.mjs';
-import { CATALOG_PATH, RUNNERS, describeModel, discoverAll, mergeCatalog, modelFlag, readCatalog as readModelCatalog, vendorOfModel, writeCatalog } from './models.mjs';
+import { CATALOG_PATH, RUNNERS, describeModel, discoverAll, mergeCatalog, modelFlag, readCatalog as readModelCatalog, today, vendorOfModel, writeCatalog } from './models.mjs';
+import { DataError, KINDS, boardsFile, dataState, fullId, index as modelIndex, manifest as dataManifest, measures as readMeasures, modelsDir, picksFile, rowById, shortId, vendorFactRows } from './model-data.mjs';
 import { ENGINE_LOST, endStatus, notTypable, sendToLead, sweep } from './notify.mjs';
 import { BUILTIN_STEP_DOWN, DEFAULT_EFFORT, FALLBACK_MODELS, codexLeadTerminal, detectLead, leadDefault, terminalVendor } from './lead.mjs';
 import { listSaved, readsAsPath, saveWorkflow } from './registry.mjs';
@@ -89,8 +90,11 @@ const SPECS = {
   saved: { about: 'what can be run by name', options: { json: JSON_OUT } },
   check: { args: '<path>', positionals: 1, about: 'meta and determinism scan; runs nothing' },
   models: {
-    about: 'the model ids each runner accepts, their efforts, tiers and spoken names; take ids from here',
+    args: '[model]', positionals: [0, 1], about: 'the model ids each runner accepts, their efforts, tiers and spoken names; take ids from here. With a model id: its measured scores, prices and picks',
     options: {
+      kind: { type: 'string', value: 'K', about: `the measured cells and scores for a kind of work: ${KINDS.join(', ')}` },
+      row: { type: 'string', value: 'ID', about: 'one row of the model research data, by short (bm-1272) or full (benchmarks-1272) id' },
+      gaps: { type: 'boolean', about: 'listed models and efforts with no quality row, price changes due for a re-read, and picked models no longer listed' },
       runner: { type: 'string', value: 'R', about: 'only this runner: claude, codex, agy or muse' },
       all: { type: 'boolean', about: 'also the models swarm does not offer: unlisted ones, removed ones, and agy\'s Claude and GPT models' },
       refresh: { type: 'boolean', about: "find the models again now, from each CLI, and rewrite this checkout's models/catalog.json (the nightly job commits it)" },
@@ -1050,9 +1054,216 @@ function cmdPaths(argv) {
   process.stdout.write(`runs    ${paths.runs}\nconfig  ${paths.config}\n`);
 }
 
+// What swarm offers by default: unlisted and removed models, and agy's Claude and GPT models, are for --all.
+const offeredModel = (runner, id, m) => m.listed !== false && !m.removed && !(runner === 'agy' && AGY_REFUSED.test(id));
+
+// A model id or a name a CLI accepts for it (opus, a dated id) as {runner, id, entry}, or null.
+function catalogEntry(catalog, name) {
+  for (const runner of RUNNERS) {
+    const models = catalog?.runners?.[runner]?.models ?? {};
+    if (models[name]) return { runner, id: name, entry: models[name] };
+    const found = Object.entries(models).find(([, m]) => m.accepts?.includes(name));
+    if (found) return { runner, id: found[0], entry: found[1] };
+  }
+  return null;
+}
+
+// A model research file a lookup needs, or a failure that says how to make it (D104).
+function needData(value, path, how) {
+  if (!value) fail(`${path} is missing; ${how}`);
+  return value;
+}
+const MAKE_DATA = 'node src/model-data.mjs import (or build) in the swarm checkout makes it';
+const measuresNeeded = () => needData(readMeasures(), join(modelsDir(), 'measures.json'), MAKE_DATA);
+const boardsNeeded = () => needData(boardsFile(), join(modelsDir(), 'boards.json'), 'it is committed with the model data (models/boards.json)');
+
+const num = (v) => (v === null || v === undefined ? '-' : typeof v !== 'number' ? String(v) : Number.isInteger(v) ? String(v) : String(Number(v.toPrecision(4))));
+const scores = (c) => `${num(c.q)} ${num(c.e)} ${num(c.s)}`;
+const PICK_COLUMNS = [['quality', 'Best quality'], ['economical', 'Economical'], ['fastest', 'Fastest']];
+const pickText = (c) => `${c.model}${c.effort ? ` ${c.effort}` : ''} ${c.board ? `Q${num(c.q)} E${num(c.e)} S${num(c.s)} (${c.board})` : `(no board${c.proxy ? `: ${c.proxy}` : ''})`}`;
+const table = (lines) => {
+  const widths = lines[0].map((_, i) => Math.max(...lines.map((l) => String(l[i]).length)));
+  return lines.map((l) => `  ${l.map((cell, i) => (i === l.length - 1 ? String(cell) : String(cell).padEnd(widths[i]))).join('  ')}`.trimEnd()).join('\n');
+};
+
+// swarm models --kind K: every board of that kind, its anchors and caveat, and each cell's scores and rows.
+function modelsByKind(o, catalog) {
+  if (!KINDS.includes(o.kind)) fail(`unknown kind "${o.kind}". Known: ${KINDS.join(', ')}`);
+  const doc = measuresNeeded();
+  const boards = boardsNeeded().boards.filter((b) => b.kind === o.kind && doc.boards[b.id]);
+  const shown = (model) => {
+    const found = catalogEntry(catalog, model);
+    return o.all || !catalog || Boolean(found && offeredModel(found.runner, found.id, found.entry));
+  };
+  const picks = picksFile();
+  const pickRows = picks ? (picks.kinds ?? []).filter((k) => k.kind === o.kind).map((k) => ({
+    variant: k.variant ?? null,
+    label: k.label,
+    ...Object.fromEntries(PICK_COLUMNS.map(([col]) => [col, (k[col]?.cells ?? []).filter((c) => !c.aside)])),
+  })) : null;
+  const out = boards.map((b) => {
+    const m = doc.boards[b.id];
+    const cells = m.cells.filter((c) => shown(c.model));
+    return { id: b.id, name: b.name, benchmark: b.benchmark, variant: m.variant, caveat: b.caveat, axes: m.axes, metrics: { quality: b.quality, cost: b.cost, time: b.time }, best: m.best, medianCost: m.medianCost, medianMinutes: m.medianMinutes, cellCount: m.cells.length, hidden: m.cells.length - cells.length, cells, conflicts: m.conflicts };
+  });
+  // Rows imported since the picks were last reviewed (picks.json `data`): the picks keep the scores they were made with.
+  const now = picks?.data && dataManifest() ? dataState() : null;
+  const picksBehind = now && (picks.data.batches < now.batches || picks.data.amendments < now.amendments)
+    ? `The picks are of ${picks.asOf}, before the newest rows (data of ${doc.asOf}): their scores are as measured then, and the boards below are current. /swarm-model-research at depth update reviews them.`
+    : null;
+  if (o.json) return printJson({ kind: o.kind, asOf: doc.asOf, picks: pickRows, picksBehind, boards: out });
+  const lines = [];
+  if (picksBehind) lines.push(picksBehind, '');
+  if (pickRows) {
+    for (const p of pickRows) {
+      lines.push(`Picks for ${o.kind}${p.variant ? ` (${p.variant})` : ''}, from ${join(modelsDir(), 'picks.json')}:`);
+      for (const [col, label] of PICK_COLUMNS) lines.push(`  ${label}: ${p[col].length ? p[col].map(pickText).join('; ') : 'none'}`);
+    }
+    lines.push('');
+  }
+  if (!out.length) lines.push(`No board measures ${o.kind} (models/boards.json). The picks above, if any, rest on other evidence.`);
+  for (const b of out) {
+    const anchors = [
+      `Q: tenths of the best ${b.metrics.quality} (${num(b.best)})`,
+      b.axes.includes('e') ? `E: 5 at the median ${b.metrics.cost} ($${num(b.medianCost)})` : 'E: no cost measured',
+      b.axes.includes('s') ? `S: 5 at the median ${b.metrics.time} (${num(b.medianMinutes)} min)` : 'S: no time measured',
+    ];
+    lines.push(`${b.name} (${b.id}${b.variant ? `, ${b.variant}` : ''}): ${b.cellCount} cells. ${anchors.join('; ')}. One point per doubling.`);
+    if (b.caveat) lines.push(`  ${b.caveat}`);
+    const rowsOut = [['model', 'effort', 'Q E S', 'quality', 'cost', 'time', 'rows (quality cost time)', 'extra', '']];
+    for (const c of b.cells) {
+      const extra = Object.entries(c.extra).map(([metric, x]) => `${metric} ${num(x.value)} (${shortId(x.row)})`).join('; ');
+      rowsOut.push([c.model, c.effort ?? '-', scores(c), num(c.quality), c.cost === null ? '-' : `$${num(c.cost)}`, c.minutes === null ? '-' : `${num(c.minutes)} min`,
+        ['quality', 'cost', 'time'].map((r) => (c.rows[r] ? shortId(c.rows[r]) : '-')).join(' '), extra || '-', c.dominated ? 'dominated' : '']);
+    }
+    if (b.cells.length) lines.push(table(rowsOut));
+    if (b.hidden) lines.push(`  ${b.hidden} cell(s) of models swarm does not offer are hidden (--all shows them); the scores count them.`);
+    for (const x of b.conflicts) lines.push(`  conflict: ${x.model} ${x.effort ?? '-'} ${x.metric}: ${shortId(x.used)} used, ${shortId(x.other)} differs`);
+    lines.push('');
+  }
+  lines.push('Q, E and S are 1 to 10 on that board only: compare within a board, never across boards, and read them as tiers. dominated: another cell matches or beats it on every score.');
+  process.stdout.write(`${lines.join('\n')}\n`);
+}
+
+const EFFORT_COLUMNS = ['low', 'medium', 'high', 'xhigh', 'max'];
+
+// swarm models <id>: the model's catalog entry, its scores on each board, its prices and quota, and the kinds it is picked for.
+function modelLookup(o, catalog) {
+  const asked = o._[0];
+  const found = catalogEntry(catalog, asked);
+  const id = found?.id ?? asked;
+  const doc = readMeasures();
+  const boardDoc = boardsFile();
+  const names = Object.fromEntries((boardDoc?.boards ?? []).map((b) => [b.id, b.name]));
+  const boards = [];
+  for (const [boardId, m] of Object.entries(doc?.boards ?? {})) {
+    const cells = m.cells.filter((c) => c.model === id);
+    if (!cells.length) continue;
+    const at = (effort) => cells.find((c) => (c.effort ?? null) === effort) ?? null;
+    const other = cells.filter((c) => c.effort && !EFFORT_COLUMNS.includes(c.effort));
+    boards.push({ id: boardId, name: names[boardId] ?? boardId, kind: m.kind, variant: m.variant, efforts: Object.fromEntries(EFFORT_COLUMNS.map((e) => [e, at(e)])), noEffort: at(null), other });
+  }
+  const prices = [];
+  if (dataManifest()) {
+    for (const r of vendorFactRows()) {
+      if (r.model_id === id) prices.push({ id: r.id, short: shortId(r.id), family: r.family, metric: r.metric, value: r.value, unit: r.unit, effort: r.effort ?? null, check: r.check, superseded: Boolean(r.superseded) });
+    }
+  }
+  prices.sort((a, b) => (a.family === 'price' ? 0 : 1) - (b.family === 'price' ? 0 : 1));
+  const priceIds = new Set(prices.map((p) => p.id));
+  const scheduled = (boardDoc?.scheduled ?? []).filter((s) => s.rows.some((r) => priceIds.has(fullId(r) ?? r)));
+  const picks = picksFile();
+  const pickedFor = [];
+  const weakFor = [];
+  for (const k of picks?.kinds ?? []) {
+    const label = `${k.kind}${k.variant ? ` (${k.variant})` : ''}`;
+    for (const [col, colLabel] of PICK_COLUMNS) {
+      for (const c of (k[col]?.cells ?? []).filter((x) => !x.aside && x.model === id)) pickedFor.push({ kind: k.kind, variant: k.variant ?? null, column: col, text: `${label} ${colLabel}: ${pickText(c)}` });
+    }
+    for (const c of (k.weak?.cells ?? []).filter((x) => !x.aside && x.model === id)) weakFor.push({ kind: k.kind, variant: k.variant ?? null, text: `${label}: ${pickText(c)}${c.because ? ` (${c.because})` : ''}` });
+  }
+  if (!found && !boards.length && !prices.length) fail(`unknown model "${asked}": not in the model catalog and not in the model data. swarm models lists the ids`);
+  const entry = found?.entry ?? null;
+  if (o.json) return printJson({ model: id, runner: found?.runner ?? null, catalog: entry, asOf: doc?.asOf ?? null, boards, prices, scheduled, picks: picks ? { pickedFor, weakFor } : null });
+  const lines = [];
+  lines.push(found ? `${id}  (${found.runner})${found.id !== asked ? `, asked as ${asked}` : ''}` : `${id}  (not in the model catalog)`);
+  if (entry) lines.push(describeModel(id, entry, EFFORTS[found.runner]).replace(/^\s+\S+\s+/, '  '));
+  if (!doc) lines.push(`  No scores: ${join(modelsDir(), 'measures.json')} is missing; ${MAKE_DATA}.`);
+  else if (!boards.length) lines.push('  No board has a cell of this model: its quality is unmeasured, not good.');
+  else {
+    const head = ['board', ...EFFORT_COLUMNS, 'no effort'];
+    const body = boards.map((b) => [`${b.name} (${b.id}, ${b.kind}${b.variant ? ` ${b.variant}` : ''})`, ...EFFORT_COLUMNS.map((e) => (b.efforts[e] ? scores(b.efforts[e]) : '')), b.noEffort ? scores(b.noEffort) : '']);
+    lines.push('', 'Q E S per board (1 to 10 on that board only; swarm models --kind <kind> shows the rows):', table([head, ...body]));
+    for (const b of boards.filter((x) => x.other.length)) lines.push(`  ${b.id}: also ${b.other.map((c) => `${c.effort} ${scores(c)}`).join(', ')}`);
+  }
+  if (prices.length) {
+    lines.push('', 'Prices and quota:');
+    for (const p of prices) lines.push(`  ${p.metric}${p.effort ? ` (${p.effort})` : ''}: ${num(p.value)}${p.unit ? ` ${p.unit}` : ''}  ${p.short}${p.check !== 'ok' ? `  check: ${p.check}` : ''}${p.superseded ? '  superseded' : ''}`);
+  }
+  for (const s of scheduled) lines.push(`  scheduled ${s.date}: ${s.what} (${s.rows.map((r) => shortId(fullId(r) ?? r)).join(', ')})`);
+  if (picks) {
+    lines.push('', pickedFor.length ? 'Picked for:' : 'Picked for: no kind');
+    for (const p of pickedFor) lines.push(`  ${p.text}`);
+    lines.push(weakFor.length ? 'Weak for:' : 'Weak for: no kind');
+    for (const w of weakFor) lines.push(`  ${w.text}`);
+  }
+  process.stdout.write(`${lines.join('\n')}\n`);
+}
+
+// swarm models --row ID: one row, amendments applied.
+function rowLookup(o) {
+  needData(dataManifest(), join(modelsDir(), 'data', 'MANIFEST.json'), MAKE_DATA);
+  const row = rowById(o.row);
+  if (!row) fail(`no row "${o.row}" in the model data. Ids are <cite>-<n> or <source>-<n>; the cite codes are in ${join(modelsDir(), 'data', 'MANIFEST.json')}`);
+  if (o.json) return printJson(row);
+  process.stdout.write(`${JSON.stringify(row, null, 2)}\n`);
+}
+
+const qualityRows = (idx, id, effort) => {
+  const at = idx.models[id];
+  if (!at) return 0;
+  return effort === undefined ? Object.values(at).reduce((n, e) => n + (e.family?.quality ?? 0), 0) : at[effort]?.family?.quality ?? 0;
+};
+
+// swarm models --gaps: what the data does not cover.
+function modelGaps(o, catalog, runners) {
+  const idx = needData(modelIndex(), join(modelsDir(), 'data', 'index.json'), MAKE_DATA);
+  const none = [];
+  const efforts = [];
+  for (const r of runners) {
+    for (const [id, m] of Object.entries(catalog.runners[r].models)) {
+      if (!o.all && !offeredModel(r, id, m)) continue;
+      if (!qualityRows(idx, id)) {
+        none.push({ runner: r, model: id });
+        continue;
+      }
+      const missing = m.efforts.filter((e) => EFFORTS[r].includes(e) && !qualityRows(idx, id, e));
+      if (missing.length) efforts.push({ runner: r, model: id, efforts: missing });
+    }
+  }
+  const now = today();
+  const due = (boardsFile()?.scheduled ?? []).filter((s) => s.date <= now);
+  const picked = new Set();
+  for (const k of picksFile()?.kinds ?? []) for (const [col] of PICK_COLUMNS) for (const c of k[col]?.cells ?? []) if (!c.aside) picked.add(c.model);
+  const removed = [...picked].filter((id) => catalogEntry(catalog, id)?.entry.removed).sort();
+  if (o.json) return printJson({ asOf: idx.asOf, unmeasured: none, effortsUnmeasured: efforts, due, removedPicks: removed });
+  const lines = [`Model data of ${idx.asOf}.`, '', none.length ? 'No quality row at any effort (unmeasured, not good):' : 'Every listed model has a quality row.'];
+  for (const n of none) lines.push(`  ${n.runner}  ${n.model}`);
+  lines.push('', efforts.length ? 'Efforts with no quality row:' : 'Every effort of every measured model has a quality row.');
+  for (const e of efforts) lines.push(`  ${e.runner}  ${e.model}: ${e.efforts.join(', ')}`);
+  lines.push('', due.length ? 'Price changes due for a re-read (their date has come):' : 'No scheduled price change is due.');
+  for (const s of due) lines.push(`  ${s.date}: ${s.what} (${s.rows.map((r) => shortId(fullId(r) ?? r)).join(', ')})`);
+  lines.push('', removed.length ? `Picked models the catalog marks removed: ${removed.join(', ')}` : 'No picked model is removed from the catalog.');
+  process.stdout.write(`${lines.join('\n')}\n`);
+}
+
 function cmdModels(argv) {
   const o = args(argv, 'models');
   if (o.runner !== undefined && !RUNNERS.includes(o.runner)) fail(`unknown runner "${o.runner}". Known: ${RUNNERS.join(', ')}`);
+  const lookups = [o.kind !== undefined && '--kind', o.row !== undefined && '--row', o.gaps && '--gaps', o._.length && 'a model id'].filter(Boolean);
+  if (lookups.length > 1) fail(`give one of --kind, --row, --gaps or a model id, not ${lookups.join(' and ')}`);
+  if (lookups.length && o.refresh) fail('--refresh rewrites the catalog; run it on its own');
+  if (o.row !== undefined) return rowLookup(o);
   if (o.refresh) {
     const found = discoverAll();
     const merged = mergeCatalog(readModelCatalog(), found);
@@ -1061,15 +1272,23 @@ function cmdModels(argv) {
     process.stderr.write(merged.changed ? `wrote ${CATALOG_PATH}\n` : 'no model changed\n');
   }
   const catalog = readModelCatalog();
+  if (o.kind !== undefined) return modelsByKind(o, catalog);
+  if (o._.length) return modelLookup(o, catalog);
   if (!catalog) fail(`no model catalog at ${CATALOG_PATH} (or SWARM_MODEL_CATALOG); swarm models --refresh makes one`);
   const runners = RUNNERS.filter((r) => !o.runner || r === o.runner);
-  // What swarm runs: unlisted and removed models, and agy's Claude and GPT models, are for --all.
-  const offered = (runner, id, m) => o.all || (m.listed !== false && !m.removed && !(runner === 'agy' && AGY_REFUSED.test(id)));
+  if (o.gaps) return modelGaps(o, catalog, runners);
+  const offered = (runner, id, m) => o.all || offeredModel(runner, id, m);
+  // With the model data present, a model with no quality row at any effort is marked unmeasured (D104).
+  let idx = null;
+  try {
+    idx = modelIndex();
+  } catch {}
+  const unmeasured = (id) => Boolean(idx) && !qualityRows(idx, id);
   if (o.json) {
     const out = {};
     for (const r of runners) {
       const { models, ...rest } = catalog.runners[r];
-      out[r] = { ...rest, swarmEfforts: EFFORTS[r], models: Object.fromEntries(Object.entries(models).filter(([id, m]) => offered(r, id, m))) };
+      out[r] = { ...rest, swarmEfforts: EFFORTS[r], models: Object.fromEntries(Object.entries(models).filter(([id, m]) => offered(r, id, m)).map(([id, m]) => [id, unmeasured(id) ? { ...m, unmeasured: true } : m])) };
     }
     return printJson({ schema: catalog.schema, runners: out });
   }
@@ -1077,10 +1296,10 @@ function cmdModels(argv) {
     const { models, version, command } = catalog.runners[r];
     process.stdout.write(`${r}  (${version}; from ${command})\n`);
     for (const [id, m] of Object.entries(models).filter(([model, entry]) => offered(r, model, entry))) {
-      process.stdout.write(`${describeModel(id, m, EFFORTS[r])}${m.removed ? `  REMOVED ${m.removed}` : m.listed === false ? '  unlisted' : ''}\n`);
+      process.stdout.write(`${describeModel(id, m, EFFORTS[r])}${m.removed ? `  REMOVED ${m.removed}` : m.listed === false ? '  unlisted' : ''}${unmeasured(id) ? '  unmeasured' : ''}\n`);
     }
   }
-  process.stdout.write(`The default of each runner is in swarm profiles. An agy model's effort is in its name. Not seen here is not refused: swarm flags an unknown model, never blocks it.\n`);
+  process.stdout.write(`The default of each runner is in swarm profiles. An agy model's effort is in its name. Not seen here is not refused: swarm flags an unknown model, never blocks it.${idx ? ' unmeasured: no quality row in the model data, so its quality is unknown, not good. swarm models --kind <kind> shows the measured scores.' : ''}\n`);
 }
 
 function cmdProfiles(argv) {
@@ -1172,12 +1391,33 @@ function museAlert(cwd) {
   return `${text}\n\n`;
 }
 
+// Lines before the skill when the model data may mislead (D104): a listed model newer than the data, or data over 45 days
+// old. A broken or missing data folder prints nothing: the skill must always print.
+function dataAlert(now = today()) {
+  try {
+    const asOf = dataManifest()?.asOf;
+    if (!asOf) return '';
+    const catalog = readModelCatalog();
+    const newer = [];
+    for (const runner of RUNNERS) {
+      for (const [id, m] of Object.entries(catalog?.runners?.[runner]?.models ?? {})) if (offeredModel(runner, id, m) && m.firstSeen > asOf) newer.push(id);
+    }
+    const lines = [];
+    if (newer.length) lines.push(`Model data of ${asOf} has nothing on: ${newer.join(', ')}. They are unmeasured, not better; see swarm models --gaps.`);
+    const days = Math.round((Date.parse(now) - Date.parse(asOf)) / 86400000);
+    if (days > 45) lines.push(`Model data is ${days} days old (${asOf}); the picks below may be stale. /swarm-model-research refreshes it.`);
+    return lines.length ? `${lines.join('\n')}\n\n` : '';
+  } catch {
+    return '';
+  }
+}
+
 // `swarm --skill | head` is a normal way to read: a reader that stops early is not an error.
 process.stdout.on('error', (e) => process.exit(e.code === 'EPIPE' ? 0 : 1));
 
 const [command, ...rest] = process.argv.slice(2);
 try {
-  if (command === '--skill') process.stdout.write(museAlert(process.cwd()) + readFileSync(join(PKG_ROOT, 'docs', 'AUTHORING.md'), 'utf8'));
+  if (command === '--skill') process.stdout.write(museAlert(process.cwd()) + dataAlert() + readFileSync(join(PKG_ROOT, 'docs', 'AUTHORING.md'), 'utf8'));
   else if (command === '--version' || command === '-V') process.stdout.write(`${VERSION}\n`);
   else if (!command || command === '--help' || command === '-h' || (command === 'help' && !rest.length)) process.stdout.write(USAGE);
   else if (command === 'help') {
@@ -1189,7 +1429,7 @@ try {
   else if (COMMANDS[command]) await COMMANDS[command](rest);
   else fail(`unknown command "${command}"\n\n${USAGE}`);
 } catch (e) {
-  if (!(e instanceof UsageError || e instanceof ScriptError || e instanceof HcError || e instanceof ConfigError || e instanceof PlanError || e.code === 'ENOENT')) throw e;
+  if (!(e instanceof UsageError || e instanceof DataError || e instanceof ScriptError || e instanceof HcError || e instanceof ConfigError || e instanceof PlanError || e.code === 'ENOENT')) throw e;
   process.stderr.write(`swarm: ${e.message}\n`);
   process.exitCode = 1;
 }

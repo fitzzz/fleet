@@ -69,7 +69,7 @@ lead gets its own model, all at `medium` effort. An agent of the other vendor ge
 agy's own Claude and GPT models are refused, since those have their own runners. Override per agent
 with `model`, `effort`, `runner` or `profile`. The map is `stepDown` in `~/.config/swarm/config.json`;
 `swarm profiles` prints it, and `swarm run` reports what it detected and applied. `tier` is for Codex only: a
-Claude, agy or muse agent given one runs without it, and the run logs that once.
+Claude, agy or muse agent given one runs without it, and the run logs that once. To choose a model and effort for a step from measured quality, cost and time, read "Choosing the model and effort for each step" in `swarm --skill`.
 
 **Commands.** `swarm --help` lists every command; `swarm <command> --help` gives one command's options.
 `swarm resume` takes only `--script`, `--wait` and `--json`: the first launch's `--request`, `--args`, `--cwd`,
