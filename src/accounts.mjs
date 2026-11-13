@@ -76,7 +76,7 @@ export function checkPlan(plan, accounts, { startable = false } = {}) {
     for (const id of ids) {
       if (id.endsWith(':main')) throw new PlanError(`accounts: ${id} is a mutable alias; name the concrete account`);
       const known = byId.get(id);
-      if (!known) throw new PlanError(`accounts: unknown account ${id}. See: agent-accounts list`);
+      if (!known) throw new PlanError(startable ? `accounts: unknown account ${id}: the account launcher does not list it` : `accounts: unknown account ${id}. See: agent-accounts list`);
       if (known.provider !== provider) throw new PlanError(`accounts: ${id} is a ${known.provider} account, not ${provider}`);
       const why = startable ? whyNotStartable(known) : null;
       if (why) throw new PlanError(`accounts: ${id} cannot start (${why}); a run on named accounts does not put another in its place`);
@@ -225,8 +225,11 @@ export class AccountPool {
 
   // list is what the launch read, so the first look needs no second chance at the CLI.
   // statusCommand: the pool's status command, on a run whose accounts are the proxy's pool (D66).
-  constructor({ plan = {}, bin = null, log = () => {}, marginMs = 30000, list = null, memoMs = CATALOG_MEMO_MS, limitMs = CONTROL_LIMIT_MS, statusCommand = null }) {
-    Object.assign(this, { plan, bin, log, marginMs, memoMs, limitMs, statusCommand });
+  // strict: a run on named accounts (D119). An account in a list that cannot start, now or later, is refused, never
+  // passed over for another; a Claude or Codex agent with no account named does not start; and an agent whose list is
+  // one account waits for each of that account's known resets under 24 h, with no count of waits.
+  constructor({ plan = {}, bin = null, log = () => {}, marginMs = 30000, list = null, memoMs = CATALOG_MEMO_MS, limitMs = CONTROL_LIMIT_MS, statusCommand = null, strict = false }) {
+    Object.assign(this, { plan, bin, log, marginMs, memoMs, limitMs, statusCommand, strict });
     this.#catalog = list?.accounts ?? null;
     this.#readAt = list?.readAt ?? 0;
   }
@@ -274,10 +277,14 @@ export class AccountPool {
   async pick(provider, model, left) {
     const free = (id) => !left.has(id) && !(this.#markedUntil(id, model) > Date.now());
     const ids = this.planned(provider);
+    if (!ids.length && this.strict && PROVIDERS.includes(provider)) {
+      throw new PlanError(`no ${provider} account is named for this run: a run on named accounts starts ${provider} agents only on accounts named with --accounts`);
+    }
     if (!ids.length) return free(`${provider}:native`) ? `${provider}:native` : null;
     const accounts = new Map((await this.#accounts()).map((a) => [a.id, a]));
     const startable = ids.filter((id) => {
       const why = whyNotStartable(accounts.get(id));
+      if (why && this.strict) throw new PlanError(`accounts: ${id} cannot start (${why}); a run on named accounts does not put another in its place`);
       if (why && !this.#skipLogged.has(id)) {
         this.#skipLogged.add(id);
         this.log(`accounts: skipping ${id}: ${why}`);
@@ -372,7 +379,9 @@ export class AccountPool {
     const holding = [...new Set([heldBy, markKey(heldBy, model)])].filter((key) => this.#exhausted.get(key) === at);
     const brief = holding.every((key) => this.#brief.has(key));
     const kind = at > (brief ? seenAt ?? now : now) ? 'ahead' : 'past';
-    if (shared[kind] >= MAX_WAITS) return { declined: `no account left and this run already waited for ${MAX_WAITS} resets` };
+    // One named account waits for each of its own resets, however many: a five-hour window can come round again (D119).
+    const single = this.strict && ids.length === 1;
+    if (!single && shared[kind] >= MAX_WAITS) return { declined: `no account left and this run already waited for ${MAX_WAITS} resets` };
     shared[kind]++;
     shared.until = Math.max(at, now) + this.marginMs;
     this.#waits.set(waitKey, shared);

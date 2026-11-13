@@ -736,7 +736,7 @@ export function harvestResults(runDir, rows, journal) {
     if (schema && !compileSchema(schema)(returned.value)) continue;
     const harvested = {
       type: 'result', key: row.key, index, attempt: row.attempt, value: returned.value, terminal: row.terminal ?? null,
-      worktree: row.worktree, branch: row.branch, harvested: true,
+      worktree: row.worktree, branch: row.branch, harvested: true, account: row.account ?? null,
       // The last count the dead engine journaled for this attempt (D55).
       tokens: tokens.get(`${index}:${row.attempt}`) ?? null,
     };
@@ -1038,7 +1038,12 @@ export class Fleet {
     // A stored value is held to the script's own schema, as a live return is.
     const fits = !known?.hasResult || !validate || validate(known.result.value);
     if (!fits) this.hooks.log(`${label}: its stored result does not match its schema, so it runs again`);
-    if (known?.hasResult && fits && !this.lanes.isDiverged(lane) && known.resultAt > this.lanes.perturbedAt(lane)) {
+    // On named accounts a stored result stands only for an account the agent may run on now (D119).
+    const ranOn = known?.hasResult ? known.result.account ?? null : null;
+    const listed = ownAccounts ?? this.run.accounts?.[provider] ?? [];
+    const elsewhere = this.run.accountSource === 'named' && ranOn !== null && !listed.includes(ranOn);
+    if (elsewhere) this.hooks.log(`${label}: its stored result ran on ${ranOn}, which is not among its accounts now (${listed.join(', ') || 'none'}), so it runs again`);
+    if (known?.hasResult && fits && !elsewhere && !this.lanes.isDiverged(lane) && known.resultAt > this.lanes.perturbedAt(lane)) {
       // Calls further down this lane that ran before this result was replaced are stale.
       if (known.replaced) lane.perturbedAt = Math.max(lane.perturbedAt, known.resultAt);
       this.#fromJournal(rec, known.result);
@@ -1106,6 +1111,8 @@ export class Fleet {
       // The row was journaled before cleanup, so a clean worktree still appears in it.
       worktree: kept ? stored.worktree : null, branch: kept ? stored.branch : null, error: stored.flagged ?? null,
       ranModel: stored.ranModel ?? null, ranEffort: stored.ranEffort ?? null, tokens: stored.tokens ?? null,
+      // Where it ran (D119); a journal from before these were kept has neither.
+      account: stored.account ?? null, tierApplied: stored.tierApplied ?? null,
     });
     if (stored.flagged) {
       this.failures.push({ label: rec.row.label, reason: stored.flagged, ...(rec.parent ? { helper: true } : {}) });
@@ -1402,6 +1409,8 @@ export class Fleet {
       if (account === null) return this.#waitForAccount(rec, start);
     }
     rec.accountId = account;
+    // Back on the account it was on: it waited, it did not move.
+    if (start.resumePrompt === MOVED_PROMPT && start.moved?.from === account) start = { ...start, resumePrompt: POOL_PROMPT };
     const planned = Boolean(rec.provider && this.pool.planned(rec.accountKey).length);
     const known = start.resumePrompt ? rec.conversation : null;
     rec.resumed = Boolean(known);
@@ -2142,6 +2151,8 @@ export class Fleet {
     rec.refusal = `launch on ${from} ${why}`;
     this.hooks.log(`[${rec.row.label}] ${rec.refusal}`);
     rec.left.set(from, why);
+    // A run on named accounts never moves an agent to another account because its own would not start (D119).
+    if (this.run.accountSource === 'named') return this.#endFailed(rec, `${rec.refusal}; a run on named accounts does not move to another account`);
     if (rec.resumed && (await this.pool.pick(rec.accountKey, rec.resolved.model, rec.left)) === null) return this.#restart(rec, 'exited');
     await this.#openTerminal(rec, { resumePrompt: MOVED_PROMPT, moved: { from, reason: rec.refusal } });
   }
@@ -2593,6 +2604,7 @@ A resume does not reset the count: it runs the script from the start, and every 
     this.journal.append({
       type: 'result', key: rec.key, index: rec.index, attempt: rec.attempt, value: returned.value, terminal: rec.terminal ?? rec.lastTerminal,
       worktree: rec.row.worktree, branch: rec.row.branch, ranModel: rec.row.ranModel, ranEffort: rec.row.ranEffort, tokens: rec.row.tokens,
+      account: rec.row.account, tierApplied: rec.row.tierApplied,
     });
     this.#update(rec, { state: 'returned', ...resultFields(returned.value) });
     await this.#teardown(rec);
@@ -2664,6 +2676,7 @@ A resume does not reset the count: it runs the script from the start, and every 
       this.journal.append({
         type: 'result', key: rec.key, index: rec.index, attempt: rec.attempt, value: screen, flagged, terminal: rec.terminal,
         worktree: rec.row.worktree, branch: rec.row.branch, ranModel: rec.row.ranModel, ranEffort: rec.row.ranEffort, tokens: rec.row.tokens,
+        account: rec.row.account, tierApplied: rec.row.tierApplied,
       });
       await this.#cleanWorktree(rec);
       this.#settle(rec, 'done', { error: flagged, resultPreview: preview(screen), resultKind: 'text' }, screen);
@@ -3080,6 +3093,7 @@ ${deadline} Its stall timer is off until then.
         this.journal.append({
           type: 'result', key: rec.key, index: rec.index, attempt: rec.attempt, value: returned.value, terminal: rec.terminal,
           worktree: rec.row.worktree, branch: rec.row.branch, ranModel: rec.row.ranModel, ranEffort: rec.row.ranEffort, tokens: rec.row.tokens,
+          account: rec.row.account, tierApplied: rec.row.tierApplied,
         });
         this.#update(rec, { state: 'done', endedAt: Date.now(), blockedKind: null, ...resultFields(returned.value) });
       } else if (rec.row.state === 'returned') {

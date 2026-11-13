@@ -45,7 +45,7 @@ const SPECS = {
       concurrency: { type: 'string', value: 'N', about: 'agents at once, 1 to 256 (default: the config, else min(16, max(2, cpus-2)))' },
       'keep-agents': { type: 'boolean', about: "leave each agent's terminal open after it returns" },
       accounts: { type: 'string', multiple: true, value: 'P=ID,ID', about: 'with "accounts": "pool" in config.json, as this deployment sets (not the built-in default), ignored with a flagged line: the proxy\'s pool picks the account for each request; with --named-accounts, the accounts this run uses' },
-      'named-accounts': { type: 'boolean', about: 'this run uses the accounts named with --accounts instead of the proxy\'s pool, whatever config.json says, and a resume keeps them. Each must be able to start now or the run is refused; an agent never moves to an account outside its list and waits for its reset at a usage limit (D119)' },
+      'named-accounts': { type: 'boolean', about: 'this run uses the accounts named with --accounts (or a plan in config.json) instead of the proxy\'s pool, whatever config.json says, and a resume keeps them. An account named that cannot start is refused, at launch, at resume and at each start, never replaced by another. An agent never moves outside its list; one whose list is one account waits for each of that account\'s known resets, however many, and fails, never moving, when the reset is more than 24 h away or none is known. A Claude or Codex agent whose provider has none named fails at its start. Each row names its account, and a tier follows that account\'s plan (D119)' },
       wait: { type: 'boolean', about: 'block until the run ends and print its result' },
       json: { type: 'boolean', about: 'with --wait, print result.json (without --wait the output is JSON anyway)' },
     },
@@ -201,6 +201,8 @@ async function checkedAccounts(given, known, config, { strict = false } = {}) {
   }
   if (list) checkPlan(named, list.accounts, { startable: strict });
   const accounts = { ...named };
+  // A run on named accounts gives a provider not named nothing: its Claude or Codex agents fail at their start.
+  if (strict) return { accounts, namedAccounts: named, agentAccountsPath, accountsNote: null, accountList: list && { accounts: list.accounts, readAt: Date.now() } };
   const native = [];
   for (const provider of PROVIDERS.filter((p) => !named[p])) {
     const ids = list ? defaultPlan(provider, list) : [];
@@ -240,7 +242,9 @@ function refuseIfDisabled() {
 function launchNotice(run, verb = 'started') {
   const named = run.namedAccounts ?? run.accounts ?? {};
   const pooled = Object.keys(named).length ? 'on the pool, which picks the account for each request; the accounts named are ignored' : 'on the pool, which picks the account for each request';
-  const accounts = run.accountSource === 'pool' ? `claude and codex ${pooled}` : (run.accountSource === 'named' ? 'named, not the pool: ' : '') + PROVIDERS.map((p) => {
+  // A run on named accounts says "named" only for the providers named (D119).
+  const onNamed = (p) => (named[p] ? `${p}=${named[p].join(',')} (named, not the pool)` : `${p} none named, so its agents do not start`);
+  const accounts = run.accountSource === 'pool' ? `claude and codex ${pooled}` : run.accountSource === 'named' ? PROVIDERS.map(onNamed).join('; ') : PROVIDERS.map((p) => {
     const ids = run.accounts?.[p] ?? [];
     if (!ids.length) return `${p} native login`;
     if (named[p]) return `${p}=${ids.join(',')}`;

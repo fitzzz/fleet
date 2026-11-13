@@ -193,6 +193,7 @@ const fleet = new Fleet({
     plan: run.accounts ?? {}, bin: run.agentAccountsPath ?? null, log, list: run.accountList,
     marginMs: config.recovery.limitMarginMs, memoMs: config.recovery.listMemoMs, limitMs: config.recovery.listLimitMs,
     statusCommand: run.accountSource === 'pool' ? config.pool.statusCommand : null,
+    strict: run.accountSource === 'named',
   }),
   hooks: {
     log,

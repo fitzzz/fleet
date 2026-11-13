@@ -1503,6 +1503,42 @@ test('waitFor: a real reset that ties a brief mark is judged at the ask, in eith
   assert.equal(again.waitFor('claude', null, { seenAt: at }).first, true);
 }));
 
+// D119: a run on named accounts. One account in the list waits for each of its known resets, however many; a reset
+// more than 24 h away, or none known, is declined (the agent fails, never moving). Any other plan keeps the two waits.
+test('waitFor on named accounts: one account waits for each of its resets, under 24 h; a list of two keeps the count', () => {
+  const real = Date.now;
+  let t = 1_800_000_000_000;
+  Date.now = () => t;
+  try {
+    const { pool } = poolOver([], { claude: ['claude:a'] }, 10, { strict: true });
+    for (let n = 1; n <= 3; n++) {
+      pool.exhaust('claude:a', t + 5 * 3600000);
+      const wait = pool.waitFor('claude');
+      assert.equal(wait.first, true, `reset ${n}`);
+      t = wait.until + 1;
+    }
+    pool.exhaust('claude:a', t + 48 * 3600000);
+    assert.match(pool.waitFor('claude').declined, /over 24 h away/);
+    const { pool: unknown } = poolOver([], { claude: ['claude:a'] }, 10, { strict: true });
+    unknown.exhaust('claude:a', null);
+    assert.match(unknown.waitFor('claude').declined, /no known reset/);
+    // Not named, or a named list of two: two waits of a kind, as before.
+    for (const [plan, strict] of [[['claude:a'], false], [['claude:a', 'claude:b'], true]]) {
+      const { pool: capped } = poolOver([], { claude: plan }, 10, { strict });
+      const grants = [];
+      for (let n = 0; n < 3; n++) {
+        for (const id of plan) capped.exhaust(id, t + 3600000);
+        const wait = capped.waitFor('claude');
+        grants.push(Boolean(wait.first));
+        if (wait.until) t = wait.until + 1;
+      }
+      assert.deepEqual(grants, [true, true, false], `${plan.join(',')} strict=${strict}`);
+    }
+  } finally {
+    Date.now = real;
+  }
+});
+
 test('knownReset: the latest reset among the windows at the limit that apply', async () => {
   const at = (ms) => new Date(ms).toISOString();
   const t = Date.now() + 3600000;

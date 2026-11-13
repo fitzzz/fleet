@@ -145,11 +145,15 @@ tool in flight is restarted, and so is one whose tool has done nothing for `tool
 up to 6 attempts. Claude and Codex agents run on a local proxy's pool of accounts (CLIProxyAPI,
 `{"accounts": "pool"}` in `config.json`), which picks the account for each request, and one at a usage limit waits
 for the pool's reset (D66). For a run that must be held to accounts you name, such as a model eval, start it with
-`swarm run --named-accounts`, naming each account with `--accounts` (`swarm help run`): whatever `config.json` says,
-its agents start on those accounts, not the pool, `run.json` records `"accountSource": "named"`, and a resume keeps it. Each account
-named must be able to start when the run begins or resumes, or swarm refuses rather than use another; an agent whose
-list is one account waits for that account's reset at a usage limit, and `agent(prompt, { accounts })` is honoured.
-A provider not named runs on the account launcher's own choice (D119).
+`swarm run --named-accounts`, naming each account with `--accounts` or in a plan in `config.json` (`swarm help run`):
+whatever `config.json` says, its agents start on those accounts, not the pool, `run.json` records
+`"accountSource": "named"`, and a resume keeps it. An account named that cannot start is refused, at launch, at resume
+and at each start, never replaced by another; an agent never moves outside its list. One whose list is one account
+waits for each of that account's known resets, however many, and fails, never moving, when the reset is more than 24 h
+away or none is known. A Claude or Codex agent whose provider has no account named fails at its start. Each row names
+its account, a tier follows that account's plan, and a stored result is reused on resume only for an account the agent
+may run on now. In every other way a named run behaves as a run without the pool, Codex's git grant in a worktree
+included (D119).
 [docs/RECOVERY.md](docs/RECOVERY.md) has the rules.
 
 Run `swarm --help` for every command, `swarm <command> --help` for one command's options, and [docs/AUTHORING.md](docs/AUTHORING.md) for the script API,
