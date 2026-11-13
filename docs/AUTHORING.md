@@ -564,12 +564,13 @@ re-ran an agent can be explained by comparing the chains of two launches (D79).
 
 Pick a shape by the task, compose them freely, and keep the size to what the user asked for: "find any
 bugs" wants a few cheap agents, "be thorough" a larger pool and more verifiers. The six below are the
-common ones. Each example is cut down from a script a Claude lead wrote and ran with swarm. That run used `haiku` and `gpt-6.1-terra` at `low` for every agent; the examples below use the defaults at medium, and each call names its `kind`. They use:
+common ones. Each example is cut down from a script a Claude lead wrote and ran with swarm. That run used `haiku` and `gpt-6.1-terra` at `low` for every agent; the examples below use the defaults at medium, and each call names its `kind`. A review step follows the guide's review row instead: Terra 6.1 max on the Codex side, first and in loops, and Opus 5.5 medium on the Claude side (D99). They use:
 
 ```js
 const CODEX = { runner: 'codex', model: 'gpt-6.1-sol', effort: 'medium' };
 const CLAUDE = { model: 'claude-opus-5-5', effort: 'medium' };
 const ROUTINE = { runner: 'codex', model: 'gpt-6.1-terra', effort: 'medium', kind: 'general' };
+const REVIEW = { runner: 'codex', model: 'gpt-6.1-terra', effort: 'max', kind: 'review' };
 const NO_EDIT = 'Do not edit, create or delete any file, and do not commit.';
 ```
 
@@ -579,7 +580,7 @@ answer before going on, for example to merge them.
 
 ```js
 const results = await pipeline(files,
-  (file) => agent(`Find bugs in ${file}`, { label: `find:${file}`, kind: 'review', schema: FINDINGS }),
+  (file) => agent(`Find bugs in ${file}`, { label: `find:${file}`, schema: FINDINGS, ...REVIEW }),
   (found, file) => found.findings.length ? agent(`Fix these in ${file}: ${JSON.stringify(found)}`, { label: `fix:${file}`, kind: 'implement', isolation: 'worktree' }) : null,
 );
 return results.filter(Boolean);
@@ -608,7 +609,7 @@ a barrier, then one agent merges what came back. Give each a distinct angle, and
 ones are missing.
 
 ```js
-const ANGLES = [{ angle: 'correctness', ...CODEX }, { angle: 'input validation', ...CODEX }, { angle: 'readability', ...CLAUDE }];
+const ANGLES = [{ angle: 'correctness', ...REVIEW }, { angle: 'input validation', ...REVIEW }, { angle: 'readability', ...CLAUDE }];
 const reviews = (await parallel(ANGLES.map(({ angle, ...model }) => () =>
   agent(`Review total.js from one angle only: ${angle}. ${NO_EDIT}`, { label: `review:${angle}`, kind: 'review', schema: FINDINGS, ...model })
     .then((r) => (r ? { angle, findings: r.findings } : null))))).filter(Boolean);
@@ -634,7 +635,8 @@ return { claim, verdicts, survived: verdicts.filter((v) => !v.refuted).length >=
 
 **Perspective-diverse verify** is the same with a different lens per verifier (correctness, security,
 performance, does it reproduce) instead of identical refuters, for a finding that can fail in more than
-one way. The built-in `review-changes` workflow has each vendor try to refute the other's findings.
+one way. The built-in `review-changes` workflow is a final review: the guide's pair, Fable 5.2 medium and Terra 6.1 max,
+review, and each vendor tries to refute the other's findings at medium (Sol 6.1 on Claude's, Opus 5.5 on Codex's).
 
 ### 4. Generate and filter
 
@@ -688,7 +690,7 @@ const known = [];
 let stopReason = 'reached the limit of 4 rounds';
 for (let round = 1; round <= 4; round++) {
   const found = await agent(`List inputs total() mishandles that are not in this list (run each one). ${NO_EDIT}\n${JSON.stringify(known)}`,
-    { label: `find:${round}`, kind: 'review', schema: FOUND, ...(round % 2 ? CLAUDE : CODEX) });
+    { label: `find:${round}`, kind: 'review', schema: FOUND, ...(round % 2 ? CLAUDE : REVIEW) });
   if (found === null) { stopReason = `round ${round} returned nothing`; break; }
   const fresh = found.items.filter((f) => !known.some((k) => k.input === f.input));
   if (fresh.length === 0) { stopReason = `round ${round} found nothing new`; break; }

@@ -338,19 +338,33 @@ test('syncPicks fills each cell, fact and curve row from the measures and moves 
   assert.equal(kind(noCatalog, 'general').stepUp.cells[1].beatenBy, false);
 });
 
-test('the pattern examples use the defaults at medium, name no xhigh or max, and each one parses', () => {
+// D113, amended by D99: the examples use the defaults at medium, except review steps, which take the guide's review
+// start. An effort above medium may appear only in a constant whose model and effort the guide names as a start, and
+// every block that uses it gives its calls that kind.
+test('the pattern examples use the defaults at medium, and xhigh or max only as a start the guide names, for its kind; each one parses', () => {
   const { authoring: doc } = live;
   const patterns = doc.slice(doc.indexOf('\n## Patterns\n'), doc.indexOf('\n## Profiles: mixing vendors\n'));
   assert.ok(patterns.length > 1000);
-  assert.doesNotMatch(patterns, /xhigh|\bmax\b|effort: '(low|high)'/);
   const blocks = [...patterns.matchAll(/```js\n([\s\S]*?)```/g)].map((m) => m[1]);
   assert.ok(blocks.length >= 8);
   for (const code of blocks) parse(`async function f() {\n${code}\n}`, { ecmaVersion: 'latest', sourceType: 'module' });
   assert.match(patterns, /^const CODEX = \{ runner: 'codex', model: 'gpt-6.1-sol', effort: 'medium' \};$/m);
   assert.match(patterns, /^const CLAUDE = \{ model: 'claude-opus-5-5', effort: 'medium' \};$/m);
   assert.match(patterns, /^const ROUTINE = \{ runner: 'codex', model: 'gpt-6.1-terra', effort: 'medium', kind: 'general' \};$/m);
-  // Every effort an example names is one of those three constants'.
-  assert.deepEqual([...patterns.matchAll(/effort: '(\w+)'/g)].map((m) => m[1]), ['medium', 'medium', 'medium']);
+  assert.match(patterns, /^const REVIEW = \{ runner: 'codex', model: 'gpt-6.1-terra', effort: 'max', kind: 'review' \};$/m);
+  assert.doesNotMatch(patterns, /effort: '(low|high)'/);
+  // The guide's starts above medium, as "model effort kind".
+  const starts = new Set(picksOf(live.picks()).filter(({ column, cell }) => column === 'start' && ['xhigh', 'max'].includes(cell.effort)).map(({ kind, cell }) => `${cell.model} ${cell.effort} ${kind}`));
+  assert.ok(starts.has('gpt-6.1-terra max review'), [...starts].join(', '));
+  const top = [...patterns.matchAll(/^const (\w+) = \{[^}]*model: '([^']+)', effort: '(xhigh|max)', kind: '([^']+)' \};$/gm)];
+  assert.deepEqual(top.map((m) => m[1]), ['REVIEW']);
+  for (const [, name, model, effort, kind] of top) {
+    assert.ok(starts.has(`${model} ${effort} ${kind}`), `${name}: ${model} ${effort} is no ${kind} start in the guide`);
+    // It carries its kind, and nothing after the spread sets another.
+    for (const line of patterns.split('\n').filter((l) => l.includes(`...${name}`))) assert.doesNotMatch(line.slice(line.indexOf(`...${name}`)), /kind:/, line);
+  }
+  // No code names xhigh, max, low or high but that constant.
+  for (const code of blocks) assert.doesNotMatch(code.replace(/^const REVIEW = .*$/m, ''), /xhigh|\bmax\b|effort: '(low|high)'/, code);
 });
 
 test('the advice above the guide sends a lead to the default first', () => {
