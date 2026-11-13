@@ -183,6 +183,10 @@ test('every file in docs/authoring/ is a segment listed once, and every segment\
   for (const name of SEGMENTS) assert.ok(SEGS[name].trim().length > 0, `${name}.md is not empty`);
 });
 
+test('every segment but the last ends with a blank line, so the handbook (the segments joined with nothing between) keeps its paragraphs apart', () => {
+  for (const name of SEGMENTS.slice(0, -1)) assert.ok(SEGS[name].endsWith('\n\n'), `${name}.md ends with a blank line`);
+});
+
 test('every heading the handbook had before merge 3 is still in docs/AUTHORING.md, in the same order, so its anchors hold', () => {
   const { headings } = JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures', 'authoring-headings.json'), 'utf8'));
   const now = [];

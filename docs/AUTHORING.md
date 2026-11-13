@@ -373,6 +373,7 @@ it runs the script from the start and every cached call counts again: work past 
 Concurrency is `min(16, max(2, cpus-2))` unless `--concurrency` or the config says otherwise. Extra
 calls queue in order and an agent holds its slot until it is done. The one excess is a helper running in its
 waiting agent's slot while every slot is taken (see Helpers).
+
 **A command that delivers for its agent.** When a brief has the agent run your own command, and that command calls
 `swarm return` itself, have it call `swarm return --final`. A later `swarm return` in the same attempt, such as the agent
 also returning by hand, is then refused ("A final result is already recorded for this attempt, and it stands"), and the
@@ -585,7 +586,7 @@ re-ran an agent can be explained by comparing the chains of two launches (D79).
 
 ## Patterns
 
-Pick a shape by the task, compose them freely, and size it to the request: "find any bugs" wants a few
+Pick a pattern by the task, compose them freely, and size it to the request: "find any bugs" wants a few
 cheap agents, "be thorough" more agents and verifiers. The six below are the
 common ones. The examples below use the defaults at medium, each call names its `kind`, a review step takes the
 guide's review row (Terra 6.1 max on Codex, Opus 5.5 medium on Claude), and each defines its schemas. They share:
@@ -604,6 +605,7 @@ answer before going on, for example to merge them.
 
 ```js
 const FINDINGS = { type: 'object', required: ['findings'], properties: { findings: { type: 'array', items: { type: 'string' } } } };
+const files = args.files;
 const results = await pipeline(files,
   (file) => agent(`Find bugs in ${file}`, { label: `find:${file}`, schema: FINDINGS, ...REVIEW }),
   (found, file) => found.findings.length ? agent(`Fix these in ${file}: ${JSON.stringify(found)}`, { label: `fix:${file}`, kind: 'implement', isolation: 'worktree' }) : null,
@@ -645,6 +647,7 @@ const missing = ANGLES.filter((a, i) => got[i] === null).map((a) => a.angle);
 if (reviews.length === 0) return { failed: 'no reviewer returned anything', missing };
 const merged = await agent(`Merge these reviews into at most five bullets, dropping anything the code contradicts:\n${JSON.stringify(reviews)}`,
   { label: 'synthesize', schema: MERGED, kind: 'synthesize', ...CLAUDE });
+if (merged === null) return { failed: 'the merge returned nothing', reviews, missing };
 return { merged, missing };
 ```
 
@@ -664,11 +667,10 @@ const VERIFY = `Try to prove this claim wrong by reading and running the code. S
 const verdicts = await parallel([CODEX, CODEX, CLAUDE].map((model, i) => () =>
   agent(VERIFY, { label: `verify:${i}`, kind: 'verify', schema: VERDICT, ...model })));
 const given = verdicts.filter((v) => v !== null);
-const held = given.filter((v) => !v.refuted).length;
-const refuted = given.length - held;
-// Two of three either way decides; otherwise the missing verdicts leave it open (null), and the result says so.
-const survived = held >= 2 ? true : refuted >= 2 ? false : null;
-return { claim, verdicts, missing: verdicts.length - given.length, survived };
+const missing = verdicts.length - given.length;
+// Two refutations sink it; it survives only on every verdict, so a missing one leaves it open (null).
+const survived = given.filter((v) => v.refuted).length >= 2 ? false : missing ? null : true;
+return { claim, verdicts, missing, survived };
 ```
 
 **Perspective-diverse verify** is the same with a different lens per verifier (correctness, security,
@@ -688,15 +690,18 @@ const LIST = (props) => ({ type: 'array', items: { type: 'object', required: Obj
 const CASES = { type: 'object', required: ['cases'], properties: { cases: LIST({ input: S, expected: S, risk: S }) } };
 const IDS = LIST({ id: S, why: S });
 const FILTERED = { type: 'object', required: ['kept', 'dropped'], properties: { kept: IDS, dropped: IDS } };
-const batches = await parallel([['claude', CLAUDE], ['codex', CODEX]].map(([name, model]) => () =>
-  agent(`Propose up to six test cases for total(): input, expected output, the risk it guards. ${NO_EDIT}`, { label: `generate:${name}`, kind: 'general', schema: CASES, ...model })));
-const ideas = batches.flatMap((b, g) => (b !== null ? b.cases.map((c, i) => ({ id: `${g}-${i}`, ...c })) : []));
+const NAMES = ['claude', 'codex'];
+const batches = await parallel([CLAUDE, CODEX].map((model, g) => () =>
+  agent(`Propose up to six test cases for total(), each with the risk it guards. ${NO_EDIT}`, { label: `generate:${NAMES[g]}`, kind: 'general', schema: CASES, ...model })));
+const missing = NAMES.filter((n, g) => batches[g] === null);
+const ideas = batches.flatMap((b, g) => (b !== null ? b.cases.map((c, i) => ({ ...c, id: `${g}-${i}` })) : []));
+if (ideas.length === 0) return { failed: 'no ideas', missing };
 const filtered = await agent(
-  `Score each case 0-3: catches a real risk, expected output is right (run it), not a duplicate. Keep the best five; put every other id in dropped, with why. ${NO_EDIT}\n${JSON.stringify(ideas)}`,
+  `Score each case 0-3: a real risk, a right expected output (run it), no duplicate. Keep the best five; put every other id in dropped, with why. ${NO_EDIT}\n${JSON.stringify(ideas)}`,
   { label: 'filter', schema: FILTERED, ...ROUTINE });
-if (filtered === null) return { failed: 'the filter returned nothing', ideas };
+if (filtered === null) return { failed: 'the filter returned nothing', ideas, missing };
 const seen = [...filtered.kept, ...filtered.dropped].map((x) => x.id);
-return { filtered, unaccounted: ideas.map((i) => i.id).filter((id) => !seen.includes(id)) };
+return { filtered, missing, unaccounted: ideas.map((i) => i.id).filter((id) => !seen.includes(id)) };
 ```
 
 ### 5. Tournament
@@ -713,6 +718,7 @@ const SUMMARY = { type: 'object', required: ['summary'], properties: { summary: 
 const PICK = { type: 'object', required: ['winner'], properties: { winner: { type: 'string', enum: ['X', 'Y'] } } };
 const attempts = await parallel([CLAUDE, CODEX, CLAUDE].map((model, i) => () =>
   agent(`Write a one-line JSDoc summary for total(). ${NO_EDIT}`, { label: `attempt:${'ABC'[i]}`, kind: 'general', schema: SUMMARY, ...model })));
+if (attempts.filter((r) => r !== null).length < 2) return { attempts, champion: null, why: 'under two attempts returned, so no judge compared them' };
 const [a, b, c] = attempts;
 // A missing entry gives the other a walkover; a judge that returns nothing ends the tournament, saying which.
 const match = async (pair, label, model, seed) => {
@@ -725,7 +731,7 @@ const match = async (pair, label, model, seed) => {
 const semi = await match([a, b], 'judge:semi', CODEX, 0);
 if (semi.why) return { attempts, champion: null, why: semi.why };
 const final = await match([semi.winner, c], 'judge:final', CLAUDE, 1);
-return { attempts, champion: final.winner, why: final.why ?? (final.winner === null ? 'no attempt returned anything' : null) };
+return { attempts, champion: final.winner, why: final.why ?? null };
 ```
 
 ### 6. Loop until done

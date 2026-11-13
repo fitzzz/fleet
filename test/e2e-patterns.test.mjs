@@ -1,5 +1,5 @@
 // Every complete example the skill prints, run against fake agents (D118, merge 4): each pattern page's code (its
-// shared constants, then its example) and the mixed-vendor script, as `swarm --skill <page>` prints them. The only
+// shared constants, then its example, the patterns page's pipeline included) and the mixed-vendor script, as `swarm --skill <page>` prints them. The only
 // change is that agent() and agentDetail() go through a wrapper that puts the fake agent's scenario, chosen by the
 // call's label, in front of the prompt. An agent the plan marks SKIP waits until the test runs `swarm skip` on it,
 // so the example gets a real null from that call: the null cases are the ones a reader's script meets.
@@ -83,12 +83,14 @@ test('fanout and synthesize: every angle merged; an angle that gives null is nam
   assert.deepEqual(ok.value, { merged: { bullets: ['one'] }, missing: [] });
   const one = await run('fanout-and-synthesize', { ...plan, 'review:input validation': SKIP });
   assert.deepEqual(one.value, { merged: { bullets: ['one'] }, missing: ['input validation'] });
+  const noMerge = await run('fanout-and-synthesize', { ...plan, synthesize: SKIP });
+  assert.deepEqual(noMerge.value, { failed: 'the merge returned nothing', reviews: [{ angle: 'correctness', findings: ['a'] }, { angle: 'input validation', findings: ['b'] }, { angle: 'readability', findings: [] }], missing: [] });
   const all = await run('fanout-and-synthesize', { 'review:correctness': SKIP, 'review:input validation': SKIP, 'review:readability': SKIP });
   assert.deepEqual(all.value, { failed: 'no reviewer returned anything', missing: ['correctness', 'input validation', 'readability'] });
   assert.ok(!all.labels.includes('synthesize'));
 });
 
-test('adversarial verification: two of three decide; a missing verdict is carried, and leaves a split open', TIMEOUT, async () => {
+test('adversarial verification: two refutations sink it, it survives only on every verdict; a missing verdict is carried and leaves it open', TIMEOUT, async () => {
   const claim = { claim: 'total([]) is 0', input: '[]' };
   const held = { refuted: false, why: 'it is 0' };
   const refuted = { refuted: true, why: 'it threw' };
@@ -98,36 +100,57 @@ test('adversarial verification: two of three decide; a missing verdict is carrie
   assert.equal(down.value.survived, false);
   const split = await run('adversarial-verification', { claim, 'verify:0': refuted, 'verify:1': SKIP, 'verify:2': held });
   assert.deepEqual(split.value, { claim, verdicts: [refuted, null, held], missing: 1, survived: null });
+  const partial = await run('adversarial-verification', { claim, 'verify:0': held, 'verify:1': SKIP, 'verify:2': held });
+  assert.deepEqual(partial.value, { claim, verdicts: [held, null, held], missing: 1, survived: null }, 'two upheld of three asked is not verified');
+  const sunk = await run('adversarial-verification', { claim, 'verify:0': refuted, 'verify:1': SKIP, 'verify:2': refuted });
+  assert.equal(sunk.value.survived, false);
   const noClaim = await run('adversarial-verification', { claim: SKIP });
   assert.deepEqual(noClaim.value, { failed: 'no claim' });
 });
 
-test('generate and filter: every id accounted for; a missing generator and a filter that gives null are not miscounted', TIMEOUT, async () => {
+test('generate and filter: every id accounted for; a missing generator is named; ids are the script\'s own; no ideas or no filter ends with why', TIMEOUT, async () => {
   const kase = (n) => ({ input: `[${n}]`, expected: String(n), risk: 'r' });
   const plan = { 'generate:claude': { cases: [kase(1), kase(2)] }, 'generate:codex': { cases: [kase(3)] }, filter: { kept: [{ id: '0-0', why: 'w' }], dropped: [{ id: '0-1', why: 'dup' }] } };
   const ok = await run('generate-and-filter', plan);
   assert.deepEqual(ok.value.unaccounted, ['1-0']);
+  assert.deepEqual(ok.value.missing, []);
+  // A case that carries its own id (the schema allows extra fields) does not replace the script's.
+  const clash = await run('generate-and-filter', { ...plan, 'generate:claude': { cases: [{ ...kase(1), id: 'x' }, { ...kase(2), id: 'x' }] } });
+  assert.deepEqual(clash.value.unaccounted, ['1-0']);
+  const oneGone = await run('generate-and-filter', { ...plan, 'generate:codex': SKIP });
+  assert.deepEqual(oneGone.value, { filtered: plan.filter, missing: ['codex'], unaccounted: [] });
   const noFilter = await run('generate-and-filter', { ...plan, 'generate:codex': SKIP, filter: SKIP });
-  assert.deepEqual(noFilter.value, { failed: 'the filter returned nothing', ideas: [{ id: '0-0', ...kase(1) }, { id: '0-1', ...kase(2) }] });
+  assert.deepEqual(noFilter.value, { failed: 'the filter returned nothing', ideas: [{ ...kase(1), id: '0-0' }, { ...kase(2), id: '0-1' }], missing: ['codex'] });
+  const none = await run('generate-and-filter', { 'generate:claude': SKIP, 'generate:codex': SKIP });
+  assert.deepEqual(none.value, { failed: 'no ideas', missing: ['claude', 'codex'] });
+  assert.ok(!none.labels.includes('filter'));
 });
 
-test('tournament: judges pick the champion; a judge that gives null crowns nobody and says which; a missing attempt is a walkover', TIMEOUT, async () => {
+test('tournament: judges pick the champion; a judge that gives null crowns nobody and says which; a missing attempt is a walkover; under two attempts crowns nobody', TIMEOUT, async () => {
   const plan = { 'attempt:A': { summary: 'A' }, 'attempt:B': { summary: 'B' }, 'attempt:C': { summary: 'C' }, 'judge:semi': { winner: 'X' }, 'judge:final': { winner: 'Y' } };
   const attempts = [{ summary: 'A' }, { summary: 'B' }, { summary: 'C' }];
+  // shuffle([a, b], 0) is [b, a] and shuffle([w, c], 1) is [w, c] (src/sandbox.mjs), so the semi's X is B and the final's Y is C.
   const ok = await run('tournament', plan);
-  assert.ok(['A', 'B', 'C'].includes(ok.value.champion?.summary), JSON.stringify(ok.value));
-  assert.equal(ok.value.why, null);
+  assert.deepEqual(ok.value, { attempts, champion: { summary: 'C' }, why: null });
+  const semiX = await run('tournament', { ...plan, 'judge:final': { winner: 'X' } });
+  assert.deepEqual(semiX.value.champion, { summary: 'B' });
+  const semiY = await run('tournament', { ...plan, 'judge:semi': { winner: 'Y' }, 'judge:final': { winner: 'X' } });
+  assert.deepEqual(semiY.value.champion, { summary: 'A' });
   const semi = await run('tournament', { ...plan, 'judge:semi': SKIP });
   assert.deepEqual(semi.value, { attempts, champion: null, why: 'judge:semi returned nothing' });
   assert.ok(!semi.labels.includes('judge:final'), 'c is not crowned unjudged');
   const final = await run('tournament', { ...plan, 'judge:final': SKIP });
   assert.deepEqual(final.value, { attempts, champion: null, why: 'judge:final returned nothing' });
+  // B missing: A goes through without a judge, and the final (A as X, C as Y) is judged.
   const walkover = await run('tournament', { ...plan, 'attempt:B': SKIP });
   assert.ok(!walkover.labels.includes('judge:semi'), 'A goes through without a judge');
-  assert.ok(['A', 'C'].includes(walkover.value.champion.summary));
-  assert.deepEqual(walkover.value.attempts, [{ summary: 'A' }, null, { summary: 'C' }]);
+  assert.deepEqual(walkover.value, { attempts: [{ summary: 'A' }, null, { summary: 'C' }], champion: { summary: 'C' }, why: null });
+  const unjudged = 'under two attempts returned, so no judge compared them';
+  const one = await run('tournament', { ...plan, 'attempt:A': SKIP, 'attempt:B': SKIP });
+  assert.deepEqual(one.value, { attempts: [null, null, { summary: 'C' }], champion: null, why: unjudged });
+  assert.ok(!one.labels.some((l) => l.startsWith('judge:')), 'no judge runs');
   const none = await run('tournament', { 'attempt:A': SKIP, 'attempt:B': SKIP, 'attempt:C': SKIP });
-  assert.deepEqual(none.value, { attempts: [null, null, null], champion: null, why: 'no attempt returned anything' });
+  assert.deepEqual(none.value, { attempts: [null, null, null], champion: null, why: unjudged });
 });
 
 test('loop until done: stops on a dry round, and says so when a round gives null', TIMEOUT, async () => {
@@ -138,15 +161,24 @@ test('loop until done: stops on a dry round, and says so when a round gives null
   assert.deepEqual(gone.value, { stopReason: 'round 2 returned nothing', known: [item] });
 });
 
+// A fake project that is a git repository with one commit, for agents in a worktree.
+const repo = () => {
+  const p = fakes();
+  git(p.work, 'init', '-q', '-b', 'main');
+  writeFileSync(join(p.work, 'file.txt'), 'hello\n');
+  git(p.work, 'add', 'file.txt');
+  git(p.work, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'first');
+  return p;
+};
+
+test('the patterns page\'s pipeline: a file with findings is fixed, one with none or whose finder gives null drops out', TIMEOUT, async () => {
+  const plan = { 'find:a.js': { findings: ['off by one'] }, 'fix:a.js': 'fixed', 'find:b.js': { findings: [] }, 'find:c.js': SKIP };
+  const out = await run('patterns', plan, { args: { files: ['a.js', 'b.js', 'c.js'] }, p: repo() });
+  assert.deepEqual(out.value, ['fixed']);
+  assert.deepEqual(out.labels.sort(), ['find:a.js', 'find:b.js', 'find:c.js', 'fix:a.js']);
+});
+
 test('the mixed-vendor script: implement in a worktree, review, fix; a review that gives null skips the fix', TIMEOUT, async () => {
-  const repo = () => {
-    const p = fakes();
-    git(p.work, 'init', '-q', '-b', 'main');
-    writeFileSync(join(p.work, 'file.txt'), 'hello\n');
-    git(p.work, 'add', 'file.txt');
-    git(p.work, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'first');
-    return p;
-  };
   const implement = steps(returns('done', { writeFile: 'limit.txt' }, { commit: 'rate limiting' }));
   const args = { task: 'add rate limiting to /login' };
   const ok = await run('mixed-vendor', { implement, 'codex-review': { problems: ['no test'] }, fix: 'fixed' }, { args, p: repo() });

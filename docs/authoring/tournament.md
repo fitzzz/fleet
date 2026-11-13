@@ -12,6 +12,7 @@ const SUMMARY = { type: 'object', required: ['summary'], properties: { summary: 
 const PICK = { type: 'object', required: ['winner'], properties: { winner: { type: 'string', enum: ['X', 'Y'] } } };
 const attempts = await parallel([CLAUDE, CODEX, CLAUDE].map((model, i) => () =>
   agent(`Write a one-line JSDoc summary for total(). ${NO_EDIT}`, { label: `attempt:${'ABC'[i]}`, kind: 'general', schema: SUMMARY, ...model })));
+if (attempts.filter((r) => r !== null).length < 2) return { attempts, champion: null, why: 'under two attempts returned, so no judge compared them' };
 const [a, b, c] = attempts;
 // A missing entry gives the other a walkover; a judge that returns nothing ends the tournament, saying which.
 const match = async (pair, label, model, seed) => {
@@ -24,6 +25,6 @@ const match = async (pair, label, model, seed) => {
 const semi = await match([a, b], 'judge:semi', CODEX, 0);
 if (semi.why) return { attempts, champion: null, why: semi.why };
 const final = await match([semi.winner, c], 'judge:final', CLAUDE, 1);
-return { attempts, champion: final.winner, why: final.why ?? (final.winner === null ? 'no attempt returned anything' : null) };
+return { attempts, champion: final.winner, why: final.why ?? null };
 ```
 

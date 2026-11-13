@@ -14,11 +14,10 @@ const VERIFY = `Try to prove this claim wrong by reading and running the code. S
 const verdicts = await parallel([CODEX, CODEX, CLAUDE].map((model, i) => () =>
   agent(VERIFY, { label: `verify:${i}`, kind: 'verify', schema: VERDICT, ...model })));
 const given = verdicts.filter((v) => v !== null);
-const held = given.filter((v) => !v.refuted).length;
-const refuted = given.length - held;
-// Two of three either way decides; otherwise the missing verdicts leave it open (null), and the result says so.
-const survived = held >= 2 ? true : refuted >= 2 ? false : null;
-return { claim, verdicts, missing: verdicts.length - given.length, survived };
+const missing = verdicts.length - given.length;
+// Two refutations sink it; it survives only on every verdict, so a missing one leaves it open (null).
+const survived = given.filter((v) => v.refuted).length >= 2 ? false : missing ? null : true;
+return { claim, verdicts, missing, survived };
 ```
 
 **Perspective-diverse verify** is the same with a different lens per verifier (correctness, security,

@@ -61,8 +61,8 @@ export const PAGES = [
 ];
 
 // Pattern caps from section 3: classify 2,500, fanout 3,000, adversarial 3,500, generate 2,500, tournament 3,500, loop 3,000.
-// generate-and-filter is 2,600 since merge 4 (D118): its example defines its three schemas, about 370 bytes.
-for (const [name, cap] of Object.entries({ 'classify-and-act': 2500, 'fanout-and-synthesize': 3000, 'generate-and-filter': 2600, 'loop-until-done': 3000 })) {
+// generate-and-filter is 2,700 since merge 4 (D118): its example defines its three schemas, about 370 bytes, and says which generators gave nothing.
+for (const [name, cap] of Object.entries({ 'classify-and-act': 2500, 'fanout-and-synthesize': 3000, 'generate-and-filter': 2700, 'loop-until-done': 3000 })) {
   PAGES.find((p) => p.name === name).cap = cap;
 }
 

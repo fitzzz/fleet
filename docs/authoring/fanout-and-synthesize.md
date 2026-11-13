@@ -16,6 +16,7 @@ const missing = ANGLES.filter((a, i) => got[i] === null).map((a) => a.angle);
 if (reviews.length === 0) return { failed: 'no reviewer returned anything', missing };
 const merged = await agent(`Merge these reviews into at most five bullets, dropping anything the code contradicts:\n${JSON.stringify(reviews)}`,
   { label: 'synthesize', schema: MERGED, kind: 'synthesize', ...CLAUDE });
+if (merged === null) return { failed: 'the merge returned nothing', reviews, missing };
 return { merged, missing };
 ```
 

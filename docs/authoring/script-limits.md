@@ -6,3 +6,4 @@ it runs the script from the start and every cached call counts again: work past 
 Concurrency is `min(16, max(2, cpus-2))` unless `--concurrency` or the config says otherwise. Extra
 calls queue in order and an agent holds its slot until it is done. The one excess is a helper running in its
 waiting agent's slot while every slot is taken (see Helpers).
+
