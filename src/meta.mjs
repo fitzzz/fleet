@@ -162,22 +162,35 @@ export function renameMeta(source, newName) {
 
 // Every direct agent() / agentDetail() call in the script's body, read without running anything: its line, the callee,
 // and its options as written. `form` is 'none' (no options argument), 'literal' (an object literal) or 'dynamic' (a
-// variable, a call, anything else). `open` is true when a literal also has a spread or a computed key, so a name not
-// among `props` may still be set. A call through another name (a wrapper's parameter, an alias) is not seen.
+// variable, a call, a spread in the argument list, anything else). In a literal, `keys` is every name written and
+// `props` each name's value as the call sees it: the last one written after the last spread or computed key, as a
+// later spread or computed key can overwrite what comes before it. `open` is true when the literal has a spread or a
+// computed key, so a name not among `props` may still be set. A call through another name (a wrapper's parameter, an
+// alias) is not seen.
 export function agentCalls(ast) {
   const calls = [];
   walk(ast.body.slice(1), (node) => {
     if (node.type !== 'CallExpression' || node.callee.type !== 'Identifier' || !['agent', 'agentDetail'].includes(node.callee.name)) return;
     const opts = node.arguments[1];
+    // agent(...a) or agent(p, ...a): any argument can be the options, so they are not determined.
+    const spread = node.arguments.slice(0, 2).some((a) => a.type === 'SpreadElement');
     const props = new Map();
+    const keys = new Set();
     let open = false;
-    if (opts?.type === 'ObjectExpression') {
+    if (!spread && opts?.type === 'ObjectExpression') {
       for (const p of opts.properties) {
-        if (p.type === 'Property' && !p.computed) props.set(p.key.name ?? String(p.key.value), p.value);
-        else open = true;
+        if (p.type === 'Property' && !p.computed) {
+          const name = p.key.name ?? String(p.key.value);
+          keys.add(name);
+          props.set(name, p.value);
+        } else {
+          open = true;
+          props.clear();
+        }
       }
     }
-    calls.push({ line: node.loc.start.line, callee: node.callee.name, node, form: opts === undefined ? 'none' : opts.type === 'ObjectExpression' ? 'literal' : 'dynamic', props, open });
+    const form = spread ? 'dynamic' : opts === undefined ? 'none' : opts.type === 'ObjectExpression' ? 'literal' : 'dynamic';
+    calls.push({ line: node.loc.start.line, callee: node.callee.name, node, form, props, keys, open });
   });
   return calls;
 }
@@ -187,18 +200,23 @@ export const literalText = (node) => (node?.type === 'Literal' && typeof node.va
 
 // The literal runner and model of each agent() / agentDetail() call whose options are an object literal, for the
 // model catalog's flag (D89). A model or runner that is not a plain string is not seen, and a call that names a
-// profile and no runner is skipped, as the profile holds the runner.
+// profile and no runner is skipped, as the profile holds the runner. It reads the first property of a name, as it did
+// before agentCalls existed, so check's `flagged` and run's catalog lines are unchanged (D118, merge 4); the advice
+// reads agentCalls, which follows what the call sees.
 export function scanAgentModels(source) {
   const { ast } = parseScript(source);
   const found = [];
-  for (const { line, form, props } of agentCalls(ast)) {
-    if (form !== 'literal') continue;
-    const model = literalText(props.get('model'));
-    if (model === null) continue;
-    const runner = literalText(props.get('runner'));
-    if (runner === null && props.get('runner') !== undefined) continue;
-    if (runner === null && props.get('profile') !== undefined) continue;
-    found.push({ line, runner, model });
-  }
+  walk(ast.body.slice(1), (node) => {
+    if (node.type !== 'CallExpression' || node.callee.type !== 'Identifier' || !['agent', 'agentDetail'].includes(node.callee.name)) return;
+    const opts = node.arguments[1];
+    if (opts?.type !== 'ObjectExpression') return;
+    const get = (name) => opts.properties.find((p) => p.type === 'Property' && !p.computed && (p.key.name ?? p.key.value) === name)?.value;
+    const model = literalText(get('model'));
+    if (model === null) return;
+    const runner = literalText(get('runner'));
+    if (runner === null && get('runner') !== undefined) return;
+    if (runner === null && get('profile') !== undefined) return;
+    found.push({ line: node.loc.start.line, runner, model });
+  });
   return found;
 }

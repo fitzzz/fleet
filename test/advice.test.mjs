@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { ADVICE_BYTES, adviseScript, literalChoices, optionOf, renderAdvice } from '../src/advice.mjs';
 import { KINDS } from '../src/kinds.mjs';
-import { agentCalls, parseScript, scanAgentModels } from '../src/meta.mjs';
+import { agentCalls, literalText, parseScript, scanAgentModels } from '../src/meta.mjs';
 import { kindPage, kindRow } from '../src/model-guide.mjs';
 import { readCatalog } from '../src/models.mjs';
 import { TOPICS } from '../src/skill-pages.mjs';
@@ -129,13 +129,25 @@ test('an option is known present, known absent or not determined; a spread, vari
     "await agent('e', { [key]: 'review' });",
     "const wrap = (p, o) => agent(p, o);",
     "await agent('f', { label: 'f' });",
+    "await agent(...a);",
+    "await agent('g', ...a);",
+    "await agent('h', { kind: 'nope', ...o });",
+    "await agent('i', { ...o, kind: 'review' });",
+    "await agent('j', { kind: 'nope', [k]: 1, kind: 'plan' });",
   ].join('\n')));
   const calls = agentCalls(ast);
-  assert.deepEqual(calls.map((c) => [c.line, c.form, c.open]), [[2, 'literal', false], [3, 'none', false], [4, 'dynamic', false], [5, 'literal', true], [6, 'literal', true], [7, 'dynamic', false], [8, 'literal', false]]);
-  assert.deepEqual(calls.map((c) => optionOf(c, 'kind').state), ['present', 'absent', 'unknown', 'unknown', 'unknown', 'unknown', 'absent']);
+  assert.deepEqual(calls.map((c) => [c.line, c.form, c.open]), [[2, 'literal', false], [3, 'none', false], [4, 'dynamic', false], [5, 'literal', true], [6, 'literal', true], [7, 'dynamic', false], [8, 'literal', false], [9, 'dynamic', false], [10, 'dynamic', false], [11, 'literal', true], [12, 'literal', true], [13, 'literal', true]]);
+  assert.deepEqual(calls.map((c) => optionOf(c, 'kind').state), ['present', 'absent', 'unknown', 'unknown', 'unknown', 'unknown', 'absent', 'unknown', 'unknown', 'unknown', 'present', 'present']);
+  // A later spread or computed key can overwrite a name written before it; one written after the last of them stands.
+  assert.equal(literalText(calls[10].props.get('kind')), 'review');
+  assert.equal(literalText(calls[11].props.get('kind')), 'plan');
+  assert.deepEqual([...calls[9].keys], ['kind']);
   assert.deepEqual(literalChoices(calls[0].props.get('kind')), { values: ['review'], complete: true });
   // The model catalog's scan reads the same calls as before.
   assert.deepEqual(scanAgentModels(script("await agent('a', { kind: 'review', model: 'gpt-6.1-sol' });\nawait agent('b', { profile: 'x', model: 'm' });\nawait agent('c', { runner: r, model: 'm' });")), [{ line: 2, runner: null, model: 'gpt-6.1-sol' }]);
+  // ...and, as on main, a repeated name is read at its first property, so check's `flagged` and run's catalog lines
+  // are what they were (the advice reads what the call sees: the last).
+  assert.deepEqual(scanAgentModels(script("await agent('a', { model: 'gpt-9-nope', model: 'gpt-6.1-sol', runner: 'codex', runner: 'claude' });")), [{ line: 2, runner: 'codex', model: 'gpt-9-nope' }]);
 });
 
 test('check advice: literal options give the kind\'s picks and pages; repeated calls are one line naming each', () => {
@@ -164,16 +176,22 @@ test('check advice: computed or spread options, a wrapper and a variable are not
     "const run = (p, o) => agent(p, o);",
     "await agent('d', { kind: pick });",
     "await agent('e', { kind: x ? 'review' : y });",
+    "await agent(...a);",
+    "const w = (p, kind) => agent(p, { kind });",
+    "await agent('f', { kind: 'nope', ...args.options });",
   ].join('\n'));
-  assert.deepEqual(out.filter((l) => /no kind/.test(l)), []);
-  assert.match(out.find((l) => /not determined/.test(l)), /^lines 3, 4, 5, 6, 7, 8: options not written as a plain object .* not determined here, which is not the same as absent$/);
+  assert.deepEqual(out.filter((l) => /no kind|nope/.test(l)), []);
+  assert.match(out.find((l) => /not determined/.test(l)), /^lines 3, 4, 5, 6, 7, 8, 9, 10 and 1 more: options or a kind not written out \(a variable, a spread, a computed key, a call's result, or a kind that is not a plain string\): .* not determined here, which is not the same as absent$/);
   // The review the last call can be is still pointed to.
   assert.match(out.find((l) => l.startsWith('kind review')), /^kind review \(line 8\): /);
 });
 
 test('check advice: a profile holds the runner, model and effort, so they are not determined; no runner page from it', () => {
-  const out = advise("await agent('a', { profile: 'sol', kind: 'implement', effort: 'max' });\nawait agent('b', { profile: 'opus' });", { lead: 'claude' });
-  assert.ok(out.includes('lines 2, 3: profile (its runner, model and effort are in the config, not determined here): swarm --skill profiles'));
+  // A profile holds no kind (resolveProfile reads runner, model, effort, tier and permissions), so line 3 has none.
+  const out = advise("await agent('a', { profile: 'sol', kind: 'implement', effort: 'max' });\nawait agent('b', { profile: 'opus' });\nawait agent('c', { profile: 'opus', runner: 'agy', kind: 'review' });\nawait agent('d', { ...o, runner: 'agy', kind: 'review' });", { lead: 'claude' });
+  assert.ok(out.includes("line 4: runner has no effect beside a profile: the profile's own runner is the one used"));
+  assert.ok(!out.some((l) => /runner agy/.test(l)), 'the runner beside a profile, or beside a spread that may hold one, is not claimed');
+  assert.ok(out.includes('lines 2, 3, 4: profile (its runner, model and effort are in the config, not determined here): swarm --skill profiles'));
   assert.ok(out.includes("line 3: agent() with no kind. Name the step's kind (plan, implement, large-repo, review, verify, research, extract, judge, synthesize, browser, general), then read its picks: swarm --skill models <kind>"));
   assert.ok(!out.some((l) => /runner (codex|claude)/.test(l)));
   assert.ok(!out.some((l) => /no measured pick names/.test(l)), 'no model is known, so nothing about it is said');
@@ -184,14 +202,24 @@ test('check advice: an unknown kind, an unknown or ignored option, browser with 
     "await agent('a', { kind: 'coding', foo: 1, agentType: 'x' });",
     "await agent('b', { kind: big ? 'browser' : 'review', effort: 'high' });",
     "await agent('c', { kind: 'review', model: 'claude-opus-5-5', effort: 'max' });",
+    "await agent('d', { kind: ['browser', 'review'] });",
+    "await agent('e', { kind: c ? 'nope' : 'plan' });",
+    `await agent('f', { kind: '${'x'.repeat(300)}' });`,
   ].join('\n'), { lead: 'claude' });
   assert.match(out[0], /^line 2: unknown option "foo": agent\(\) rejects it when the call runs\. Known: label, /);
   assert.equal(out[1], 'line 2: agentType has no effect in swarm: it is accepted so Claude Code scripts run, logged and ignored');
   assert.match(out[2], /^line 2: kind 'coding' is not a kind of work: agent\(\) rejects it when the call runs\. Kinds: plan, /);
-  assert.equal(out[3], "line 3: one agent() is kind 'browser' or 'review': browser work runs at medium or lower, so give it its own agent at medium or lower and have the other judge its report");
-  assert.equal(out[4], "line 3: kind 'browser' at high: browser work runs at medium or lower");
-  assert.match(out[5], /^line 4: claude-opus-5-5 at max does not pay for kind 'review' /);
-  assert.ok(!out.some((l) => l.startsWith('kind coding')));
+  // A choice is one kind per call: no "one agent is both" for it, only the run's flag for browser at high.
+  assert.equal(out[3], "line 3: kind 'browser' at high: browser work runs at medium or lower");
+  assert.match(out[4], /^line 4: claude-opus-5-5 at max does not pay for kind 'review' /);
+  // A list names both on one agent, and agent() rejects a list.
+  assert.equal(out[5], "line 5: kind is a list ('browser', 'review'): agent() takes one kind and rejects a list when the call runs");
+  assert.equal(out[6], "line 5: one agent() is asked to be kind 'browser' and 'review': browser work runs at medium or lower, so give it its own agent at medium or lower and have another judge its report");
+  assert.match(out[7], /^line 6: kind 'nope' is not a kind of work: agent\(\) rejects it if that is the value when the call runs\. /);
+  assert.match(out[8], new RegExp(`^line 7: kind '${'x'.repeat(40)}\\.\\.\\. \\(300 characters\\)' is not a kind of work`));
+  assert.ok(!out.some((l) => /^kind (coding|nope)/.test(l)));
+  assert.ok(!out.some((l) => /one agent\(\) is asked/.test(l) && l.startsWith('line 3')));
+  assert.ok(out.some((l) => l.startsWith('kind browser (lines 3, 5)')));
 });
 
 test('check advice: another vendor\'s runner points to its page; the lead\'s own does not; an unknown lead names each', () => {
@@ -217,10 +245,10 @@ test('check advice: another vendor\'s runner points to its page; the lead\'s own
 
 test('check advice: with no model data each kind says so and names its lookup; nothing is refused', () => {
   assert.deepEqual(advise("await agent('a', { kind: 'review', effort: 'max', model: 'claude-opus-5-5' });", { picks: null, lead: 'claude' }),
-    ["kind review (line 2): no model picks to show here (models/picks.json is missing, unreadable or has no review row); every pick with its role: swarm --skill models review"]);
+    ["kind review (line 2): no model picks to show here (models/picks.json is missing, unreadable or has no review row, so swarm --skill models review cannot show them either); the guide's picks for every kind, as last written: swarm --skill models"]);
   const out = check("await agent('a', { kind: 'review' });", { env: { SWARM_MODELS_DIR: join(ROOT, 'no-such-folder') } });
   assert.equal(out.status, 0, out.stderr);
-  assert.match(out.stderr, /\n- kind review \(line 2\): no model picks to show here .*: swarm --skill models review\n/);
+  assert.match(out.stderr, /\n- kind review \(line 2\): no model picks to show here .*: swarm --skill models\n/);
 });
 
 // --- swarm check's output.
@@ -235,7 +263,14 @@ test('swarm check: stdout is the same JSON, advice is on stderr after the existi
   const json = JSON.parse(unknown.stdout);
   assert.deepEqual(Object.keys(json), ['ok', 'name', 'description', 'whenToUse', 'phases', 'flagged']);
   assert.match(json.flagged[0], /^line 2: flagged: .*gpt-9-nope/);
-  assert.ok(unknown.stderr.startsWith(`${json.flagged[0]}\n`), 'the catalog\'s flag still comes first');
+  assert.match(unknown.stderr, new RegExp(`^swarm check: advice, not a gate [^\\n]*\\n- ${json.flagged[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\n`), 'the catalog\'s flag still comes first');
+  // One model named in many calls: stdout keeps every flag, stderr one line naming the calls, inside the bound.
+  const many = check(Array.from({ length: 100 }, (_, i) => `await agent('a${i}', { kind: 'review', model: 'gpt-9-nope' });`).join('\n'));
+  assert.equal(many.status, 0, many.stderr);
+  assert.equal(JSON.parse(many.stdout).flagged.length, 100);
+  assert.ok(Buffer.byteLength(many.stderr) <= ADVICE_BYTES, `${Buffer.byteLength(many.stderr)} bytes`);
+  assert.equal(many.stderr.split('\n').filter((l) => /gpt-9-nope/.test(l)).length, 1);
+  assert.match(many.stderr, /\n- lines 2, 3, 4, 5, 6, 7, 8, 9 and 92 more: flagged: .*gpt-9-nope/);
   // No agent() at all: no advice.
   const none = check('return 1;');
   assert.equal(none.stderr, '');
@@ -259,7 +294,7 @@ test('swarm check: fatal errors and their exit codes are unchanged, with no advi
 });
 
 test('swarm check: advice stops at about 5,000 bytes on whole lines, counts the rest and names how to see them; --all prints every line', () => {
-  const body = KINDS.map((k, i) => `await agent('s${i}', { kind: '${k}', readOnly: true });`).join('\n');
+  const body = `${KINDS.map((k, i) => `await agent('s${i}', { kind: '${k}', readOnly: true });`).join('\n')}\nawait agent('none', { label: 'x' });`;
   const bounded = check(body);
   assert.equal(bounded.status, 0, bounded.stderr);
   assert.ok(Buffer.byteLength(bounded.stderr) <= ADVICE_BYTES, `${Buffer.byteLength(bounded.stderr)} bytes`);
@@ -268,13 +303,26 @@ test('swarm check: advice stops at about 5,000 bytes on whole lines, counts the 
   assert.equal(all.stdout, bounded.stdout);
   const every = all.stderr.split('\n').filter((l) => l.startsWith('- '));
   const shown = bounded.stderr.split('\n').filter((l) => l.startsWith('- '));
-  assert.equal(every.length, KINDS.length + 1);
+  assert.equal(every.length, KINDS.length + 2);
   assert.ok(shown.length < every.length);
-  assert.deepEqual(shown, every.slice(0, shown.length), 'whole lines, in order: none is cut');
+  assert.ok(shown.every((l) => every.includes(l)), 'whole lines: none is cut');
+  assert.deepEqual(shown, every.filter((l) => shown.includes(l)), 'in order');
+  // The step with no kind comes before the kinds' picks, so it is shown however many kinds there are.
+  assert.match(shown[0], /^- line 13: agent\(\) with no kind\. /);
   const rest = every.length - shown.length;
   assert.match(bounded.stderr, new RegExp(`\\n${rest} more line\\(s\\) of advice not shown: swarm check --all \\S+s\\.js prints every one; or swarm --skill models \\S+`));
   // The renderer itself: a tiny limit still prints the head and the count, never part of a line.
   const items = [{ text: 'a'.repeat(50), command: 'swarm --skill api' }, { text: 'b', command: null }];
   assert.equal(renderAdvice(items, { limit: 10, path: 'x.js' }), `${renderAdvice([], {})}swarm check: advice, not a gate (nothing here stops a run; check reads agent() calls written with plain options and runs nothing):\n2 more line(s) of advice not shown: swarm check --all x.js prints every one; or swarm --skill api\n`);
   assert.equal(renderAdvice(items, { limit: null }).split('\n').length, 4);
+  // A line too long to fit does not hide the shorter ones after it.
+  const head = renderAdvice([{ text: 'x', command: null }], { limit: null }).split('\n')[0];
+  const skipped = renderAdvice([{ text: 'a'.repeat(400), command: null }, { text: 'b', command: null }], { limit: Buffer.byteLength(head) + 150, path: 'x.js' });
+  assert.equal(skipped, `${head}\n- b\n1 more line(s) of advice not shown: swarm check --all x.js prints every one\n`);
+  // The path in the closing line is one shell word to copy, and a long one is not printed.
+  const tailOf = (path) => renderAdvice(items, { limit: 10, path }).split('\n').at(-2);
+  assert.match(tailOf('./my workflow.js'), /--all '\.\/my workflow\.js' prints/);
+  assert.match(tailOf("it's;rm -rf x.js"), /--all 'it'\\''s;rm -rf x\.js' prints/);
+  assert.match(tailOf('-x.js'), /--all \.\/-x\.js prints/);
+  assert.match(tailOf(`${'./'.repeat(500)}x.js`), /--all <the script's path> prints/);
 });

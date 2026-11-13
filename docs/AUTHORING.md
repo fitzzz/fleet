@@ -107,12 +107,13 @@ swarm run - < script.js                           # from stdin
 ```
 
 Check the script first: `swarm check <script>` reads it without running it. Its stdout is the same JSON as before. On
-stderr it adds advice, not a gate: nothing in it stops a run. For each kind the script names, the start and step-up
-picks in the guide's words, with `swarm --skill models <kind>` for the rest; a step with no `kind`, an unknown kind or
-option, an option with no effect, and one agent that is `browser` or another kind; and the page for each feature it
-sees (`readOnly`, `isolation: 'worktree'`, `helpers`, a profile, another vendor's runner, `Promise.all`). Options it
-cannot read (a variable, a spread, a wrapper's parameter, what a profile holds) are said to be not determined, never
-missing. It prints about 5,000 bytes at most, then how many lines it left out; `--all` prints every line.
+stderr it adds advice, not a gate: nothing in it stops a run. A model it does not know, an unknown kind or option, an
+option with no effect, and a `kind` written as a list; a step with no `kind`; for each kind the script names, the
+start and step-up picks in the guide's words, with `swarm --skill models <kind>` for the rest; and the page for each
+feature it sees (`readOnly`, `isolation: 'worktree'`, `helpers`, a profile, another vendor's runner, `Promise.all`).
+Options it cannot read (a variable, a spread, a wrapper's parameter, what a profile holds) are said to be not
+determined, never missing. It prints about 5,000 bytes at most, then how many lines it left out; `--all` prints every
+line.
 
 `run` returns immediately with `{"status":"async_launched","runId","notify",...}`. Keep working. With
 `"notify":true`, when the run ends you receive one `<swarm:end>` message, tagged by hc as coming from a child terminal;

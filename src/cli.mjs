@@ -15,7 +15,7 @@ import { ENGINE_LOST, endStatus, notTypable, sendToLead, sweep } from './notify.
 import { BUILTIN_STEP_DOWN, DEFAULT_EFFORT, FALLBACK_MODELS, codexLeadTerminal, detectLead, leadDefault, leadProgram, terminalVendor } from './lead.mjs';
 import { listSaved, readsAsPath, saveWorkflow } from './registry.mjs';
 import { KIND_PAGE_BYTES, kindPage, kindRow } from './model-guide.mjs';
-import { ADVICE_BYTES, adviseScript, renderAdvice } from './advice.mjs';
+import { ADVICE_BYTES, adviseScript, catalogItems, renderAdvice } from './advice.mjs';
 import { readPicks } from './kinds.mjs';
 import { PageError, TOPICS, joinSegments, readSegments, renderAll, renderPage } from './skill-pages.mjs';
 import { lockOwner, readJson, releaseDeadLock, releaseLock, runsRoot, takeLock, writeJsonAtomic } from './state.mjs';
@@ -1040,16 +1040,20 @@ function cmdCheck(argv) {
   const o = args(argv, 'check');
   const path = resolve(o._[0]);
   if (!existsSync(path)) fail(`no such script: ${path}`);
-  const meta = checkScript(readFileSync(path, 'utf8'));
-  const flagged = unknownModels(readFileSync(path, 'utf8'));
-  for (const line of flagged) process.stderr.write(`${line}\n`);
-  // Pointers to the picks and pages this script needs (D118): advice on stderr, after the script passed; never a refusal.
+  const source = readFileSync(path, 'utf8');
+  const meta = checkScript(source);
+  const flagged = unknownModels(source);
+  // The catalog's flags, one line per message, first; then pointers to the picks and pages this script needs (D118).
+  // All of it is advice on stderr, after the script passed, in one bound; never a refusal. stdout keeps every flag.
+  let items = catalogItems(flagged);
+  let failed = null;
   try {
-    const items = adviseScript(readFileSync(path, 'utf8'), { lead: leadProgram(), picks: readPicks(), catalog: readModelCatalog() });
-    process.stderr.write(renderAdvice(items, { limit: o.all ? null : ADVICE_BYTES, path: o._[0] }));
+    items = [...items, ...adviseScript(source, { lead: leadProgram(), picks: readPicks(), catalog: readModelCatalog() })];
   } catch (e) {
-    process.stderr.write(`swarm check: no advice this time (${e.message})\n`);
+    failed = e.message;
   }
+  process.stderr.write(renderAdvice(items, { limit: o.all ? null : ADVICE_BYTES, path: o._[0] }));
+  if (failed) process.stderr.write(`swarm check: no advice this time (${failed})\n`);
   printJson({ ok: true, name: meta.name, description: meta.description, whenToUse: meta.whenToUse ?? null, phases: meta.phases ?? [], ...(flagged.length ? { flagged } : {}) });
 }
 

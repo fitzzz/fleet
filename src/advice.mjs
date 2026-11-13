@@ -3,10 +3,12 @@
 // Each option of an agent() call is in one of three states: known present (written in a literal options object),
 // known absent (a literal object with no spread or computed key that does not name it, or no options at all), and not
 // determined (a variable, a spread, a computed key, a call's result, a wrapper's parameter, or what a profile holds).
+// A name written before a spread or computed key is not determined either, as they can overwrite it. A profile holds a
+// runner, model, effort, tier and permissions, never a kind, so a call with a profile and no kind has no kind.
 // Only known absence is ever reported as missing. A kind is never inferred from the prompt's words.
-import { IGNORED_OPTS, KNOWN_OPTS } from './agents.mjs';
 import { KINDS, kindFlag } from './kinds.mjs';
 import { agentCalls, literalText, parseScript } from './meta.mjs';
+import { IGNORED_OPTS, KNOWN_OPTS, shellWord } from './agents.mjs';
 import { kindRow } from './model-guide.mjs';
 import { vendorOfModel } from './models.mjs';
 
@@ -50,6 +52,9 @@ export function literalChoices(node) {
   return { values: [...new Set(each.flatMap((c) => c.values))], complete: each.every((c) => c.complete) };
 }
 
+// The script's own text in a line (an unknown kind or option name), at most 40 characters, with its length when longer.
+const clip = (text) => (text.length > 40 ? `${text.slice(0, 40)}... (${text.length} characters)` : text);
+
 const lines = (list) => {
   const shown = list.slice(0, 8).join(', ');
   return `line${list.length > 1 ? 's' : ''} ${shown}${list.length > 8 ? ` and ${list.length - 8} more` : ''}`;
@@ -60,7 +65,9 @@ function kindLine(picks, kind, at) {
   const where = `kind ${kind} (${lines(at)})`;
   const lookup = `swarm --skill models ${kind}`;
   const row = picks ? kindRow(picks, kind) : null;
-  if (!row) return { text: `${where}: no model picks to show here (models/picks.json is missing, unreadable or has no ${kind} row); every pick with its role: ${lookup}`, command: lookup };
+  // With no row, `swarm --skill models <kind>` reads the same file and cannot show it either; the guide in the skill
+  // keeps every kind's picks as last written.
+  if (!row) return { text: `${where}: no model picks to show here (models/picks.json is missing, unreadable or has no ${kind} row, so ${lookup} cannot show them either); the guide's picks for every kind, as last written: swarm --skill models`, command: 'swarm --skill models' };
   const part = (col) => {
     const c = row.columns.find((x) => x.col === col);
     return `${c.title}: ${c.text ?? `not shown (${c.problem})`}.`;
@@ -94,28 +101,37 @@ export function adviseScript(source, { lead = null, picks = null, catalog = null
   for (const call of calls) {
     const { line } = call;
     if (call.form === 'dynamic' || call.open) notRead.push(line);
-    for (const key of call.props.keys()) {
+    for (const key of call.keys) {
       if (IGNORED_OPTS.includes(key)) flag(`${key} has no effect in swarm: it is accepted so Claude Code scripts run, logged and ignored`, line);
-      else if (!KNOWN_OPTS.includes(key)) flag(`unknown option "${key}": agent() rejects it when the call runs. Known: ${KNOWN_OPTS.join(', ')}`, line, 'swarm --skill api');
+      else if (!KNOWN_OPTS.includes(key)) flag(`unknown option "${clip(key)}": agent() rejects it when the call runs. Known: ${KNOWN_OPTS.join(', ')}`, line, 'swarm --skill api');
     }
     const kind = optionOf(call, 'kind');
     let callKinds = [];
     if (kind.state === 'absent') noKind.push(line);
-    else if (kind.state === 'present') {
+    else if (kind.state === 'present' && kind.node.type === 'ArrayExpression') {
+      // kind: ['browser', 'review']: agent() takes one kind, and a list is not one of them.
+      const each = kind.node.elements.map((e) => literalText(e));
+      const named = [...new Set(each.filter((k) => k !== null))];
+      flag(`kind is a list${named.length ? ` (${named.map((k) => `'${clip(k)}'`).join(', ')})` : ''}: agent() takes one kind and rejects a list when the call runs`, line, 'swarm --skill api');
+      callKinds = named.filter((k) => KINDS.includes(k));
+      if (callKinds.includes('browser') && callKinds.length > 1) {
+        flag(`one agent() is asked to be kind 'browser' and ${callKinds.filter((k) => k !== 'browser').map((k) => `'${k}'`).join(' and ')}: browser work runs at medium or lower, so give it its own agent at medium or lower and have another judge its report`, line, 'swarm --skill models browser');
+      }
+      if (each.includes(null)) notRead.push(line);
+    } else if (kind.state === 'present') {
+      // A choice (a ? 'browser' : 'review') is one kind per call: each value it can be is pointed to, none combined.
       const { values, complete } = literalChoices(kind.node);
+      const single = literalText(kind.node) !== null;
       if (!complete) notRead.push(line);
       for (const k of values) {
-        if (!KINDS.includes(k)) flag(`kind '${k}' is not a kind of work: agent() rejects it when the call runs. Kinds: ${KINDS.join(', ')}`, line);
+        if (!KINDS.includes(k)) flag(`kind '${clip(k)}' is not a kind of work: agent() rejects it ${single ? 'when the call runs' : 'if that is the value when the call runs'}. Kinds: ${KINDS.join(', ')}`, line);
         else callKinds.push(k);
       }
       callKinds = [...new Set(callKinds)];
-      if (callKinds.includes('browser') && callKinds.length > 1) {
-        flag(`one agent() is kind 'browser' or ${callKinds.filter((k) => k !== 'browser').map((k) => `'${k}'`).join(' or ')}: browser work runs at medium or lower, so give it its own agent at medium or lower and have the other judge its report`, line, 'swarm --skill models browser');
-      }
-      for (const k of callKinds) {
-        if (!kinds.has(k)) kinds.set(k, []);
-        if (!kinds.get(k).includes(line)) kinds.get(k).push(line);
-      }
+    }
+    for (const k of callKinds) {
+      if (!kinds.has(k)) kinds.set(k, []);
+      if (!kinds.get(k).includes(line)) kinds.get(k).push(line);
     }
     // What the run would flag for this step, when its kind, model and effort are all written out (kindFlag, D105).
     const effort = optionOf(call, 'effort');
@@ -133,9 +149,13 @@ export function adviseScript(source, { lead = null, picks = null, catalog = null
       const o = optionOf(call, name);
       if (o.state === 'present' && uses(o.node)) point(topic, line, WHY[name] ?? name);
     }
-    // The runner a call names, or its model's vendor; a profile's runner is in the config, not determined here.
+    // The runner a call names, or its model's vendor. With a profile, resolveProfile takes the profile's runner and a
+    // runner named beside it has no effect; when a profile may be set, the runner is not determined here.
     const runner = optionOf(call, 'runner');
-    const named = runner.state === 'present' ? literalText(runner.node) : null;
+    if (profile.state === 'present' && runner.state === 'present') {
+      flag('runner has no effect beside a profile: the profile\'s own runner is the one used', line, 'swarm --skill profiles');
+    }
+    const named = profile.state === 'absent' && runner.state === 'present' ? literalText(runner.node) : null;
     const byModel = !named && runner.state === 'absent' && profile.state === 'absent' && modelText ? vendorOfModel(modelText) : null;
     const vendor = named ?? byModel;
     if (vendor && RUNNER_PAGES.includes(vendor) && vendor !== lead) {
@@ -151,15 +171,17 @@ export function adviseScript(source, { lead = null, picks = null, catalog = null
     if (c.type === 'Identifier' && c.name === 'failures') point('outcomes', node.loc.start.line, 'failures()');
   });
 
+  // Most relevant first: what the run would reject or flag, then steps whose kind is missing or not read, then each
+  // kind's picks, another vendor's runner and the pages.
   const out = [];
   for (const [text, { lines: at, command }] of flags) out.push({ text: `${lines(at)}: ${text}`, command });
-  for (const [kind, at] of kinds) out.push(kindLine(picks, kind, at));
   if (noKind.length) {
     out.push({ text: `${lines(noKind)}: agent() with no kind. Name the step's kind (${KINDS.join(', ')}), then read its picks: swarm --skill models <kind>`, command: 'swarm --skill models' });
   }
   if (notRead.length) {
-    out.push({ text: `${lines([...new Set(notRead)].sort((a, b) => a - b))}: options not written as a plain object (a variable, a spread, a computed key or a call's result): their kind, model and features are not determined here, which is not the same as absent`, command: null });
+    out.push({ text: `${lines([...new Set(notRead)].sort((a, b) => a - b))}: options or a kind not written out (a variable, a spread, a computed key, a call's result, or a kind that is not a plain string): their kind, model and features are not determined here, which is not the same as absent`, command: null });
   }
+  for (const [kind, at] of kinds) out.push(kindLine(picks, kind, at));
   for (const [vendor, at] of runners) {
     out.push({ text: `${lines(at)}: runner ${vendor}${lead ? `, where the lead runs ${lead}` : ' (the lead\'s runner is not determined)'}: swarm --skill ${vendor}`, command: `swarm --skill ${vendor}` });
   }
@@ -177,26 +199,49 @@ function walkCalls(ast, visit) {
   seen(ast.body.slice(1));
 }
 
-// The advice as stderr text, at most `limit` bytes in UTF-8 (null: no limit). Whole lines only, in order; the lines
-// left out are counted and the commands that show them named, so nothing is cut mid-line.
+// The model catalog's flags for check (`line N: flagged: ...`, from unknownModels), as advice: one item per message,
+// naming every line it was seen on, so a model named in a hundred calls is one line.
+export function catalogItems(flagged) {
+  const by = new Map();
+  for (const f of flagged) {
+    const m = /^line (\d+): (.*)$/s.exec(f);
+    const text = m ? m[2] : f;
+    if (!by.has(text)) by.set(text, []);
+    if (m && !by.get(text).includes(Number(m[1]))) by.get(text).push(Number(m[1]));
+  }
+  return [...by].map(([text, at]) => ({ text: at.length ? `${lines(at)}: ${text}` : text, command: 'swarm models' }));
+}
+
+// The script's path as one shell word to copy (./ before a leading dash, so it is not read as an option), or a
+// placeholder when it is too long to keep the closing line short.
+const scriptWord = (path) => {
+  const word = shellWord(path.startsWith('-') ? `./${path}` : path);
+  return Buffer.byteLength(word) > 200 ? "<the script's path>" : word;
+};
+
+// The advice as stderr text, at most `limit` bytes in UTF-8 (null: no limit). Whole lines only, in order; a line that
+// does not fit is left out and the ones after it still tried, and the lines left out are counted and the commands that
+// show them named, so nothing is cut mid-line.
 export function renderAdvice(items, { limit = ADVICE_BYTES, path = '<script>' } = {}) {
   if (!items.length) return '';
   const head = 'swarm check: advice, not a gate (nothing here stops a run; check reads agent() calls written with plain options and runs nothing):\n';
   const size = (s) => Buffer.byteLength(s);
-  const shown = [];
-  let used = size(head);
-  let i = 0;
+  const body = items.map((x) => `- ${x.text}\n`);
+  if (limit === null || size(head) + size(body.join('')) <= limit) return head + body.join('');
   const tail = (rest) => {
     const commands = [...new Set(rest.map((x) => x.command).filter(Boolean))];
-    return `${rest.length} more line(s) of advice not shown: swarm check --all ${path} prints every one${commands.length ? `; or ${commands.join(', ')}` : ''}\n`;
+    return `${rest.length} more line(s) of advice not shown: swarm check --all ${scriptWord(path)} prints every one${commands.length ? `; or ${commands.join(', ')}` : ''}\n`;
   };
-  for (; i < items.length; i++) {
-    const line = `- ${items[i].text}\n`;
-    const rest = items.slice(i + 1);
-    // Room for this line, and for the closing line if any come after it.
-    if (limit !== null && used + size(line) + (rest.length ? size(tail(rest)) : 0) > limit) break;
-    shown.push(line);
-    used += size(line);
-  }
-  return head + shown.join('') + (i < items.length ? tail(items.slice(i)) : '');
+  // Room kept for the closing line as it would be for every line, which is no shorter than for any part of them.
+  const room = limit - size(head) - size(tail(items));
+  const shown = [];
+  const rest = [];
+  let used = 0;
+  items.forEach((x, i) => {
+    if (used + size(body[i]) <= room) {
+      shown.push(body[i]);
+      used += size(body[i]);
+    } else rest.push(x);
+  });
+  return head + shown.join('') + tail(rest);
 }

@@ -1,14 +1,14 @@
 {
-  "about": "What a lead reads first before the skill is made short: skill/SKILL.md, then bare swarm --skill. Recorded on main 4814a7e plus merge 1's corrections; merge 1's last commit holds the full text for a diff (git show <that commit>:skill/SKILL.md). bytes.entry is the size at that baseline, not a live assertion: a model data refresh rewrites the generated part, which is held only under its cap. sha256 pins the hand-written text exactly. contracts are sentences a lead acts on, matched with runs of blank space as one space. See test/skill-entry.test.mjs. Merge 2 (D118) changed one thing recorded here at merge 1: an argument after --skill was ignored, so `--skill models` and `--skill no-such-topic x` printed the whole handbook; now a topic, `models <kind>` or `all` prints that route (routes below), and an unknown topic or a word too many exits 1 with a short error and nothing on stdout. Bare --skill, its warnings and every other value here are unchanged. Merge 4 (D118) changed the handbook's hand-written part on purpose, by 828 bytes: a paragraph in the running segment says what swarm check now prints on stderr and that it is advice, not a gate, and the commands segment's check line names --all and the advice. So bytes.handWritten (67226 to 68054), bytes.entry (89556 to 90384) and sha256.handWritten were updated, and protocol[\"swarm --skill\"] is now named in the handbook too (that paragraph names swarm --skill models <kind>). skill/SKILL.md is unchanged.",
+  "about": "What a lead reads first before the skill is made short: skill/SKILL.md, then bare swarm --skill. Recorded on main 4814a7e plus merge 1's corrections; merge 1's last commit holds the full text for a diff (git show <that commit>:skill/SKILL.md). bytes.entry is the size at that baseline, not a live assertion: a model data refresh rewrites the generated part, which is held only under its cap. sha256 pins the hand-written text exactly. contracts are sentences a lead acts on, matched with runs of blank space as one space. See test/skill-entry.test.mjs. Merge 2 (D118) changed one thing recorded here at merge 1: an argument after --skill was ignored, so `--skill models` and `--skill no-such-topic x` printed the whole handbook; now a topic, `models <kind>` or `all` prints that route (routes below), and an unknown topic or a word too many exits 1 with a short error and nothing on stdout. Bare --skill, its warnings and every other value here are unchanged. Merge 4 (D118) changed the handbook's hand-written part on purpose, by 828 bytes: a paragraph in the running segment says what swarm check now prints on stderr and that it is advice, not a gate, and the commands segment's check line names --all and the advice. So bytes.handWritten (67226 to 68054), bytes.entry (89556 to 90384) and sha256.handWritten were updated, and protocol[\"swarm --skill\"] is now named in the handbook too (that paragraph names swarm --skill models <kind>). skill/SKILL.md is unchanged. The merge 4a review fixes reworded that running paragraph (it now names the unknown-model flag, which check prints in the same advice, and a kind written as a list instead of one agent being browser or another kind), 9 bytes more: bytes.handWritten 68054 to 68063, bytes.entry 90384 to 90393, and sha256.handWritten again.",
   "bytes": {
     "skillMd": 9839,
-    "handWritten": 68054,
+    "handWritten": 68063,
     "generatedAtBaseline": 12491,
-    "entry": 90384
+    "entry": 90393
   },
   "sha256": {
     "skillMd": "1c1659e33ab44335b0b76bcd1d8a5d46a746dc69fe3af76b08a15b81c877230c",
-    "handWritten": "6343c2fd8d1078c47d5b1c34b14aecb150ee1daa7b02303181c2890e08eb1815"
+    "handWritten": "28eb59b25caf355283ae91b882b5cf68a757fec56f9220555eacc0d03cb96483"
   },
   "warnings": [
     "muse",
