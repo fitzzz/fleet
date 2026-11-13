@@ -158,7 +158,9 @@ export function kindPage(picks, kind) {
     const broken = [row.evidence, ...row.columns].map((part) => part.problem).filter((p) => p && / does not render: /.test(p));
     throw new Error(`the ${kind} row of picks.json has no ${row.missing.join(', ')}${broken.length ? ` (${broken.join('; ')})` : ''}`);
   }
-  const lines = [`# models ${kind}: where to start, data of ${picks.asOf}`, '', `${row.label ?? `\`${kind}\``}.`, `Evidence, ${row.evidence.strength}: ${row.evidence.text}.`, ''];
+  // A label written for the guide's table can point "above" at the models page's text, which is not on this page.
+  const label = (row.label ?? `\`${kind}\``).replace(/ above$/, ' on `swarm --skill models`');
+  const lines = [`# models ${kind}: where to start, data of ${picks.asOf}`, '', `${label}.`, `Evidence, ${row.evidence.strength}: ${row.evidence.text}.`, ''];
   for (const c of row.columns) lines.push(`- **${c.title}:** ${c.text}.`);
   const text = lines.join('\n');
   lines.push('', `An id such as \`${ROW_ID.exec(text)?.[0] ?? 'aa-1880'}\` is an evidence row: \`swarm models --row <id>\` prints it.`,

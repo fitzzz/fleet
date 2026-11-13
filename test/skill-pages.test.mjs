@@ -222,6 +222,8 @@ test('every topic prints its whole page under its cap, titled, with no warnings,
       assert.equal(out.stderr, '');
       assert.equal(out.stdout, renderPage(SEGS, p.name, KINDS), p.name);
       assert.ok(out.stdout.startsWith(`# ${p.name}: `), p.name);
+      // The title line names the page once: "# resume: running a run again", never "# resume: resume: ..." (merge 5's fixes, item 11).
+      assert.ok(!p.title.startsWith(`${p.name}:`), `${p.name}: ${p.title}`);
       assert.ok(Buffer.byteLength(out.stdout) <= p.cap, `${p.name} is ${Buffer.byteLength(out.stdout)} bytes, cap ${p.cap}`);
       for (const s of p.segments) assert.ok(out.stdout.includes(SEGS[s].replace(/\n+$/, '')), `${p.name} has all of ${s}`);
     }
@@ -245,7 +247,10 @@ test('models <kind> prints each kind\'s four columns with their roles, under 3,0
       assert.ok(Buffer.byteLength(out.stdout) <= KIND_PAGE_BYTES, `${kind}: ${Buffer.byteLength(out.stdout)} bytes`);
       for (const title of ['Start here', 'Step up when a miss is costly', 'Cheaper, for routine or bulk', 'Does not pay']) assert.ok(out.stdout.includes(`**${title}:**`), `${kind}: ${title}`);
       assert.ok(out.stdout.includes(`\`swarm models --kind ${kind}\``));
+      // A kind's page holds nothing above its row: a label's "above" (the guide's table) is the models page's route.
+      assert.doesNotMatch(out.stdout, /\babove\b/, kind);
     }
+    assert.match(swarm(['--skill', 'models', 'general'], { SWARM_MODELS_DIR: models }).stdout, /anything unnamed\. The index on `swarm --skill models`\.\n/);
     // The review row's two roles, the final-review pair, and large-repo's sequence, in their order.
     const review = swarm(['--skill', 'models', 'review'], { SWARM_MODELS_DIR: models }).stdout;
     assert.match(review, /Start here:\*\* First and in loops: `gpt-6\.1-terra` max .*verify a finding before fixing it/);

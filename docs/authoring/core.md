@@ -16,7 +16,7 @@ Before writing the script, read `swarm --skill models <kind>` once for each kind
 - Scores have limits. Compare within one board, read small differences as noise, and say when quality is unmeasured. API dollars are not plan quota. A speed tier buys speed, not quality. A profile can set model, effort, tier and permissions: read `swarm --skill profiles` before using one.
 - Any step that drives a browser runs at medium or lower. When a higher-effort step needs browser evidence, a separate agent at medium or lower drives the browser and reports, and the other judges that report without opening one. Say so in both prompts.
 
-Do not name accounts: Claude and Codex agents use the configured pool, and other runners their own logins. Read the runner's topic before using agy, muse or a feature of one runner.
+Do not name accounts: Claude and Codex agents use the pool only where this deployment configures it, other runners their own logins. Read the runner's topic before using agy, muse or a feature of one runner.
 
 ## Write the script
 
@@ -36,24 +36,24 @@ const answers = await parallel([
 return { answers: answers.filter((value) => value !== null), failures: failures() };
 ```
 
-`agent(prompt, options)` gives text, or a value checked against `options.schema`. Workers are told how to deliver their result; you do not say it. Read `swarm --skill api` before adding a schema or an option you do not know; a schema's `format` is not checked.
+`agent(prompt, options)` gives text, or a value checked against `options.schema`. Workers are told how to deliver their result; you do not say it. Read `swarm --skill api` before adding an option you do not know, and `swarm --skill outcomes` before adding a schema: its `format` is not checked.
 
 Use `pipeline(items, ...stages)` for several independent items with several stages: no item waits for another. A stage receives `(previous, originalItem, index)`. Use `parallel([() => ...])` when the next step needs every answer. Do not chain concurrent agents with `Promise.all` or other native combinators: only swarm's keep a resume working.
 
-Handle both ways a step fails: `agent()` can give `null` or reject. An uncaught rejection ends the script. `parallel` and `pipeline` turn a slot's exception into `null`, and `pipeline` ends that item there. Keep partial results and read `failures()` before you claim full coverage. `filter(Boolean)` also drops a valid `false`, `0` or empty string. If you cap or sample the work, return what was left out and why it stopped.
+Handle both ways a step fails: `agent()` can give `null` or reject. An uncaught rejection ends the script. `parallel` and `pipeline` turn a slot's exception into `null`, and `pipeline` ends that item there. Keep partial results. Claim full coverage only when nothing came back `null`: `failures()` gives the reasons but does not list a skipped agent. `filter(Boolean)` also drops a valid `false`, `0` or empty string. If you cap or sample the work, return what was left out and why it stopped.
 
 Build prompts only from constants, `args` and earlier results. A script cannot read files, run commands, reach the network or import modules, and `Date.now()` and `Math.random()` throw: pass such values in through `args`, or get them from an agent. Await each fork before going on in its parent lane. Read `swarm --skill resume` before changing a workflow you will resume.
 
-`phase(title)` and `log(text)` show progress. `report(text)` gives the outcome in plain words when no lead will write the summary. `agentDetail()` also returns the worktree and branch an agent kept; `swarm --skill api` has its shape.
+`phase(title)` and `log(text)` show progress. `report(text)` gives the outcome in plain words when no lead will write the summary. `agentDetail()` also returns the worktree and branch an agent kept.
 
 Agents that edit files in parallel need `isolation: 'worktree'`. Give one step the job of integrating: worktrees do not merge themselves (`swarm --skill worktrees`). For work that must change nothing, use `readOnly: true` (`swarm --skill readonly`); a prompt or the `sandbox` option is not a guarantee. On muse it is only an instruction, and on a custom runner it has no effect.
 
 ## Check, run and report
 
 1. Run `swarm check <script>`. Fix its errors, and read its flags and the topics it points to. It runs nothing, cannot see every computed option, and does not prove the script right.
-2. Run `swarm run <script> --request "<the person's own words>"`, with `--args` if needed. Read the launch output: the defaults it applied, and `notify`.
-3. Tell the person it started. With `notify: true`, swarm types `<swarm:end>` into your terminal when the run ends: start no watcher, polling, sleep or `codex-job`; carry on with other work or end your turn. With `notify: false`, do what the launch output says; from a plain terminal use `--wait`, `swarm watch` or `swarm status`.
-4. When the run ends, read the result, with its failures and the models that really ran. Run the `swarm summary` command the end message gives, then reply to the person. Both answer what they asked, in a few plain sentences: the verdict, the number, the fix, the catch. No field names, and no report of problems that did not happen.
+2. Run `swarm run <script> --request "<the person's own words>"`, with `--args` if needed and `--wait` from a plain terminal. Read the launch output's defaults and `notify`.
+3. Tell the person it started. With `"notify":true`, swarm types `<swarm:end>` into your terminal when the run ends: start no watcher, polling, sleep or `codex-job`; carry on with other work or end your turn. With `"notify":false`, follow it with `swarm watch <id>`, never a new launch.
+4. When the run ends, read the result, with its failures, skips and the models that really ran. Without `<swarm:end>`, `end.txt` holds it, in the run dir `swarm status <id>` names. Run the `swarm summary` command the end message gives, then reply to the person. Both answer what they asked, in a few plain sentences: the verdict, the number, the fix, the catch. No field names, and no report of problems that did not happen.
 
 swarm restarts stalled agents itself. Act on a `<swarm:attention>` message when it asks you to. For a permission prompt, judge it and use the `swarm approve` or `swarm deny` command it gives; an approval is for that one command. For any other blocked agent, follow the message. Do not bypass permissions unless the person asked for it.
 
@@ -63,11 +63,11 @@ swarm restarts stalled agents itself. Act on a `<swarm:attention>` message when 
 
 | When | Topic |
 |---|---|
-| Options, schemas, return shapes, limits | `api` |
+| Options, return shapes, limits | `api` |
 | Launch output, the end message, summaries | `running` |
 | Choosing models, reading the evidence | `models` |
 | Choosing a workflow shape; it lists a page per pattern | `patterns` |
-| Failed, missing, partial or fallback results | `outcomes` |
+| Schemas; failed, missing, partial or fallback results | `outcomes` |
 | Stalls, restarts, attention messages | `recovery` |
 | Blocked agents, permission prompts, settings | `permissions` |
 | Usage limits and resets on the pool | `accounts` |

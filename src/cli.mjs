@@ -1417,7 +1417,7 @@ function cmdProfiles(argv) {
 const USAGE = [
   `swarm ${VERSION}: dynamic workflows for herdr-core, any agent`,
   '',
-  ...[...Object.keys(SPECS).map((name) => [synopsis(name), SPECS[name].about]), ['swarm --skill [<topic> | models <kind> | all | --help]', 'authoring reference for agents: the handbook, one page of it, one kind\'s model picks, or every page; --help lists the topics and kinds'], ['swarm --version', "swarm's version"]]
+  ...[...Object.keys(SPECS).map((name) => [synopsis(name), SPECS[name].about]), ['swarm --skill [<topic> | models <kind> | all | --help]', 'authoring reference for agents: the short core, one page of it, one kind\'s model picks, or the full text (all); --help lists the topics and kinds'], ['swarm --version', "swarm's version"]]
     .map(([line, about]) => (line.length < 40 ? `  ${line.padEnd(40)}${about}` : `  ${line}\n  ${' '.repeat(40)}${about}`)),
   '',
   "swarm <command> --help, or swarm help <command>: that command's options.",

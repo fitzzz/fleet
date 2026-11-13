@@ -7,12 +7,12 @@
   },
   "bytes": {
     "skillMd": 1675,
-    "core": 7836,
-    "entry": 9511
+    "core": 7998,
+    "entry": 9673
   },
   "sha256": {
     "skillMd": "9153edf8c9b8770890cf8fea9e3f9745b52f6971a4dccd9e3bebdf67eaff778d",
-    "core": "b047ae23b6e52181c8fa35650c670497a459b229cd40242f21ddcfa0dd8df792"
+    "core": "9645a29a781440bf12dad874eeeeeeb2902a6746958defbf08b74056060a3bb4"
   },
   "warnings": [
     "muse",
@@ -174,9 +174,11 @@
       "topics"
     ],
     "\"notify\":true": [
+      "core",
       "topics"
     ],
     "\"notify\":false": [
+      "core",
       "topics"
     ],
     "<swarm:end>": [

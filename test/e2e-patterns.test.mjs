@@ -5,7 +5,7 @@
 // call's label, in front of the prompt. An agent the plan marks SKIP waits until the test runs `swarm skip` on it,
 // so the example gets a real null from that call: the null cases are the ones a reader's script meets.
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { renderPage, readSegments } from '../src/skill-pages.mjs';
@@ -53,10 +53,30 @@ test('the core\'s example passes swarm check as printed, and runs: both answers,
   assert.equal(JSON.parse(checked.stdout).ok, true, checked.stdout);
   const both = await run('core', { 'view:claude': 'from claude', 'view:codex': 'from codex' }, { args: { question: 'Explain this.' }, p });
   assert.deepEqual(both.value, { answers: ['from claude', 'from codex'], failures: [] });
-  // With no --args, args is null and the example falls back to its own question. A skipped view gives null, which
-  // the example drops; a skip is not a failure, so failures() has nothing.
-  const skipped = await run('core', { 'view:claude': 'from claude', 'view:codex': SKIP }, { args: null });
-  assert.deepEqual(skipped.value, { answers: ['from claude'], failures: [] });
+  // With no --args, args is null and the example falls back to its own question. A skipped view, either one, gives
+  // null, which the example drops; a skip is not a failure, so failures() has nothing and only the count of answers
+  // shows a view is missing. So the core says to claim full coverage only when nothing came back null (merge 5's
+  // fixes, item 1).
+  for (const [gone, kept, text] of [['view:codex', 'view:claude', 'from claude'], ['view:claude', 'view:codex', 'from codex']]) {
+    const skipped = await run('core', { [kept]: text, [gone]: SKIP }, { args: null, p });
+    assert.deepEqual(skipped.value, { answers: [text], failures: [] }, gone);
+    // No lead terminal, so "notify":false: nothing is typed. The core's path to the end (item 4): swarm status names
+    // the run dir, its end.txt is the end message (the models that ran, the skip, the summary command), and that
+    // command writes the panel summary.
+    assert.equal(skipped.launched.notify, false);
+    const status = await p.run(['status', skipped.launched.runId]);
+    assert.equal(status.code, 0, status.stderr);
+    const runDir = /^run dir: (.+)$/m.exec(status.stdout)[1];
+    assert.equal(runDir, skipped.launched.runDir);
+    const end = readFileSync(join(runDir, 'end.txt'), 'utf8');
+    assert.match(end, /^<swarm:end run="wf_\w+" status="completed"/);
+    assert.match(end, /\nModels: \d+ /);
+    assert.match(end, /<usage [^>]*\bskipped="1"/);
+    const command = /^Write the panel summary: swarm (summary .+) "<plain answer to the request>"$/m.exec(end)[1].split(' ');
+    const summary = await p.run([...command, 'One view answered; the other was skipped.']);
+    assert.equal(summary.code, 0, summary.stderr);
+    assert.equal(JSON.parse(readFileSync(join(runDir, 'summary.json'), 'utf8')).text, 'One view answered; the other was skipped.');
+  }
   // A view whose runner cannot start fails: its slot is null, and failures() names it.
   const broken = project({ config: { runners: { codex: { kind: 'custom', command: [join(p.dir, 'no-such-program')], args: [] } }, profiles: { opus: { runner: 'claude' } } } });
   const failed = await run('core', { 'view:claude': 'from claude', 'view:codex': 'never' }, { args: null, p: broken });
@@ -82,7 +102,7 @@ async function run(page, plan, { args = {}, p = fakes() } = {}) {
   }
   const end = await finished(launched);
   assert.equal(end.result.status, 'completed', `${page}: ${end.result.error ?? ''}`);
-  return { value: end.result.value, labels: end.state.agents.map((a) => a.label) };
+  return { value: end.result.value, labels: end.state.agents.map((a) => a.label), launched };
 }
 
 test('every pattern example and the mixed-vendor script define the schemas they use, and nothing else is printed for them', () => {

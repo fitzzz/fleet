@@ -232,6 +232,8 @@ test('nothing a lead reads names agent-accounts or shows an --accounts example (
       if (!where.startsWith('swarm help') && where !== 'swarm --help') assert.doesNotMatch(text, /--accounts \w+=/, `${where}: no --accounts example`);
     }
     assert.match(core, /Do not name accounts/);
+    // The pool is this deployment's configuration, not swarm's built-in default (merge 5's fixes, item 5).
+    assert.ok(core.includes('Claude and Codex agents use the pool only where this deployment configures it, other runners their own logins.'));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -252,9 +254,17 @@ test('the model guide is not in the entry: it is the models page\'s generated pa
 // Notify, both branches: the core says what to do for each, the way the launch output names it.
 test('both notify branches: the core says what to do when swarm types <swarm:end> and when it does not', () => {
   const flat = core.replace(/\s+/g, ' ');
-  assert.ok(flat.includes('With `notify: true`, swarm types `<swarm:end>` into your terminal when the run ends: start no watcher, polling, sleep or `codex-job`; carry on with other work or end your turn.'));
-  assert.ok(flat.includes('With `notify: false`, do what the launch output says; from a plain terminal use `--wait`, `swarm watch` or `swarm status`.'));
-  // What the launch output says on each branch (tellEnd in src/cli.mjs), which the core tells the lead to follow.
+  // Spelled as the launch prints it (printJson's compact JSON), as on the running and codex pages (merge 5's fixes, item 6).
+  assert.ok(flat.includes('With `"notify":true`, swarm types `<swarm:end>` into your terminal when the run ends: start no watcher, polling, sleep or `codex-job`; carry on with other work or end your turn.'));
+  assert.doesNotMatch(core, /notify: (true|false)/);
+  // --wait is chosen at the launch, where nothing can notify the lead; a launch that already printed "notify":false is
+  // followed, never launched again, since that would start a second run (item 3).
+  assert.ok(flat.includes('with `--args` if needed and `--wait` from a plain terminal.'));
+  assert.ok(flat.includes('With `"notify":false`, follow it with `swarm watch <id>`, never a new launch.'));
+  // Without <swarm:end>, the end message is end.txt in the run dir that swarm status prints (item 4; run end to end in
+  // test/e2e-patterns.test.mjs): what the end message carries, and the summary command.
+  assert.ok(flat.includes('read the result, with its failures, skips and the models that really ran. Without `<swarm:end>`, `end.txt` holds it, in the run dir `swarm status <id>` names. Run the `swarm summary` command the end message gives'));
+  // What the launch output says on each branch (tellEnd in src/cli.mjs).
   const cli = read('src', 'cli.mjs');
   assert.match(cli, /if \(run\.notify\) process\.stderr\.write\(`swarm: when the run ends, <swarm:end> is typed into this session's terminal .* Do not wait for it: no codex-job, no swarm watch, no polling\. Carry on, or end your turn\./);
   assert.match(cli, /const follow = `Follow it with: swarm status \$\{run\.id\}, swarm watch \$\{run\.id\}, or run with --wait\.`;/);
@@ -262,6 +272,23 @@ test('both notify branches: the core says what to do when swarm types <swarm:end
   // The running page has the rest of both branches.
   assert.match(topics, /With\n`"notify":true`, when the run ends you receive one `<swarm:end>` message/);
   assert.match(topics, /`"notify":false` \(no lead terminal, or a lead terminal back at a shell or running another program\) nothing is typed/);
+});
+
+// The commands a Codex lead runs outside its sandbox: the same nine on the codex page as in SKILL.md (item 8).
+test('the codex page and SKILL.md name the same commands to run outside Codex\'s sandbox', () => {
+  const nine = ['run', 'resume', 'summary', 'stop', 'skip', 'retry', 'rerun', 'approve', 'deny'];
+  const listed = (text) => [...text.replace(/\s+/g, ' ').matchAll(/`(?:swarm )?(\w+)`/g)].map((m) => m[1]).filter((c) => nine.includes(c));
+  const codexLine = skillFile.split('\n').find((l) => l.startsWith('- **Codex:**'));
+  assert.deepEqual(listed(codexLine.slice(codexLine.indexOf('Run `swarm run`'))), nine);
+  const page = renderPage(SEGS, 'codex').replace(/\s+/g, ' ');
+  assert.deepEqual(listed(page.slice(page.indexOf('so run `swarm run`'), page.indexOf('each as a command of its own'))), nine);
+});
+
+// swarm --help's line for --skill says what each route prints now: the short core bare, the full text with all (item 9).
+test('swarm --help: bare --skill prints the short core, --skill all the full text', () => {
+  const help = swarm(['--help']).stdout.replace(/\s+/g, ' ');
+  assert.ok(help.includes("swarm --skill [<topic> | models <kind> | all | --help] authoring reference for agents: the short core, one page of it, one kind's model picks, or the full text (all); --help lists the topics and kinds"), help);
+  assert.doesNotMatch(help, /handbook/);
 });
 
 test('the lead protocol: each command, marker and call is named where the fixture says, and each command exists', () => {

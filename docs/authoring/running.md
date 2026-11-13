@@ -7,7 +7,7 @@ swarm run - < script.js                              # the script from stdin
 ```
 
 **What `swarm check` prints.** Its stdout is JSON. On
-stderr it adds advice, not a gate: nothing in it stops a run. A model it does not know, an unknown kind or option, an
+stderr it adds advice, not a gate: nothing in it stops a run. It names a model it does not know, an unknown kind or option, an
 option with no effect, and a `kind` written as a list; a step with no `kind`; for each kind the script names, the
 start and step-up picks in the guide's words, with `swarm --skill models <kind>` for the rest; and the page for each
 feature it sees (`readOnly`, `isolation: 'worktree'`, `helpers`, a profile, another vendor's runner, `Promise.all`).
