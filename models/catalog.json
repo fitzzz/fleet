@@ -951,8 +951,28 @@
     },
     "muse": {
       "command": "muse's model catalog cache, ~/.local/share/muse/model-catalog/*.json (muse rewrites it when it starts a session)",
-      "version": "Muse Code 1.4.15 (1.4.15-R8339.1)",
+      "version": "Muse Code 1.4.18 (1.4.18-R8587.1)",
       "models": {
+        "assetgen-nano-1.0": {
+          "name": "assetgen-nano-1.0",
+          "efforts": [],
+          "defaultEffort": null,
+          "tiers": [],
+          "listed": false,
+          "released": "2026-11-03",
+          "spoken": [],
+          "firstSeen": "2026-11-14"
+        },
+        "assetgen-pro-1.0": {
+          "name": "assetgen-pro-1.0",
+          "efforts": [],
+          "defaultEffort": null,
+          "tiers": [],
+          "listed": false,
+          "released": "2026-11-03",
+          "spoken": [],
+          "firstSeen": "2026-11-14"
+        },
         "muse-wonder-1.0": {
           "name": "muse-wonder-1.0",
           "efforts": [
