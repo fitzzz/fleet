@@ -1,9 +1,9 @@
 # swarm: dynamic workflows for herdr-core, any agent
 
 `swarm` runs a JavaScript workflow script that drives a fleet of real, live terminal agents
-(Claude Code, Codex, anything that runs in a terminal) through herdr-core (`hc`). It is the
-equivalent of Claude Code's dynamic workflows, rebuilt on separate processes, and is not tied
-to one vendor. A Claude lead can steer Codex workers and the reverse.
+(Claude Code, Codex, agy and muse built in, and anything else that runs in a terminal) through herdr-core
+(`hc`). It is the equivalent of Claude Code's dynamic workflows, rebuilt on separate processes, and is not tied
+to one vendor. A lead on any of the four can steer workers of any other (D70 to D72).
 
 Evidence for how Claude Code 2.1.318 does this:
 `~/.local/share/agent-work/herdr-dynamic-workflows-rea/reports/MECHANISM.md`. No code is copied
@@ -120,7 +120,7 @@ Observed on this machine, 2026-11-06, hc 0.1.18, claude 2.1.318, codex 0.166.0.
 
 ```
 swarm run <name|path|-> [--request TEXT] [--args JSON] [--cwd D] [--concurrency N] [--keep-agents]
-          [--accounts P=ID,ID]... [--wait] [--json]
+          [--accounts P=ID,ID]... [--named-accounts] [--wait] [--json]
 swarm resume <runId> [--script path] [--wait] [--json]   keeps the first launch's other options
 swarm ls [--all] [--json]              runs for this project (--all: every project)
 swarm status <runId> [--json]
@@ -133,14 +133,14 @@ swarm skip <runId> <index>             that agent() returns null
 swarm retry <runId> <index>            restart that agent, same key
 swarm approve <runId> <index> [--json] answer Yes, once, to its permission prompt (D56)
 swarm deny <runId> <index> [reason] [--json]   answer No, with the reason for the agent (D56)
-swarm return [--json]                  ONLY from a worker: payload on stdin
+swarm return [--json] [--final]        ONLY from a worker: payload on stdin; --final: a later return is refused (D67)
 swarm helper [--effort E]              ONLY from a worker given helpers: question on stdin, answer on stdout (D51)
 swarm save <runId> [--name N] [--user|--project] [--force]
 swarm saved [--json]                   the registry, without executing anything
 swarm check <path> [--all]             meta and determinism scan; advice on stderr, --all for every line (D118)
 swarm profiles [--json]                profiles, the step-down map, the fallbacks and the effort default
-swarm models [<model id>] [--kind K] [--row ID] [--gaps] [--runner R] [--all] [--json] [--refresh]
-                                       the model catalog (D89) and the measured scores (D104)
+swarm models [<model id>] [--summary] [--kind K] [--scores] [--row ID] [--gaps] [--runner R] [--all] [--json] [--refresh]
+                                       the model catalog (D89), the measured scores (D104), the summary (D97)
 swarm paths [--json]                   where runs and the config live, for UIs
 swarm --skill [<topic> | models <kind> | all | --help]   the short core (merge 5), one page, one kind's picks, every page, or the topics and kinds (D118)
 swarm --version
@@ -152,7 +152,8 @@ and `swarm --help` and each command's help print it, so the help cannot leave an
 answered before the command runs: inside Codex's sandbox and with `SWARM_DISABLE` set, it still works.
 
 `--request` is the person's own words, kept in `run.json` for the summary the lead writes at the end and for
-`swarm rerun`. `--accounts` names the accounts per provider (D30).
+`swarm rerun`. `--accounts` names the accounts per provider (D30). With `"accounts": "pool"` in config.json it is
+ignored, with a flagged line, unless `--named-accounts` holds the run to the accounts named (D119).
 `run` returns at once: `{"status":"async_launched","runId","terminal","scriptPath","runDir","notify","notice","defaults"}`.
 With `--wait` it blocks and prints the result, for humans and shell scripts. `notify` is false when no
 end message will be typed anywhere; run from a terminal whose program does not report status, it also
@@ -167,16 +168,17 @@ says on stderr how to follow the run.
 |---|---|---|
 | `run.json` | launcher, engine | id, name, description, phases, cwd, lead terminal, engine terminal, script sha256, swarm version, args (runs before D90 also have `ntfy`, the push URL or null, and `launch`, the launch's id for its end push, D46; neither is read) |
 | `script.js` | launcher | exact script run, mode 0600 |
-| `journal.jsonl` | engine | `launched`, `starting` (just before `hc run`), `started`, `result`, `failed`, `resumed`, `tokens` (an agent's count, D55), `ended` (the outcome was written; `ms` is what the launch took) |
+| `journal.jsonl` | engine | `launched`, `starting` (just before `hc run`), `started`, `result`, `failed`, `resumed`, `tokens` (an agent's count, D55), `tier` (the tier a Codex agent's rollout says it ran on, for each start, D119), `ended` (the outcome was written; `ms` is what the launch took) |
 | `events.jsonl` | engine | append-only progress: `phase`, `log`, `agent` |
 | `state.json` | engine | compact snapshot for UIs, atomic rename, batched at most every 150 ms, always under 1 MiB (mods' `readTextFile` limit) |
-| `control.jsonl` | CLI, mods | `{"op":"skip"|"retry"|"stop","index":n}` |
+| `control.jsonl` | CLI, mods | `{"op":"skip"|"retry"|"stop","index":n}`, and the lead's answer to a permission prompt, `{"op":"approve"|"deny","index":n,"id","reply","reason"?}` (D56) |
+| `answers/<reply>.json` | engine | the reply to one `swarm approve` or `swarm deny`, which waits for it (D56) |
 | `agents/<i>/brief.md` | engine | full prompt |
 | `agents/<i>/result.json` | `swarm return` | `{"attempt","kind":"text"|"json","value"}` |
 | `agents/<i>/helper-<id>.json` | `swarm helper` | a request for a helper: `{prompt, effort, attempt, at}`; `<id>` is the first 16 hex of sha256(prompt \0 effort) (D51) |
 | `agents/<i>/helper-<id>.answer.json` | engine | `{status:"done",value,flagged?}`, or `{status:"failed"|"skipped"|"refused",error}`. Requests and answers an earlier launch left are removed when the agent first starts in a launch |
 | `agents/<i>/screen.txt` | engine | final `hc read` capture before the terminal is removed: the screen, plus 2000 lines of history for a custom runner with no transcript (D86) |
-| `result.json` | engine, launcher | final `{status,value,error,failures,usage}`. A launch that could not start writes `failed`, so the run is finished rather than live forever. So does an engine that exits before it records its terminal in `run.json`: the launcher waits for that record, and reports the engine's own output |
+| `result.json` | engine, launcher | final `{status,value,error,report,failures,distinctFailures,usage}`; `report` is the script's `report()` text. A launch that could not start writes `failed`, so the run is finished rather than live forever. So does an engine that exits before it records its terminal in `run.json`: the launcher waits for that record, and reports the engine's own output |
 | `summary.json` | `swarm summary` | `{text,at,by,launch}`: the lead's plain answer to the request, which the panel shows as the run's result. `launch` is the engine terminal of the launch it answers: the end message's summary line names it with `--launch`, a summary naming an earlier launch is refused, and `swarm status` shows one only while `launch` is the run's current engine, so a lead still answering the first launch after a resume cannot put that answer on the resumed run (review item N) |
 | `attention.txt` | engine | every attention message of the run, one after another, whether or not there is a lead to type them into |
 | `end.txt`, `end.sent` | engine, watcher | outbox and delivery claim |
@@ -190,14 +192,16 @@ says on stderr how to follow the run.
 
 ```json
 {"v":1,"runId":"wf_x","name":"n","description":"d","status":"running|completed|failed|killed",
- "startedAt":0,"endedAt":null,"priorMs":0,"cwd":"/p","lead":"t17","engineTerminal":"t30","scriptPath":"/..",
+ "startedAt":0,"endedAt":null,"priorMs":0,"cwd":"/p","lead":"t17","engineTerminal":"t30","accountSource":"pool","scriptPath":"/..",
  "error":null,"resultPreview":null,
  "counts":{"queued":0,"running":0,"blocked":0,"limit":0,"done":0,"failed":0,"skipped":0,"stopped":0,"cached":0},"tokens":null,
  "phases":[{"index":0,"title":"Scan","detail":"..","state":"pending|running|done"}],
  "agents":[{"index":0,"label":"l","phase":"Scan","state":"queued|starting|working|blocked|error|limit|returned|done|failed|skipped|stopped|cached",
-            "terminal":"t31","runner":"codex","model":"gpt-6.1-sol","effort":"xhigh","tier":"ultrafast","attempt":1,
+            "terminal":"t31","runner":"codex","runnerKind":"codex","model":"gpt-6.1-sol","effort":"xhigh","tier":"ultrafast",
+            "tierApplied":null,"permissions":"default","ranModel":null,"ranEffort":null,"readOnly":false,"kind":null,"attempt":1,
             "queuedAt":0,"startedAt":0,"firstStartedAt":0,"endedAt":null,"lastChangeAt":0,"statusMsg":"","blockedKind":null,
-            "worktree":null,"branch":null,"error":null,"promptPreview":"..","resultPreview":"..","depth":1,"tokens":null}],
+            "worktree":null,"branch":null,"error":null,"account":null,"moves":[],"permission":null,"lastPermission":null,
+            "promptPreview":"..","resultPreview":"..","resultKind":null,"depth":1,"tokens":null}],
  "logs":[{"at":0,"message":".."}]}
 ```
 
@@ -211,7 +215,10 @@ never a false zero: a row's `tokens` is counted as Claude Code counts an agent's
 earlier launches' counts included; `priorMs` is the time earlier launches took, so the run's time is `priorMs` plus
 `endedAt` (or now) minus `startedAt` (D55). The outcome counts (`done`, `failed`, `skipped`, `stopped`, `cached`) are
 the script's agents only; `queued`, `running`, `blocked` and `limit` count helpers too (D51). `depth` is 1 for a script's agent and 2 for a helper, whose row also has `parent`, the index of the
-agent that asked for it (D51).
+agent that asked for it (D51). `accountSource` is `"pool"` on a run on the proxy's pool, where an agent's account is
+not known to swarm (D66). `ranModel` and `ranEffort` are what the vendor's records say ran (D22), `tierApplied` the tier
+a Codex rollout names (D64), `account` and `moves` the account it runs on and its moves (D50), `permission` the prompt it
+waits on now and `lastPermission` how the last one ended (D56).
 
 ## Script API
 
@@ -221,11 +228,14 @@ Scripts written for Claude Code's Workflow tool should run unchanged where they 
 
 | Call | Behaviour |
 |---|---|
-| `agent(prompt, opts)` | Text without `schema`, validated object with. opts: `label, phase, schema, isolation:'worktree', profile, runner, model, effort, tier, sandbox, cwd, kind` (`kind`, D105). |
+| `agent(prompt, opts)` | Text without `schema`, validated object with. opts: `label, phase, schema, isolation:'worktree', profile, runner, model, effort, tier, sandbox, cwd, stallMs, toolStallMs, permissions, readOnly, accounts, helpers, kind` (`toolStallMs`, D36; `readOnly`, D23; `accounts`, D50; `helpers`, D51; `permissions`, D56; `kind`, D105). |
 | `agentDetail(prompt, opts)` | Same key and journal, returns `{result, terminal, worktree, branch, attempt}`. New: Claude Code gives scripts no way to find a kept worktree. |
 | `parallel(thunks)` | Barrier. Non-function elements reject. A thunk that throws gives `null`. Over-long arrays in results do not lose the other results. |
 | `pipeline(items, ...stages)` | No barrier. Stage gets `(prev, originalItem, index)`. Throw or `null` skips the remaining stages and gives `null`. |
 | `phase(title)`, `log(message)` | Progress |
+| `report(text)` | The script's own words on the outcome, for the panel when no lead writes a summary; the last call wins, kept as `report` in `result.json` |
+| `failures()` | `[{label, reason}]`, why each failed agent failed (D25) |
+| `shuffle(items, seed)` | The same order for the same seed, so resume keeps it (D24) |
 | `args` | JSON copy of `--args` |
 | `budget` | `{total:null, spent(){return 0}, remaining(){return Infinity}}`, inert |
 | `workflow()` | Throws "not available in swarm v1" |
@@ -243,7 +253,7 @@ Values cross the boundary as JSON.
 | Returned through `swarm return`, on any attempt or account | string or validated object |
 | Journal hit, or a `result.json` harvested on resume | stored value, state `cached` |
 | Skipped | `null`, journal `failed` |
-| Terminal API error: status `error` for 30 s, or an API error row at turn end | `null`, logged `[label] failed: <reason>`, journal `failed` |
+| Terminal API error: status `error` for 30 s, or an API error row at turn end | continued after a wait (D77); `null`, journal `failed`, only at the 6th in a row with no reply between, the 21st in all, or, for a model that does not exist, at once off the pool and at the second in a row while the pool is live (D88) |
 | Usage limit or rejected login, no account left, no known reset under 24 h | `null`, logged `[label] failed: <reason>`, journal `failed` |
 | Stall, exit without return, failed spawn or `swarm retry` past the budget of 5 restarts | rejects naming the reason on all attempts, journal `failed` |
 | Stall after a throttle restart | rejects, journal `failed` |
@@ -268,17 +278,21 @@ slot held for the whole agent. 1000 `agent()` calls per run, cached included, co
  "stepDown":{"claude-fable-5-2":"claude-opus-5-5","gpt-6-astra":"gpt-6.1-sol"},
  "profiles":{
    "opus":{"runner":"claude","model":"claude-opus-5-5","effort":"medium"},
-   "sol":{"runner":"codex","model":"gpt-6.1-sol","effort":"xhigh","tier":"ultrafast"}},
+   "sol":{"runner":"codex","model":"gpt-6.1-sol","effort":"medium","tier":"ultrafast"}},
  "runners":{
    "claude":{"command":["claude"],"args":[]},
-   "codex":{"command":["codex","--no-daemon"],"args":[]}}}
+   "codex":{"command":["codex","--no-daemon"],"args":[]},
+   "agy":{"command":["agy"],"args":[]},
+   "muse":{"command":["muse"],"args":[]}}}
 ```
 
 Resolution: `opts.profile`, else the agent default below. `opts.model`, `effort`, `tier` override.
-Claude Code aliases `opus`, `sonnet`, `haiku` as `opts.model` work for the claude runner and select
+Claude Code aliases `fable`, `opus`, `sonnet`, `haiku` as `opts.model` work for the claude runner and select
 that runner when `opts.runner` is absent. Unknown effort or tier rejects:
-claude `low medium high xhigh max`, codex `minimal low medium high xhigh max ultra`, tier `standard fast ultrafast`
-(Codex's `default`, `priority`, `ultrafast`). A tier on a Claude agent is set aside, not refused (D63).
+claude `low medium high xhigh max`, codex `minimal low medium high xhigh max`, agy `low medium high xhigh max`, muse
+`none minimal low medium high xhigh max`, tier `standard fast ultrafast` (Codex's `default`, `priority`, `ultrafast`).
+`ultra` is refused for Codex and muse (D80). An agy model whose id ends in its level carries that effort, and another
+effort asked of it is refused. A tier on a Claude, agy or muse agent is set aside, not refused (D63).
 A `runners.<name>` with `"kind":"custom"` is used as given (tests' fake agent).
 
 `accounts` is a plan (`{"claude":["<id>",...],"codex":[...]}`), `null` or `"agent-accounts"` for agent-accounts'
@@ -294,19 +308,22 @@ not trust a script left to choose not to burn tokens, so the engine sets the def
 1. The lead's model is read at `swarm run` and `swarm resume`, never taken from what the lead says.
    Candidates, in order: the ancestors of the `swarm` process (a lead that ran it), then the lead
    terminal's foreground process and `pid` from `hc get`, and their children (a UI launching for the lead).
-   The first one that is Claude Code or Codex decides. Claude Code keeps `~/.claude/sessions/<pid>.json`
+   The first one that is Claude Code, Codex, agy or muse decides (agy and muse: D72, below). Claude Code keeps `~/.claude/sessions/<pid>.json`
    for each running process (`sessionId`, `procStart`, checked against `/proc/<pid>/stat` so a stale file
    of a reused pid is ignored); the transcript's latest assistant row whose model is not `<synthetic>` names
    the model, so a `/model` switch counts. Codex holds its rollout open; `CODEX_THREAD_ID`, which a lead's
    shell passes down, picks its own thread out of several, else the earliest; the later of the last
    `thread_settings_applied` and `turn_context` row names the model. Verified on this machine with Claude
-   Code 2.1.318 and Codex 0.166.0.
+   Code 2.1.318 and Codex 0.166.0. agy holds its log open and says there each model it sends to its backend;
+   muse holds its session's `session.jsonl` open, whose latest `model_completed` names the model (D72).
 2. A call with no `profile` runs on the runner it names, else its model's vendor (`claude-*` and the
-   aliases: claude; `gpt-*`: codex), else the lead's vendor. With no `model`, it gets the lead's model
+   aliases: claude; `gpt-*`: codex; `gemini-*`: agy; `muse-*`: muse), else the lead's vendor. With no `model`, it gets the lead's model
    mapped through `stepDown` when the lead is that vendor; a lead model not in the map is used as it is.
-   An agent of the other vendor gets its vendor's fallback, `claude-opus-5-5` or `gpt-6.1-sol`, at medium.
+   An agy lead's agents get its model's family at medium (`gemini-4-carbon-high` to `gemini-4-carbon-medium`).
+   An agent of another vendor gets its vendor's fallback, `claude-opus-5-5`, `gpt-6.1-sol`,
+   `gemini-4-carbon-medium` or `muse-wonder-1.0`, at medium.
 3. With no lead model known: a call that names no vendor (no runner, no model) runs `claude-opus-5-5`;
-   one that names Claude gets `claude-opus-5-5`, one that names Codex `gpt-6.1-sol`; all at medium.
+   one that names a vendor gets that vendor's fallback above; all at medium.
 4. Any effort left unset by the call and its profile is `medium`; a custom runner gets none, as
    before. No tier is set by a default.
 5. There is no config setting for the no-lead default: `defaultProfile` was removed (stated by Fitz on
@@ -324,7 +341,7 @@ not trust a script left to choose not to burn tokens, so the engine sets the def
 Argv built:
 
 ```
-hc run --bg --no-notify --json --name <label, else agent-<i>, as a terminal name> --parent <engine terminal>
+hc run --bg --no-notify --name <label, else agent-<i>, as a terminal name> --parent <engine terminal>
   [--outlive-parent] --label swarm.run=<id> --label swarm.call=<i> --label swarm.engine=<engine terminal> --cwd <cwd>
   -- env SWARM_RUN_DIR=<dir> SWARM_CALL=<i> SWARM_ATTEMPT=<n> <runner argv> <prompt>
 
@@ -333,13 +350,20 @@ claude: --model M --effort E --session-id <uuid> --allowedTools "Bash(<abs swarm
 codex:  -m M -c model_reasoning_effort=E -c service_tier=T -c developer_instructions=<swarm's>
         --disable multi_agent --disable multi_agent_v2 --disable memories
         -c 'projects={"<cwd>"={trust_level="trusted"}}' --sandbox workspace-write --add-dir <runDir>/agents/<i> <prompt>
+agy:    --model M [--effort E, unless the id ends in its level] --mode auto --add-dir <runDir>/agents/<i>
+        [--log-file <file>] --agent swarm-worker --settings <swarm's> -i <prompt>
+muse:   --model M --effort E --approval-mode on-request --approval-judge off --trust-workspace
+        --disable-request-user-input -c run.reminder_roster=[] -c 'run.subagent_delegation_mode="off"'
+        -c 'run.workflow_trigger_mode="off"' <prompt>
 ```
 
 A Claude agent with helpers also has `Bash(<abs swarm> helper:*)` in `--allowedTools` (D51).
 
-A continued conversation has `--resume <id>` in place of `--session-id` for Claude, and for Codex starts
-`codex resume` with the thread before the prompt. `permissions: 'bypass'` adds `--permission-mode bypassPermissions` for Claude and replaces
-`--sandbox` and `--add-dir` with `--dangerously-bypass-approvals-and-sandbox` for Codex. `readOnly` adds, for
+A continued conversation has `--resume <id>` in place of `--session-id` for Claude, for Codex starts
+`codex resume` with the thread before the prompt, for agy adds `--conversation <id>`, and for muse starts
+`muse resume <id>` with no prompt, which is typed once muse is ready. `permissions: 'bypass'` adds `--permission-mode bypassPermissions` for Claude, replaces
+`--sandbox` and `--add-dir` with `--dangerously-bypass-approvals-and-sandbox` for Codex, adds
+`--dangerously-skip-permissions` for agy, and replaces muse's approval flags with `--yolo`. `readOnly` adds, for
 Claude, `--settings <sandbox> --setting-sources user --strict-mcp-config --tools Bash,Read,WebFetch,WebSearch`, and
 replaces, for Codex, `--sandbox` and `--add-dir` with approval `never`, a permissions profile writable only in
 `<runDir>/agents/<i>`, and apps, plugins, hooks and its MCP servers off (see D23). A Codex agent's approval policy
@@ -665,8 +689,8 @@ own-run batches carry run ids and task labels from Fitz's projects (fine while t
 
 ## Not in v1
 
-Remote machines (`--on`): the result file channel needs a remote path. `workflow()` nesting. Token
-accounting. Consent dialog. See Decisions.
+Remote machines (`--on`): the result file channel needs a remote path. `workflow()` nesting. Consent dialog.
+See Decisions.
 
 ## UI tournament criteria
 
