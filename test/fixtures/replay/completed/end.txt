@@ -1,0 +1,8 @@
+<swarm:end run="wf_3b3b289e02b1" status="completed" name="replay-completed">
+Summary: replay-completed completed in 1s, 4 agents.
+Models: 4 claude
+<result>{"a":"A","b":"B","c":{"v":1},"d":["D"]}</result>
+<usage agents="4" done="4" duration_ms="657"/>
+Run dir: <PROJECT>/st/swarm/runs/wf_3b3b289e02b1. To continue from cached results: swarm resume wf_3b3b289e02b1 --script <PROJECT>/st/swarm/runs/wf_3b3b289e02b1/script.js
+Write the panel summary: swarm summary wf_3b3b289e02b1 --launch t1 "<plain answer to the request>"
+</swarm:end>

@@ -1,0 +1,16 @@
+{"at":1794859024761,"type":"log","message":"accounts: claude and codex on native login: <TESTROOT>/bin/agent-accounts list --json failed: the real agent-accounts is not used in tests"}
+{"at":1794859024770,"type":"agent","index":0,"label":"first","state":"queued","terminal":null,"attempt":0,"blockedKind":null,"phase":null}
+{"at":1794859024770,"type":"agent","index":0,"label":"first","state":"starting","terminal":null,"attempt":1,"blockedKind":null,"phase":null}
+{"at":1794859024781,"type":"log","message":"runner claude declares no transcript, so it has no progress signal and its agents have no stall timer"}
+{"at":1794859024845,"type":"agent","index":0,"label":"first","state":"working","terminal":"t7","attempt":1,"blockedKind":null,"phase":null}
+{"at":1794859024949,"type":"agent","index":0,"label":"first","state":"returned","terminal":"t7","attempt":1,"blockedKind":null,"phase":null}
+{"at":1794859024963,"type":"agent","index":0,"label":"first","state":"done","terminal":null,"attempt":1,"blockedKind":null,"phase":null}
+{"at":1794859024963,"type":"agent","index":1,"label":"cut","state":"queued","terminal":null,"attempt":0,"blockedKind":null,"phase":null}
+{"at":1794859024963,"type":"agent","index":1,"label":"cut","state":"starting","terminal":null,"attempt":1,"blockedKind":null,"phase":null}
+{"at":1794859024966,"type":"agent","index":2,"label":"later","state":"queued","terminal":null,"attempt":0,"blockedKind":null,"phase":null}
+{"at":1794859024966,"type":"agent","index":2,"label":"later","state":"starting","terminal":null,"attempt":1,"blockedKind":null,"phase":null}
+{"at":1794859025032,"type":"agent","index":1,"label":"cut","state":"working","terminal":"t8","attempt":1,"blockedKind":null,"phase":null}
+{"at":1794859025034,"type":"agent","index":2,"label":"later","state":"working","terminal":"t9","attempt":1,"blockedKind":null,"phase":null}
+{"at":1794859025138,"type":"agent","index":2,"label":"later","state":"returned","terminal":"t9","attempt":1,"blockedKind":null,"phase":null}
+{"at":1794859025151,"type":"agent","index":2,"label":"later","state":"done","terminal":null,"attempt":1,"blockedKind":null,"phase":null}
+{"at":1794859025231,"type":"agent","index":1,"label":"cut","state":"stopped","terminal":"t8","attempt":1,"blockedKind":null,"phase":null}

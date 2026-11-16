@@ -6,7 +6,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { compileSchema } from '../src/agents.mjs';
+import { KNOWN_OPTS, compileSchema } from '../src/agents.mjs';
 import { FAMILIES } from '../src/model-data.mjs';
 import { readCatalog } from '../src/models.mjs';
 import { DEPTHS, SCRIPT, TEMPLATE, blind, fillBrief, prepare, scriptDefaults } from '../models/research/prepare.mjs';
@@ -169,7 +169,6 @@ test('swarm check passes the workflow, and it names no /home/ path and no model 
 });
 
 // ---- The script itself, run in-process with stand-in agents that answer each step in its schema.
-const KNOWN_OPTS = JSON.parse(/const KNOWN_OPTS = (\[[^\]]*\]);/.exec(readFileSync(join(ROOT, 'src', 'agents.mjs'), 'utf8'))[1].replaceAll("'", '"'));
 const gathered = (label) => ({ rowsFile: 'r', rows: 3, models: ['m'], summary: 's', gaps: '', needsBrowser: label === 'gather:benchmarks' ? [{ url: 'https://x', what: 'a chart' }] : [] });
 const checked = { checked: 3, ok: 3, wrong: 0, unverifiable: 0, verdictsFile: 'v', summary: 's' };
 // What a test adds to the import's and the applier's stand-in answers, and whether the verifier agrees with anything.

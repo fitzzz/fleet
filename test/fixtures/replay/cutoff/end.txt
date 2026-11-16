@@ -1,0 +1,7 @@
+<swarm:end run="wf_c92cc818f362" status="killed" name="replay-cutoff">
+Summary: replay-cutoff was stopped after 0s, 3 agents.
+Models: 3 claude
+<usage agents="3" done="2" stopped="1" duration_ms="480"/>
+Run dir: <PROJECT>/st/swarm/runs/wf_c92cc818f362. To continue from cached results: swarm resume wf_c92cc818f362 --script <PROJECT>/st/swarm/runs/wf_c92cc818f362/script.js
+Write the panel summary: swarm summary wf_c92cc818f362 --launch t6 "<plain answer to the request>"
+</swarm:end>

@@ -1,0 +1,22 @@
+{"at":1794859023865,"type":"log","message":"accounts: claude and codex on native login: <TESTROOT>/bin/agent-accounts list --json failed: the real agent-accounts is not used in tests"}
+{"at":1794859023874,"type":"agent","index":0,"label":"a","state":"queued","terminal":null,"attempt":0,"blockedKind":null,"phase":null}
+{"at":1794859023875,"type":"agent","index":0,"label":"a","state":"starting","terminal":null,"attempt":1,"blockedKind":null,"phase":null}
+{"at":1794859023886,"type":"log","message":"runner claude declares no transcript, so it has no progress signal and its agents have no stall timer"}
+{"at":1794859023950,"type":"agent","index":0,"label":"a","state":"working","terminal":"t2","attempt":1,"blockedKind":null,"phase":null}
+{"at":1794859024056,"type":"agent","index":0,"label":"a","state":"returned","terminal":"t2","attempt":1,"blockedKind":null,"phase":null}
+{"at":1794859024071,"type":"agent","index":0,"label":"a","state":"done","terminal":null,"attempt":1,"blockedKind":null,"phase":null}
+{"at":1794859024072,"type":"agent","index":1,"label":"b","state":"queued","terminal":null,"attempt":0,"blockedKind":null,"phase":null}
+{"at":1794859024072,"type":"agent","index":1,"label":"b","state":"starting","terminal":null,"attempt":1,"blockedKind":null,"phase":null}
+{"at":1794859024101,"type":"agent","index":2,"label":"c","state":"queued","terminal":null,"attempt":0,"blockedKind":null,"phase":null}
+{"at":1794859024101,"type":"agent","index":2,"label":"c","state":"starting","terminal":null,"attempt":1,"blockedKind":null,"phase":null}
+{"at":1794859024141,"type":"agent","index":1,"label":"b","state":"working","terminal":"t3","attempt":1,"blockedKind":null,"phase":null}
+{"at":1794859024180,"type":"agent","index":2,"label":"c","state":"working","terminal":"t4","attempt":1,"blockedKind":null,"phase":null}
+{"at":1794859024244,"type":"agent","index":1,"label":"b","state":"returned","terminal":"t3","attempt":1,"blockedKind":null,"phase":null}
+{"at":1794859024259,"type":"agent","index":1,"label":"b","state":"done","terminal":null,"attempt":1,"blockedKind":null,"phase":null}
+{"at":1794859024309,"type":"agent","index":2,"label":"c","state":"returned","terminal":"t4","attempt":1,"blockedKind":null,"phase":null}
+{"at":1794859024323,"type":"agent","index":2,"label":"c","state":"done","terminal":null,"attempt":1,"blockedKind":null,"phase":null}
+{"at":1794859024323,"type":"agent","index":3,"label":"d","state":"queued","terminal":null,"attempt":0,"blockedKind":null,"phase":null}
+{"at":1794859024323,"type":"agent","index":3,"label":"d","state":"starting","terminal":null,"attempt":1,"blockedKind":null,"phase":null}
+{"at":1794859024394,"type":"agent","index":3,"label":"d","state":"working","terminal":"t5","attempt":1,"blockedKind":null,"phase":null}
+{"at":1794859024497,"type":"agent","index":3,"label":"d","state":"returned","terminal":"t5","attempt":1,"blockedKind":null,"phase":null}
+{"at":1794859024511,"type":"agent","index":3,"label":"d","state":"done","terminal":null,"attempt":1,"blockedKind":null,"phase":null}

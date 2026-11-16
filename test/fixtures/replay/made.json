@@ -1,0 +1,14 @@
+{
+ "madeBy": "astra-items at 3eca758 (src/ before item 1 moved anything), with fake agents, by the Astra council plan step 1.1; never remade by changed code",
+ "runs": {
+  "completed": "wf_3b3b289e02b1",
+  "cutoff": "wf_c92cc818f362"
+ },
+ "placeholders": {
+  "<PROJECT>": "the test project's folder",
+  "<TESTROOT>": "the test core root (SWARM_TEST_ROOT)",
+  "<PKG_ROOT>": "the checkout",
+  "<HC>": "hc on PATH",
+  "<PIDNS>": "/proc/self/ns/pid"
+ }
+}

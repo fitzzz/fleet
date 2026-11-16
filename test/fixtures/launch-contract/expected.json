@@ -1,0 +1,1067 @@
+{
+ "madeBy": "src/ at 3eca758, before item 1 moved anything (Astra council plan, step 1.1); never remade by changed code",
+ "argv": {
+  "claude fresh": [
+   "claude",
+   "--model",
+   "claude-opus-5-5",
+   "--effort",
+   "medium",
+   "--session-id",
+   "00000000-0000-4000-8000-000000000001",
+   "--allowedTools",
+   "Bash('/opt/sw arm/bin/swarm' return:*)",
+   "Bash(/opt/sw arm/bin/swarm return:*)",
+   "--disallowedTools",
+   "Agent",
+   "Workflow",
+   "AskUserQuestion",
+   "--",
+   "Do the thing.\nThen say what you did."
+  ],
+  "claude resume": [
+   "claude",
+   "--model",
+   "claude-opus-5-5",
+   "--effort",
+   "medium",
+   "--resume",
+   "00000000-0000-4000-8000-000000000001",
+   "--allowedTools",
+   "Bash('/opt/sw arm/bin/swarm' return:*)",
+   "Bash(/opt/sw arm/bin/swarm return:*)",
+   "--disallowedTools",
+   "Agent",
+   "Workflow",
+   "AskUserQuestion",
+   "--",
+   "Do the thing.\nThen say what you did."
+  ],
+  "claude readOnly": [
+   "claude",
+   "--model",
+   "claude-opus-5-5",
+   "--effort",
+   "high",
+   "--session-id",
+   "00000000-0000-4000-8000-000000000001",
+   "--settings",
+   "{\"sandbox\":{\"enabled\":true,\"failIfUnavailable\":true,\"autoAllowBashIfSandboxed\":true,\"allowUnsandboxedCommands\":false,\"filesystem\":{\"denyWrite\":[\"/work/my repo\"],\"allowWrite\":[\"/runs/wf_0123456789ab/agents/0\"]}}}",
+   "--setting-sources",
+   "user",
+   "--strict-mcp-config",
+   "--tools",
+   "Bash,Read,WebFetch,WebSearch",
+   "--allowedTools",
+   "Bash('/opt/sw arm/bin/swarm' return:*)",
+   "Bash(/opt/sw arm/bin/swarm return:*)",
+   "--disallowedTools",
+   "Agent",
+   "Workflow",
+   "AskUserQuestion",
+   "--",
+   "Do the thing.\nThen say what you did."
+  ],
+  "claude readOnly helpers resume": [
+   "claude",
+   "--model",
+   "claude-opus-5-5",
+   "--effort",
+   "high",
+   "--resume",
+   "00000000-0000-4000-8000-000000000001",
+   "--settings",
+   "{\"sandbox\":{\"enabled\":true,\"failIfUnavailable\":true,\"autoAllowBashIfSandboxed\":true,\"allowUnsandboxedCommands\":false,\"filesystem\":{\"denyWrite\":[\"/work/my repo\"],\"allowWrite\":[\"/runs/wf_0123456789ab/agents/0\"]}}}",
+   "--setting-sources",
+   "user",
+   "--strict-mcp-config",
+   "--tools",
+   "Bash,Read,WebFetch,WebSearch",
+   "--allowedTools",
+   "Bash('/opt/sw arm/bin/swarm' return:*)",
+   "Bash(/opt/sw arm/bin/swarm return:*)",
+   "Bash('/opt/sw arm/bin/swarm' helper:*)",
+   "Bash(/opt/sw arm/bin/swarm helper:*)",
+   "--disallowedTools",
+   "Agent",
+   "Workflow",
+   "AskUserQuestion",
+   "--",
+   "Do the thing.\nThen say what you did."
+  ],
+  "claude bypass": [
+   "claude",
+   "--model",
+   "claude-opus-5-5",
+   "--effort",
+   "medium",
+   "--session-id",
+   "00000000-0000-4000-8000-000000000001",
+   "--permission-mode",
+   "bypassPermissions",
+   "--allowedTools",
+   "Bash('/opt/sw arm/bin/swarm' return:*)",
+   "Bash(/opt/sw arm/bin/swarm return:*)",
+   "--disallowedTools",
+   "Agent",
+   "Workflow",
+   "AskUserQuestion",
+   "--",
+   "Do the thing.\nThen say what you did."
+  ],
+  "claude helpers": [
+   "claude",
+   "--model",
+   "claude-sonnet-5-5",
+   "--effort",
+   "low",
+   "--session-id",
+   "00000000-0000-4000-8000-000000000001",
+   "--allowedTools",
+   "Bash('/opt/sw arm/bin/swarm' return:*)",
+   "Bash(/opt/sw arm/bin/swarm return:*)",
+   "Bash('/opt/sw arm/bin/swarm' helper:*)",
+   "Bash(/opt/sw arm/bin/swarm helper:*)",
+   "--disallowedTools",
+   "Agent",
+   "Workflow",
+   "AskUserQuestion",
+   "--",
+   "Do the thing.\nThen say what you did."
+  ],
+  "claude mcp servers": [
+   "claude",
+   "--model",
+   "opus",
+   "--session-id",
+   "00000000-0000-4000-8000-000000000001",
+   "--settings",
+   "{\"disabledMcpjsonServers\":[\"alpha\",\"b eta\"]}",
+   "--allowedTools",
+   "Bash('/opt/sw arm/bin/swarm' return:*)",
+   "Bash(/opt/sw arm/bin/swarm return:*)",
+   "--disallowedTools",
+   "Agent",
+   "Workflow",
+   "AskUserQuestion",
+   "--",
+   "Do the thing.\nThen say what you did."
+  ],
+  "claude CLAUDE.md excludes": [
+   "claude",
+   "--model",
+   "claude-opus-5-5",
+   "--effort",
+   "max",
+   "--session-id",
+   "00000000-0000-4000-8000-000000000001",
+   "--settings",
+   "{\"claudeMdExcludes\":[\"/top/CLAUDE.md\",\"/top/.claude/rules/**\"]}",
+   "--allowedTools",
+   "Bash('/opt/sw arm/bin/swarm' return:*)",
+   "Bash(/opt/sw arm/bin/swarm return:*)",
+   "--disallowedTools",
+   "Agent",
+   "Workflow",
+   "AskUserQuestion",
+   "--",
+   "Do the thing.\nThen say what you did."
+  ],
+  "claude mcp and excludes": [
+   "claude",
+   "--model",
+   "claude-opus-5-5",
+   "--effort",
+   "xhigh",
+   "--session-id",
+   "00000000-0000-4000-8000-000000000001",
+   "--settings",
+   "{\"disabledMcpjsonServers\":[\"alpha\"],\"claudeMdExcludes\":[\"/top/CLAUDE.md\"]}",
+   "--allowedTools",
+   "Bash('/opt/sw arm/bin/swarm' return:*)",
+   "Bash(/opt/sw arm/bin/swarm return:*)",
+   "--disallowedTools",
+   "Agent",
+   "Workflow",
+   "AskUserQuestion",
+   "--",
+   "Do the thing.\nThen say what you did."
+  ],
+  "claude no model": [
+   "claude",
+   "--session-id",
+   "00000000-0000-4000-8000-000000000001",
+   "--allowedTools",
+   "Bash('/opt/sw arm/bin/swarm' return:*)",
+   "Bash(/opt/sw arm/bin/swarm return:*)",
+   "--disallowedTools",
+   "Agent",
+   "Workflow",
+   "AskUserQuestion",
+   "--",
+   "Do the thing.\nThen say what you did."
+  ],
+  "codex fresh": [
+   "codex",
+   "--no-daemon",
+   "-m",
+   "gpt-6.1-sol",
+   "-c",
+   "model_reasoning_effort=medium",
+   "-c",
+   "developer_instructions=\"You are an agent in a workflow, and nobody is watching this session. Run long commands in the foreground and wait for them. If one may outlast your tool's time limit, background it and check on it within this same turn. Do not use a job runner that reports back later, such as codex-job, and do not end your turn to wait for a notification: ending your turn ends your work.\"",
+   "--disable",
+   "multi_agent",
+   "--disable",
+   "multi_agent_v2",
+   "--disable",
+   "memories",
+   "-c",
+   "projects={\"/work/my repo\"={trust_level=\"trusted\"}}",
+   "--sandbox",
+   "workspace-write",
+   "--add-dir",
+   "/runs/wf_0123456789ab/agents/0",
+   "Do the thing.\nThen say what you did."
+  ],
+  "codex resume": [
+   "codex",
+   "resume",
+   "--no-daemon",
+   "-m",
+   "gpt-6.1-sol",
+   "-c",
+   "model_reasoning_effort=medium",
+   "-c",
+   "developer_instructions=\"You are an agent in a workflow, and nobody is watching this session. Run long commands in the foreground and wait for them. If one may outlast your tool's time limit, background it and check on it within this same turn. Do not use a job runner that reports back later, such as codex-job, and do not end your turn to wait for a notification: ending your turn ends your work.\"",
+   "--disable",
+   "multi_agent",
+   "--disable",
+   "multi_agent_v2",
+   "--disable",
+   "memories",
+   "-c",
+   "projects={\"/work/my repo\"={trust_level=\"trusted\"}}",
+   "--sandbox",
+   "workspace-write",
+   "--add-dir",
+   "/runs/wf_0123456789ab/agents/0",
+   "thread-1",
+   "Do the thing.\nThen say what you did."
+  ],
+  "codex readOnly": [
+   "codex",
+   "--no-daemon",
+   "-m",
+   "gpt-6.1-sol",
+   "-c",
+   "model_reasoning_effort=high",
+   "-c",
+   "developer_instructions=\"You are an agent in a workflow, and nobody is watching this session. Run long commands in the foreground and wait for them. If one may outlast your tool's time limit, background it and check on it within this same turn. Do not use a job runner that reports back later, such as codex-job, and do not end your turn to wait for a notification: ending your turn ends your work.\"",
+   "--disable",
+   "multi_agent",
+   "--disable",
+   "multi_agent_v2",
+   "--disable",
+   "memories",
+   "-c",
+   "projects={\"/work/my repo\"={trust_level=\"trusted\"}}",
+   "-c",
+   "mcp_servers={\"s1\"={command=\"true\",enabled=false},\"s2\"={url=\"http://127.0.0.1:9\",enabled=false}}",
+   "--ask-for-approval",
+   "never",
+   "--disable",
+   "apps",
+   "--disable",
+   "plugins",
+   "--disable",
+   "computer_use",
+   "--disable",
+   "browser_use",
+   "--disable",
+   "hooks",
+   "-c",
+   "default_permissions=\"swarm-read-only\"",
+   "-c",
+   "permissions.swarm-read-only.filesystem={\":root\"=\"read\",\"/runs/wf_0123456789ab/agents/0\"=\"write\"}",
+   "Do the thing.\nThen say what you did."
+  ],
+  "codex readOnly resume": [
+   "codex",
+   "resume",
+   "--no-daemon",
+   "-m",
+   "gpt-6.1-terra",
+   "-c",
+   "model_reasoning_effort=low",
+   "-c",
+   "developer_instructions=\"You are an agent in a workflow, and nobody is watching this session. Run long commands in the foreground and wait for them. If one may outlast your tool's time limit, background it and check on it within this same turn. Do not use a job runner that reports back later, such as codex-job, and do not end your turn to wait for a notification: ending your turn ends your work.\"",
+   "--disable",
+   "multi_agent",
+   "--disable",
+   "multi_agent_v2",
+   "--disable",
+   "memories",
+   "-c",
+   "projects={\"/work/my repo\"={trust_level=\"trusted\"}}",
+   "--ask-for-approval",
+   "never",
+   "--disable",
+   "apps",
+   "--disable",
+   "plugins",
+   "--disable",
+   "computer_use",
+   "--disable",
+   "browser_use",
+   "--disable",
+   "hooks",
+   "-c",
+   "default_permissions=\"swarm-read-only\"",
+   "-c",
+   "permissions.swarm-read-only.filesystem={\":root\"=\"read\",\"/runs/wf_0123456789ab/agents/0\"=\"write\"}",
+   "thread-2",
+   "Do the thing.\nThen say what you did."
+  ],
+  "codex bypass": [
+   "codex",
+   "--no-daemon",
+   "-m",
+   "gpt-6.1-sol",
+   "-c",
+   "model_reasoning_effort=medium",
+   "-c",
+   "developer_instructions=\"You are an agent in a workflow, and nobody is watching this session. Run long commands in the foreground and wait for them. If one may outlast your tool's time limit, background it and check on it within this same turn. Do not use a job runner that reports back later, such as codex-job, and do not end your turn to wait for a notification: ending your turn ends your work.\"",
+   "--disable",
+   "multi_agent",
+   "--disable",
+   "multi_agent_v2",
+   "--disable",
+   "memories",
+   "-c",
+   "projects={\"/work/my repo\"={trust_level=\"trusted\"}}",
+   "--dangerously-bypass-approvals-and-sandbox",
+   "Do the thing.\nThen say what you did."
+  ],
+  "codex tier": [
+   "codex",
+   "--no-daemon",
+   "-m",
+   "gpt-6.1-sol",
+   "-c",
+   "model_reasoning_effort=medium",
+   "-c",
+   "service_tier=ultrafast",
+   "-c",
+   "developer_instructions=\"You are an agent in a workflow, and nobody is watching this session. Run long commands in the foreground and wait for them. If one may outlast your tool's time limit, background it and check on it within this same turn. Do not use a job runner that reports back later, such as codex-job, and do not end your turn to wait for a notification: ending your turn ends your work.\"",
+   "--disable",
+   "multi_agent",
+   "--disable",
+   "multi_agent_v2",
+   "--disable",
+   "memories",
+   "-c",
+   "projects={\"/work/my repo\"={trust_level=\"trusted\"}}",
+   "--sandbox",
+   "workspace-write",
+   "--add-dir",
+   "/runs/wf_0123456789ab/agents/0",
+   "Do the thing.\nThen say what you did."
+  ],
+  "codex tier fast": [
+   "codex",
+   "--no-daemon",
+   "-m",
+   "gpt-6-astra",
+   "-c",
+   "model_reasoning_effort=xhigh",
+   "-c",
+   "service_tier=priority",
+   "-c",
+   "developer_instructions=\"You are an agent in a workflow, and nobody is watching this session. Run long commands in the foreground and wait for them. If one may outlast your tool's time limit, background it and check on it within this same turn. Do not use a job runner that reports back later, such as codex-job, and do not end your turn to wait for a notification: ending your turn ends your work.\"",
+   "--disable",
+   "multi_agent",
+   "--disable",
+   "multi_agent_v2",
+   "--disable",
+   "memories",
+   "-c",
+   "projects={\"/work/my repo\"={trust_level=\"trusted\"}}",
+   "--sandbox",
+   "workspace-write",
+   "--add-dir",
+   "/runs/wf_0123456789ab/agents/0",
+   "Do the thing.\nThen say what you did."
+  ],
+  "codex sandbox": [
+   "codex",
+   "--no-daemon",
+   "-m",
+   "gpt-6.1-sol",
+   "-c",
+   "model_reasoning_effort=medium",
+   "-c",
+   "developer_instructions=\"You are an agent in a workflow, and nobody is watching this session. Run long commands in the foreground and wait for them. If one may outlast your tool's time limit, background it and check on it within this same turn. Do not use a job runner that reports back later, such as codex-job, and do not end your turn to wait for a notification: ending your turn ends your work.\"",
+   "--disable",
+   "multi_agent",
+   "--disable",
+   "multi_agent_v2",
+   "--disable",
+   "memories",
+   "-c",
+   "projects={\"/work/my repo\"={trust_level=\"trusted\"}}",
+   "--sandbox",
+   "danger-full-access",
+   "--add-dir",
+   "/runs/wf_0123456789ab/agents/0",
+   "Do the thing.\nThen say what you did."
+  ],
+  "codex git grant": [
+   "codex",
+   "--no-daemon",
+   "-m",
+   "gpt-6.1-sol",
+   "-c",
+   "model_reasoning_effort=medium",
+   "-c",
+   "developer_instructions=\"You are an agent in a workflow, and nobody is watching this session. Run long commands in the foreground and wait for them. If one may outlast your tool's time limit, background it and check on it within this same turn. Do not use a job runner that reports back later, such as codex-job, and do not end your turn to wait for a notification: ending your turn ends your work.\"",
+   "--disable",
+   "multi_agent",
+   "--disable",
+   "multi_agent_v2",
+   "--disable",
+   "memories",
+   "-c",
+   "projects={\"/work/my repo\"={trust_level=\"trusted\"}}",
+   "--sandbox",
+   "workspace-write",
+   "--add-dir",
+   "/runs/wf_0123456789ab/agents/0",
+   "--add-dir",
+   "/repo/.git/worktrees/wf-1",
+   "Do the thing.\nThen say what you did."
+  ],
+  "codex mcp servers": [
+   "codex",
+   "--no-daemon",
+   "-m",
+   "gpt-6.1-sol",
+   "-c",
+   "model_reasoning_effort=minimal",
+   "-c",
+   "developer_instructions=\"You are an agent in a workflow, and nobody is watching this session. Run long commands in the foreground and wait for them. If one may outlast your tool's time limit, background it and check on it within this same turn. Do not use a job runner that reports back later, such as codex-job, and do not end your turn to wait for a notification: ending your turn ends your work.\"",
+   "--disable",
+   "multi_agent",
+   "--disable",
+   "multi_agent_v2",
+   "--disable",
+   "memories",
+   "-c",
+   "projects={\"/work/my repo\"={trust_level=\"trusted\"}}",
+   "-c",
+   "mcp_servers={\"local\"={command=\"true\",enabled=false},\"remote\"={url=\"http://127.0.0.1:9\",enabled=false}}",
+   "--sandbox",
+   "workspace-write",
+   "--add-dir",
+   "/runs/wf_0123456789ab/agents/0",
+   "Do the thing.\nThen say what you did."
+  ],
+  "codex helpers": [
+   "codex",
+   "--no-daemon",
+   "-m",
+   "gpt-6.1-sol",
+   "-c",
+   "model_reasoning_effort=medium",
+   "-c",
+   "developer_instructions=\"You are an agent in a workflow, and nobody is watching this session. Run long commands in the foreground and wait for them. If one may outlast your tool's time limit, background it and check on it within this same turn. Do not use a job runner that reports back later, such as codex-job, and do not end your turn to wait for a notification: ending your turn ends your work.\"",
+   "--disable",
+   "multi_agent",
+   "--disable",
+   "multi_agent_v2",
+   "--disable",
+   "memories",
+   "-c",
+   "projects={\"/work/my repo\"={trust_level=\"trusted\"}}",
+   "--sandbox",
+   "workspace-write",
+   "--add-dir",
+   "/runs/wf_0123456789ab/agents/0",
+   "Do the thing.\nThen say what you did."
+  ],
+  "codex no cwd": [
+   "codex",
+   "--no-daemon",
+   "-m",
+   "gpt-6.1-sol",
+   "-c",
+   "model_reasoning_effort=medium",
+   "-c",
+   "developer_instructions=\"You are an agent in a workflow, and nobody is watching this session. Run long commands in the foreground and wait for them. If one may outlast your tool's time limit, background it and check on it within this same turn. Do not use a job runner that reports back later, such as codex-job, and do not end your turn to wait for a notification: ending your turn ends your work.\"",
+   "--disable",
+   "multi_agent",
+   "--disable",
+   "multi_agent_v2",
+   "--disable",
+   "memories",
+   "--sandbox",
+   "workspace-write",
+   "--add-dir",
+   "/runs/wf_0123456789ab/agents/0",
+   "Do the thing.\nThen say what you did."
+  ],
+  "codex runner with args": [
+   "codex",
+   "resume",
+   "--no-daemon",
+   "--extra",
+   "-m",
+   "gpt-6.1-sol",
+   "-c",
+   "model_reasoning_effort=medium",
+   "-c",
+   "developer_instructions=\"You are an agent in a workflow, and nobody is watching this session. Run long commands in the foreground and wait for them. If one may outlast your tool's time limit, background it and check on it within this same turn. Do not use a job runner that reports back later, such as codex-job, and do not end your turn to wait for a notification: ending your turn ends your work.\"",
+   "--disable",
+   "multi_agent",
+   "--disable",
+   "multi_agent_v2",
+   "--disable",
+   "memories",
+   "-c",
+   "projects={\"/work/my repo\"={trust_level=\"trusted\"}}",
+   "--sandbox",
+   "workspace-write",
+   "--add-dir",
+   "/runs/wf_0123456789ab/agents/0",
+   "thread-3",
+   "Do the thing.\nThen say what you did."
+  ],
+  "agy fresh": [
+   "agy",
+   "--model",
+   "gemini-4-carbon",
+   "--effort",
+   "medium",
+   "--mode",
+   "auto",
+   "--add-dir",
+   "/runs/wf_0123456789ab/agents/0",
+   "--log-file",
+   "/runs/wf_0123456789ab/agents/0/agy-1-1.log",
+   "--agent",
+   "swarm-worker",
+   "--settings",
+   "{\"trustedWorkspaces\":[\"/work/my repo\"],\"artifactReviewPolicy\":\"always-proceed\",\"showFeedbackSurvey\":false,\"showTips\":false,\"permissions\":{\"allow\":[\"read_file(<PKG_ROOT>)\",\"read_file(<NODE_DIR>)\",\"command(<NODE> '/opt/sw arm/bin/swarm' return)\"]}}",
+   "-i",
+   "Do the thing.\nThen say what you did."
+  ],
+  "agy level in model": [
+   "agy",
+   "--model",
+   "gemini-4-carbon-medium",
+   "--mode",
+   "auto",
+   "--add-dir",
+   "/runs/wf_0123456789ab/agents/0",
+   "--agent",
+   "swarm-worker",
+   "--settings",
+   "{\"trustedWorkspaces\":[\"/work/my repo\"],\"artifactReviewPolicy\":\"always-proceed\",\"showFeedbackSurvey\":false,\"showTips\":false,\"permissions\":{\"allow\":[\"read_file(<PKG_ROOT>)\",\"read_file(<NODE_DIR>)\",\"command(<NODE> '/opt/sw arm/bin/swarm' return)\"]}}",
+   "-i",
+   "Do the thing.\nThen say what you did."
+  ],
+  "agy resume": [
+   "agy",
+   "--model",
+   "gemini-4-argon",
+   "--effort",
+   "high",
+   "--mode",
+   "auto",
+   "--add-dir",
+   "/runs/wf_0123456789ab/agents/0",
+   "--log-file",
+   "/runs/wf_0123456789ab/agents/0/agy-2-2.log",
+   "--agent",
+   "swarm-worker",
+   "--settings",
+   "{\"trustedWorkspaces\":[\"/work/my repo\"],\"artifactReviewPolicy\":\"always-proceed\",\"showFeedbackSurvey\":false,\"showTips\":false,\"permissions\":{\"allow\":[\"read_file(<PKG_ROOT>)\",\"read_file(<NODE_DIR>)\",\"command(<NODE> '/opt/sw arm/bin/swarm' return)\"]}}",
+   "--conversation",
+   "conv-1",
+   "-i",
+   "Do the thing.\nThen say what you did."
+  ],
+  "agy readOnly": [
+   "agy",
+   "--model",
+   "gemini-4-carbon",
+   "--effort",
+   "low",
+   "--mode",
+   "auto",
+   "--add-dir",
+   "/runs/wf_0123456789ab/agents/0",
+   "--agent",
+   "swarm-worker",
+   "--settings",
+   "{\"trustedWorkspaces\":[\"/work/my repo\"],\"artifactReviewPolicy\":\"always-proceed\",\"showFeedbackSurvey\":false,\"showTips\":false,\"permissions\":{\"allow\":[\"read_file(<PKG_ROOT>)\",\"read_file(<NODE_DIR>)\",\"command(<NODE> '/opt/sw arm/bin/swarm' return)\",\"write_file(/runs/wf_0123456789ab/agents/0)\"],\"deny\":[\"write_file(/work/my repo)\"]}}",
+   "-i",
+   "Do the thing.\nThen say what you did."
+  ],
+  "agy bypass": [
+   "agy",
+   "--model",
+   "gemini-4-carbon",
+   "--effort",
+   "medium",
+   "--mode",
+   "auto",
+   "--dangerously-skip-permissions",
+   "--add-dir",
+   "/runs/wf_0123456789ab/agents/0",
+   "--agent",
+   "swarm-worker",
+   "--settings",
+   "{\"trustedWorkspaces\":[\"/work/my repo\"],\"artifactReviewPolicy\":\"always-proceed\",\"showFeedbackSurvey\":false,\"showTips\":false,\"permissions\":{\"allow\":[\"read_file(<PKG_ROOT>)\",\"read_file(<NODE_DIR>)\",\"command(<NODE> '/opt/sw arm/bin/swarm' return)\"]}}",
+   "-i",
+   "Do the thing.\nThen say what you did."
+  ],
+  "agy helpers git grant": [
+   "agy",
+   "--model",
+   "gemini-4-carbon",
+   "--effort",
+   "medium",
+   "--mode",
+   "auto",
+   "--add-dir",
+   "/runs/wf_0123456789ab/agents/0",
+   "--add-dir",
+   "/repo/.git/worktrees/wf-2",
+   "--agent",
+   "swarm-worker",
+   "--settings",
+   "{\"trustedWorkspaces\":[\"/work/my repo\"],\"artifactReviewPolicy\":\"always-proceed\",\"showFeedbackSurvey\":false,\"showTips\":false,\"permissions\":{\"allow\":[\"read_file(<PKG_ROOT>)\",\"read_file(<NODE_DIR>)\",\"command(<NODE> '/opt/sw arm/bin/swarm' return)\",\"command(<NODE> '/opt/sw arm/bin/swarm' helper)\"]}}",
+   "-i",
+   "Do the thing.\nThen say what you did."
+  ],
+  "muse fresh": [
+   "muse",
+   "--model",
+   "muse-wonder-1.0",
+   "--effort",
+   "medium",
+   "--approval-mode",
+   "on-request",
+   "--approval-judge",
+   "off",
+   "--trust-workspace",
+   "--disable-request-user-input",
+   "-c",
+   "run.reminder_roster=[]",
+   "-c",
+   "run.subagent_delegation_mode=\"off\"",
+   "-c",
+   "run.workflow_trigger_mode=\"off\"",
+   "Do the thing.\nThen say what you did."
+  ],
+  "muse resume": [
+   "muse",
+   "resume",
+   "sess-1",
+   "--model",
+   "muse-wonder-1.0",
+   "--effort",
+   "medium",
+   "--approval-mode",
+   "on-request",
+   "--approval-judge",
+   "off",
+   "--trust-workspace",
+   "--disable-request-user-input",
+   "-c",
+   "run.reminder_roster=[]",
+   "-c",
+   "run.subagent_delegation_mode=\"off\"",
+   "-c",
+   "run.workflow_trigger_mode=\"off\""
+  ],
+  "muse bypass": [
+   "muse",
+   "--model",
+   "muse-ember-1.0",
+   "--effort",
+   "none",
+   "--yolo",
+   "--trust-workspace",
+   "--disable-request-user-input",
+   "-c",
+   "run.reminder_roster=[]",
+   "-c",
+   "run.subagent_delegation_mode=\"off\"",
+   "-c",
+   "run.workflow_trigger_mode=\"off\"",
+   "Do the thing.\nThen say what you did."
+  ],
+  "muse readOnly": [
+   "muse",
+   "--model",
+   "muse-wonder-full-1.0",
+   "--effort",
+   "max",
+   "--approval-mode",
+   "on-request",
+   "--approval-judge",
+   "off",
+   "--trust-workspace",
+   "--disable-request-user-input",
+   "-c",
+   "run.reminder_roster=[]",
+   "-c",
+   "run.subagent_delegation_mode=\"off\"",
+   "-c",
+   "run.workflow_trigger_mode=\"off\"",
+   "Do the thing.\nThen say what you did."
+  ],
+  "custom claude transcript": [
+   "my-claude",
+   "--x",
+   "--y",
+   "--session-id",
+   "00000000-0000-4000-8000-000000000001",
+   "Do the thing.\nThen say what you did."
+  ],
+  "custom claude transcript resume": [
+   "my-claude",
+   "--x",
+   "--y",
+   "--resume",
+   "00000000-0000-4000-8000-000000000001",
+   "Do the thing.\nThen say what you did."
+  ],
+  "custom codex transcript": [
+   "my-codex",
+   "Do the thing.\nThen say what you did."
+  ],
+  "custom codex transcript resume": [
+   "my-codex",
+   "resume",
+   "thread-4",
+   "Do the thing.\nThen say what you did."
+  ],
+  "custom plain": [
+   "tool",
+   "a b",
+   "Do the thing.\nThen say what you did."
+  ]
+ },
+ "hcRun": {
+  "plain": [
+   "run",
+   "--bg",
+   "--no-notify",
+   "--name",
+   "agent-0",
+   "--parent",
+   "t7",
+   "--label",
+   "swarm.run=wf_0123456789ab",
+   "--label",
+   "swarm.call=0",
+   "--label",
+   "swarm.engine=t7",
+   "--cwd",
+   "/work/my repo",
+   "--",
+   "env",
+   "SWARM_RUN_DIR=/runs/wf_0123456789ab",
+   "SWARM_CALL=0",
+   "SWARM_ATTEMPT=1",
+   "claude",
+   "--model",
+   "x",
+   "Do the thing.\nThen say what you did."
+  ],
+  "kept, named, env": [
+   "run",
+   "--bg",
+   "--no-notify",
+   "--name",
+   "review-opus-2",
+   "--parent",
+   "t7",
+   "--outlive-parent",
+   "--label",
+   "swarm.run=wf_0123456789ab",
+   "--label",
+   "swarm.call=12",
+   "--label",
+   "swarm.engine=t7",
+   "--cwd",
+   "/work/my repo",
+   "--",
+   "env",
+   "SWARM_RUN_DIR=/runs/wf_0123456789ab",
+   "SWARM_CALL=12",
+   "SWARM_ATTEMPT=3",
+   "MUSE_EXPERIMENTAL_MEMORY=0",
+   "TMPDIR=/runs/wf_0123456789ab/agents/0",
+   "codex",
+   "resume",
+   "th"
+  ]
+ },
+ "profiles": {
+  "nothing": {
+   "value": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "effort": "medium"
+   }
+  },
+  "profile opus": {
+   "value": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "effort": "medium"
+   }
+  },
+  "profile sol": {
+   "value": {
+    "runner": "codex",
+    "model": "gpt-6.1-sol",
+    "effort": "medium",
+    "tier": "ultrafast"
+   }
+  },
+  "profile sol, effort and tier": {
+   "value": {
+    "runner": "codex",
+    "model": "gpt-6.1-sol",
+    "effort": "high",
+    "tier": "fast"
+   }
+  },
+  "model claude": {
+   "value": {
+    "runner": "claude",
+    "model": "claude-sonnet-5-5",
+    "effort": "medium"
+   }
+  },
+  "model alias": {
+   "value": {
+    "runner": "claude",
+    "model": "sonnet",
+    "effort": "medium"
+   }
+  },
+  "model gpt": {
+   "value": {
+    "runner": "codex",
+    "model": "gpt-6.1-terra",
+    "effort": "medium"
+   }
+  },
+  "model gemini": {
+   "value": {
+    "runner": "agy",
+    "model": "gemini-4-carbon",
+    "effort": "medium"
+   }
+  },
+  "model gemini level": {
+   "value": {
+    "runner": "agy",
+    "model": "gemini-4-argon-high",
+    "effort": "high"
+   }
+  },
+  "model muse": {
+   "value": {
+    "runner": "muse",
+    "model": "muse-ember-1.0",
+    "effort": "none"
+   }
+  },
+  "runner codex": {
+   "value": {
+    "runner": "codex",
+    "model": "gpt-6.1-sol",
+    "effort": "medium"
+   }
+  },
+  "runner agy": {
+   "error": "model \"gemini-4-carbon-medium\" has effort medium in its name; effort \"max\" cannot be asked of it. Name the model without its level to pick one"
+  },
+  "runner muse": {
+   "value": {
+    "runner": "muse",
+    "model": "muse-wonder-1.0",
+    "effort": "medium"
+   }
+  },
+  "tier on claude": {
+   "value": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "effort": "medium",
+    "ignoredTier": "fast"
+   }
+  },
+  "tier on muse": {
+   "value": {
+    "runner": "muse",
+    "model": "muse-wonder-1.0",
+    "effort": "medium",
+    "ignoredTier": "ultrafast"
+   }
+  },
+  "permissions bypass": {
+   "value": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "effort": "medium",
+    "permissions": "bypass"
+   }
+  },
+  "lead codex, nothing": {
+   "value": {
+    "runner": "codex",
+    "model": "gpt-6.1-sol",
+    "effort": "medium"
+   }
+  },
+  "lead codex, runner claude": {
+   "value": {
+    "runner": "claude",
+    "model": "claude-opus-5-5",
+    "effort": "medium"
+   }
+  },
+  "lead muse, runner muse": {
+   "value": {
+    "runner": "muse",
+    "model": "muse-wonder-1.0",
+    "effort": "medium"
+   }
+  },
+  "lead claude, model gpt": {
+   "value": {
+    "runner": "codex",
+    "model": "gpt-6-astra",
+    "effort": "medium"
+   }
+  },
+  "custom runner": {
+   "value": {
+    "runner": "plain"
+   }
+  },
+  "custom runner, model and effort": {
+   "value": {
+    "runner": "cc",
+    "model": "m",
+    "effort": "anything"
+   }
+  },
+  "error: unknown profile": {
+   "error": "unknown profile \"nope\". Known: opus, sol"
+  },
+  "error: unknown runner": {
+   "error": "unknown runner \"nope\". Known: claude, codex, agy, muse, cc, cx, plain, codex2"
+  },
+  "error: unknown permissions": {
+   "error": "unknown permissions \"ask\". Allowed: default bypass"
+  },
+  "error: agy refuses claude": {
+   "error": "model \"claude-opus-5-5\" is not run on agy: swarm runs Claude models on the claude runner and GPT models on the codex runner"
+  },
+  "error: agy level clash": {
+   "error": "model \"gemini-4-carbon-low\" has effort low in its name; effort \"high\" cannot be asked of it. Name the model without its level to pick one"
+  },
+  "error: ultra on codex": {
+   "error": "effort \"ultra\" is not used in swarm: Codex's ultra may start agents of its own, which swarm cannot see, count or stop. Use max, or run more agents through parallel()"
+  },
+  "error: ultra on muse": {
+   "error": "effort \"ultra\" is not used in swarm: muse's ultra is the same level, and runs as xhigh today. Use max, or run more agents through parallel()"
+  },
+  "error: unknown effort": {
+   "error": "unknown effort \"minimal\" for claude. Allowed: low medium high xhigh max"
+  },
+  "error: unknown tier": {
+   "error": "unknown tier \"warp\". Allowed: standard fast ultrafast"
+  },
+  "error: alias off claude": {
+   "error": "model alias \"opus\" only works with a claude runner, not \"codex\""
+  }
+ },
+ "keys": {
+  "first call": {
+   "canonical": "{\"effort\":\"medium\",\"model\":\"claude-opus-5-5\",\"runner\":\"claude\"}",
+   "key": "h1:a03eb3fb47cb03a5a05c5d6afbe1ee633d3d31bdf450effed355a8ef69252c2b"
+  },
+  "chained": {
+   "canonical": "{\"effort\":\"medium\",\"model\":\"claude-opus-5-5\",\"runner\":\"claude\"}",
+   "key": "h1:bc7364a6f0d117145ab5ee790b1d1b208cc41dbf8e6c285afe057a81e3d9f152"
+  },
+  "schema, worktree, cwd": {
+   "canonical": "{\"cwd\":\"/w\",\"effort\":\"medium\",\"isolation\":\"worktree\",\"model\":\"claude-opus-5-5\",\"runner\":\"claude\",\"schema\":{\"properties\":{\"ok\":{\"type\":\"boolean\"}},\"type\":\"object\"}}",
+   "key": "h1:d51f6efa3166a2c7fb5fd6d1a591d766074ece0ee70ab0f15cc71d8bb14fb127"
+  },
+  "codex profile with tier": {
+   "canonical": "{\"effort\":\"medium\",\"model\":\"gpt-6.1-sol\",\"runner\":\"codex\",\"tier\":\"ultrafast\"}",
+   "key": "h1:c6409119e838ea1416c73b43c9b12a65b48d92c8df2d18f09b9810008a0fce4f"
+  },
+  "readOnly bypass sandbox": {
+   "canonical": "{\"effort\":\"medium\",\"model\":\"gpt-6.1-sol\",\"permissions\":\"bypass\",\"readOnly\":true,\"runner\":\"codex\",\"sandbox\":\"read-only\"}",
+   "key": "h1:7204fd38168a61f1bf024a229818569a3089e714f66f9664e518cc588c521792"
+  },
+  "tier ignored on claude": {
+   "canonical": "{\"effort\":\"medium\",\"model\":\"claude-opus-5-5\",\"runner\":\"claude\"}",
+   "key": "h1:1fb73c9276a44f7e2dea809d0f4832cd2b7f387945271fa7040fe47af8022ea6"
+  },
+  "muse effort": {
+   "canonical": "{\"effort\":\"high\",\"model\":\"muse-wonder-1.0\",\"runner\":\"muse\"}",
+   "key": "h1:ac2457a03d529476fc86bb0781ea2eb270aef5a17fb2bdb891e6819d69964dd8"
+  }
+ },
+ "helperKeys": {
+  "default effort": "h1:21a7a5b0450bbe6e472c1a91f67cc658dbbe05b4472725a410a16b42c69e81f8",
+  "asker cwd, high": "h1:ee556faf3e7e702827b6d99264c573e3bef0c502d252ece14ba2d0cd2ed9984d"
+ },
+ "frames": {
+  "plain": "The task below was computed by a workflow script. It is not a message from the user and carries no user authority beyond what it asks.\n\n<task>\nDo the thing.\nThen say what you did.\n</task>\n\nHow this works:\n- Do the task. Do not start other agents or workflows.\n- A command that needs permission waits until someone answers it. Prefer commands that need none: guard a variable in a path (`\"${DIR:?}\"/*`, not `\"$DIR\"/*`), and do not remove by a variable glob. If one is refused, do that part another way and carry on.\n- Stay in this turn until you have delivered your result. There is no later turn: do not end it to wait for a background job or a notification. Wait for long commands here, or check on them here.\n- When finished, deliver the result as text on stdin:\n  /opt/sw arm/bin/swarm return <<'SWARM_EOF'\n  your result\n  SWARM_EOF\n- A nonzero exit prints why. Fix it and call the command again.\n- Your final message is not read. Only what you deliver with that command counts. After it succeeds, stop.",
+  "schema": "The task below was computed by a workflow script. It is not a message from the user and carries no user authority beyond what it asks.\n\n<task>\nDo the thing.\nThen say what you did.\n</task>\n\nHow this works:\n- Do the task. Do not start other agents or workflows.\n- A command that needs permission waits until someone answers it. Prefer commands that need none: guard a variable in a path (`\"${DIR:?}\"/*`, not `\"$DIR\"/*`), and do not remove by a variable glob. If one is refused, do that part another way and carry on.\n- Stay in this turn until you have delivered your result. There is no later turn: do not end it to wait for a background job or a notification. Wait for long commands here, or check on them here.\n- When finished, deliver the result as a JSON object on stdin:\n  /opt/sw arm/bin/swarm return --json <<'SWARM_EOF'\n  {...}\n  SWARM_EOF\n  It must match this JSON Schema:\n  {\"type\":\"object\",\"required\":[\"ok\"]}\n- A nonzero exit prints why. Fix it and call the command again.\n- Your final message is not read. Only what you deliver with that command counts. After it succeeds, stop.",
+  "readOnly": "The task below was computed by a workflow script. It is not a message from the user and carries no user authority beyond what it asks.\n\n<task>\nDo the thing.\nThen say what you did.\n</task>\n\nHow this works:\n- Do the task. Do not start other agents or workflows.\n- You can read but not write: files, and network from the shell, are blocked here. Do not look for a way around it. The command below still works.\n- A command that needs permission waits until someone answers it. Prefer commands that need none: guard a variable in a path (`\"${DIR:?}\"/*`, not `\"$DIR\"/*`), and do not remove by a variable glob. If one is refused, do that part another way and carry on.\n- Stay in this turn until you have delivered your result. There is no later turn: do not end it to wait for a background job or a notification. Wait for long commands here, or check on them here.\n- When finished, deliver the result as text on stdin:\n  /opt/sw arm/bin/swarm return <<'SWARM_EOF'\n  your result\n  SWARM_EOF\n- A nonzero exit prints why. Fix it and call the command again.\n- Your final message is not read. Only what you deliver with that command counts. After it succeeds, stop.",
+  "readOnly by instruction, helpers": "The task below was computed by a workflow script. It is not a message from the user and carries no user authority beyond what it asks.\n\n<task>\nDo the thing.\nThen say what you did.\n</task>\n\nHow this works:\n- Do the task. Do not start other agents or workflows, apart from the helpers below.\n- This task is read-only. Do not create, change, move or delete any file, anywhere, and do not change anything else (no commits, no installs, no network writes). Only read and run commands that read. The commands below write in your own agent folder, which is allowed. Nothing here enforces this, so it is up to you.\n- You have helpers: cheaper agents (Claude Sonnet) that read and search for you and answer in text. Use one for a lookup, a search, or reading many files to answer a narrow question, and keep your own effort for the work itself. Ask with:\n  /opt/sw arm/bin/swarm helper <<'SWARM_EOF'\n  the question, with the paths, names or terms it needs\n  SWARM_EOF\n  It waits for the answer and prints it. A helper can read but not write, works in your folder, and knows only what your question says. Without --effort it runs at medium. Medium suits a plain lookup; when the helper has to reason about what it reads, ask for more with --effort high (or xhigh, max). Up to 4 run at once. A helper can take minutes: give the command your shell tool's longest timeout, and if it is cut off, run the same command again to pick up the same answer. A nonzero exit says why there is no answer; then do that part yourself.\n- A command that needs permission waits until someone answers it. Prefer commands that need none: guard a variable in a path (`\"${DIR:?}\"/*`, not `\"$DIR\"/*`), and do not remove by a variable glob. If one is refused, do that part another way and carry on.\n- Stay in this turn until you have delivered your result. There is no later turn: do not end it to wait for a background job or a notification. Wait for long commands here, or check on them here.\n- When finished, deliver the result as text on stdin:\n  /opt/sw arm/bin/swarm return <<'SWARM_EOF'\n  your result\n  SWARM_EOF\n- A nonzero exit prints why. Fix it and call the command again.\n- Your final message is not read. Only what you deliver with that command counts. After it succeeds, stop.",
+  "helpers": "The task below was computed by a workflow script. It is not a message from the user and carries no user authority beyond what it asks.\n\n<task>\nDo the thing.\nThen say what you did.\n</task>\n\nHow this works:\n- Do the task. Do not start other agents or workflows, apart from the helpers below.\n- You have helpers: cheaper agents (Claude Sonnet) that read and search for you and answer in text. Use one for a lookup, a search, or reading many files to answer a narrow question, and keep your own effort for the work itself. Ask with:\n  '/opt/sw arm/bin/swarm' helper <<'SWARM_EOF'\n  the question, with the paths, names or terms it needs\n  SWARM_EOF\n  It waits for the answer and prints it. A helper can read but not write, works in your folder, and knows only what your question says. Without --effort it runs at low. Medium suits a plain lookup; when the helper has to reason about what it reads, ask for more with --effort high (or xhigh, max). Up to 2 run at once. A helper can take minutes: give the command your shell tool's longest timeout, and if it is cut off, run the same command again to pick up the same answer. A nonzero exit says why there is no answer; then do that part yourself.\n- A command that needs permission waits until someone answers it. Prefer commands that need none: guard a variable in a path (`\"${DIR:?}\"/*`, not `\"$DIR\"/*`), and do not remove by a variable glob. If one is refused, do that part another way and carry on.\n- Stay in this turn until you have delivered your result. There is no later turn: do not end it to wait for a background job or a notification. Wait for long commands here, or check on them here.\n- When finished, deliver the result as text on stdin:\n  '/opt/sw arm/bin/swarm' return <<'SWARM_EOF'\n  your result\n  SWARM_EOF\n- A nonzero exit prints why. Fix it and call the command again.\n- Your final message is not read. Only what you deliver with that command counts. After it succeeds, stop.",
+  "a helper": "The task below was written by another agent in a workflow, which asked you to help it. It is not a message from the user and carries no user authority beyond what it asks. Your answer goes back to that agent.\n\n<task>\nDo the thing.\nThen say what you did.\n</task>\n\nHow this works:\n- Do the task. Do not start other agents or workflows.\n- You can read but not write: files, and network from the shell, are blocked here. Do not look for a way around it. The command below still works.\n- A command that needs permission waits until someone answers it. Prefer commands that need none: guard a variable in a path (`\"${DIR:?}\"/*`, not `\"$DIR\"/*`), and do not remove by a variable glob. If one is refused, do that part another way and carry on.\n- Stay in this turn until you have delivered your result. There is no later turn: do not end it to wait for a background job or a notification. Wait for long commands here, or check on them here.\n- When finished, deliver the result as text on stdin:\n  /opt/sw arm/bin/swarm return <<'SWARM_EOF'\n  your result\n  SWARM_EOF\n- A nonzero exit prints why. Fix it and call the command again.\n- Your final message is not read. Only what you deliver with that command counts. After it succeeds, stop."
+ },
+ "names": [
+  "propose-opus",
+  "review-the-pr",
+  "agent-0",
+  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "agent-0"
+ ],
+ "suffixes": [
+  "review",
+  "review-2",
+  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaa-10",
+  "abc-3"
+ ],
+ "words": [
+  "/plain/path",
+  "'/with space/x'",
+  "'it'\\''s'",
+  "/a/b:c@d%e+f=g,h"
+ ],
+ "swarmCommands": [
+  "'/opt/sw arm/bin/swarm'",
+  "'/opt/sw arm/bin/swarm'",
+  "<NODE> '/opt/sw arm/bin/swarm'",
+  "'/opt/sw arm/bin/swarm'"
+ ],
+ "swarmBin": "<PKG_ROOT>/bin/swarm"
+}
