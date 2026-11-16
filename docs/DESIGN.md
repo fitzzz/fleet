@@ -363,7 +363,8 @@ codex:  -m M -c model_reasoning_effort=E -c service_tier=T -c developer_instruct
         -c 'projects={"<cwd>"={trust_level="trusted"}}' --sandbox workspace-write --add-dir <runDir>/agents/<i> <prompt>
 agy:    --model M [--effort E, unless the id ends in its level] --mode auto --add-dir <runDir>/agents/<i>
         [--log-file <file>] --agent swarm-worker --settings <swarm's> -i <prompt>
-muse:   --model M --effort E --approval-mode on-request --approval-judge off --trust-workspace
+muse:   -c 'model="M"' -c 'model_reasoning_efforts={"M":"E"}' (never --model or --effort, which muse saves, D124)
+        --approval-mode on-request --approval-judge off --trust-workspace
         --disable-request-user-input -c run.reminder_roster=[] -c 'run.subagent_delegation_mode="off"'
         -c 'run.workflow_trigger_mode="off"' <prompt>
 ```

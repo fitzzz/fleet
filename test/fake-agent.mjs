@@ -228,7 +228,9 @@ let museSeq = 0;
 const museRecord = (payload_type, payload) => ({ schema_version: 1, id: randomUUID(), stream: { kind: 'session', id: vendor.id }, sequence: museSeq++, recorded_at: Date.now() * 1000, record_type: 'event', payload_type, payload });
 const museWrite = (...records) => (records.length === 1 ? write(records[0]) : write({ retained_frame: null, children: records.map((r) => ({ record_json: JSON.stringify(r) })) }));
 const museRun = (event) => museRecord('runtime.session', { kind: 'run', run_id: 'run-1', event });
-const museModel = (tokens) => museRun({ kind: 'model_completed', model: flag('--model') ?? 'muse-wonder-1.0', usage: { input_tokens: 900, cached_tokens: 100, cache_read_tokens: 100, output_tokens: tokens, reasoning_tokens: 1 } });
+// swarm gives muse its model as `-c model="<id>"` (D124).
+const museConfigModel = () => argv.flatMap((word, i) => (argv[i - 1] === '-c' && word.startsWith('model=') ? [JSON.parse(word.slice(6))] : []))[0] ?? null;
+const museModel = (tokens) => museRun({ kind: 'model_completed', model: museConfigModel() ?? flag('--model') ?? 'muse-wonder-1.0', usage: { input_tokens: 900, cached_tokens: 100, cache_read_tokens: 100, output_tokens: tokens, reasoning_tokens: 1 } });
 const museEffect = (kind, call_id, extra = {}) => museRecord(`tool_batch.effect.${kind}`, { kind: 'tool_batch_effect', run_id: 'run-1', record: { kind, call_id, task_id: `task-${call_id}`, tool_name: 'bash', ...extra } });
 
 const say = (text, tokens) => {

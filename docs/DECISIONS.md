@@ -129,3 +129,4 @@ whole text. How swarm works now is `docs/DESIGN.md`.
 | D121 | [swarm cannot turn agy's terminal sandbox off for a whole agent, so `sandbox` still has no effect on…](decisions/D121.md) | measured; asked for by swarm's lead |  |
 | D122 | [The screen of a permission prompt swarm cannot read is kept](decisions/D122.md) | inferred, from the Astra council plan (step 2.1) | 2026-11-16 |
 | D123 | [Permission channels per vendor, from the 2.2 measurement: a hook for Claude only](decisions/D123.md) | measured, with the choices that follow from the Astra council plan's rules inferred | 2026-11-16 |
+| D124 | [A muse agent's model and effort are -c settings, so muse leaves the person's settings file as it was](decisions/D124.md) | stated (the requirement, by Fitz through swarm's lead, 2026-11-16), measured (muse 1.4.20), the form inferred | 2026-11-16 |

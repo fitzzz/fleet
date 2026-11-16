@@ -33,7 +33,7 @@ test('muse argv: the folder trusted, approvals to a person with the judge off, i
   const resolved = resolveProfile({ runner: 'muse', model: 'muse-ember-1.0', effort: 'low' }, config);
   const argv = buildRunnerArgv(resolved, {}, config, { runDir: '/r', agentDir: '/r/agents/0', cwd: '/w', prompt: 'p' });
   assert.deepEqual(argv, [
-    'muse', '--model', 'muse-ember-1.0', '--effort', 'low', '--approval-mode', 'on-request', '--approval-judge', 'off',
+    'muse', '-c', 'model="muse-ember-1.0"', '-c', 'model_reasoning_efforts={"muse-ember-1.0":"low"}', '--approval-mode', 'on-request', '--approval-judge', 'off',
     '--trust-workspace', '--disable-request-user-input',
     '-c', 'run.reminder_roster=[]', '-c', 'run.subagent_delegation_mode="off"', '-c', 'run.workflow_trigger_mode="off"', 'p',
   ]);

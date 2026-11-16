@@ -18,8 +18,11 @@ export function museArgv({ start, resolved, bypass, resumeId, prompt }) {
     // A resume is `muse resume <id>` with every flag again, and no prompt: muse refuses one there (exit 2), so it is
     // typed once muse is ready (see #typeResumePrompt).
     ...(resumeId ? [start[0], 'resume', resumeId, ...start.slice(1)] : start),
-    ...(resolved.model ? ['--model', resolved.model] : []),
-    ...(resolved.effort ? ['--effort', resolved.effort] : []),
+    // The model and effort are -c settings, for this run only: muse saves --model's and --effort's values into the
+    // person's ~/.config/muse/settings.json at each start, and never a -c value (D124). The effort is set for the model
+    // by name, as the file's own entry for a model in model_reasoning_efforts beats a run's reasoning_effort.
+    ...(resolved.model ? ['-c', `model=${JSON.stringify(resolved.model)}`] : []),
+    ...(resolved.effort ? ['-c', resolved.model ? `model_reasoning_efforts=${JSON.stringify({ [resolved.model]: resolved.effort })}` : `reasoning_effort=${JSON.stringify(resolved.effort)}`] : []),
     ...(bypass ? ['--yolo'] : ['--approval-mode', 'on-request', '--approval-judge', 'off']),
     ...MUSE_FLAGS,
     ...(resumeId ? [] : [prompt]),
