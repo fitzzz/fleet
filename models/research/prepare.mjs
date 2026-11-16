@@ -13,7 +13,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import * as acorn from 'acorn';
-import { AGY_REFUSED, EFFORTS } from '../../src/agents.mjs';
+import { AGY_REFUSED, EFFORTS } from '../../src/config.mjs';
 import { RUNNERS, readCatalog, today } from '../../src/models.mjs';
 import { runsRoot } from '../../src/state.mjs';
 

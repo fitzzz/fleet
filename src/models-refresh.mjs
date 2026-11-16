@@ -6,7 +6,7 @@ import { appendFileSync, existsSync, mkdirSync, symlinkSync, writeFileSync } fro
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadConfig } from './agents.mjs';
+import { loadConfig } from './config.mjs';
 import { discoverAll, mergeCatalog, newsMessage, today } from './models.mjs';
 import { ntfyUrl, push } from './ntfy.mjs';
 import { stateHome } from './state.mjs';

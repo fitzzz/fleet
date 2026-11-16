@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { PKG_ROOT } from './agents.mjs';
+import { PKG_ROOT } from './config.mjs';
 import { checkScript, parseScript, renameMeta } from './meta.mjs';
 import { configHome } from './state.mjs';
 

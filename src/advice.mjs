@@ -8,7 +8,7 @@
 // Only known absence is ever reported as missing. A kind is never inferred from the prompt's words.
 import { KINDS, kindFlag } from './kinds.mjs';
 import { agentCalls, literalText, parseScript } from './meta.mjs';
-import { IGNORED_OPTS, KNOWN_OPTS, shellWord } from './agents.mjs';
+import { IGNORED_OPTS, KNOWN_OPTS, shellWord } from './config.mjs';
 import { kindRow } from './model-guide.mjs';
 import { vendorOfModel } from './models.mjs';
 
