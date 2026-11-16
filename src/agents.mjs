@@ -2848,6 +2848,20 @@ Look at it: hc read ${terminal}. Answer it: hc send --force ${terminal} "<answer
   // A blocked agent: a permission prompt swarm recognises on its screen gets the lead's approve or deny, with a
   // timer (D56). Anything else gets the plain attention message, as before. The screen can trail the status, so it is
   // read a few times.
+  // Keeps the screen of a permission prompt swarm could not read in the attempt's folder, numbered for the agent,
+  // and flags it once per prompt (D122). The lead's message is the plain blocked one, as before.
+  #keepUnreadPrompt(rec, screen) {
+    rec.unreadPrompts = (rec.unreadPrompts ?? 0) + 1;
+    const attemptDir = join(this.#dir(rec), `attempt-${rec.attempt}`);
+    const name = `unread-prompt-${rec.unreadPrompts}.txt`;
+    try {
+      writeOwn(ownDir(attemptDir), name, screen);
+      this.hooks.log(`${rec.row.label}: flagged: a permission prompt swarm could not read; its screen is kept at ${join(attemptDir, name)}`);
+    } catch (e) {
+      this.hooks.log(`${rec.row.label}: flagged: a permission prompt swarm could not read; its screen could not be kept: ${e.message}`);
+    }
+  }
+
   async #seeBlocked(rec, status) {
     const vendor = rec.row.runnerKind;
     const { terminal, attempt } = rec;
@@ -2855,6 +2869,7 @@ Look at it: hc read ${terminal}. Answer it: hc send --force ${terminal} "<answer
     const same = () => !rec.closing && !this.stopping && rec.terminal === terminal && rec.attempt === attempt;
     const still = () => same() && rec.row.state === 'blocked';
     let prompt = null;
+    let screen = null;
     // agy says "Sign in required" for about a second while its login loads at every start (measured, run
     // wf_9fabcc6b784a): a sign-in is told only once it has lasted, as a real one does (D81).
     if (status?.kind === 'auth') {
@@ -2865,9 +2880,12 @@ Look at it: hc read ${terminal}. Answer it: hc send --force ${terminal} "<answer
       // muse shows its prompt as "keys active in a moment" first, which is not answered (measured: about a second).
       for (let i = 0, tries = vendor === 'muse' ? 15 : 5; i < tries && !prompt && still(); i++) {
         if (i) await sleep(300);
-        const screen = await hc(['read', terminal], { limitMs: CONTROL_LIMIT_MS }).catch(() => null);
+        screen = await hc(['read', terminal], { limitMs: CONTROL_LIMIT_MS }).catch(() => null) ?? screen;
         prompt = screen === null ? null : readPermissionPrompt(screen, vendor, status.msg ?? '');
       }
+      // A permission prompt none of the readers knows, on an agent still waiting at it: its screen is kept, since a
+      // vendor's update can change the prompt's layout and nothing else would show what it looked like.
+      if (!prompt && screen !== null && still()) this.#keepUnreadPrompt(rec, screen);
     }
     // Not a prompt swarm knows: the plain message, as it was when the agent turned blocked. The sender drops it if
     // the agent has moved on by the time the lead can take text; attention.txt keeps it either way.

@@ -113,6 +113,11 @@ test('a blocked agent swarm does not recognise keeps the old message, and approv
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor(steps))}, ${lit({ profile: 'cl', label: 'asker' })});`);
   await until(() => attention(launched).includes('state="blocked"'), 'the attention message');
   assert.match(attention(launched), /hc send --force/);
+  // Its screen is kept for whoever reads a new prompt layout later, and the run says where (2.1 of the Astra plan).
+  const kept = await until(() => readState(launched.runDir)?.logs.map((l) => /asker: flagged: a permission prompt swarm could not read; its screen is kept at (\S+)$/.exec(l.message)).find(Boolean), 'the flagged line');
+  assert.equal(kept[1], join(launched.runDir, 'agents', '0', 'attempt-1', 'unread-prompt-1.txt'));
+  assert.ok(existsSync(kept[1]), 'the kept screen is there');
+  assert.doesNotMatch(attention(launched), /could not read/, 'the lead gets the plain blocked message, as before');
   for (const op of ['approve', 'deny']) {
     const out = await p.run([op, launched.runId, '0']);
     assert.notEqual(out.code, 0);

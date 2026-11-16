@@ -127,3 +127,4 @@ whole text. How swarm works now is `docs/DESIGN.md`.
 | D119 | [One run can be held to named accounts while the config says pool: `swarm run --named-accounts`](decisions/D119.md) | stated, inferred |  |
 | D120 | [The Companion's base layout is named once, recorded, and never switched to by an ordinary install…](decisions/D120.md) | inferred, requested by the console |  |
 | D121 | [swarm cannot turn agy's terminal sandbox off for a whole agent, so `sandbox` still has no effect on…](decisions/D121.md) | measured; asked for by swarm's lead |  |
+| D122 | [The screen of a permission prompt swarm cannot read is kept](decisions/D122.md) | inferred, from the Astra council plan (step 2.1) | 2026-11-16 |
