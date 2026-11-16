@@ -27,6 +27,10 @@ export const MAX_RESTARTS = 5;
 export const DEFAULT_STALL_MS = 600000;
 export const DEFAULT_TOOL_STALL_MS = 1800000;
 const HELPER_REQUEST = /^helper-([0-9a-f]{16})\.json$/;
+// A request from an agent's permission hook (swarm permission-hook, step 2.4), and how long its wait file may go
+// untouched (it is touched every second) before the hook counts as gone.
+const PERMISSION_REQUEST = /^permission-([0-9a-f]{8})\.json$/;
+const HOOK_STALE_MS = 5000;
 const THROTTLED_UNDER_TOKENS = 50;
 // How often at most an agent's changing token count is journaled (D55).
 const TOKENS_EVERY_MS = 60000;
@@ -1110,7 +1114,7 @@ export class Fleet {
     }
     // Off while a tool runs or the agent waits on someone, and it starts afresh when that ends.
     // Waiting on its own helpers is not a stall: its command sits idle until one answers (D51).
-    const paused = frozen || rec.row.state === 'blocked' || rec.row.state === 'error' || this.#helping(rec);
+    const paused = frozen || rec.row.state === 'blocked' || rec.row.state === 'error' || Boolean(rec.ask) || this.#helping(rec);
     // A prompt on its screen that swarm told the lead of (D95): looked at again until it moves.
     if (rec.screenPrompt) this.#sampleScreen(rec, now);
     if (paused || inTool) rec.lastProgress = now;
@@ -1828,7 +1832,9 @@ export class Fleet {
     };
     rec.watcher = watch(this.#dir(rec), (_, name) => {
       const asked = HELPER_REQUEST.exec(name ?? '');
+      const hooked = PERMISSION_REQUEST.exec(name ?? '');
       if (asked) ask(asked[1]);
+      else if (hooked) this.#hookRequest(rec, hooked[1]);
       else if (name === 'invalid') this.#checkInvalidLimit(rec);
       else if (name === 'result.json') {
         const returned = this.#readResult(rec);
@@ -1845,6 +1851,8 @@ export class Fleet {
       const asked = HELPER_REQUEST.exec(name);
       // The file clock is coarser than Date.now(), so a little before the start still counts.
       if (asked && statSync(join(this.#dir(rec), name)).mtimeMs >= rec.openedAt - 100) ask(asked[1]);
+      const hooked = PERMISSION_REQUEST.exec(name);
+      if (hooked) this.#hookRequest(rec, hooked[1]);
     }
     if (this.#readResult(rec)) this.#track(this.#closeIfDone(rec));
     else this.#checkInvalidLimit(rec);
@@ -2154,7 +2162,8 @@ A resume does not reset the count: it runs the script from the start, and every 
     if (word !== 'blocked') {
       rec.blockedTold = false;
       // Off a prompt swarm did not answer: Claude Code's own refusal when nobody answers, or a person at its terminal.
-      if (rec.ask && !rec.answering) this.#askGone(rec);
+      // A hook's ask (step 2.4) is not on the screen: it ends with its answer or its hook.
+      if (rec.ask?.source === 'screen' && !rec.answering) this.#askGone(rec);
     }
     if (word === 'working') rec.deniedTurn = false;
     if (word !== 'error') {
@@ -2168,7 +2177,8 @@ A resume does not reset the count: it runs the script from the start, and every 
     if (word === 'working') {
       rec.seenWorking = true;
       rec.armed = true;
-      this.#update(rec, { state: 'working', statusMsg: msg, blockedKind: null });
+      // hc can say working while a hook waits for the lead's answer: the row stays blocked on it.
+      if (rec.ask?.source !== 'hook') this.#update(rec, { state: 'working', statusMsg: msg, blockedKind: null });
     } else if (word === 'blocked') {
       rec.armed = rec.seenWorking;
       this.#update(rec, { state: 'blocked', blockedKind: status.kind ?? null, statusMsg: msg });
@@ -2234,6 +2244,9 @@ Look at it: hc read ${terminal}. Answer it: hc send --force ${terminal} "<answer
       await sleep(this.config.recovery.authSettleMs);
       if (!still()) return;
     }
+    // The vendor's own dialog while its hook waits on the lead: the hook's ask answers it, and if the hook ends without
+    // an answer the screen is looked at again (#hookEnded).
+    if (status?.kind === 'permission' && rec.ask?.source === 'hook') return;
     if (status?.kind === 'permission' && ['claude', 'codex', 'agy', 'muse'].includes(vendor)) {
       // muse shows its prompt as "keys active in a moment" first, which is not answered (measured: about a second).
       for (let i = 0, tries = vendor === 'muse' ? 15 : 5; i < tries && !prompt && still(); i++) {
@@ -2288,7 +2301,9 @@ ${deadline} Its stall timer is off until then.
     const ask = rec.ask;
     if (!ask) return;
     clearTimeout(rec.askTimer);
+    clearInterval(rec.hookTimer);
     rec.askTimer = null;
+    rec.hookTimer = null;
     rec.ask = null;
     this.#update(rec, { permission: null, lastPermission: { id: ask.id, command: ask.command, outcome, at: Date.now() } });
   }
@@ -2370,6 +2385,13 @@ ${deadline} Its stall timer is off until then.
     const send = (args) => hc(['send', ...args], { limitMs: CONTROL_LIMIT_MS, env: untagged });
     rec.answering = true;
     try {
+      // From a hook: the answer goes to the run folder, where the hook reads it; nothing is pressed.
+      if (ask.source === 'hook') {
+        writeJsonAtomic(join(this.runDir, 'permission-answers', `${rec.index}-${ask.hookId}.json`), op === 'approve' ? { behavior: 'allow' } : { behavior: 'deny', message: text });
+        this.#closeAsk(rec, outcome);
+        if (rec.row.state === 'blocked' && rec.working) this.#update(rec, { state: 'working', blockedKind: null });
+        return { ok: true, command: ask.command, message: `agent ${rec.index} (${rec.row.label}): ${op === 'approve' ? 'approved' : 'refused, and told why'}; it carries on (${what})` };
+      }
       const shown = readPermissionPrompt(await read(), ask.vendor, rec.row.statusMsg);
       if (!samePrompt(shown, ask)) return fail(`agent ${rec.index} no longer shows the permission prompt for ${what}, so nothing was pressed`);
       if (op === 'approve') await keys(approveKeys(shown));
@@ -2427,6 +2449,60 @@ ${deadline} Its stall timer is off until then.
     if (status?.state !== 'blocked' || rec.row.state !== 'blocked' || rec.terminal !== terminal || rec.ask || rec.answering || rec.closing) return;
     rec.blockedTold = true;
     await this.#seeBlocked(rec, status);
+  }
+
+  // A request from the agent's permission hook (step 2.4), or, with its file gone, the hook that wrote it ending. The
+  // request is the lead's to answer as a prompt on the screen is, with source 'hook'. It is bound to the terminal it came
+  // from: a request an earlier launch left, even one of the same attempt, waits on nobody and is not asked.
+  #hookRequest(rec, id) {
+    const open = rec.ask?.source === 'hook' && rec.ask.hookId === id ? rec.ask : null;
+    const request = readJson(join(this.#dir(rec), `permission-${id}.json`));
+    if (!request) {
+      if (open && !rec.answering) this.#hookEnded(rec, open);
+      return;
+    }
+    if (open || rec.closing || this.stopping || !rec.terminal) return;
+    if (request.attempt !== rec.attempt || request.terminal !== rec.terminal) {
+      this.hooks.log(`${rec.row.label}: ignored permission request ${id}: it is from an earlier launch`);
+      return;
+    }
+    if (rec.ask) {
+      this.hooks.log(`${rec.row.label}: ignored permission request ${id} from its hook while another prompt waits; its own dialog follows`);
+      return;
+    }
+    const input = request.event?.tool_input ?? {};
+    const prompt = {
+      vendor: rec.row.runnerKind,
+      tool: typeof request.event?.tool_name === 'string' ? request.event.tool_name : null,
+      command: typeof input.command === 'string' ? input.command : JSON.stringify(input),
+      reason: typeof input.description === 'string' ? input.description : null,
+      blocksInMs: null,
+      key: `hook:${id}`,
+      hookId: id,
+    };
+    this.#update(rec, { state: 'blocked', blockedKind: 'permission' });
+    this.#openAsk(rec, prompt, 'hook');
+    // A hook killed outright leaves its files: its wait file going stale ends the ask too.
+    rec.hookTimer = setInterval(() => {
+      if (rec.ask?.hookId !== id || rec.answering) return;
+      let fresh = false;
+      try {
+        fresh = Date.now() - statSync(join(this.#dir(rec), `permission-${id}.wait`)).mtimeMs < HOOK_STALE_MS;
+      } catch {}
+      if (!fresh) this.#hookEnded(rec, rec.ask);
+    }, 1000);
+    rec.hookTimer.unref?.();
+  }
+
+  // The hook ended with no answer from the lead: the vendor goes on to its own dialog, or has run or refused the call
+  // itself. The lead is told, and a dialog on the screen is taken up as any other.
+  #hookEnded(rec, ask) {
+    this.#closeAsk(rec, 'its hook ended before an answer');
+    this.hooks.log(`${rec.row.label}: permission request for ${firstLine(ask.command)}: its hook ended before an answer`);
+    const label = escapeNotice(rec.row.label);
+    this.hooks.tellLead(`<swarm:attention run="${this.run.id}" agent="${label}" terminal="${rec.terminal}" state="permission-ended">\n"${label}": its request to run ${escapeBody(firstLine(ask.command))} ended before an answer; if it still asks, a new notice follows.\n</swarm:attention>`, () => true);
+    if (rec.row.state === 'blocked' && rec.working) this.#update(rec, { state: 'working', blockedKind: null });
+    else if (!rec.closing) this.#nextPrompt(rec, rec.terminal);
   }
 
   // Status error that stayed for the whole grace period. The transcript says what kind it was.

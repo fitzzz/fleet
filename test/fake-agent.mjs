@@ -340,6 +340,24 @@ async function callReturn(step) {
   if (step.logTo) appendFileSync(step.logTo, `${JSON.stringify(outcome)}\n`);
 }
 
+// A permission hook, as a vendor runs one (step 2.4): swarm permission-hook with the event on stdin. What it printed
+// and its exit code go to logTo. killAfter (ms) ends it with that signal first (killSignal, SIGTERM by default), as a
+// person's Esc or a crash would. staleTerminal writes a request as if an earlier launch had left it, and does not wait.
+async function runHook({ event, logTo = null, killAfter = null, killSignal = 'SIGTERM', staleTerminal = null }) {
+  if (staleTerminal) {
+    const dir = join(process.env.SWARM_RUN_DIR, 'agents', process.env.SWARM_CALL);
+    writeFileSync(join(dir, 'permission-0badc0de.wait'), '');
+    writeFileSync(join(dir, 'permission-0badc0de.json'), JSON.stringify({ attempt: Number(process.env.SWARM_ATTEMPT), terminal: staleTerminal, at: Date.now(), event }));
+    return;
+  }
+  const outcome = await new Promise((done) => {
+    const child = execFile(SWARM, ['permission-hook'], (err, stdout) => done({ code: err ? err.code ?? err.signal : 0, stdout }));
+    child.stdin.end(JSON.stringify(event));
+    if (killAfter !== null) setTimeout(() => child.kill(killSignal), killAfter);
+  });
+  if (logTo) appendFileSync(logTo, `${JSON.stringify(outcome)}\n`);
+}
+
 // A dialog the vendor reports no status for, as Claude Code's "Allow external CLAUDE.md file imports?" (D95): its lines are
 // drawn, and it waits until one of the keys in accept comes (Enter by default), recorded in logTo, then clears.
 async function dialog({ lines, accept = ['\r'], logTo = null }) {
@@ -493,6 +511,7 @@ async function run(step) {
   if ('status' in step) status(step.status, step);
   else if ('permission' in step) await permissionPrompt(step.permission);
   else if ('dialog' in step) await dialog(step.dialog);
+  else if ('hook' in step) await runHook(step.hook);
   else if ('sleep' in step) await sleep(step.sleep);
   else if ('return' in step || 'raw' in step) await callReturn(step);
   else if ('print' in step) process.stdout.write(`${step.print}\r\n`);

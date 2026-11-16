@@ -145,6 +145,7 @@ swarm approve <runId> <index> [--json] answer Yes, once, to its permission promp
 swarm deny <runId> <index> [reason] [--json]   answer No, with the reason for the agent (D56)
 swarm return [--json] [--final]        ONLY from a worker: payload on stdin; --final: a later return is refused (D67)
 swarm helper [--effort E]              ONLY from a worker given helpers: question on stdin, answer on stdout (D51)
+swarm permission-hook                  ONLY from a vendor's permission hook: not in the usage, no runner wires one yet (step 2.4)
 swarm save <runId> [--name N] [--user|--project] [--force]
 swarm saved [--json]                   the registry, without executing anything
 swarm check <path> [--all]             meta and determinism scan; advice on stderr, --all for every line (D118)
@@ -187,6 +188,9 @@ says on stderr how to follow the run.
 | `agents/<i>/result.json` | `swarm return` | `{"attempt","kind":"text"|"json","value"}` |
 | `agents/<i>/helper-<id>.json` | `swarm helper` | a request for a helper: `{prompt, effort, attempt, at}`; `<id>` is the first 16 hex of sha256(prompt \0 effort) (D51) |
 | `agents/<i>/helper-<id>.answer.json` | engine | `{status:"done",value,flagged?}`, or `{status:"failed"|"skipped"|"refused",error}`. Requests and answers an earlier launch left are removed when the agent first starts in a launch |
+| `agents/<i>/permission-<id>.json` | `swarm permission-hook` | a request from the agent's permission hook (step 2.4): `{attempt,terminal,at,event}`, `<id>` 8 random hex, `event` the vendor's hook input. The engine asks the lead about it as about a prompt on the screen (the row's `permission`, the same notice, approve and deny), with source `hook`, only if `attempt` and `terminal` are this launch's. The hook removes it when it ends |
+| `agents/<i>/permission-<id>.wait` | `swarm permission-hook` | touched every second while the hook waits; untouched for 5 s, or gone with its request, the hook counts as ended: the ask closes as "its hook ended before an answer", the lead is told, and a dialog on the screen is taken up as before |
+| `permission-answers/<i>-<id>.json` | engine | the lead's answer for the hook, `{"behavior":"allow"}` or `{"behavior":"deny","message"}`, which it prints as the vendor's `hookSpecificOutput.decision`. In the run folder, not the agent's, so an agent cannot approve its own request; with no answer in `permissionWaitMs` plus 30 s the hook prints nothing and the vendor's own dialog stays |
 | `agents/<i>/screen.txt` | engine | final `hc read` capture before the terminal is removed: the screen, plus 2000 lines of history for a custom runner with no transcript (D86) |
 | `agents/<i>/attempt-<n>/unread-prompt-<k>.txt` | engine | the screen of a permission prompt no reader of swarm's recognised, kept while the agent waits at it, `k` counting from 1 for the agent; the run's log says where, as a `flagged:` line (D122) |
 | `result.json` | engine, launcher | final `{status,value,error,report,failures,distinctFailures,usage,phases}`; `report` is the script's `report()` text; `phases` is each phase's `{index,title,state}` as the run ended (D126). A launch that could not start writes `failed`, so the run is finished rather than live forever. So does an engine that exits before it records its terminal in `run.json`: the launcher waits for that record, and reports the engine's own output |

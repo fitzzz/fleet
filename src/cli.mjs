@@ -1040,6 +1040,53 @@ async function cmdHelper(argv) {
   fail(`no answer, because the helper ${answer.status === 'skipped' ? 'was skipped' : 'failed'}: ${answer.error}. Do that part yourself.`);
 }
 
+// Worker side, run by a vendor's permission hook (Astra council plan, step 2.4; no runner gives its agents one yet):
+// hands the vendor's permission request to the engine, which asks the lead as it does for a prompt on the screen, and
+// prints the lead's answer in the hook's shape. The request goes in the agent's own folder, which the engine watches,
+// with a wait file touched every second while this waits, as swarm helper does; the answer is read from the run
+// folder, outside the agent's, so an agent cannot approve its own request. Anything else (no run, input it cannot
+// read, no answer in time, a signal) prints nothing and exits 0: the vendor's own dialog stays, and swarm reads it off
+// the screen as before.
+async function cmdPermissionHook() {
+  const { SWARM_RUN_DIR: runDir, SWARM_CALL: call, SWARM_ATTEMPT: attempt } = process.env;
+  if (!runDir || !call || !attempt) return;
+  const id = randomBytes(4).toString('hex');
+  const dir = join(runDir, 'agents', call);
+  const requestPath = join(dir, `permission-${id}.json`);
+  const waitPath = join(dir, `permission-${id}.wait`);
+  const end = () => {
+    rmSync(requestPath, { force: true });
+    rmSync(waitPath, { force: true });
+  };
+  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
+    process.on(signal, () => {
+      end();
+      process.exit(0);
+    });
+  }
+  try {
+    const event = JSON.parse(readFileSync(0, 'utf8'));
+    const until = Date.now() + loadConfig().recovery.permissionWaitMs + 30000;
+    writeFileSync(waitPath, '');
+    writeJsonAtomic(requestPath, { attempt: Number(attempt), terminal: process.env.HC_TERMINAL_ID ?? null, at: Date.now(), event });
+    const answerPath = join(runDir, 'permission-answers', `${call}-${id}.json`);
+    for (let beat = 1; Date.now() < until; beat++) {
+      const answer = readJson(answerPath);
+      if (answer?.behavior === 'allow' || answer?.behavior === 'deny') {
+        const decision = answer.behavior === 'allow' ? { behavior: 'allow' } : { behavior: 'deny', message: String(answer.message ?? '') };
+        process.stdout.write(`${JSON.stringify({ hookSpecificOutput: { hookEventName: event.hook_event_name ?? 'PermissionRequest', decision } })}\n`);
+        return;
+      }
+      if (beat % 4 === 0) writeFileSync(waitPath, '');
+      await sleep(250);
+    }
+  } catch {
+    // Silent by design: the vendor's dialog takes over.
+  } finally {
+    end();
+  }
+}
+
 function cmdSave(argv) {
   const o = args(argv, 'save');
   if (o.user && o.project) fail('pass --user or --project, not both');
@@ -1486,6 +1533,8 @@ const COMMANDS = {
   deny: outsideSandbox('deny', (argv) => cmdAnswer('deny', argv)),
   return: cmdReturn,
   helper: cmdHelper,
+  // Not in the usage: only a vendor's hook runs it (step 2.4).
+  'permission-hook': cmdPermissionHook,
   save: cmdSave,
   saved: cmdSaved,
   check: cmdCheck,
@@ -1620,7 +1669,7 @@ try {
     process.stdout.write(commandHelp(rest[0]));
   }
   // Before the command runs, so help works in Codex's sandbox and with swarm switched off.
-  else if (COMMANDS[command] && wantsHelp(command, rest)) process.stdout.write(commandHelp(command));
+  else if (COMMANDS[command] && SPECS[command] && wantsHelp(command, rest)) process.stdout.write(commandHelp(command));
   else if (COMMANDS[command]) await COMMANDS[command](rest);
   else fail(`unknown command "${command}"\n\n${USAGE}`);
 } catch (e) {
