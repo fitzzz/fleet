@@ -47,11 +47,16 @@ test('swarm models --summary prints both tables from the committed picks and mea
   assert.deepEqual(areas.head, ['Area (strength of evidence; boards)', 'Start', 'When a miss is costly', 'Cheap option', "Doesn't pay"]);
   assert.deepEqual(areas.body.map((r) => r[0].replace(/ \(.*$/, '')), picks.kinds.map((k) => AREAS[k.kind]));
   for (const r of areas.body) assert.equal(r.length, 5, r[0]);
-  // Each start pick's values, as the guide prints them, are in its area's Start cell.
+  // Each start pick's values, as the guide prints them ({i:v} or {i:b}), are in its area's Start cell. A start
+  // that prints only its score, or a place written in its text, has no full values to carry.
   picks.kinds.forEach((k, i) => {
     assert.ok(areas.body[i][0].includes(`(${k.evidence.strength}`), k.kind);
-    for (const c of k.start.cells.filter((x) => x.board)) assert.ok(areas.body[i][1].includes(values(c)), `${k.kind}: ${values(c)}`);
+    k.start.cells.forEach((c, j) => {
+      if (!c.board || !new RegExp(`\\{${j}:[vb]\\}`).test(k.start.text)) return;
+      assert.ok(areas.body[i][1].includes(values(c)), `${k.kind}: ${values(c)}`);
+    });
   });
+  assert.ok(picks.kinds.filter((k) => /\{\d:[vb]\}/.test(k.start.text)).length >= 6);
 
   const byModel = tableAfter(out, '**By model.**');
   assert.deepEqual(byModel.head.slice(0, 5), ['Model', 'Runner', 'Quality', 'Speed', 'Price']);

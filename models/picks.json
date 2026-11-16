@@ -1360,17 +1360,41 @@
    "kind": "verify",
    "label": "`verify`: check a claim, a fix or a result",
    "start": {
-    "text": "A test, a schema or a diff that applies, where one can decide. Otherwise another vendor than the author, at medium: {0} on Claude's work, {1} on Codex's",
+    "text": "A test, a schema or a diff that applies, where one can decide. Otherwise another vendor than the author, at medium: {0} {0:q} on Claude's work, {1} {1:q} on Codex's (oe-470902735732, oe-917491456884)",
     "cells": [
      {
+      "board": "own-verify",
       "model": "gpt-6.1-sol",
       "effort": "medium",
-      "proxy": true
+      "despite": "Sol 6.1 low gave the same share of right verdicts for 0.9x the dollars and 0.9x the minutes (oe-690352089688); the eval is a spot board, which does not decide effort, and low collapses on work that needs thought (rule 5).",
+      "quality": 75,
+      "cost": 0.099103,
+      "minutes": 0.74,
+      "decimals": 1,
+      "rows": {
+       "quality": "own-evals.20261116-470902735732",
+       "cost": "own-evals.20261116-895995409457",
+       "time": "own-evals.20261116-200784680587"
+      },
+      "beatenBy": {
+       "model": "gpt-6.1-sol",
+       "effort": "low"
+      }
      },
      {
+      "board": "own-verify",
       "model": "claude-opus-5-5",
       "effort": "medium",
-      "proxy": true
+      "quality": 86.1111,
+      "cost": 0.269675,
+      "minutes": 0.868,
+      "decimals": 1,
+      "rows": {
+       "quality": "own-evals.20261116-917491456884",
+       "cost": "own-evals.20261116-910049409121",
+       "time": "own-evals.20261116-807093987049"
+      },
+      "beatenBy": false
      }
     ]
    },
@@ -1413,8 +1437,8 @@
     "cells": []
    },
    "evidence": {
-    "strength": "proxy",
-    "text": "no verify benchmark exists",
+    "strength": "weak",
+    "text": "our eval: verdicts right (%) on 36 claims",
     "cells": []
    }
   },
@@ -1422,17 +1446,41 @@
    "kind": "large-repo",
    "label": "`large-repo`: read a big codebase and report. Theo's TS-Rust (TR) and T3 Code (T3) audits, score of 10",
    "start": {
-    "text": "The default at medium, {0} or {1}, not measured here; the steering audit is a step up",
+    "text": "{0:b} (oe-335502651071). Claude {1:b} (oe-485668721497)",
     "cells": [
      {
-      "model": "claude-opus-5-5",
-      "effort": "medium",
-      "proxy": true
-     },
-     {
+      "board": "own-largerepo",
       "model": "gpt-6.1-sol",
       "effort": "medium",
-      "proxy": true
+      "despite": "Sol 6.1 low also answered every question, for 0.8x the dollars and 0.7x the minutes (oe-170026158221); the eval is a spot board, which does not decide effort, and low collapses on work that needs thought (rule 5). Fitz leaned to medium as the safer start (inferred by the lead from his answer).",
+      "quality": 100,
+      "cost": 0.281721,
+      "minutes": 2.777,
+      "decimals": 1,
+      "rows": {
+       "quality": "own-evals.20261116-335502651071",
+       "cost": "own-evals.20261116-417027580099",
+       "time": "own-evals.20261116-989639638344"
+      },
+      "beatenBy": {
+       "model": "gpt-6.1-sol",
+       "effort": "low"
+      }
+     },
+     {
+      "board": "own-largerepo",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "quality": 98.9583,
+      "cost": 1.55418,
+      "minutes": 3.372,
+      "decimals": 1,
+      "rows": {
+       "quality": "own-evals.20261116-485668721497",
+       "cost": "own-evals.20261116-865798701384",
+       "time": "own-evals.20261116-741081742874"
+      },
+      "beatenBy": false
      }
     ]
    },
@@ -1508,30 +1556,34 @@
    },
    "evidence": {
     "strength": "weak",
-    "text": "single runs, judge not disclosed, nothing below xhigh",
+    "text": "single runs; Theo's judge not disclosed; our eval: keyed questions, % right",
     "cells": []
    }
   },
   {
    "kind": "plan",
-   "label": "`plan`: design before building. Two contests of five plans in our own runs",
+   "label": "`plan`: design before building. Our eval's contest; placed: % of blind pairings won",
    "start": {
-    "text": "{0}: second of five, ahead of Opus 5.5 high and Sol 6.1 high (oq-22, oq-24, oq-25); index {0:v} (aa-6528). Or the default {1}, index {1:v} (aa-1880)",
+    "text": "{0}: placed 64.8, {0:c}, {0:t} a plan (oe-55066931468, oe-319907480372). Or the default {1}, not entered (aa-1880)",
     "cells": [
      {
-      "board": "aa-index",
-      "model": "gpt-6-astra",
+      "board": "own-contest",
+      "model": "claude-fable-5-2",
       "effort": "medium",
-      "quality": 51.5548,
-      "cost": 2.73244,
-      "minutes": 7.349,
+      "despite": "Fable 5.2 low covered more of the hazards (53.0 against 25.9; oe-278106001140, oe-515014230954) for 0.8x the dollars and 0.7x the minutes, but placed 34.0 against 64.8 head to head (oe-893091368586, oe-55066931468). The contest is a spot board, so it chooses the model and not the effort; on the index medium is the start.",
+      "quality": 25.9259,
+      "cost": 2.7437,
+      "minutes": 3.259,
       "decimals": 1,
       "rows": {
-       "quality": "artificialanalysis-6528",
-       "cost": "r2-saved-cost-time-effort-62047",
-       "time": "r2-saved-cost-time-effort-62039"
+       "quality": "own-evals.20261116-515014230954",
+       "cost": "own-evals.20261116-319907480372",
+       "time": "own-evals.20261116-626570063601"
       },
-      "beatenBy": false
+      "beatenBy": {
+       "model": "claude-fable-5-2",
+       "effort": "low"
+      }
      },
      {
       "board": "aa-index",
@@ -1581,8 +1633,33 @@
     ]
    },
    "cheaper": {
-    "text": "Not measured",
-    "cells": []
+    "text": "Codex {0}: placed 41.4, {0:c} a plan (oe-262670393849, oe-822404859606)",
+    "cells": [
+     {
+      "board": "own-contest",
+      "model": "gpt-6-astra",
+      "effort": "high",
+      "vs": {
+       "model": "claude-fable-5-2",
+       "effort": "medium"
+      },
+      "quality": 23.1481,
+      "cost": 1.79108,
+      "minutes": 3.364,
+      "decimals": 1,
+      "rows": {
+       "quality": "own-evals.20261116-235027515126",
+       "cost": "own-evals.20261116-822404859606",
+       "time": "own-evals.20261116-273798182538"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": -2.7778,
+       "cost": 0.652797,
+       "time": 1.03222
+      }
+     }
+    ]
    },
    "avoid": {
     "text": "Opus 5.5 at high or xhigh for the plan itself: fourth of five both times (oq-24, oq-49)",
@@ -1590,7 +1667,7 @@
    },
    "evidence": {
     "strength": "weak",
-    "text": "two contests, model judges; no plan board with efforts. Fable 5.2 was in neither: enter it at low, medium, high and xhigh in the next",
+    "text": "three tasks, model judges, no pair shown different",
     "cells": []
    }
   },
@@ -1969,41 +2046,83 @@
    "kind": "judge",
    "label": "`judge`: rank or score others' output",
    "start": {
-    "text": "Two judges of different vendors, neither the author's, at medium, entries masked and in `shuffle()` order: {0} and {1}",
+    "text": "{0:b} on the hand-on (oe-767058372503). Entries masked, in `shuffle()` order",
     "cells": [
      {
-      "model": "gpt-6.1-sol",
-      "effort": "medium",
-      "proxy": true
-     },
-     {
+      "board": "own-judge-handon",
       "model": "claude-opus-5-5",
       "effort": "medium",
-      "proxy": true
+      "because": "Fitz's pick (stated; request.md of 2026-11-16): \"go with with Opus medium i trust it more\". It replaces the start of two judges of different vendors, which is now the step up.",
+      "quality": 71.4286,
+      "cost": 0.218281,
+      "minutes": 0.674,
+      "decimals": 1,
+      "rows": {
+       "quality": "own-evals.20261116-767058372503",
+       "cost": "own-evals.20261116-744294644862",
+       "time": "own-evals.20261116-301268209636"
+      },
+      "beatenBy": false
      }
     ]
    },
    "stepUp": {
-    "text": "None shows a gain: as judges the two were graded 5.00 and 4.75 of 5 at medium (r2o-193..200, r2o-305..312, r2o-225..232, r2o-257..264), 4.81 and 4.25 at high (r2o-105..112, r2o-281..288, r2o-65..72, r2o-217..224)",
-    "cells": []
-   },
-   "cheaper": {
-    "text": "For a first sort only {0}: graded 4.69 (r2o-89..96, r2o-177..184)",
+    "text": "Add another vendor's judge, also when Claude wrote an entry: {0:b} on picks (oe-163645314167)",
     "cells": [
      {
+      "board": "own-judge",
+      "model": "gpt-6.1-sol",
+      "effort": "medium",
+      "because": "A check by another vendor, not more effort (rule 6). It keeps the guide's two judges of different vendors for the two cases where Fitz's one judge, Opus 5.5 medium, meets the rule it replaces: a verdict whose miss is costly, and entries a Claude model wrote, where Opus 5.5 would judge its own vendor alone. Proposed by this research run to reconcile the two (inferred, not Fitz's decision); whether Opus 5.5 medium judges alone in those cases is a question for him.",
+      "quality": 63.3333,
+      "cost": 0.090188,
+      "minutes": 0.694,
+      "decimals": 1,
+      "rows": {
+       "quality": "own-evals.20261116-163645314167",
+       "cost": "own-evals.20261116-48892684718",
+       "time": "own-evals.20261116-800421354190"
+      },
+      "beatenBy": false
+     }
+    ]
+   },
+   "cheaper": {
+    "text": "For a first sort only {0:b} on picks (oe-366796227050)",
+    "cells": [
+     {
+      "board": "own-judge",
       "model": "gpt-6.1-terra",
       "effort": "low",
-      "proxy": true
+      "vs": {
+       "model": "claude-opus-5-5",
+       "effort": "medium"
+      },
+      "quality": 60,
+      "cost": 0.033377,
+      "minutes": 0.316,
+      "decimals": 1,
+      "rows": {
+       "quality": "own-evals.20261116-366796227050",
+       "cost": "own-evals.20261116-230376530473",
+       "time": "own-evals.20261116-504765487279"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": 0,
+       "cost": 0.142043,
+       "time": 0.487654
+      }
      }
     ]
    },
    "avoid": {
-    "text": "One judge alone, or a judge from the author's vendor. Averaging a split verdict: report it",
+    "text": "A judge alone on its own vendor's entries. Averaging a split verdict: report it",
     "cells": []
    },
    "evidence": {
     "strength": "weak",
-    "text": "no judge benchmark; blind grades of our own runs, two samples a cell",
+    "text": "our eval: picks separate no cell, hand-ons (points carried) do",
     "cells": []
    }
   },
@@ -2060,7 +2179,7 @@
     ]
    },
    "cheaper": {
-    "text": "For short summaries {0}: {0:v} on Briefcase, and it won both of its pairings with Opus 5.5 medium in our runs (r2c-61023, oq-34..37)",
+    "text": "For short summaries {0}: {0:v} on Briefcase (r2c-61023); {1:p} points on our hand-ons against the start (oe-544449273831)",
     "cells": [
      {
       "board": "briefcase",
@@ -2084,6 +2203,31 @@
        "points": -260.09,
        "cost": 0.105582,
        "time": 0.432556
+      }
+     },
+     {
+      "board": "own-judge-handon",
+      "model": "gpt-6.1-sol",
+      "effort": "medium",
+      "vs": {
+       "model": "claude-opus-5-5",
+       "effort": "medium"
+      },
+      "aside": true,
+      "quality": 50,
+      "cost": 0.070128,
+      "minutes": 0.722,
+      "decimals": 1,
+      "rows": {
+       "quality": "own-evals.20261116-544449273831",
+       "cost": "own-evals.20261116-27692975987",
+       "time": "own-evals.20261116-879372031913"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": -21.4286,
+       "cost": 0.321274,
+       "time": 1.07122
       }
      }
     ]
@@ -2119,13 +2263,13 @@
    },
    "evidence": {
     "strength": "weak",
-    "text": "a knowledge-work board, not merging; two pairings in our own runs",
+    "text": "a knowledge-work board, not merging; our eval's hand-ons",
     "cells": []
    }
   },
   {
    "kind": "browser",
-   "label": "`browser`: drives a browser; medium or lower. AutomationBench-AA (SaaS workflows through tools)",
+   "label": "`browser`: drives a browser; medium or lower. AutomationBench-AA (AB: SaaS workflows through tools)",
    "start": {
     "text": "{0:b} (r2c-61027). Claude {1:b} (r2c-58767)",
     "cells": [
@@ -2348,7 +2492,7 @@
    },
    "evidence": {
     "strength": "weak",
-    "text": "proxies: neither board drives a browser",
+    "text": "our eval's 12 tasks separate no cell; AB drives no browser",
     "cells": []
    }
   }

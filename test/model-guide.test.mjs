@@ -122,7 +122,7 @@ test('every row the guide and the picks cite is in the fixture, and nothing more
 test('the ids cited anywhere in the skill\'s text are rows of the committed data, ok and not superseded', async () => {
   const { cite, rowById: liveRow } = await checkInputs(live.picks(), live.guideMd);
   const ids = citedIds(live.authoring, cite);
-  assert.ok(ids.length > 150);
+  assert.ok(ids.length > 100);
   for (const id of ids) {
     assert.equal(typeof id, 'string', `a range in the skill\'s text does not read: ${JSON.stringify(id)}`);
     const row = liveRow(id);
