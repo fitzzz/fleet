@@ -25,6 +25,7 @@ src/agents.mjs         config and profiles, argv building, spawn, the per-agent 
 src/config.mjs         what a call's options and the config file resolve to: config.json and its defaults, profiles, runners, efforts, agent()'s options
 src/brief.mjs          the agent's side of the contract: the frame around a task, result schemas, helper ids and limits
 src/runners/claude.mjs Claude Code's launch: readOnly settings, a folder's MCP servers and outer CLAUDE.md files, its argv
+src/runners/codex.mjs  Codex's launch: readOnly profile, features and MCP servers off, folder trust, the pool's git grant, the hook review, its argv
 src/accounts.mjs       a run's plan of agent-accounts accounts, choosing from it, and which ones hit a limit (D50, D66, D119)
 src/permissions.mjs    a permission prompt an agent stops at: what it asks, and the keys that answer it (D56, D117)
 src/progress.mjs       what a running agent writes about itself: transcript growth, tools in flight, tokens, limits, errors
