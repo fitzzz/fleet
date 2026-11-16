@@ -340,6 +340,29 @@ async function callReturn(step) {
   if (step.logTo) appendFileSync(step.logTo, `${JSON.stringify(outcome)}\n`);
 }
 
+// Claude Code's PermissionRequest hook from the launch's --settings (step 2.5), started through a shell as Claude Code
+// starts a command hook; decision is what it printed, once it has.
+function claudeHook() {
+  const command = argv.flatMap((word, i) => {
+    if (argv[i - 1] !== '--settings') return [];
+    try {
+      return [JSON.parse(word).hooks?.PermissionRequest?.[0]?.hooks?.[0]?.command].filter(Boolean);
+    } catch {
+      return [];
+    }
+  })[0];
+  if (!command) return null;
+  const hook = { child: spawn('sh', ['-c', command], { stdio: ['pipe', 'pipe', 'ignore'] }), decision: null };
+  let out = '';
+  hook.child.stdout.on('data', (chunk) => (out += chunk));
+  hook.child.on('close', () => {
+    try {
+      hook.decision = JSON.parse(out).hookSpecificOutput.decision;
+    } catch {}
+  });
+  return hook;
+}
+
 // A permission hook, as a vendor runs one (step 2.4): swarm permission-hook with the event on stdin. What it printed
 // and its exit code go to logTo. killAfter (ms) ends it with that signal first (killSignal, SIGTERM by default), as a
 // person's Esc or a crash would. staleTerminal writes a request as if an earlier launch had left it, and does not wait.
@@ -477,12 +500,23 @@ async function permissionPrompt({ vendor = as ?? 'claude', command = 'rm -f "$OU
   };
   draw();
   status('blocked', { kind: 'permission', msg: `approve Bash: ${command}` });
+  // The PermissionRequest hook it was given in --settings, run beside its dialog as Claude Code does (D123): its allow
+  // runs the command, its deny's message goes to the model in the same turn; Esc and the safety check's own refusal end
+  // it with SIGTERM; a Yes leaves it running, and what it says later is ignored.
+  const hook = claudeHook();
+  if (hook) hook.child.stdin.end(JSON.stringify({ hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command, description: 'Run it' } }));
+  const endHook = () => hook?.child.kill('SIGTERM');
   let timer = autoBlockMs === null ? null : setTimeout(() => {
     timer = 'fired';
   }, autoBlockMs);
   for (;;) {
-    while (allInput.length <= from && timer !== 'fired') await sleep(20);
-    if (timer === 'fired' && allInput.length <= from) return outcome('auto-blocked'), status('working');
+    while (allInput.length <= from && timer !== 'fired' && !hook?.decision) await sleep(20);
+    if (hook?.decision && allInput.length <= from) {
+      clearTimeout(timer);
+      const { behavior, message } = hook.decision;
+      return outcome(behavior === 'allow' ? 'approved' : 'denied', { by: 'hook', ...(behavior === 'deny' ? { text: message } : {}) }), status('working');
+    }
+    if (timer === 'fired' && allInput.length <= from) return endHook(), outcome('auto-blocked'), status('working');
     const keys = await next();
     if (amending) {
       typed += keys;
@@ -499,7 +533,7 @@ async function permissionPrompt({ vendor = as ?? 'claude', command = 'rm -f "$OU
       autoBlockMs = null;
     }
     if (keys === '1') return outcome('approved'), status('working');
-    if (keys === '2' || keys === '\x1b') return outcome('interrupted'), status('done');
+    if (keys === '2' || keys === '\x1b') return endHook(), outcome('interrupted'), status('done');
     if (keys === '\x1b[B') selected = 2;
     else if (keys === '\x1b[A') selected = 1;
     else if (keys === '\t' && selected === 2) amending = true;

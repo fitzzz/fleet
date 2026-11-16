@@ -122,3 +122,73 @@ test('hook: outside a workflow agent it prints nothing and exits 0, so the vendo
   });
   assert.deepEqual(out, { code: 0, stdout: '', stderr: '' });
 });
+
+// Step 2.5: Claude Code's PermissionRequest hook, behind runners.claude.permissionHook (off by default). The fake Claude
+// runs the hook it is given beside its dialog, as D123 measured: the dialog shows and hc says blocked while it holds.
+function claudeAsking(p, extra = {}, after = []) {
+  const log = p.scratch('outcome.jsonl');
+  const steps = [{ status: 'idle' }, { status: 'working' }, { permission: { vendor: 'claude', command: COMMAND, reason: 'Dangerous rm operation on possibly-empty variable path', logTo: log, ...extra } }, ...after, { return: 'carried on' }, { status: 'done' }];
+  return { log, source: `${META()}return await agent(${lit(promptFor(steps))}, ${lit({ profile: 'cl', label: 'asker' })});` };
+}
+const hcKeys = (terminal, ...keys) => new Promise((done, fail) => execFile('hc', ['keys', terminal, ...keys], (err) => (err ? fail(err) : done())));
+
+for (const op of ['approve', 'deny']) {
+  test(`claude hook: swarm ${op} goes through the hook, one notice, and no key is pressed`, TIMEOUT, async () => {
+    const p = project({ vendors: true, permissionHook: true });
+    const { log, source } = claudeAsking(p);
+    const launched = await launch(p, source);
+    await pending(launched);
+    await until(() => readState(launched.runDir)?.logs.some((l) => /asker: its hook answers the prompt|asker: waiting for permission/.test(l.message)) && readdirSync(join(launched.runDir, 'agents', '0')).some((n) => /^permission-[0-9a-f]{8}\.json$/.test(n)), 'the hook to be waiting');
+    await until(() => readState(launched.runDir)?.agents[0]?.permission && readdirSync(join(launched.runDir, 'agents', '0')).some((n) => n.endsWith('.wait')), 'the hook ask');
+    const answered = await p.run(op === 'approve' ? ['approve', launched.runId, '0'] : ['deny', launched.runId, '0', 'leave the output alone']);
+    assert.equal(answered.code, 0, `${answered.stderr}\nLOGS ${readState(launched.runDir)?.logs.map((l) => l.message).join(' | ')}\nOUT ${existsSync(log) ? readFileSync(log, 'utf8') : ''}`);
+    const { result, state } = await finished(launched);
+    assert.equal(result.value, 'carried on');
+    const [row] = readLines(log);
+    assert.equal(row.by, 'hook', JSON.stringify(row));
+    assert.equal(row.outcome, op === 'approve' ? 'approved' : 'denied');
+    if (op === 'deny') assert.match(row.text, /^Refused by the person running this workflow: leave the output alone\. Do the task another way/);
+    assert.equal(state.agents[0].lastPermission.outcome, op === 'approve' ? 'approved by the lead' : 'refused by the lead');
+    assert.equal(attention(launched).split('state="permission"').length - 1, 1, 'one notice for the one prompt');
+  });
+}
+
+test('claude hook: a person\'s Yes in the terminal ends the ask though the hook keeps running, and a late answer says so', TIMEOUT, async () => {
+  const p = project({ vendors: true, permissionHook: true });
+  const { log, source } = claudeAsking(p);
+  const launched = await launch(p, source);
+  await pending(launched);
+  await until(() => readState(launched.runDir)?.logs.some((l) => l.message.startsWith('asker: its hook answers the prompt')) || readState(launched.runDir)?.agents[0]?.permission?.tool === 'Bash', 'the hook ask');
+  await hcKeys(readState(launched.runDir).agents[0].terminal, '1');
+  const { result, state } = await finished(launched);
+  assert.equal(result.value, 'carried on');
+  assert.deepEqual(readLines(log).map((r) => [r.outcome, r.by ?? 'keys']), [['approved', 'keys']]);
+  assert.equal(state.agents[0].lastPermission.outcome, 'it was answered in its terminal');
+});
+
+test('claude hook: Esc in the terminal ends the hook, and the ask with it', TIMEOUT, async () => {
+  const p = project({ vendors: true, permissionHook: true });
+  const { log, source } = claudeAsking(p, {}, [{ status: 'working' }]);
+  const launched = await launch(p, source);
+  await pending(launched);
+  await until(() => readdirSync(join(launched.runDir, 'agents', '0')).some((n) => n.endsWith('.wait')), 'the hook to wait');
+  await hcKeys(readState(launched.runDir).agents[0].terminal, 'escape');
+  await until(() => readState(launched.runDir)?.agents[0]?.lastPermission, 'the ask to close');
+  assert.match(readState(launched.runDir).agents[0].lastPermission.outcome, /^(it was answered in its terminal|its hook ended before an answer)$/);
+  assert.equal(readState(launched.runDir).agents[0].permission, null);
+  const { result } = await finished(launched);
+  assert.equal(result.value, 'carried on');
+  assert.deepEqual(readLines(log).map((r) => r.outcome), ['interrupted']);
+});
+
+test('claude hook: Claude Code\'s own refusal at its deadline ends the hook, and the lead hears of it', TIMEOUT, async () => {
+  const p = project({ vendors: true, permissionHook: true });
+  const { log, source } = claudeAsking(p, { autoBlockMs: 3000 });
+  const launched = await launch(p, source);
+  await pending(launched);
+  const { result, state } = await finished(launched);
+  assert.equal(result.value, 'carried on');
+  assert.deepEqual(readLines(log).map((r) => r.outcome), ['auto-blocked']);
+  assert.ok(state.agents[0].lastPermission, 'the ask closed');
+  assert.match(attention(launched), /state="permission-ended"/);
+});

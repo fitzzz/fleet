@@ -57,7 +57,7 @@ export async function hcJson(args, options) {
 let serial = 0;
 
 // A project dir plus its own swarm state and config, so tests in one file do not see each other's runs.
-export function project({ config = {}, runnerArgs = [], vendors = false, recovery = {} } = {}) {
+export function project({ config = {}, runnerArgs = [], vendors = false, recovery = {}, permissionHook = false } = {}) {
   const dir = tempDir(`p${process.pid}-${serial++}-`);
   const cfg = join(dir, 'cfg');
   const state = join(dir, 'st');
@@ -66,7 +66,7 @@ export function project({ config = {}, runnerArgs = [], vendors = false, recover
   mkdirSync(work, { recursive: true });
   // The fake agent under the real runner kinds: real argv, real transcripts, all of it inside this project.
   const standIns = vendors ? {
-    claude: { kind: 'claude', command: [FAKE, '--as', 'claude', '--fake-root', dir], args: [] },
+    claude: { kind: 'claude', command: [FAKE, '--as', 'claude', '--fake-root', dir], args: [], ...(permissionHook ? { permissionHook: true } : {}) },
     codex: { kind: 'codex', command: [FAKE, '--as', 'codex', '--fake-root', dir, '--no-daemon'], args: [] },
     agy: { kind: 'agy', command: [FAKE, '--as', 'agy', '--fake-root', dir], args: [] },
     muse: { kind: 'muse', command: [FAKE, '--as', 'muse', '--fake-root', dir], args: [] },

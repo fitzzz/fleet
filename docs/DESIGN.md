@@ -313,6 +313,16 @@ claude `low medium high xhigh max`, codex `minimal low medium high xhigh max`, a
 effort asked of it is refused. A tier on a Claude, agy or muse agent is set aside, not refused (D63).
 A `runners.<name>` with `"kind":"custom"` is used as given (tests' fake agent).
 
+`runners.claude.permissionHook: true` (off by default; step 2.5 of the Astra council plan, D123) gives each Claude
+agent that is not readOnly (helpers included) a `PermissionRequest` hook, `<swarm> permission-hook`, in the one
+`--settings` object its launch passes, with a time limit of `permissionWaitMs` plus 60 s. A user's `runners.claude`
+replaces the built-in entry whole, so it is written `{"command":["claude"],"permissionHook":true}`. Claude Code runs the
+hook only where it shows its dialog, and shows the dialog all the same (D123), so the ask is one either way: whichever
+comes first opens it (one notice), the hook's request joins a dialog already asked about, and the dialog joins a hook
+already asking, taking its 2:00 countdown if it shows one. The lead's answer goes through the hook, never as keys. The
+ask ends when the dialog goes (a person's Yes there leaves the hook running, and what it says later is ignored), and
+when the hook ends (Esc, or the safety check's own refusal, sends it SIGTERM); a dialog still up is then read as before.
+
 `accounts` is a plan (`{"claude":["<id>",...],"codex":[...]}`), `null` or `"agent-accounts"` for agent-accounts'
 own choice (D30), or `"pool"` for the proxy's pool (D66), with `pool.statusCommand` and `pool.codexWorktreeRoots`
 (defaults `$HOME/Bahamut/bin/cliproxy-pool-status` and `$HOME/Bahamut/experiences/cliproxy/codex-worktree-roots.json`).

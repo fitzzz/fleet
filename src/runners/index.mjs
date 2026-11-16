@@ -18,7 +18,9 @@ export function buildRunnerArgv(resolved, opts, config, { swarm = SWARM_BIN, run
   const codexStart = resumeId ? [start[0], 'resume', ...start.slice(1)] : start;
   const codexThread = resumeId ? [resumeId] : [];
   const bypass = resolved.permissions === 'bypass';
-  if (kind === 'claude') return claudeArgv({ start, resolved, opts, bypass, claudeSession, swarm, cwd, agentDir, mcpServers, claudeMdExcludes, helpers, prompt });
+  // Its hook's time limit (s) outlasts the hook's own wait, permissionWaitMs and 30 s, so the hook always ends first.
+  const hookTimeout = kind === 'claude' && def.permissionHook === true ? Math.ceil(config.recovery.permissionWaitMs / 1000) + 60 : null;
+  if (kind === 'claude') return claudeArgv({ start, resolved, opts, bypass, claudeSession, swarm, cwd, agentDir, mcpServers, claudeMdExcludes, helpers, hookTimeout, prompt });
   if (kind === 'codex') return codexArgv({ codexStart, resolved, opts, bypass, codexThread, cwd, agentDir, mcpServers, gitGrant, prompt });
   if (kind === 'agy') return agyArgv({ start, resolved, opts, bypass, swarm, cwd, agentDir, gitGrant, logFile, helpers, resumeId, prompt });
   if (kind === 'muse') return museArgv({ start, resolved, bypass, resumeId, prompt });

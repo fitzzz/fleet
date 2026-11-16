@@ -69,7 +69,7 @@ export function outerClaudeMd(worktree, top) {
 }
 
 // Claude Code's part of buildRunnerArgv (see runners/index.mjs).
-export function claudeArgv({ start, resolved, opts, bypass, claudeSession, swarm, cwd, agentDir, mcpServers, claudeMdExcludes, helpers, prompt }) {
+export function claudeArgv({ start, resolved, opts, bypass, claudeSession, swarm, cwd, agentDir, mcpServers, claudeMdExcludes, helpers, hookTimeout = null, prompt }) {
   return [
     ...start,
     ...(resolved.model ? ['--model', resolved.model] : []),
@@ -81,9 +81,14 @@ export function claudeArgv({ start, resolved, opts, bypass, claudeSession, swarm
     // The folder's own MCP servers (see claudeFolderServers): listed here, they neither ask nor start,
     // whatever the folder's settings say, and the person's own servers and plugins stay on (measured). And a worktree
     // agent's outer CLAUDE.md files (see outerClaudeMd), which would otherwise ask about their imports (D95).
-    ...(!opts.readOnly && (mcpServers.length || claudeMdExcludes.length) ? ['--settings', JSON.stringify({
+    // With runners.claude.permissionHook (step 2.5, off by default), also a PermissionRequest hook that hands Claude
+    // Code's permission request to the lead through swarm permission-hook (D123): in the same one object, never a
+    // second --settings. It fires only where Claude Code would show its dialog. A readOnly agent, helpers among them,
+    // keeps the screen.
+    ...(!opts.readOnly && (mcpServers.length || claudeMdExcludes.length || hookTimeout) ? ['--settings', JSON.stringify({
       ...(mcpServers.length ? { disabledMcpjsonServers: mcpServers.map((server) => server.name) } : {}),
       ...(claudeMdExcludes.length ? { claudeMdExcludes } : {}),
+      ...(hookTimeout ? { hooks: { PermissionRequest: [{ matcher: '*', hooks: [{ type: 'command', command: `${shellWord(swarm)} permission-hook`, timeout: hookTimeout }] }] } } : {}),
     })] : []),
     // The command as the prompt spells it, and the path as it is, should Claude match the words.
     '--allowedTools', ...new Set((helpers ? ['return', 'helper'] : ['return']).flatMap((command) => [`Bash(${shellWord(swarm)} ${command}:*)`, `Bash(${swarm} ${command}:*)`])),

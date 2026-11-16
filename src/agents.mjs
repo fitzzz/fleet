@@ -2162,8 +2162,9 @@ A resume does not reset the count: it runs the script from the start, and every 
     if (word !== 'blocked') {
       rec.blockedTold = false;
       // Off a prompt swarm did not answer: Claude Code's own refusal when nobody answers, or a person at its terminal.
-      // A hook's ask (step 2.4) is not on the screen: it ends with its answer or its hook.
-      if (rec.ask?.source === 'screen' && !rec.answering) this.#askGone(rec);
+      // A hook's ask (step 2.4) ends with its answer or its hook, or, once its vendor's dialog was seen, when that
+      // dialog goes: Claude Code leaves its hook running when a person answers Yes there (D123).
+      if (rec.ask && !rec.answering && (rec.ask.source === 'screen' || rec.ask.sawDialog)) this.#askGone(rec);
     }
     if (word === 'working') rec.deniedTurn = false;
     if (word !== 'error') {
@@ -2181,6 +2182,8 @@ A resume does not reset the count: it runs the script from the start, and every 
       if (rec.ask?.source !== 'hook') this.#update(rec, { state: 'working', statusMsg: msg, blockedKind: null });
     } else if (word === 'blocked') {
       rec.armed = rec.seenWorking;
+      // Its vendor says it waits on a person: the hook's request is on its screen too (D123).
+      if (rec.ask?.source === 'hook') rec.ask.sawDialog = true;
       this.#update(rec, { state: 'blocked', blockedKind: status.kind ?? null, statusMsg: msg });
       if (!rec.blockedTold && !rec.answering) {
         rec.blockedTold = true;
@@ -2244,9 +2247,6 @@ Look at it: hc read ${terminal}. Answer it: hc send --force ${terminal} "<answer
       await sleep(this.config.recovery.authSettleMs);
       if (!still()) return;
     }
-    // The vendor's own dialog while its hook waits on the lead: the hook's ask answers it, and if the hook ends without
-    // an answer the screen is looked at again (#hookEnded).
-    if (status?.kind === 'permission' && rec.ask?.source === 'hook') return;
     if (status?.kind === 'permission' && ['claude', 'codex', 'agy', 'muse'].includes(vendor)) {
       // muse shows its prompt as "keys active in a moment" first, which is not answered (measured: about a second).
       for (let i = 0, tries = vendor === 'muse' ? 15 : 5; i < tries && !prompt && still(); i++) {
@@ -2256,10 +2256,12 @@ Look at it: hc read ${terminal}. Answer it: hc send --force ${terminal} "<answer
       }
       // A permission prompt none of the readers knows, on an agent still waiting at it: its screen is kept, since a
       // vendor's update can change the prompt's layout and nothing else would show what it looked like.
-      if (!prompt && screen !== null && still()) this.#keepUnreadPrompt(rec, screen);
+      if (!prompt && screen !== null && still() && rec.ask?.source !== 'hook') this.#keepUnreadPrompt(rec, screen);
     }
     // Not a prompt swarm knows: the plain message, as it was when the agent turned blocked. The sender drops it if
     // the agent has moved on by the time the lead can take text; attention.txt keeps it either way.
+    // The vendor's own dialog while its hook waits on the lead (D123: Claude Code shows it): the hook's ask answers it.
+    if (rec.ask?.source === 'hook') return this.#hookShown(rec, prompt);
     if (!prompt) return same() && this.#tellBlocked(rec, seen);
     if (!still() || rec.answering) return;
     this.#openAsk(rec, prompt, 'screen');
@@ -2354,7 +2356,8 @@ ${deadline} Its stall timer is off until then.
     }
     if (rec.answering) return write({ ok: false, error: `agent ${index}'s prompt is already being answered` });
     const by = op === 'approve' ? 'approved by the lead' : 'refused by the lead';
-    const result = await this.#answerPrompt(rec, op, reason ? `Refused by the person running this workflow: ${reason}` : 'Refused by the person running this workflow.', by);
+    // Tracked, so a run whose agent finishes while its answer is being delivered still replies before the engine ends.
+    const result = await this.#track(this.#answerPrompt(rec, op, reason ? `Refused by the person running this workflow: ${reason}` : 'Refused by the person running this workflow.', by));
     if (result.ok) this.hooks.log(`${rec.row.label}: permission prompt for ${firstLine(result.command)}: ${by}`);
     write(result);
   }
@@ -2389,6 +2392,9 @@ ${deadline} Its stall timer is off until then.
       if (ask.source === 'hook') {
         writeJsonAtomic(join(this.runDir, 'permission-answers', `${rec.index}-${ask.hookId}.json`), op === 'approve' ? { behavior: 'allow' } : { behavior: 'deny', message: text });
         this.#closeAsk(rec, outcome);
+        // Until the vendor has taken the answer and left its dialog, a blocked status is still this prompt: still
+        // answering, so it is not read as a new one. A hook that died first leaves the dialog, read once this ends.
+        await seen(async () => (await hcJson(['get', terminal], { limitMs: CONTROL_LIMIT_MS }).catch(() => null))?.status?.state !== 'blocked', Boolean, 10000);
         if (rec.row.state === 'blocked' && rec.working) this.#update(rec, { state: 'working', blockedKind: null });
         return { ok: true, command: ask.command, message: `agent ${rec.index} (${rec.row.label}): ${op === 'approve' ? 'approved' : 'refused, and told why'}; it carries on (${what})` };
       }
@@ -2466,8 +2472,16 @@ ${deadline} Its stall timer is off until then.
       this.hooks.log(`${rec.row.label}: ignored permission request ${id}: it is from an earlier launch`);
       return;
     }
+    // The dialog came first (Claude Code shows it while its hook waits, D123): the ask keeps its id and notice, and its
+    // answer goes through the hook. The hook fires only where the dialog shows, so the open prompt is its.
+    if (rec.ask?.source === 'screen' && !rec.answering) {
+      Object.assign(rec.ask, { source: 'hook', hookId: id, sawDialog: true });
+      this.#watchHook(rec, id);
+      this.hooks.log(`${rec.row.label}: its hook answers the prompt for ${firstLine(rec.ask.command)}`);
+      return;
+    }
     if (rec.ask) {
-      this.hooks.log(`${rec.row.label}: ignored permission request ${id} from its hook while another prompt waits; its own dialog follows`);
+      this.hooks.log(`${rec.row.label}: ignored permission request ${id} from its hook while another prompt is being answered`);
       return;
     }
     const input = request.event?.tool_input ?? {};
@@ -2480,9 +2494,17 @@ ${deadline} Its stall timer is off until then.
       key: `hook:${id}`,
       hookId: id,
     };
+    // Blocked by the vendor's own word already: its dialog is up beside the hook (D123).
+    const shown = rec.row.state === 'blocked' && !rec.working;
     this.#update(rec, { state: 'blocked', blockedKind: 'permission' });
     this.#openAsk(rec, prompt, 'hook');
-    // A hook killed outright leaves its files: its wait file going stale ends the ask too.
+    if (shown) rec.ask.sawDialog = true;
+    this.#watchHook(rec, id);
+  }
+
+  // A hook killed outright leaves its files: its wait file going stale ends its ask too.
+  #watchHook(rec, id) {
+    clearInterval(rec.hookTimer);
     rec.hookTimer = setInterval(() => {
       if (rec.ask?.hookId !== id || rec.answering) return;
       let fresh = false;
@@ -2492,6 +2514,16 @@ ${deadline} Its stall timer is off until then.
       if (!fresh) this.#hookEnded(rec, rec.ask);
     }, 1000);
     rec.hookTimer.unref?.();
+  }
+
+  // The vendor's dialog for a request its hook brought first: the ask stays the hook's, ends when the dialog goes, and
+  // takes the dialog's own deadline if it shows one (Claude Code's safety check refuses at 2:00, then ends the hook).
+  #hookShown(rec, prompt) {
+    const ask = rec.ask;
+    ask.sawDialog = true;
+    if (prompt?.blocksInMs == null || ask.blocksAt !== null) return;
+    ask.blocksAt = Date.now() + prompt.blocksInMs;
+    this.#update(rec, { permission: { ...rec.row.permission, blocksAt: ask.blocksAt } });
   }
 
   // The hook ended with no answer from the lead: the vendor goes on to its own dialog, or has run or refused the call
