@@ -129,8 +129,14 @@ function closeMovedPast() {
   }
 }
 
+// At the end a phase still running is done, and one still pending is skipped: the run never took it, such as
+// model-research's council phases at depth update (D126). During a run a pending phase stays pending, as the script
+// may still reach it.
 const closePhases = () => {
-  for (const p of phases) if (p.state === 'running') p.state = 'done';
+  for (const p of phases) {
+    if (p.state === 'running') p.state = 'done';
+    else if (p.state === 'pending') p.state = 'skipped';
+  }
 };
 
 // How the run came out counts the script's agents: a helper's end is its asker's business (D51). What is
@@ -244,7 +250,7 @@ function writeOutcome(finalStatus, value, error) {
     duration_ms: priorMs + endedAt - startedAt,
   };
   // failures has a parallel()/pipeline() slot's echo of an agent's failure; distinctFailures lists each once.
-  writeJsonAtomic(file('result.json'), { status, value: value ?? null, error, report: reportText, failures: fleet.failures, distinctFailures: scriptFailures(), usage });
+  writeJsonAtomic(file('result.json'), { status, value: value ?? null, error, report: reportText, failures: fleet.failures, distinctFailures: scriptFailures(), usage, phases: phases.map(({ index, title, state: word }) => ({ index, title, state: word })) });
   writeFileSync(file('end.txt'), buildEnd({ run, runDir, status, value, error, failures: fleet.failures, usage, models: modelsLine(fleet.recs.map((r) => r.row)) }), { mode: 0o600 });
   try {
     state.flush();

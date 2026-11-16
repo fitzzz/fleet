@@ -57,3 +57,18 @@ return await agent(${lit(promptFor(returns('b', { waitFile: gate })))}, { label:
   const { state } = await finished(launched);
   assert.equal(state.phases.find((x) => x.title === 'Check').state, 'done');
 });
+
+// D126: a declared phase the run never took is skipped when the run ends, in state.json and result.json; while it runs
+// it stays pending, as the script may still reach it.
+test('phases: a declared phase still pending when the run ends is skipped, in state.json and result.json', TIMEOUT, async () => {
+  const p = project();
+  const gate = p.scratch('gate');
+  const launched = await launch(p, `${META()}phase('Two');
+return await agent(${lit(promptFor(returns('t', { waitFile: gate })))}, { label: 'two' });`);
+  await until(() => states(launched).Two === 'running', 'Two to start');
+  assert.equal(states(launched).One, 'pending', 'pending while the run lives');
+  writeFileSync(gate, '');
+  const { result, state } = await finished(launched);
+  assert.deepEqual(state.phases.map((x) => [x.title, x.state]), [['One', 'skipped'], ['Two', 'done']]);
+  assert.deepEqual(result.phases, [{ index: 0, title: 'One', state: 'skipped' }, { index: 1, title: 'Two', state: 'done' }]);
+});

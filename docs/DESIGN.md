@@ -189,7 +189,7 @@ says on stderr how to follow the run.
 | `agents/<i>/helper-<id>.answer.json` | engine | `{status:"done",value,flagged?}`, or `{status:"failed"|"skipped"|"refused",error}`. Requests and answers an earlier launch left are removed when the agent first starts in a launch |
 | `agents/<i>/screen.txt` | engine | final `hc read` capture before the terminal is removed: the screen, plus 2000 lines of history for a custom runner with no transcript (D86) |
 | `agents/<i>/attempt-<n>/unread-prompt-<k>.txt` | engine | the screen of a permission prompt no reader of swarm's recognised, kept while the agent waits at it, `k` counting from 1 for the agent; the run's log says where, as a `flagged:` line (D122) |
-| `result.json` | engine, launcher | final `{status,value,error,report,failures,distinctFailures,usage}`; `report` is the script's `report()` text. A launch that could not start writes `failed`, so the run is finished rather than live forever. So does an engine that exits before it records its terminal in `run.json`: the launcher waits for that record, and reports the engine's own output |
+| `result.json` | engine, launcher | final `{status,value,error,report,failures,distinctFailures,usage,phases}`; `report` is the script's `report()` text; `phases` is each phase's `{index,title,state}` as the run ended (D126). A launch that could not start writes `failed`, so the run is finished rather than live forever. So does an engine that exits before it records its terminal in `run.json`: the launcher waits for that record, and reports the engine's own output |
 | `summary.json` | `swarm summary` | `{text,at,by,launch}`: the lead's plain answer to the request, which the panel shows as the run's result. `launch` is the engine terminal of the launch it answers: the end message's summary line names it with `--launch`, a summary naming an earlier launch is refused, and `swarm status` shows one only while `launch` is the run's current engine, so a lead still answering the first launch after a resume cannot put that answer on the resumed run (review item N) |
 | `attention.txt` | engine | every attention message of the run, one after another, whether or not there is a lead to type them into |
 | `end.txt`, `end.sent` | engine, watcher | outbox and delivery claim |
@@ -206,7 +206,7 @@ says on stderr how to follow the run.
  "startedAt":0,"endedAt":null,"priorMs":0,"cwd":"/p","lead":"t17","engineTerminal":"t30","accountSource":"pool","scriptPath":"/..",
  "error":null,"resultPreview":null,
  "counts":{"queued":0,"running":0,"blocked":0,"limit":0,"done":0,"failed":0,"skipped":0,"stopped":0,"cached":0},"tokens":null,
- "phases":[{"index":0,"title":"Scan","detail":"..","state":"pending|running|done"}],
+ "phases":[{"index":0,"title":"Scan","detail":"..","state":"pending|running|done|skipped"}],
  "agents":[{"index":0,"label":"l","phase":"Scan","state":"queued|starting|working|blocked|error|limit|returned|done|failed|skipped|stopped|cached",
             "terminal":"t31","runner":"codex","runnerKind":"codex","model":"gpt-6.1-sol","effort":"xhigh","tier":"ultrafast",
             "tierApplied":null,"permissions":"default","ranModel":null,"ranEffort":null,"readOnly":false,"kind":null,"attempt":1,
@@ -219,7 +219,10 @@ says on stderr how to follow the run.
 Previews are cut at 200 characters, `logs` keeps the last 200. Text a script controls (`name`,
 `description`, `error`, phase and row text) is cut at 2000; `result.json` keeps the full error. If it
 is still too big it shrinks in steps, and as a last resort drops rows and sets `agentsTrimmed` to how
-many. `stopped` means the run ended first: never journaled, re-run on resume. `limit` is an agent with no
+many. A phase is `pending` until it starts, `running`, then `done`. When the run ends a phase still `running` is `done`
+and one still `pending` is `skipped`: the run never took it (D126). While the run lives a pending phase stays pending,
+as the script may still reach it; the panel draws one a later phase has passed as skipped, and running if it starts after
+all. `stopped` means the run ended first: never journaled, re-run on resume. `limit` is an agent with no
 account left, waiting for a usage limit to reset (docs/RECOVERY.md). In `counts`, `running` holds every live
 state without a count of its own: `starting`, `working`, `error` and `returned`. Token counts are absent or null,
 never a false zero: a row's `tokens` is counted as Claude Code counts an agent's, and the run's `tokens` is their sum (D51),

@@ -228,6 +228,20 @@ function excerpts(value) {
 // What failed, once each, as sentences.
 const failedProse = (failures) => failures.map((f) => `${f.label} failed: ${f.reason.replace(/[.\s]+$/, "")}.`);
 
+// A pending phase the run has gone past is drawn as skipped (D126): in a finished run (the engine marks such a phase
+// skipped at the end; an older run's state.json still says pending), and in a live one when a later phase is running
+// or done. The engine keeps it pending while the run lives, so if the script reaches it after all it is drawn running.
+const PASSED = new Set(["running", "done", "cut"]);
+function notTaken(lines, final) {
+  let later = final;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i];
+    if (line.kind !== "phase") continue;
+    if (line.state === "pending" && later) line.state = "skipped";
+    else if (PASSED.has(line.state)) later = true;
+  }
+}
+
 // A run's phases in order, then any phase only its agents name ("" for agents with none).
 function phaseTitles(s) {
   const titles = s.phases.map((p) => p.title);
@@ -900,6 +914,7 @@ export default class Companion extends View {
       });
       if (open) rows.forEach((a, i) => this.agentLines(out, id, s, a, i === rows.length - 1, helpers.get(a.index) ?? [], null));
     }
+    notTaken(out, FINAL.has(s.status));
     return out;
   }
 
@@ -917,8 +932,10 @@ export default class Companion extends View {
       .child(h_flex().flex_none().gap(MARK_GAP).items_center()
         .child(div().w(MARK_W).flex_none().flex().justify_center().items_center().text_color(state === "done" ? t.done : state === "running" ? t.working : t.dim)
           // The running phase's ▸ at the marks' size, so it reads beside them (Fitz, 2026-11-09).
-          .child(state === "done" ? this.tick() : state === "running" ? svg("mods/swarm/caret.svg").size(10).flex_none().text_color(t.working) : state === "cut" ? "■" : "○"))
-        .child(div().flex_none().font_semibold().text_color(state === "pending" ? t.dim : t.foreground).child(title || "(no phase)")))
+          .child(state === "done" ? this.tick() : state === "running" ? svg("mods/swarm/caret.svg").size(10).flex_none().text_color(t.working) : state === "cut" ? "■" : state === "skipped" ? "–" : "○"))
+        .child(div().flex_none().font_semibold().text_color(state === "pending" || state === "skipped" ? t.dim : t.foreground).child(title || "(no phase)")))
+      // Not taken: the skipped agent's mark (agentRow), and the row faded below a pending one.
+      .when(state === "skipped", (el) => el.opacity(0.5))
       .when(rows > 0, (el) => el.child(div().flex_none().text_color(t.dim).child(`${done}/${rows}`)))
       .when(failed > 0, (el) => el.child(div().flex_none().text_color(t.dim).child("·")).child(div().flex_none().text_color(t.ansi1).child(`${failed} failed`)))
       .when(rows > 0, (el) => el.child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.muted)));

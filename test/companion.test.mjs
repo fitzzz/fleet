@@ -324,6 +324,37 @@ test('companion: opening a finished run from its header row shows every phase an
   assert.match(texts(byId(pane.render(), 'agents-new')).join(''), /Agents ▾/);
 });
 
+// Fitz, 2026-11-16, on model-research at depth update (wf_3d0861ee17fa): its council-only phases sat as empty circles
+// between done ones, and stayed so after the run ended. A phase the run went past is drawn skipped (D126).
+test('companion: a phase the run did not take is drawn skipped, live once a later phase has started and when the run ends; one the script reaches later runs', async () => {
+  const phases = (...pairs) => pairs.map(([title, state]) => ({ title, state }));
+  let status = runStatus({ status: 'running', endedAt: null, counts: { running: 1 },
+    phases: phases(['Gather', 'done'], ['Council', 'pending'], ['Propose', 'running'], ['Review', 'pending']) });
+  const { pane, cx, settle } = companionFor({ exec: statusExec(() => status) });
+  await settle();
+  const mark = (title) => texts(byId(pane.render(), `phase-r1-${title}`)).join(' ');
+  assert.match(mark('Council'), /^– Council/, 'passed by Propose: not taken so far');
+  assert.match(mark('Review'), /^○ Review/, 'still to come');
+  // The script reaches Council after all: drawn as any phase.
+  status = { ...status, phases: phases(['Gather', 'done'], ['Council', 'running'], ['Propose', 'done'], ['Review', 'pending']) };
+  for (let i = 0; i < 3; i++) {
+    cx.tick(1);
+    await settle();
+  }
+  assert.doesNotMatch(mark('Council'), /[–○]/);
+  assert.match(mark('Review'), /^○ Review/);
+  // The run ends: the engine marks Review skipped; a run that ended before it did says pending, drawn the same.
+  for (const review of ['skipped', 'pending']) {
+    status = runStatus({ endedAt: 200 + review.length, phases: phases(['Gather', 'done'], ['Council', 'done'], ['Propose', 'done'], ['Review', review]) });
+    for (let i = 0; i < 3; i++) {
+      cx.tick(1);
+      await settle();
+    }
+    if (!byId(pane.render(), 'phase-r1-Review')) click(pane.render(), 'agents-r1', cx);
+    assert.match(mark('Review'), /^– Review/, review);
+  }
+});
+
 test('companion: the launch notice sits behind Diagnostics', async () => {
   const { pane, cx, settle } = twoRuns({ new: built('new', { startedAt: 300, notice: 'Launch notice line.' }) });
   await settle();
