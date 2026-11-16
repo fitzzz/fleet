@@ -35,7 +35,11 @@ node "$S/models/research/prepare.mjs" --work <folder> [--models <id,id>|unmeasur
   (`<eval>/out/`, written by its `rows.mjs`; `--own-evals <dir>` names the eval folder, by default
   `~/.local/share/agent-work/swarm-model-evals/eval`). Its gatherer copies the rows under this run's date, and its
   checker, of another vendor, re-runs the eval's scorers on the raw returns, so run it only while no eval agent is
-  running. `--roles '<json>'` replaces a step's model (the defaults are `DEFAULT_ROLES` in
+  running, and only with the eval's answer keys unlocked (`node keys.mjs status` in the eval folder says `"keys":
+  true`; if not, ask the user to run `node keys.mjs unlock` there): locked, the checker writes no verdicts and the
+  rows count toward nothing (D125). Its rows cover the eval's own cells, so give `--models` the models they hold,
+  `jq -r 'select(.model_id) | .model_id' <eval>/out/*.jsonl | awk '!s[$0]++' | paste -sd,`; with no `--models` the
+  proposal would look at the catalog's newest models instead. `--roles '<json>'` replaces a step's model (the defaults are `DEFAULT_ROLES` in
   `model-research.js`).
 
 Show the user the models, sources and depth it chose, in one short list, then go on.

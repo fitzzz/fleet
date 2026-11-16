@@ -322,6 +322,11 @@ test('own-evals: gathered only when named; the gatherer copies the eval\'s rows 
   assert.equal(check.opts.runner, 'codex');
   assert.match(call('check:vendors').prompt, /You check the data gathered for source "vendors"/);
   assert.deepEqual(run.labels.slice(-4), ['merge', 'import', 'review', 'cleanup']);
+  // The skill says what such a run needs: the eval's keys unlocked, as the checker re-scores with them, and the eval's
+  // own models as the scope, or the proposal would look at the catalog's newest models (D125).
+  const skill = readFileSync(join(ROOT, 'skill-model-research', 'SKILL.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.ok(skill.includes('only with the eval\'s answer keys unlocked') && skill.includes('`node keys.mjs unlock`'));
+  assert.ok(skill.includes('give `--models` the models they hold'));
 });
 
 test('the workflow at depth data with rows that move the picks: nothing is applied, and what would move is flagged and reported', async () => {

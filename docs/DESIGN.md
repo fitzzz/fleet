@@ -585,7 +585,8 @@ row for that agent, never by an env var or flag the agent could set.
 
 Built from the research run of 2026-11-12 (work folder `~/.local/share/agent-work/swarm-model-research`, plan in its
 `final-v2/PLAN.md`, guide in `final-v2/GUIDE.md`; `final/` is the rejected first version). D100 to D110 are the first
-version's decisions, D101 and D102 retired by version 2's D111 to D115; D116 is from the review of the version 2 build.
+version's decisions, D101 and D102 retired by version 2's D111 to D115; D116 is from the review of the version 2 build;
+D125 brings in our own eval's rows.
 
 ```
 models/
@@ -635,6 +636,18 @@ not that kind's work, shown by `swarm models --kind` for reference (a pick may s
 board); `spot`, that kind's work at top efforts only or a few cells, which cross-checks the model. A kind with no
 ladder board (today verify, large-repo, plan and judge) decides effort on `fallbackLadder`, the composite index. The
 mapping of a board to a kind is inferred from what each source says the board measures (`what`).
+
+**Our own eval (D125).** The eval in `~/.local/share/agent-work/swarm-model-evals/eval` writes its results as rows:
+`out/rows.jsonl` (`own-evals.<yyyymmdd>-<n>`) and `out/r2-quota-units.jsonl` (`r2-quota-units.<yyyymmdd>-<n>`, listed
+by `swarm models <id>` with the other quota rows). They come in through a research run with `--sources own-evals`, an
+opt-in source (`optIn: true` in `SOURCES`; a run without `--sources` leaves it out; `--own-evals <dir>` names another
+eval folder). Its gatherer runs the eval's `rows.mjs copy`, which restamps the ids with the run's date and sets
+`replaces` against the eval's earlier rows; its checker, of another vendor, runs `rows.mjs check`, which re-scores
+every cell from the stored returns with the eval's scorers, so the eval's answer keys must be unlocked for the run
+(locked, no verdict is written and the rows stay `unchecked`, counting toward nothing). Seven spot boards read them,
+one benchmark each, matched exactly: `own-judge` and `own-judge-handon` (judge), `own-verify`, `own-extract` and
+`own-browser` (the kind of their name), `own-largerepo` (large-repo) and `own-contest` (plan), `efforts: some`. Being spot boards, they
+cross-check which model and never decide effort.
 
 **Picks (D112).** Per kind, `picks.json` has four columns, `start`, `stepUp`, `cheaper` and `avoid`, and `evidence`. A
 cell in the first three without `aside` is a pick; it names `model`, `effort`, usually `board`, and optionally `vs`

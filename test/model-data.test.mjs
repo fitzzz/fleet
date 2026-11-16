@@ -538,9 +538,11 @@ test('our own eval\'s seven boards: spot boards matched exactly, their rows land
     assert.equal(fam(b.tokens, 'tokens'), 'tokens');
   }
   for (const m of ['weekly limit use per $100 of API-equivalent work', 'weekly Fable limit use per $100 of API-equivalent work', 'weekly limit points per good result, judge pick']) assert.equal(familyOf({ metric: m, unit: 'percent points' }), 'quota', m);
-  // No board that was there before moved.
+  // No other board moved: past the seven, every kind's lists are those of the last commit (committed, the own boards
+  // are in HEAD too, so they are left out on both sides).
   const before = JSON.parse(execFileSync('git', ['show', 'HEAD:models/boards.json'], { cwd: ROOT, encoding: 'utf8' }));
-  for (const [kind, lists] of Object.entries(before.kinds)) for (const [list, ids] of Object.entries(lists)) assert.deepEqual(committed.kinds[kind][list].filter((id) => !(id in OWN_BOARDS)), ids, `${kind} ${list}`);
+  const others = (ids) => ids.filter((id) => !(id in OWN_BOARDS));
+  for (const [kind, lists] of Object.entries(before.kinds)) for (const [list, ids] of Object.entries(lists)) assert.deepEqual(others(committed.kinds[kind][list]), others(ids), `${kind} ${list}`);
 
   const dir = scratch();
   try {
