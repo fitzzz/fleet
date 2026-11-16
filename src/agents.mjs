@@ -2203,9 +2203,6 @@ Look at it: hc read ${terminal}. Answer it: hc send --force ${terminal} "<answer
 </swarm:attention>`, () => rec.row.state === 'blocked' && rec.terminal === terminal);
   }
 
-  // A blocked agent: a permission prompt swarm recognises on its screen gets the lead's approve or deny, with a
-  // timer (D56). Anything else gets the plain attention message, as before. The screen can trail the status, so it is
-  // read a few times.
   // Keeps the screen of a permission prompt swarm could not read in the attempt's folder, numbered for the agent,
   // and flags it once per prompt (D122). The lead's message is the plain blocked one, as before.
   #keepUnreadPrompt(rec, screen) {
@@ -2220,6 +2217,9 @@ Look at it: hc read ${terminal}. Answer it: hc send --force ${terminal} "<answer
     }
   }
 
+  // A blocked agent: a permission prompt swarm recognises on its screen gets the lead's approve or deny, with a
+  // timer (D56). Anything else gets the plain attention message, as before. The screen can trail the status, so it is
+  // read a few times.
   async #seeBlocked(rec, status) {
     const vendor = rec.row.runnerKind;
     const { terminal, attempt } = rec;
@@ -2249,9 +2249,18 @@ Look at it: hc read ${terminal}. Answer it: hc send --force ${terminal} "<answer
     // the agent has moved on by the time the lead can take text; attention.txt keeps it either way.
     if (!prompt) return same() && this.#tellBlocked(rec, seen);
     if (!still() || rec.answering) return;
+    this.#openAsk(rec, prompt, 'screen');
+  }
+
+  // A permission prompt becomes the lead's to answer: the ask, its timer, the row and the notice. source says where it
+  // came from and so how its answer goes back: 'screen', read off the terminal and answered with keys, is the only one
+  // today (Astra council plan, step 2.3).
+  #openAsk(rec, prompt, source) {
+    const vendor = rec.row.runnerKind;
+    const { terminal } = rec;
     const now = Date.now();
     const waitMs = this.config.recovery.permissionWaitMs;
-    const ask = { ...prompt, id: randomUUID().slice(0, 8), since: now, waitUntil: now + waitMs, blocksAt: prompt.blocksInMs === null ? null : now + prompt.blocksInMs };
+    const ask = { ...prompt, source, id: randomUUID().slice(0, 8), since: now, waitUntil: now + waitMs, blocksAt: prompt.blocksInMs === null ? null : now + prompt.blocksInMs };
     rec.ask = ask;
     clearTimeout(rec.askTimer);
     rec.askTimer = setTimeout(() => this.#askTimedOut(rec, ask.id), waitMs);
