@@ -315,7 +315,7 @@ test('models <kind>: a page over 3,000 bytes points to the whole row with its ro
   try {
     mkdirSync(join(behind, 'data'));
     writeFileSync(join(behind, 'data', 'MANIFEST.json'), JSON.stringify({ schema: 1, asOf: '2026-01-01', batches: [{ prefix: 'later', cite: 'lt' }] }));
-    writeFileSync(join(behind, 'picks.json'), JSON.stringify({ ...picks, data: { batches: 0, amendments: 0 } }));
+    writeFileSync(join(behind, 'picks.json'), JSON.stringify({ ...picks, asOf: '2026-11-12', data: { batches: 0, amendments: 0 } }));
     writeFileSync(join(behind, 'measures.json'), JSON.stringify({ asOf: '2026-11-20' }));
     const catalog = JSON.parse(readFileSync(join(ROOT, 'models', 'catalog.json'), 'utf8'));
     for (const runner of Object.values(catalog.runners)) for (const m of Object.values(runner.models)) m.firstSeen = '2026-02-01';

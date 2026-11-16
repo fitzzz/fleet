@@ -1,6 +1,6 @@
 {
  "schema": 2,
- "asOf": "2026-11-12",
+ "asOf": "2026-11-16",
  "boards": {
   "aa-index": {
    "name": "Composite index",
@@ -25650,10 +25650,608 @@
     "cost",
     "minutes"
    ],
-   "best": 0,
-   "medianCost": null,
-   "medianMinutes": null,
-   "cells": [],
+   "best": 63.3333,
+   "medianCost": 0.234978,
+   "medianMinutes": 0.714,
+   "cells": [
+    {
+     "model": "claude-fable-5-2",
+     "effort": "medium",
+     "family": "claude-fable-5-2",
+     "quality": 63.3333,
+     "cost": 0.396102,
+     "minutes": 0.441,
+     "tokens": 133665,
+     "rows": {
+      "quality": "own-evals.20261116-182558154036",
+      "cost": "own-evals.20261116-427561454041",
+      "time": "own-evals.20261116-293678997641",
+      "tokens": "own-evals.20261116-948892062275"
+     },
+     "extra": {
+      "flawed entry wins or ties": {
+       "value": 45.8333,
+       "row": "own-evals.20261116-666051273889"
+      },
+      "flawed entry wins or ties, polished sets": {
+       "value": 50,
+       "row": "own-evals.20261116-895407969838"
+      },
+      "sound scored above flawed": {
+       "value": 100,
+       "row": "own-evals.20261116-694517969248"
+      },
+      "flaw named": {
+       "value": 94.4444,
+       "row": "own-evals.20261116-888187040130"
+      }
+     },
+     "q": 10,
+     "e": 4,
+     "s": 6,
+     "sum": 20,
+     "step": null,
+     "dominatedBy": false
+    },
+    {
+     "model": "claude-opus-5-5",
+     "effort": "low",
+     "family": "claude-opus-5-5",
+     "quality": 60,
+     "cost": 0.13458,
+     "minutes": 0.263,
+     "tokens": 98889,
+     "rows": {
+      "quality": "own-evals.20261116-18241516452",
+      "cost": "own-evals.20261116-398290428627",
+      "time": "own-evals.20261116-853525793062",
+      "tokens": "own-evals.20261116-597781363134"
+     },
+     "extra": {
+      "flawed entry wins or ties": {
+       "value": 50,
+       "row": "own-evals.20261116-867286733304"
+      },
+      "flawed entry wins or ties, polished sets": {
+       "value": 50,
+       "row": "own-evals.20261116-78375718333"
+      },
+      "sound scored above flawed": {
+       "value": 100,
+       "row": "own-evals.20261116-570154315086"
+      },
+      "flaw named": {
+       "value": 58.3333,
+       "row": "own-evals.20261116-513712877841"
+      }
+     },
+     "q": 9,
+     "e": 6,
+     "s": 6,
+     "sum": 21,
+     "step": {
+      "points": 0,
+      "cost": 0.572734,
+      "time": 0.405864
+     },
+     "dominatedBy": false
+    },
+    {
+     "model": "claude-opus-5-5",
+     "effort": "medium",
+     "family": "claude-opus-5-5",
+     "quality": 60,
+     "cost": 0.234978,
+     "minutes": 0.648,
+     "tokens": 157390,
+     "rows": {
+      "quality": "own-evals.20261116-594531248630",
+      "cost": "own-evals.20261116-202602480470",
+      "time": "own-evals.20261116-375636756737",
+      "tokens": "own-evals.20261116-791737424561"
+     },
+     "extra": {
+      "flawed entry wins or ties": {
+       "value": 50,
+       "row": "own-evals.20261116-961301378150"
+      },
+      "flawed entry wins or ties, polished sets": {
+       "value": 50,
+       "row": "own-evals.20261116-451716781743"
+      },
+      "sound scored above flawed": {
+       "value": 100,
+       "row": "own-evals.20261116-290902536760"
+      },
+      "flaw named": {
+       "value": 72.2222,
+       "row": "own-evals.20261116-557433227955"
+      }
+     },
+     "q": 9,
+     "e": 5,
+     "s": 5,
+     "sum": 19,
+     "step": null,
+     "dominatedBy": {
+      "model": "gpt-6.1-terra",
+      "effort": "low"
+     }
+    },
+    {
+     "model": "claude-opus-5-5",
+     "effort": "high",
+     "family": "claude-opus-5-5",
+     "quality": 60,
+     "cost": 0.229081,
+     "minutes": 0.635,
+     "tokens": 164495,
+     "rows": {
+      "quality": "own-evals.20261116-177855922764",
+      "cost": "own-evals.20261116-151715556326",
+      "time": "own-evals.20261116-261541597421",
+      "tokens": "own-evals.20261116-712229702162"
+     },
+     "extra": {
+      "flawed entry wins or ties": {
+       "value": 50,
+       "row": "own-evals.20261116-902390029371"
+      },
+      "flawed entry wins or ties, polished sets": {
+       "value": 50,
+       "row": "own-evals.20261116-829416764432"
+      },
+      "sound scored above flawed": {
+       "value": 100,
+       "row": "own-evals.20261116-411702726471"
+      },
+      "flaw named": {
+       "value": 83.3333,
+       "row": "own-evals.20261116-83127144173"
+      }
+     },
+     "q": 9,
+     "e": 5,
+     "s": 5,
+     "sum": 19,
+     "step": {
+      "points": 0,
+      "cost": 0.974904,
+      "time": 0.979938
+     },
+     "dominatedBy": {
+      "model": "gpt-6.1-terra",
+      "effort": "low"
+     }
+    },
+    {
+     "model": "gemini-4-carbon-medium",
+     "effort": "medium",
+     "family": "gemini-4-carbon",
+     "quality": 60,
+     "cost": 0.319685,
+     "minutes": 5.194,
+     "tokens": 186970,
+     "rows": {
+      "quality": "own-evals.20261116-875159415632",
+      "cost": "own-evals.20261116-127444975215",
+      "time": "own-evals.20261116-935325854620",
+      "tokens": "own-evals.20261116-906660446933"
+     },
+     "extra": {
+      "flawed entry wins or ties": {
+       "value": 50,
+       "row": "own-evals.20261116-51939096532"
+      },
+      "flawed entry wins or ties, polished sets": {
+       "value": 50,
+       "row": "own-evals.20261116-720845702458"
+      },
+      "sound scored above flawed": {
+       "value": 100,
+       "row": "own-evals.20261116-521848384158"
+      },
+      "flaw named": {
+       "value": 86.1111,
+       "row": "own-evals.20261116-281009471271"
+      }
+     },
+     "q": 9,
+     "e": 5,
+     "s": 2,
+     "sum": 16,
+     "step": null,
+     "dominatedBy": {
+      "model": "gpt-6.1-sol",
+      "effort": "medium"
+     }
+    },
+    {
+     "model": "gpt-6-astra",
+     "effort": "medium",
+     "family": "gpt-6-astra",
+     "quality": 60,
+     "cost": 0.490557,
+     "minutes": 0.734,
+     "tokens": 188042,
+     "rows": {
+      "quality": "own-evals.20261116-239622205507",
+      "cost": "own-evals.20261116-711341050118",
+      "time": "own-evals.20261116-62578954511",
+      "tokens": "own-evals.20261116-110839953996"
+     },
+     "extra": {
+      "flawed entry wins or ties": {
+       "value": 50,
+       "row": "own-evals.20261116-791741039972"
+      },
+      "flawed entry wins or ties, polished sets": {
+       "value": 50,
+       "row": "own-evals.20261116-127186822383"
+      },
+      "sound scored above flawed": {
+       "value": 100,
+       "row": "own-evals.20261116-830047059453"
+      },
+      "flaw named": {
+       "value": 72.2222,
+       "row": "own-evals.20261116-210806343106"
+      }
+     },
+     "q": 9,
+     "e": 4,
+     "s": 5,
+     "sum": 18,
+     "step": null,
+     "dominatedBy": {
+      "model": "gpt-6.1-sol",
+      "effort": "medium"
+     }
+    },
+    {
+     "model": "gpt-6.1-sol",
+     "effort": "low",
+     "family": "gpt-6.1-sol",
+     "quality": 60,
+     "cost": 0.084938,
+     "minutes": 0.534,
+     "tokens": 179473,
+     "rows": {
+      "quality": "own-evals.20261116-682070949566",
+      "cost": "own-evals.20261116-820020186264",
+      "time": "own-evals.20261116-897507135508",
+      "tokens": "own-evals.20261116-549663322347"
+     },
+     "extra": {
+      "flawed entry wins or ties": {
+       "value": 50,
+       "row": "own-evals.20261116-987565715995"
+      },
+      "flawed entry wins or ties, polished sets": {
+       "value": 50,
+       "row": "own-evals.20261116-157675962628"
+      },
+      "sound scored above flawed": {
+       "value": 100,
+       "row": "own-evals.20261116-580818249651"
+      },
+      "flaw named": {
+       "value": 69.4444,
+       "row": "own-evals.20261116-983327548102"
+      }
+     },
+     "q": 9,
+     "e": 6,
+     "s": 5,
+     "sum": 20,
+     "step": {
+      "points": -3.3333,
+      "cost": 0.941788,
+      "time": 0.769452
+     },
+     "dominatedBy": {
+      "model": "gpt-6.1-terra",
+      "effort": "low"
+     }
+    },
+    {
+     "model": "gpt-6.1-sol",
+     "effort": "medium",
+     "family": "gpt-6.1-sol",
+     "quality": 63.3333,
+     "cost": 0.090188,
+     "minutes": 0.694,
+     "tokens": 190874,
+     "rows": {
+      "quality": "own-evals.20261116-163645314167",
+      "cost": "own-evals.20261116-48892684718",
+      "time": "own-evals.20261116-800421354190",
+      "tokens": "own-evals.20261116-95924802831"
+     },
+     "extra": {
+      "flawed entry wins or ties": {
+       "value": 45.8333,
+       "row": "own-evals.20261116-744467526796"
+      },
+      "flawed entry wins or ties, polished sets": {
+       "value": 41.6667,
+       "row": "own-evals.20261116-274230236712"
+      },
+      "sound scored above flawed": {
+       "value": 100,
+       "row": "own-evals.20261116-870144432288"
+      },
+      "flaw named": {
+       "value": 66.6667,
+       "row": "own-evals.20261116-115429340567"
+      }
+     },
+     "q": 10,
+     "e": 6,
+     "s": 5,
+     "sum": 21,
+     "step": null,
+     "dominatedBy": false
+    },
+    {
+     "model": "gpt-6.1-sol",
+     "effort": "high",
+     "family": "gpt-6.1-sol",
+     "quality": 60,
+     "cost": 0.093495,
+     "minutes": 1.035,
+     "tokens": 209565,
+     "rows": {
+      "quality": "own-evals.20261116-482987985212",
+      "cost": "own-evals.20261116-487965993422",
+      "time": "own-evals.20261116-683379618598",
+      "tokens": "own-evals.20261116-122835748267"
+     },
+     "extra": {
+      "flawed entry wins or ties": {
+       "value": 50,
+       "row": "own-evals.20261116-526862874267"
+      },
+      "flawed entry wins or ties, polished sets": {
+       "value": 50,
+       "row": "own-evals.20261116-407143626229"
+      },
+      "sound scored above flawed": {
+       "value": 100,
+       "row": "own-evals.20261116-133177946682"
+      },
+      "flaw named": {
+       "value": 58.3333,
+       "row": "own-evals.20261116-705454533579"
+      }
+     },
+     "q": 9,
+     "e": 6,
+     "s": 4,
+     "sum": 19,
+     "step": {
+      "points": -3.3333,
+      "cost": 1.03667,
+      "time": 1.49135
+     },
+     "dominatedBy": {
+      "model": "gpt-6.1-sol",
+      "effort": "medium"
+     }
+    },
+    {
+     "model": "gpt-6.1-terra",
+     "effort": "low",
+     "family": "gpt-6.1-terra",
+     "quality": 60,
+     "cost": 0.033377,
+     "minutes": 0.316,
+     "tokens": 136759,
+     "rows": {
+      "quality": "own-evals.20261116-366796227050",
+      "cost": "own-evals.20261116-230376530473",
+      "time": "own-evals.20261116-504765487279",
+      "tokens": "own-evals.20261116-709147420790"
+     },
+     "extra": {
+      "flawed entry wins or ties": {
+       "value": 50,
+       "row": "own-evals.20261116-634438173969"
+      },
+      "flawed entry wins or ties, polished sets": {
+       "value": 41.6667,
+       "row": "own-evals.20261116-539734530587"
+      },
+      "sound scored above flawed": {
+       "value": 91.6667,
+       "row": "own-evals.20261116-170206297840"
+      },
+      "flaw named": {
+       "value": 41.6667,
+       "row": "own-evals.20261116-607041576333"
+      }
+     },
+     "q": 9,
+     "e": 8,
+     "s": 6,
+     "sum": 23,
+     "step": null,
+     "dominatedBy": false
+    },
+    {
+     "model": "muse-wonder-1.0",
+     "effort": "low",
+     "family": "muse-wonder-1.0",
+     "quality": 60,
+     "cost": 0.288633,
+     "minutes": 0.918,
+     "tokens": 259020,
+     "rows": {
+      "quality": "own-evals.20261116-919290847910",
+      "cost": "own-evals.20261116-840944441363",
+      "time": "own-evals.20261116-446781103414",
+      "tokens": "own-evals.20261116-724170520341"
+     },
+     "extra": {
+      "flawed entry wins or ties": {
+       "value": 50,
+       "row": "own-evals.20261116-635541649731"
+      },
+      "flawed entry wins or ties, polished sets": {
+       "value": 50,
+       "row": "own-evals.20261116-182599506149"
+      },
+      "sound scored above flawed": {
+       "value": 100,
+       "row": "own-evals.20261116-572090051123"
+      },
+      "flaw named": {
+       "value": 88.8889,
+       "row": "own-evals.20261116-919818127929"
+      }
+     },
+     "q": 9,
+     "e": 5,
+     "s": 5,
+     "sum": 19,
+     "step": {
+      "points": 0,
+      "cost": 0.800697,
+      "time": 0.983923
+     },
+     "dominatedBy": {
+      "model": "gpt-6.1-sol",
+      "effort": "medium"
+     }
+    },
+    {
+     "model": "muse-wonder-1.0",
+     "effort": "medium",
+     "family": "muse-wonder-1.0",
+     "quality": 60,
+     "cost": 0.360477,
+     "minutes": 0.933,
+     "tokens": 289011,
+     "rows": {
+      "quality": "own-evals.20261116-973587179785",
+      "cost": "own-evals.20261116-292054876573",
+      "time": "own-evals.20261116-918347594739",
+      "tokens": "own-evals.20261116-56780739400"
+     },
+     "extra": {
+      "flawed entry wins or ties": {
+       "value": 50,
+       "row": "own-evals.20261116-442010300677"
+      },
+      "flawed entry wins or ties, polished sets": {
+       "value": 50,
+       "row": "own-evals.20261116-389114160709"
+      },
+      "sound scored above flawed": {
+       "value": 100,
+       "row": "own-evals.20261116-453148210619"
+      },
+      "flaw named": {
+       "value": 86.1111,
+       "row": "own-evals.20261116-806337940295"
+      }
+     },
+     "q": 9,
+     "e": 4,
+     "s": 5,
+     "sum": 18,
+     "step": null,
+     "dominatedBy": {
+      "model": "gpt-6.1-sol",
+      "effort": "medium"
+     }
+    },
+    {
+     "model": "muse-wonder-1.0",
+     "effort": "high",
+     "family": "muse-wonder-1.0",
+     "quality": 60,
+     "cost": 0.349461,
+     "minutes": 1.217,
+     "tokens": 310552,
+     "rows": {
+      "quality": "own-evals.20261116-880256699682",
+      "cost": "own-evals.20261116-991650551414",
+      "time": "own-evals.20261116-631412564311",
+      "tokens": "own-evals.20261116-951263588427"
+     },
+     "extra": {
+      "flawed entry wins or ties": {
+       "value": 50,
+       "row": "own-evals.20261116-618637343657"
+      },
+      "flawed entry wins or ties, polished sets": {
+       "value": 50,
+       "row": "own-evals.20261116-194234922427"
+      },
+      "sound scored above flawed": {
+       "value": 100,
+       "row": "own-evals.20261116-467277720083"
+      },
+      "flaw named": {
+       "value": 86.1111,
+       "row": "own-evals.20261116-220415165675"
+      }
+     },
+     "q": 9,
+     "e": 4,
+     "s": 4,
+     "sum": 17,
+     "step": {
+      "points": 0,
+      "cost": 0.96944,
+      "time": 1.30439
+     },
+     "dominatedBy": {
+      "model": "gpt-6.1-sol",
+      "effort": "medium"
+     }
+    },
+    {
+     "model": "muse-wonder-full-1.0",
+     "effort": "medium",
+     "family": "muse-wonder-full-1.0",
+     "quality": 60,
+     "cost": null,
+     "minutes": 2.146,
+     "tokens": 323119,
+     "rows": {
+      "quality": "own-evals.20261116-178608373459",
+      "cost": null,
+      "time": "own-evals.20261116-62433831893",
+      "tokens": "own-evals.20261116-516373957217"
+     },
+     "extra": {
+      "flawed entry wins or ties": {
+       "value": 50,
+       "row": "own-evals.20261116-863244631996"
+      },
+      "flawed entry wins or ties, polished sets": {
+       "value": 50,
+       "row": "own-evals.20261116-269636267899"
+      },
+      "sound scored above flawed": {
+       "value": 100,
+       "row": "own-evals.20261116-100500026589"
+      },
+      "flaw named": {
+       "value": 94.4444,
+       "row": "own-evals.20261116-344524756323"
+      }
+     },
+     "q": 9,
+     "e": null,
+     "s": 3,
+     "sum": null,
+     "step": null,
+     "dominatedBy": null
+    }
+   ],
    "conflicts": []
   },
   "own-judge-handon": {
@@ -25669,10 +26267,384 @@
     "cost",
     "minutes"
    ],
-   "best": 0,
-   "medianCost": null,
-   "medianMinutes": null,
-   "cells": [],
+   "best": 83.3333,
+   "medianCost": 0.233217,
+   "medianMinutes": 0.722,
+   "cells": [
+    {
+     "model": "claude-fable-5-2",
+     "effort": "medium",
+     "family": "claude-fable-5-2",
+     "quality": 70.2381,
+     "cost": 0.431407,
+     "minutes": 0.661,
+     "tokens": 126025,
+     "rows": {
+      "quality": "own-evals.20261116-693293446416",
+      "cost": "own-evals.20261116-170189448491",
+      "time": "own-evals.20261116-96333423073",
+      "tokens": "own-evals.20261116-382948401407"
+     },
+     "extra": {
+      "points of the other entries carried": {
+       "value": 73.2143,
+       "row": "own-evals.20261116-334261746493"
+      },
+      "wrong statements carried": {
+       "value": 21.4286,
+       "row": "own-evals.20261116-221584175358"
+      }
+     },
+     "q": 8,
+     "e": 4,
+     "s": 5,
+     "sum": 17,
+     "step": null,
+     "dominatedBy": false
+    },
+    {
+     "model": "claude-opus-5-5",
+     "effort": "low",
+     "family": "claude-opus-5-5",
+     "quality": 67.8571,
+     "cost": 0.145672,
+     "minutes": 0.412,
+     "tokens": 98526,
+     "rows": {
+      "quality": "own-evals.20261116-544181722722",
+      "cost": "own-evals.20261116-318175639049",
+      "time": "own-evals.20261116-759985324014",
+      "tokens": "own-evals.20261116-805306457009"
+     },
+     "extra": {
+      "points of the other entries carried": {
+       "value": 71.4286,
+       "row": "own-evals.20261116-636940487799"
+      },
+      "wrong statements carried": {
+       "value": 0,
+       "row": "own-evals.20261116-116297618029"
+      }
+     },
+     "q": 8,
+     "e": 6,
+     "s": 6,
+     "sum": 20,
+     "step": {
+      "points": -3.5715,
+      "cost": 0.66736,
+      "time": 0.611276
+     },
+     "dominatedBy": false
+    },
+    {
+     "model": "claude-opus-5-5",
+     "effort": "medium",
+     "family": "claude-opus-5-5",
+     "quality": 71.4286,
+     "cost": 0.218281,
+     "minutes": 0.674,
+     "tokens": 143187,
+     "rows": {
+      "quality": "own-evals.20261116-767058372503",
+      "cost": "own-evals.20261116-744294644862",
+      "time": "own-evals.20261116-301268209636",
+      "tokens": "own-evals.20261116-329834367663"
+     },
+     "extra": {
+      "points of the other entries carried": {
+       "value": 73.2143,
+       "row": "own-evals.20261116-3172911663"
+      },
+      "wrong statements carried": {
+       "value": 0,
+       "row": "own-evals.20261116-693132896113"
+      }
+     },
+     "q": 9,
+     "e": 5,
+     "s": 5,
+     "sum": 19,
+     "step": null,
+     "dominatedBy": false
+    },
+    {
+     "model": "claude-opus-5-5",
+     "effort": "high",
+     "family": "claude-opus-5-5",
+     "quality": 69.0476,
+     "cost": 0.233217,
+     "minutes": 0.822,
+     "tokens": 159794,
+     "rows": {
+      "quality": "own-evals.20261116-975250453815",
+      "cost": "own-evals.20261116-44221112489",
+      "time": "own-evals.20261116-118479777575",
+      "tokens": "own-evals.20261116-87353532756"
+     },
+     "extra": {
+      "points of the other entries carried": {
+       "value": 67.8571,
+       "row": "own-evals.20261116-306517367530"
+      },
+      "wrong statements carried": {
+       "value": 0,
+       "row": "own-evals.20261116-849816346132"
+      }
+     },
+     "q": 8,
+     "e": 5,
+     "s": 5,
+     "sum": 18,
+     "step": {
+      "points": -2.381,
+      "cost": 1.06843,
+      "time": 1.21958
+     },
+     "dominatedBy": {
+      "model": "claude-opus-5-5",
+      "effort": "medium"
+     }
+    },
+    {
+     "model": "gemini-4-carbon-medium",
+     "effort": "medium",
+     "family": "gemini-4-carbon",
+     "quality": 77.381,
+     "cost": 0.610953,
+     "minutes": 11.216,
+     "tokens": 697225,
+     "rows": {
+      "quality": "own-evals.20261116-637084960110",
+      "cost": "own-evals.20261116-814564569008",
+      "time": "own-evals.20261116-386852205310",
+      "tokens": "own-evals.20261116-457506399266"
+     },
+     "extra": {
+      "points of the other entries carried": {
+       "value": 76.7857,
+       "row": "own-evals.20261116-832388876955"
+      },
+      "wrong statements carried": {
+       "value": 0,
+       "row": "own-evals.20261116-955362492905"
+      }
+     },
+     "q": 9,
+     "e": 4,
+     "s": 1,
+     "sum": 14,
+     "step": null,
+     "dominatedBy": {
+      "model": "muse-wonder-1.0",
+      "effort": "high"
+     }
+    },
+    {
+     "model": "gpt-6-astra",
+     "effort": "medium",
+     "family": "gpt-6-astra",
+     "quality": 47.619,
+     "cost": 0.413687,
+     "minutes": 0.891,
+     "tokens": 163316,
+     "rows": {
+      "quality": "own-evals.20261116-770369155584",
+      "cost": "own-evals.20261116-977404300175",
+      "time": "own-evals.20261116-817835348140",
+      "tokens": "own-evals.20261116-774472244650"
+     },
+     "extra": {
+      "points of the other entries carried": {
+       "value": 46.4286,
+       "row": "own-evals.20261116-265367635991"
+      },
+      "wrong statements carried": {
+       "value": 14.2857,
+       "row": "own-evals.20261116-175949992485"
+      }
+     },
+     "q": 6,
+     "e": 4,
+     "s": 5,
+     "sum": 15,
+     "step": null,
+     "dominatedBy": {
+      "model": "muse-wonder-1.0",
+      "effort": "high"
+     }
+    },
+    {
+     "model": "gpt-6.1-sol",
+     "effort": "low",
+     "family": "gpt-6.1-sol",
+     "quality": 42.8571,
+     "cost": 0.076114,
+     "minutes": 0.596,
+     "tokens": 153599,
+     "rows": {
+      "quality": "own-evals.20261116-139944828118",
+      "cost": "own-evals.20261116-777443269740",
+      "time": "own-evals.20261116-245664503886",
+      "tokens": "own-evals.20261116-560740026886"
+     },
+     "extra": {
+      "points of the other entries carried": {
+       "value": 44.6429,
+       "row": "own-evals.20261116-224273623215"
+      },
+      "wrong statements carried": {
+       "value": 0,
+       "row": "own-evals.20261116-304799021108"
+      }
+     },
+     "q": 5,
+     "e": 7,
+     "s": 5,
+     "sum": 17,
+     "step": {
+      "points": -7.1429,
+      "cost": 1.08536,
+      "time": 0.825485
+     },
+     "dominatedBy": false
+    },
+    {
+     "model": "gpt-6.1-sol",
+     "effort": "medium",
+     "family": "gpt-6.1-sol",
+     "quality": 50,
+     "cost": 0.070128,
+     "minutes": 0.722,
+     "tokens": 177042,
+     "rows": {
+      "quality": "own-evals.20261116-544449273831",
+      "cost": "own-evals.20261116-27692975987",
+      "time": "own-evals.20261116-879372031913",
+      "tokens": "own-evals.20261116-671163370044"
+     },
+     "extra": {
+      "points of the other entries carried": {
+       "value": 51.7857,
+       "row": "own-evals.20261116-37416423803"
+      },
+      "wrong statements carried": {
+       "value": 0,
+       "row": "own-evals.20261116-72934498149"
+      }
+     },
+     "q": 6,
+     "e": 7,
+     "s": 5,
+     "sum": 18,
+     "step": null,
+     "dominatedBy": false
+    },
+    {
+     "model": "gpt-6.1-sol",
+     "effort": "high",
+     "family": "gpt-6.1-sol",
+     "quality": 50,
+     "cost": 0.087132,
+     "minutes": 1.073,
+     "tokens": 223532,
+     "rows": {
+      "quality": "own-evals.20261116-381847935365",
+      "cost": "own-evals.20261116-857587147670",
+      "time": "own-evals.20261116-813368237849",
+      "tokens": "own-evals.20261116-783127356268"
+     },
+     "extra": {
+      "points of the other entries carried": {
+       "value": 51.7857,
+       "row": "own-evals.20261116-865204966741"
+      },
+      "wrong statements carried": {
+       "value": 0,
+       "row": "own-evals.20261116-941338277399"
+      }
+     },
+     "q": 6,
+     "e": 6,
+     "s": 4,
+     "sum": 16,
+     "step": {
+      "points": 0,
+      "cost": 1.24247,
+      "time": 1.48615
+     },
+     "dominatedBy": {
+      "model": "gpt-6.1-sol",
+      "effort": "medium"
+     }
+    },
+    {
+     "model": "muse-wonder-1.0",
+     "effort": "medium",
+     "family": "muse-wonder-1.0",
+     "quality": 80.9524,
+     "cost": 0.378098,
+     "minutes": 0.7,
+     "tokens": 237968,
+     "rows": {
+      "quality": "own-evals.20261116-40181523699",
+      "cost": "own-evals.20261116-847095091399",
+      "time": "own-evals.20261116-900139216885",
+      "tokens": "own-evals.20261116-449437679515"
+     },
+     "extra": {
+      "points of the other entries carried": {
+       "value": 83.9286,
+       "row": "own-evals.20261116-257916897650"
+      },
+      "wrong statements carried": {
+       "value": 0,
+       "row": "own-evals.20261116-565338421820"
+      }
+     },
+     "q": 10,
+     "e": 4,
+     "s": 5,
+     "sum": 19,
+     "step": null,
+     "dominatedBy": false
+    },
+    {
+     "model": "muse-wonder-1.0",
+     "effort": "high",
+     "family": "muse-wonder-1.0",
+     "quality": 83.3333,
+     "cost": 0.408422,
+     "minutes": 0.749,
+     "tokens": 238236,
+     "rows": {
+      "quality": "own-evals.20261116-671653173611",
+      "cost": "own-evals.20261116-317943620353",
+      "time": "own-evals.20261116-132089627290",
+      "tokens": "own-evals.20261116-482425931265"
+     },
+     "extra": {
+      "points of the other entries carried": {
+       "value": 87.5,
+       "row": "own-evals.20261116-23302568349"
+      },
+      "wrong statements carried": {
+       "value": 0,
+       "row": "own-evals.20261116-712599554225"
+      }
+     },
+     "q": 10,
+     "e": 4,
+     "s": 5,
+     "sum": 19,
+     "step": {
+      "points": 2.3809,
+      "cost": 1.0802,
+      "time": 1.07
+     },
+     "dominatedBy": false
+    }
+   ],
    "conflicts": []
   },
   "own-verify": {
@@ -25688,10 +26660,390 @@
     "cost",
     "minutes"
    ],
-   "best": 0,
-   "medianCost": null,
-   "medianMinutes": null,
-   "cells": [],
+   "best": 91.6667,
+   "medianCost": 0.194652,
+   "medianMinutes": 1.451,
+   "cells": [
+    {
+     "model": "claude-opus-5-5",
+     "effort": "low",
+     "family": "claude-opus-5-5",
+     "quality": 80.5556,
+     "cost": 0.194652,
+     "minutes": 1.566,
+     "tokens": 272670,
+     "rows": {
+      "quality": "own-evals.20261116-722310132636",
+      "cost": "own-evals.20261116-100665287876",
+      "time": "own-evals.20261116-501151137167",
+      "tokens": "own-evals.20261116-335665663443"
+     },
+     "extra": {
+      "false pass rate": {
+       "value": 27.7778,
+       "row": "own-evals.20261116-506331645606"
+      },
+      "false alarm rate": {
+       "value": 11.1111,
+       "row": "own-evals.20261116-714144685745"
+      },
+      "cannot tell": {
+       "value": 0,
+       "row": "own-evals.20261116-242161968031"
+      },
+      "fails with valid evidence": {
+       "value": 53.8462,
+       "row": "own-evals.20261116-773583671048"
+      }
+     },
+     "q": 9,
+     "e": 5,
+     "s": 5,
+     "sum": 19,
+     "step": {
+      "points": -5.5555,
+      "cost": 0.721802,
+      "time": 1.80415
+     },
+     "dominatedBy": false
+    },
+    {
+     "model": "claude-opus-5-5",
+     "effort": "medium",
+     "family": "claude-opus-5-5",
+     "quality": 86.1111,
+     "cost": 0.269675,
+     "minutes": 0.868,
+     "tokens": 343985,
+     "rows": {
+      "quality": "own-evals.20261116-917491456884",
+      "cost": "own-evals.20261116-910049409121",
+      "time": "own-evals.20261116-807093987049",
+      "tokens": "own-evals.20261116-337782506461"
+     },
+     "extra": {
+      "false pass rate": {
+       "value": 11.1111,
+       "row": "own-evals.20261116-603140850891"
+      },
+      "false alarm rate": {
+       "value": 16.6667,
+       "row": "own-evals.20261116-436658518016"
+      },
+      "cannot tell": {
+       "value": 0,
+       "row": "own-evals.20261116-465693605374"
+      },
+      "fails with valid evidence": {
+       "value": 37.5,
+       "row": "own-evals.20261116-360235644073"
+      }
+     },
+     "q": 9,
+     "e": 5,
+     "s": 6,
+     "sum": 20,
+     "step": null,
+     "dominatedBy": false
+    },
+    {
+     "model": "claude-opus-5-5",
+     "effort": "high",
+     "family": "claude-opus-5-5",
+     "quality": 88.8889,
+     "cost": 0.338109,
+     "minutes": 1.451,
+     "tokens": 452204,
+     "rows": {
+      "quality": "own-evals.20261116-211196273440",
+      "cost": "own-evals.20261116-918440080029",
+      "time": "own-evals.20261116-886928494768",
+      "tokens": "own-evals.20261116-975751592613"
+     },
+     "extra": {
+      "false pass rate": {
+       "value": 5.5556,
+       "row": "own-evals.20261116-268409608542"
+      },
+      "false alarm rate": {
+       "value": 16.6667,
+       "row": "own-evals.20261116-831440346749"
+      },
+      "cannot tell": {
+       "value": 0,
+       "row": "own-evals.20261116-932530439794"
+      },
+      "fails with valid evidence": {
+       "value": 41.1765,
+       "row": "own-evals.20261116-833304234456"
+      }
+     },
+     "q": 10,
+     "e": 4,
+     "s": 5,
+     "sum": 19,
+     "step": {
+      "points": 2.7778,
+      "cost": 1.25376,
+      "time": 1.67166
+     },
+     "dominatedBy": false
+    },
+    {
+     "model": "gemini-4-carbon-medium",
+     "effort": "medium",
+     "family": "gemini-4-carbon",
+     "quality": 91.6667,
+     "cost": 0.63206,
+     "minutes": 6.737,
+     "tokens": 2134840,
+     "rows": {
+      "quality": "own-evals.20261116-868219165746",
+      "cost": "own-evals.20261116-488467280488",
+      "time": "own-evals.20261116-343285053301",
+      "tokens": "own-evals.20261116-44539787589"
+     },
+     "extra": {
+      "false pass rate": {
+       "value": 0,
+       "row": "own-evals.20261116-638365177461"
+      },
+      "false alarm rate": {
+       "value": 16.6667,
+       "row": "own-evals.20261116-479872897988"
+      },
+      "cannot tell": {
+       "value": 0,
+       "row": "own-evals.20261116-382815704596"
+      },
+      "fails with valid evidence": {
+       "value": 100,
+       "row": "own-evals.20261116-573373589960"
+      }
+     },
+     "q": 10,
+     "e": 3,
+     "s": 3,
+     "sum": 16,
+     "step": null,
+     "dominatedBy": false
+    },
+    {
+     "model": "gpt-6.1-sol",
+     "effort": "low",
+     "family": "gpt-6.1-sol",
+     "quality": 75,
+     "cost": 0.087119,
+     "minutes": 0.661,
+     "tokens": 276550,
+     "rows": {
+      "quality": "own-evals.20261116-690352089688",
+      "cost": "own-evals.20261116-304813630390",
+      "time": "own-evals.20261116-350631932369",
+      "tokens": "own-evals.20261116-261105821159"
+     },
+     "extra": {
+      "false pass rate": {
+       "value": 11.1111,
+       "row": "own-evals.20261116-988673285525"
+      },
+      "false alarm rate": {
+       "value": 27.7778,
+       "row": "own-evals.20261116-301962520024"
+      },
+      "cannot tell": {
+       "value": 5.5556,
+       "row": "own-evals.20261116-710363684935"
+      },
+      "fails with valid evidence": {
+       "value": 53.3333,
+       "row": "own-evals.20261116-352036361954"
+      }
+     },
+     "q": 8,
+     "e": 6,
+     "s": 6,
+     "sum": 20,
+     "step": {
+      "points": 0,
+      "cost": 0.879075,
+      "time": 0.893243
+     },
+     "dominatedBy": false
+    },
+    {
+     "model": "gpt-6.1-sol",
+     "effort": "medium",
+     "family": "gpt-6.1-sol",
+     "quality": 75,
+     "cost": 0.099103,
+     "minutes": 0.74,
+     "tokens": 322868,
+     "rows": {
+      "quality": "own-evals.20261116-470902735732",
+      "cost": "own-evals.20261116-895995409457",
+      "time": "own-evals.20261116-200784680587",
+      "tokens": "own-evals.20261116-525522577959"
+     },
+     "extra": {
+      "false pass rate": {
+       "value": 11.1111,
+       "row": "own-evals.20261116-902159039314"
+      },
+      "false alarm rate": {
+       "value": 33.3333,
+       "row": "own-evals.20261116-792354184138"
+      },
+      "cannot tell": {
+       "value": 2.7778,
+       "row": "own-evals.20261116-276144734117"
+      },
+      "fails with valid evidence": {
+       "value": 62.5,
+       "row": "own-evals.20261116-833456522051"
+      }
+     },
+     "q": 8,
+     "e": 6,
+     "s": 6,
+     "sum": 20,
+     "step": null,
+     "dominatedBy": {
+      "model": "gpt-6.1-sol",
+      "effort": "low"
+     }
+    },
+    {
+     "model": "gpt-6.1-sol",
+     "effort": "high",
+     "family": "gpt-6.1-sol",
+     "quality": 75,
+     "cost": 0.112647,
+     "minutes": 0.943,
+     "tokens": 337035,
+     "rows": {
+      "quality": "own-evals.20261116-839241935167",
+      "cost": "own-evals.20261116-247521236365",
+      "time": "own-evals.20261116-281429994883",
+      "tokens": "own-evals.20261116-85582892972"
+     },
+     "extra": {
+      "false pass rate": {
+       "value": 11.1111,
+       "row": "own-evals.20261116-412509246320"
+      },
+      "false alarm rate": {
+       "value": 33.3333,
+       "row": "own-evals.20261116-650312569614"
+      },
+      "cannot tell": {
+       "value": 2.7778,
+       "row": "own-evals.20261116-614788021338"
+      },
+      "fails with valid evidence": {
+       "value": 62.5,
+       "row": "own-evals.20261116-251987252400"
+      }
+     },
+     "q": 8,
+     "e": 6,
+     "s": 6,
+     "sum": 20,
+     "step": {
+      "points": 0,
+      "cost": 1.13667,
+      "time": 1.27432
+     },
+     "dominatedBy": {
+      "model": "gpt-6.1-sol",
+      "effort": "low"
+     }
+    },
+    {
+     "model": "gpt-6.1-terra",
+     "effort": "max",
+     "family": "gpt-6.1-terra",
+     "quality": 72.2222,
+     "cost": 0.093832,
+     "minutes": 1.564,
+     "tokens": 552793,
+     "rows": {
+      "quality": "own-evals.20261116-795593573214",
+      "cost": "own-evals.20261116-853980711075",
+      "time": "own-evals.20261116-884580330894",
+      "tokens": "own-evals.20261116-720043371122"
+     },
+     "extra": {
+      "false pass rate": {
+       "value": 0,
+       "row": "own-evals.20261116-534666588827"
+      },
+      "false alarm rate": {
+       "value": 50,
+       "row": "own-evals.20261116-425635046730"
+      },
+      "cannot tell": {
+       "value": 2.7778,
+       "row": "own-evals.20261116-375619326165"
+      },
+      "fails with valid evidence": {
+       "value": 50,
+       "row": "own-evals.20261116-876031081057"
+      }
+     },
+     "q": 8,
+     "e": 6,
+     "s": 5,
+     "sum": 19,
+     "step": null,
+     "dominatedBy": {
+      "model": "gpt-6.1-sol",
+      "effort": "low"
+     }
+    },
+    {
+     "model": "muse-wonder-1.0",
+     "effort": "medium",
+     "family": "muse-wonder-1.0",
+     "quality": 83.3333,
+     "cost": 0.527533,
+     "minutes": 2.501,
+     "tokens": 863235,
+     "rows": {
+      "quality": "own-evals.20261116-705612231791",
+      "cost": "own-evals.20261116-134050829479",
+      "time": "own-evals.20261116-204402573975",
+      "tokens": "own-evals.20261116-273767646977"
+     },
+     "extra": {
+      "false pass rate": {
+       "value": 11.1111,
+       "row": "own-evals.20261116-190467960481"
+      },
+      "false alarm rate": {
+       "value": 16.6667,
+       "row": "own-evals.20261116-553898684988"
+      },
+      "cannot tell": {
+       "value": 2.7778,
+       "row": "own-evals.20261116-747523480443"
+      },
+      "fails with valid evidence": {
+       "value": 75,
+       "row": "own-evals.20261116-458679725508"
+      }
+     },
+     "q": 9,
+     "e": 4,
+     "s": 4,
+     "sum": 17,
+     "step": null,
+     "dominatedBy": {
+      "model": "claude-opus-5-5",
+      "effort": "high"
+     }
+    }
+   ],
    "conflicts": []
   },
   "own-extract": {
@@ -25707,10 +27059,327 @@
     "cost",
     "minutes"
    ],
-   "best": 0,
-   "medianCost": null,
-   "medianMinutes": null,
-   "cells": [],
+   "best": 100,
+   "medianCost": 0.115396,
+   "medianMinutes": 0.383,
+   "cells": [
+    {
+     "model": "claude-opus-5-5",
+     "effort": "low",
+     "family": "claude-opus-5-5",
+     "quality": 100,
+     "cost": 0.115396,
+     "minutes": 0.268,
+     "tokens": 105832,
+     "rows": {
+      "quality": "own-evals.20261116-281841610596",
+      "cost": "own-evals.20261116-756522364052",
+      "time": "own-evals.20261116-560113171073",
+      "tokens": "own-evals.20261116-73745261194"
+     },
+     "extra": {
+      "wrong answers": {
+       "value": 0,
+       "row": "own-evals.20261116-202469467770"
+      },
+      "invented answers": {
+       "value": 0,
+       "row": "own-evals.20261116-646835851141"
+      }
+     },
+     "q": 10,
+     "e": 5,
+     "s": 6,
+     "sum": 21,
+     "step": {
+      "points": 0,
+      "cost": 0.820104,
+      "time": 0.840125
+     },
+     "dominatedBy": false
+    },
+    {
+     "model": "claude-opus-5-5",
+     "effort": "medium",
+     "family": "claude-opus-5-5",
+     "quality": 100,
+     "cost": 0.140709,
+     "minutes": 0.319,
+     "tokens": 111367,
+     "rows": {
+      "quality": "own-evals.20261116-557535889323",
+      "cost": "own-evals.20261116-631466795317",
+      "time": "own-evals.20261116-52187500396",
+      "tokens": "own-evals.20261116-705485573698"
+     },
+     "extra": {
+      "wrong answers": {
+       "value": 0,
+       "row": "own-evals.20261116-919080141255"
+      },
+      "invented answers": {
+       "value": 0,
+       "row": "own-evals.20261116-654458616699"
+      }
+     },
+     "q": 10,
+     "e": 5,
+     "s": 5,
+     "sum": 20,
+     "step": null,
+     "dominatedBy": {
+      "model": "gpt-6.1-terra",
+      "effort": "medium"
+     }
+    },
+    {
+     "model": "claude-opus-5-5",
+     "effort": "high",
+     "family": "claude-opus-5-5",
+     "quality": 100,
+     "cost": 0.142474,
+     "minutes": 0.326,
+     "tokens": 116796,
+     "rows": {
+      "quality": "own-evals.20261116-274951787282",
+      "cost": "own-evals.20261116-824395943444",
+      "time": "own-evals.20261116-830203980271",
+      "tokens": "own-evals.20261116-611294805476"
+     },
+     "extra": {
+      "wrong answers": {
+       "value": 0,
+       "row": "own-evals.20261116-864987120017"
+      },
+      "invented answers": {
+       "value": 0,
+       "row": "own-evals.20261116-324326468389"
+      }
+     },
+     "q": 10,
+     "e": 5,
+     "s": 5,
+     "sum": 20,
+     "step": {
+      "points": 0,
+      "cost": 1.01254,
+      "time": 1.02194
+     },
+     "dominatedBy": {
+      "model": "gpt-6.1-terra",
+      "effort": "medium"
+     }
+    },
+    {
+     "model": "gemini-4-carbon-medium",
+     "effort": "medium",
+     "family": "gemini-4-carbon",
+     "quality": 100,
+     "cost": 0.143741,
+     "minutes": 2.294,
+     "tokens": 141809,
+     "rows": {
+      "quality": "own-evals.20261116-587166531673",
+      "cost": "own-evals.20261116-901941862226",
+      "time": "own-evals.20261116-77323098753",
+      "tokens": "own-evals.20261116-494440323484"
+     },
+     "extra": {
+      "wrong answers": {
+       "value": 0,
+       "row": "own-evals.20261116-267005699087"
+      },
+      "invented answers": {
+       "value": 0,
+       "row": "own-evals.20261116-326938046426"
+      }
+     },
+     "q": 10,
+     "e": 5,
+     "s": 2,
+     "sum": 17,
+     "step": null,
+     "dominatedBy": {
+      "model": "gpt-6.1-terra",
+      "effort": "medium"
+     }
+    },
+    {
+     "model": "gpt-6.1-sol",
+     "effort": "low",
+     "family": "gpt-6.1-sol",
+     "quality": 100,
+     "cost": 0.06713,
+     "minutes": 0.385,
+     "tokens": 145919,
+     "rows": {
+      "quality": "own-evals.20261116-725671486115",
+      "cost": "own-evals.20261116-681444989492",
+      "time": "own-evals.20261116-684123553220",
+      "tokens": "own-evals.20261116-645758851918"
+     },
+     "extra": {
+      "wrong answers": {
+       "value": 0,
+       "row": "own-evals.20261116-679039192265"
+      },
+      "invented answers": {
+       "value": 0,
+       "row": "own-evals.20261116-946208337426"
+      }
+     },
+     "q": 10,
+     "e": 6,
+     "s": 5,
+     "sum": 21,
+     "step": {
+      "points": 0,
+      "cost": 1.00275,
+      "time": 1.00522
+     },
+     "dominatedBy": {
+      "model": "gpt-6.1-terra",
+      "effort": "medium"
+     }
+    },
+    {
+     "model": "gpt-6.1-sol",
+     "effort": "medium",
+     "family": "gpt-6.1-sol",
+     "quality": 100,
+     "cost": 0.066946,
+     "minutes": 0.383,
+     "tokens": 145410,
+     "rows": {
+      "quality": "own-evals.20261116-336688698185",
+      "cost": "own-evals.20261116-714412947054",
+      "time": "own-evals.20261116-724023753280",
+      "tokens": "own-evals.20261116-793926581727"
+     },
+     "extra": {
+      "wrong answers": {
+       "value": 0,
+       "row": "own-evals.20261116-979065058179"
+      },
+      "invented answers": {
+       "value": 0,
+       "row": "own-evals.20261116-530607571953"
+      }
+     },
+     "q": 10,
+     "e": 6,
+     "s": 5,
+     "sum": 21,
+     "step": null,
+     "dominatedBy": {
+      "model": "gpt-6.1-terra",
+      "effort": "medium"
+     }
+    },
+    {
+     "model": "gpt-6.1-sol",
+     "effort": "high",
+     "family": "gpt-6.1-sol",
+     "quality": 100,
+     "cost": 0.080131,
+     "minutes": 0.456,
+     "tokens": 153637,
+     "rows": {
+      "quality": "own-evals.20261116-432728423252",
+      "cost": "own-evals.20261116-888178393066",
+      "time": "own-evals.20261116-679093990994",
+      "tokens": "own-evals.20261116-492037073712"
+     },
+     "extra": {
+      "wrong answers": {
+       "value": 0,
+       "row": "own-evals.20261116-247104495295"
+      },
+      "invented answers": {
+       "value": 0,
+       "row": "own-evals.20261116-168936953970"
+      }
+     },
+     "q": 10,
+     "e": 6,
+     "s": 5,
+     "sum": 21,
+     "step": {
+      "points": 0,
+      "cost": 1.19695,
+      "time": 1.1906
+     },
+     "dominatedBy": {
+      "model": "gpt-6.1-terra",
+      "effort": "medium"
+     }
+    },
+    {
+     "model": "gpt-6.1-terra",
+     "effort": "medium",
+     "family": "gpt-6.1-terra",
+     "quality": 100,
+     "cost": 0.035547,
+     "minutes": 0.307,
+     "tokens": 151508,
+     "rows": {
+      "quality": "own-evals.20261116-450145979103",
+      "cost": "own-evals.20261116-562784113447",
+      "time": "own-evals.20261116-704354048199",
+      "tokens": "own-evals.20261116-720782349241"
+     },
+     "extra": {
+      "wrong answers": {
+       "value": 0,
+       "row": "own-evals.20261116-363394807128"
+      },
+      "invented answers": {
+       "value": 0,
+       "row": "own-evals.20261116-875252990757"
+      }
+     },
+     "q": 10,
+     "e": 7,
+     "s": 5,
+     "sum": 22,
+     "step": null,
+     "dominatedBy": false
+    },
+    {
+     "model": "muse-wonder-1.0",
+     "effort": "medium",
+     "family": "muse-wonder-1.0",
+     "quality": 100,
+     "cost": 0.225881,
+     "minutes": 0.446,
+     "tokens": 276206,
+     "rows": {
+      "quality": "own-evals.20261116-94566335360",
+      "cost": "own-evals.20261116-199775352063",
+      "time": "own-evals.20261116-989887938266",
+      "tokens": "own-evals.20261116-123622892754"
+     },
+     "extra": {
+      "wrong answers": {
+       "value": 0,
+       "row": "own-evals.20261116-994387707626"
+      },
+      "invented answers": {
+       "value": 0,
+       "row": "own-evals.20261116-13084707756"
+      }
+     },
+     "q": 10,
+     "e": 4,
+     "s": 5,
+     "sum": 19,
+     "step": null,
+     "dominatedBy": {
+      "model": "gpt-6.1-terra",
+      "effort": "medium"
+     }
+    }
+   ],
    "conflicts": []
   },
   "own-browser": {
@@ -25726,10 +27395,248 @@
     "cost",
     "minutes"
    ],
-   "best": 0,
-   "medianCost": null,
-   "medianMinutes": null,
-   "cells": [],
+   "best": 100,
+   "medianCost": 0.191897,
+   "medianMinutes": 1.16,
+   "cells": [
+    {
+     "model": "claude-opus-5-5",
+     "effort": "low",
+     "family": "claude-opus-5-5",
+     "quality": 100,
+     "cost": 0.300129,
+     "minutes": 0.492,
+     "tokens": 460822,
+     "rows": {
+      "quality": "own-evals.20261116-326212162303",
+      "cost": "own-evals.20261116-591489104350",
+      "time": "own-evals.20261116-441193005078",
+      "tokens": "own-evals.20261116-37908017652"
+     },
+     "extra": {
+      "checks right": {
+       "value": 100,
+       "row": "own-evals.20261116-734873601660"
+      },
+      "drove a browser": {
+       "value": 100,
+       "row": "own-evals.20261116-192637032671"
+      }
+     },
+     "q": 10,
+     "e": 4,
+     "s": 6,
+     "sum": 20,
+     "step": {
+      "points": 0,
+      "cost": 0.837918,
+      "time": 0.79483
+     },
+     "dominatedBy": false
+    },
+    {
+     "model": "claude-opus-5-5",
+     "effort": "medium",
+     "family": "claude-opus-5-5",
+     "quality": 100,
+     "cost": 0.358184,
+     "minutes": 0.619,
+     "tokens": 579251,
+     "rows": {
+      "quality": "own-evals.20261116-967631706589",
+      "cost": "own-evals.20261116-154501470367",
+      "time": "own-evals.20261116-386393582821",
+      "tokens": "own-evals.20261116-970678436481"
+     },
+     "extra": {
+      "checks right": {
+       "value": 100,
+       "row": "own-evals.20261116-736167138654"
+      },
+      "drove a browser": {
+       "value": 100,
+       "row": "own-evals.20261116-411568965404"
+      }
+     },
+     "q": 10,
+     "e": 4,
+     "s": 6,
+     "sum": 20,
+     "step": null,
+     "dominatedBy": {
+      "model": "claude-sonnet-5-5",
+      "effort": "medium"
+     }
+    },
+    {
+     "model": "claude-sonnet-5-5",
+     "effort": "medium",
+     "family": "claude-sonnet-5-5",
+     "quality": 100,
+     "cost": 0.162875,
+     "minutes": 0.533,
+     "tokens": 551545,
+     "rows": {
+      "quality": "own-evals.20261116-940051041521",
+      "cost": "own-evals.20261116-989513233488",
+      "time": "own-evals.20261116-235561933660",
+      "tokens": "own-evals.20261116-782263146503"
+     },
+     "extra": {
+      "checks right": {
+       "value": 100,
+       "row": "own-evals.20261116-172719693515"
+      },
+      "drove a browser": {
+       "value": 100,
+       "row": "own-evals.20261116-519350922915"
+      }
+     },
+     "q": 10,
+     "e": 5,
+     "s": 6,
+     "sum": 21,
+     "step": null,
+     "dominatedBy": false
+    },
+    {
+     "model": "gpt-6.1-sol",
+     "effort": "low",
+     "family": "gpt-6.1-sol",
+     "quality": 100,
+     "cost": 0.172282,
+     "minutes": 1.286,
+     "tokens": 723034,
+     "rows": {
+      "quality": "own-evals.20261116-185600069727",
+      "cost": "own-evals.20261116-954924645252",
+      "time": "own-evals.20261116-276150341001",
+      "tokens": "own-evals.20261116-718834427233"
+     },
+     "extra": {
+      "checks right": {
+       "value": 100,
+       "row": "own-evals.20261116-915769737138"
+      },
+      "drove a browser": {
+       "value": 100,
+       "row": "own-evals.20261116-27312045104"
+      }
+     },
+     "q": 10,
+     "e": 5,
+     "s": 5,
+     "sum": 20,
+     "step": {
+      "points": 0,
+      "cost": 0.897784,
+      "time": 0.848285
+     },
+     "dominatedBy": {
+      "model": "gpt-6.1-terra",
+      "effort": "medium"
+     }
+    },
+    {
+     "model": "gpt-6.1-sol",
+     "effort": "medium",
+     "family": "gpt-6.1-sol",
+     "quality": 100,
+     "cost": 0.191897,
+     "minutes": 1.516,
+     "tokens": 808274,
+     "rows": {
+      "quality": "own-evals.20261116-818452746541",
+      "cost": "own-evals.20261116-927770376276",
+      "time": "own-evals.20261116-185659082287",
+      "tokens": "own-evals.20261116-297912041642"
+     },
+     "extra": {
+      "checks right": {
+       "value": 100,
+       "row": "own-evals.20261116-69042803705"
+      },
+      "drove a browser": {
+       "value": 100,
+       "row": "own-evals.20261116-319267077030"
+      }
+     },
+     "q": 10,
+     "e": 5,
+     "s": 5,
+     "sum": 20,
+     "step": null,
+     "dominatedBy": {
+      "model": "gpt-6.1-terra",
+      "effort": "medium"
+     }
+    },
+    {
+     "model": "gpt-6.1-terra",
+     "effort": "medium",
+     "family": "gpt-6.1-terra",
+     "quality": 100,
+     "cost": 0.076407,
+     "minutes": 1.16,
+     "tokens": 599953,
+     "rows": {
+      "quality": "own-evals.20261116-662014358395",
+      "cost": "own-evals.20261116-271719576864",
+      "time": "own-evals.20261116-623693326787",
+      "tokens": "own-evals.20261116-890584653698"
+     },
+     "extra": {
+      "checks right": {
+       "value": 100,
+       "row": "own-evals.20261116-778406909980"
+      },
+      "drove a browser": {
+       "value": 100,
+       "row": "own-evals.20261116-446788733888"
+      }
+     },
+     "q": 10,
+     "e": 6,
+     "s": 5,
+     "sum": 21,
+     "step": null,
+     "dominatedBy": false
+    },
+    {
+     "model": "muse-wonder-1.0",
+     "effort": "medium",
+     "family": "muse-wonder-1.0",
+     "quality": 100,
+     "cost": 1.09019,
+     "minutes": 48.568,
+     "tokens": 2805730,
+     "rows": {
+      "quality": "own-evals.20261116-352414698918",
+      "cost": "own-evals.20261116-88935013843",
+      "time": "own-evals.20261116-887989149666",
+      "tokens": "own-evals.20261116-75440131508"
+     },
+     "extra": {
+      "checks right": {
+       "value": 100,
+       "row": "own-evals.20261116-957677544900"
+      },
+      "drove a browser": {
+       "value": 100,
+       "row": "own-evals.20261116-182188022643"
+      }
+     },
+     "q": 10,
+     "e": 2,
+     "s": 1,
+     "sum": 13,
+     "step": null,
+     "dominatedBy": {
+      "model": "gpt-6.1-terra",
+      "effort": "medium"
+     }
+    }
+   ],
    "conflicts": []
   },
   "own-largerepo": {
@@ -25745,10 +27652,399 @@
     "cost",
     "minutes"
    ],
-   "best": 0,
-   "medianCost": null,
-   "medianMinutes": null,
-   "cells": [],
+   "best": 100,
+   "medianCost": 0.706806,
+   "medianMinutes": 2.777,
+   "cells": [
+    {
+     "model": "claude-fable-5-2",
+     "effort": "medium",
+     "family": "claude-fable-5-2",
+     "quality": 100,
+     "cost": 2.2969,
+     "minutes": 2.033,
+     "tokens": 1489580,
+     "rows": {
+      "quality": "own-evals.20261116-98097567701",
+      "cost": "own-evals.20261116-400510572253",
+      "time": "own-evals.20261116-630200581829",
+      "tokens": "own-evals.20261116-521936118149"
+     },
+     "extra": {
+      "answered and wrong": {
+       "value": 0,
+       "row": "own-evals.20261116-56143269390"
+      },
+      "not found": {
+       "value": 0,
+       "row": "own-evals.20261116-148450536974"
+      }
+     },
+     "q": 10,
+     "e": 3,
+     "s": 5,
+     "sum": 18,
+     "step": null,
+     "dominatedBy": {
+      "model": "gpt-6.1-sol",
+      "effort": "low"
+     }
+    },
+    {
+     "model": "claude-opus-5-5",
+     "effort": "low",
+     "family": "claude-opus-5-5",
+     "quality": 83.3333,
+     "cost": 0.706806,
+     "minutes": 1.661,
+     "tokens": 1171900,
+     "rows": {
+      "quality": "own-evals.20261116-222823738457",
+      "cost": "own-evals.20261116-696534911119",
+      "time": "own-evals.20261116-738054445080",
+      "tokens": "own-evals.20261116-489585764783"
+     },
+     "extra": {
+      "answered and wrong": {
+       "value": 0,
+       "row": "own-evals.20261116-865794231925"
+      },
+      "not found": {
+       "value": 16.6667,
+       "row": "own-evals.20261116-994646211748"
+      }
+     },
+     "q": 8,
+     "e": 5,
+     "s": 6,
+     "sum": 19,
+     "step": {
+      "points": -15.625,
+      "cost": 0.454777,
+      "time": 0.492586
+     },
+     "dominatedBy": false
+    },
+    {
+     "model": "claude-opus-5-5",
+     "effort": "medium",
+     "family": "claude-opus-5-5",
+     "quality": 98.9583,
+     "cost": 1.55418,
+     "minutes": 3.372,
+     "tokens": 2949220,
+     "rows": {
+      "quality": "own-evals.20261116-485668721497",
+      "cost": "own-evals.20261116-865798701384",
+      "time": "own-evals.20261116-741081742874",
+      "tokens": "own-evals.20261116-195472305297"
+     },
+     "extra": {
+      "answered and wrong": {
+       "value": 1.0417,
+       "row": "own-evals.20261116-168074752206"
+      },
+      "not found": {
+       "value": 0,
+       "row": "own-evals.20261116-899215467515"
+      }
+     },
+     "q": 10,
+     "e": 4,
+     "s": 5,
+     "sum": 19,
+     "step": null,
+     "dominatedBy": {
+      "model": "gpt-6.1-sol",
+      "effort": "low"
+     }
+    },
+    {
+     "model": "claude-opus-5-5",
+     "effort": "high",
+     "family": "claude-opus-5-5",
+     "quality": 100,
+     "cost": 1.84499,
+     "minutes": 3.842,
+     "tokens": 3616500,
+     "rows": {
+      "quality": "own-evals.20261116-949468495788",
+      "cost": "own-evals.20261116-293594215509",
+      "time": "own-evals.20261116-984737022489",
+      "tokens": "own-evals.20261116-515938379975"
+     },
+     "extra": {
+      "answered and wrong": {
+       "value": 0,
+       "row": "own-evals.20261116-365960830756"
+      },
+      "not found": {
+       "value": 0,
+       "row": "own-evals.20261116-290717490781"
+      }
+     },
+     "q": 10,
+     "e": 4,
+     "s": 5,
+     "sum": 19,
+     "step": {
+      "points": 1.0417,
+      "cost": 1.18711,
+      "time": 1.13938
+     },
+     "dominatedBy": {
+      "model": "gpt-6.1-sol",
+      "effort": "low"
+     }
+    },
+    {
+     "model": "gpt-6-astra",
+     "effort": "medium",
+     "family": "gpt-6-astra",
+     "quality": 100,
+     "cost": 1.4289,
+     "minutes": 2.096,
+     "tokens": 653227,
+     "rows": {
+      "quality": "own-evals.20261116-745824915790",
+      "cost": "own-evals.20261116-345393579401",
+      "time": "own-evals.20261116-639838639261",
+      "tokens": "own-evals.20261116-701312785728"
+     },
+     "extra": {
+      "answered and wrong": {
+       "value": 0,
+       "row": "own-evals.20261116-296931605534"
+      },
+      "not found": {
+       "value": 0,
+       "row": "own-evals.20261116-819980262608"
+      }
+     },
+     "q": 10,
+     "e": 4,
+     "s": 5,
+     "sum": 19,
+     "step": null,
+     "dominatedBy": {
+      "model": "gpt-6.1-sol",
+      "effort": "low"
+     }
+    },
+    {
+     "model": "gpt-6.1-sol",
+     "effort": "low",
+     "family": "gpt-6.1-sol",
+     "quality": 100,
+     "cost": 0.226555,
+     "minutes": 1.881,
+     "tokens": 580894,
+     "rows": {
+      "quality": "own-evals.20261116-170026158221",
+      "cost": "own-evals.20261116-717107384106",
+      "time": "own-evals.20261116-575849118559",
+      "tokens": "own-evals.20261116-639717756389"
+     },
+     "extra": {
+      "answered and wrong": {
+       "value": 0,
+       "row": "own-evals.20261116-352606234978"
+      },
+      "not found": {
+       "value": 0,
+       "row": "own-evals.20261116-908176153983"
+      }
+     },
+     "q": 10,
+     "e": 7,
+     "s": 6,
+     "sum": 23,
+     "step": {
+      "points": 0,
+      "cost": 0.804182,
+      "time": 0.67735
+     },
+     "dominatedBy": false
+    },
+    {
+     "model": "gpt-6.1-sol",
+     "effort": "medium",
+     "family": "gpt-6.1-sol",
+     "quality": 100,
+     "cost": 0.281721,
+     "minutes": 2.777,
+     "tokens": 709996,
+     "rows": {
+      "quality": "own-evals.20261116-335502651071",
+      "cost": "own-evals.20261116-417027580099",
+      "time": "own-evals.20261116-989639638344",
+      "tokens": "own-evals.20261116-938008462485"
+     },
+     "extra": {
+      "answered and wrong": {
+       "value": 0,
+       "row": "own-evals.20261116-669893911290"
+      },
+      "not found": {
+       "value": 0,
+       "row": "own-evals.20261116-836469325831"
+      }
+     },
+     "q": 10,
+     "e": 6,
+     "s": 5,
+     "sum": 21,
+     "step": null,
+     "dominatedBy": {
+      "model": "gpt-6.1-sol",
+      "effort": "low"
+     }
+    },
+    {
+     "model": "gpt-6.1-sol",
+     "effort": "high",
+     "family": "gpt-6.1-sol",
+     "quality": 100,
+     "cost": 0.408045,
+     "minutes": 4.039,
+     "tokens": 1091530,
+     "rows": {
+      "quality": "own-evals.20261116-515995291242",
+      "cost": "own-evals.20261116-583396855775",
+      "time": "own-evals.20261116-377820470081",
+      "tokens": "own-evals.20261116-383573275781"
+     },
+     "extra": {
+      "answered and wrong": {
+       "value": 0,
+       "row": "own-evals.20261116-86180239736"
+      },
+      "not found": {
+       "value": 0,
+       "row": "own-evals.20261116-659158230319"
+      }
+     },
+     "q": 10,
+     "e": 6,
+     "s": 4,
+     "sum": 20,
+     "step": {
+      "points": 0,
+      "cost": 1.4484,
+      "time": 1.45445
+     },
+     "dominatedBy": {
+      "model": "gpt-6.1-sol",
+      "effort": "low"
+     }
+    },
+    {
+     "model": "gpt-6.1-sol",
+     "effort": "max",
+     "family": "gpt-6.1-sol",
+     "quality": 100,
+     "cost": 0.490795,
+     "minutes": 5.622,
+     "tokens": 1353810,
+     "rows": {
+      "quality": "own-evals.20261116-980853281472",
+      "cost": "own-evals.20261116-746843881598",
+      "time": "own-evals.20261116-348621129445",
+      "tokens": "own-evals.20261116-736043846708"
+     },
+     "extra": {
+      "answered and wrong": {
+       "value": 0,
+       "row": "own-evals.20261116-246391575044"
+      },
+      "not found": {
+       "value": 0,
+       "row": "own-evals.20261116-256206364614"
+      }
+     },
+     "q": 10,
+     "e": 6,
+     "s": 4,
+     "sum": 20,
+     "step": {
+      "points": 0,
+      "cost": 1.74213,
+      "time": 2.02449
+     },
+     "dominatedBy": {
+      "model": "gpt-6.1-sol",
+      "effort": "low"
+     }
+    },
+    {
+     "model": "gpt-6.1-terra",
+     "effort": "max",
+     "family": "gpt-6.1-terra",
+     "quality": 100,
+     "cost": 0.243993,
+     "minutes": 5.026,
+     "tokens": 1193530,
+     "rows": {
+      "quality": "own-evals.20261116-249208903046",
+      "cost": "own-evals.20261116-206384940080",
+      "time": "own-evals.20261116-104025442464",
+      "tokens": "own-evals.20261116-426759285187"
+     },
+     "extra": {
+      "answered and wrong": {
+       "value": 0,
+       "row": "own-evals.20261116-245208856317"
+      },
+      "not found": {
+       "value": 0,
+       "row": "own-evals.20261116-514818684889"
+      }
+     },
+     "q": 10,
+     "e": 7,
+     "s": 4,
+     "sum": 21,
+     "step": null,
+     "dominatedBy": {
+      "model": "gpt-6.1-sol",
+      "effort": "low"
+     }
+    },
+    {
+     "model": "muse-wonder-1.0",
+     "effort": "medium",
+     "family": "muse-wonder-1.0",
+     "quality": 100,
+     "cost": 2.10021,
+     "minutes": 1.974,
+     "tokens": 2314990,
+     "rows": {
+      "quality": "own-evals.20261116-37960855019",
+      "cost": "own-evals.20261116-972842976796",
+      "time": "own-evals.20261116-916100322858",
+      "tokens": "own-evals.20261116-666873859502"
+     },
+     "extra": {
+      "answered and wrong": {
+       "value": 0,
+       "row": "own-evals.20261116-711115714366"
+      },
+      "not found": {
+       "value": 0,
+       "row": "own-evals.20261116-804270572369"
+      }
+     },
+     "q": 10,
+     "e": 3,
+     "s": 5,
+     "sum": 18,
+     "step": null,
+     "dominatedBy": {
+      "model": "gpt-6.1-sol",
+      "effort": "low"
+     }
+    }
+   ],
    "conflicts": []
   },
   "own-contest": {
@@ -25764,10 +28060,516 @@
     "cost",
     "minutes"
    ],
-   "best": 0,
-   "medianCost": null,
-   "medianMinutes": null,
-   "cells": [],
+   "best": 71.627,
+   "medianCost": 2.64769,
+   "medianMinutes": 3.932,
+   "cells": [
+    {
+     "model": "claude-fable-5-2",
+     "effort": "low",
+     "family": "claude-fable-5-2",
+     "quality": 52.9762,
+     "cost": 2.13737,
+     "minutes": 2.427,
+     "tokens": 1040760,
+     "rows": {
+      "quality": "own-evals.20261116-278106001140",
+      "cost": "own-evals.20261116-674284664856",
+      "time": "own-evals.20261116-732849159210",
+      "tokens": "own-evals.20261116-439169724765"
+     },
+     "extra": {
+      "must-touch files named": {
+       "value": 100,
+       "row": "own-evals.20261116-754842729210"
+      },
+      "nonexistent paths or symbols named": {
+       "value": 18.6667,
+       "row": "own-evals.20261116-186248434664"
+      },
+      "head-to-head place": {
+       "value": 34.0278,
+       "row": "own-evals.20261116-893091368586"
+      }
+     },
+     "q": 7,
+     "e": 5,
+     "s": 6,
+     "sum": 18,
+     "step": {
+      "points": 27.0503,
+      "cost": 0.77901,
+      "time": 0.744707
+     },
+     "dominatedBy": false
+    },
+    {
+     "model": "claude-fable-5-2",
+     "effort": "medium",
+     "family": "claude-fable-5-2",
+     "quality": 25.9259,
+     "cost": 2.7437,
+     "minutes": 3.259,
+     "tokens": 1515690,
+     "rows": {
+      "quality": "own-evals.20261116-515014230954",
+      "cost": "own-evals.20261116-319907480372",
+      "time": "own-evals.20261116-626570063601",
+      "tokens": "own-evals.20261116-676566475636"
+     },
+     "extra": {
+      "must-touch files named": {
+       "value": 100,
+       "row": "own-evals.20261116-114931112617"
+      },
+      "nonexistent paths or symbols named": {
+       "value": 11,
+       "row": "own-evals.20261116-702934278651"
+      },
+      "head-to-head place": {
+       "value": 64.8148,
+       "row": "own-evals.20261116-55066931468"
+      }
+     },
+     "q": 4,
+     "e": 5,
+     "s": 5,
+     "sum": 14,
+     "step": null,
+     "dominatedBy": {
+      "model": "claude-fable-5-2",
+      "effort": "low"
+     }
+    },
+    {
+     "model": "claude-fable-5-2",
+     "effort": "high",
+     "family": "claude-fable-5-2",
+     "quality": 41.1111,
+     "cost": 5.65268,
+     "minutes": 6.839,
+     "tokens": 5728680,
+     "rows": {
+      "quality": "own-evals.20261116-327757530453",
+      "cost": "own-evals.20261116-104994364503",
+      "time": "own-evals.20261116-559152671423",
+      "tokens": "own-evals.20261116-873200592444"
+     },
+     "extra": {
+      "must-touch files named": {
+       "value": 100,
+       "row": "own-evals.20261116-903024116354"
+      },
+      "nonexistent paths or symbols named": {
+       "value": 7.6667,
+       "row": "own-evals.20261116-197796498355"
+      },
+      "head-to-head place": {
+       "value": 68.75,
+       "row": "own-evals.20261116-390870715837"
+      }
+     },
+     "q": 6,
+     "e": 4,
+     "s": 4,
+     "sum": 14,
+     "step": {
+      "points": 15.1852,
+      "cost": 2.06024,
+      "time": 2.0985
+     },
+     "dominatedBy": {
+      "model": "claude-fable-5-2",
+      "effort": "low"
+     }
+    },
+    {
+     "model": "claude-fable-5-2",
+     "effort": "xhigh",
+     "family": "claude-fable-5-2",
+     "quality": 26.1111,
+     "cost": 9.96118,
+     "minutes": 12.217,
+     "tokens": 12631500,
+     "rows": {
+      "quality": "own-evals.20261116-753841899110",
+      "cost": "own-evals.20261116-950901260117",
+      "time": "own-evals.20261116-916727486504",
+      "tokens": "own-evals.20261116-256776104870"
+     },
+     "extra": {
+      "must-touch files named": {
+       "value": 100,
+       "row": "own-evals.20261116-711711733684"
+      },
+      "nonexistent paths or symbols named": {
+       "value": 16.3333,
+       "row": "own-evals.20261116-18868186626"
+      },
+      "head-to-head place": {
+       "value": 57.8704,
+       "row": "own-evals.20261116-746947314033"
+      }
+     },
+     "q": 4,
+     "e": 3,
+     "s": 3,
+     "sum": 10,
+     "step": {
+      "points": 0.1852,
+      "cost": 3.63056,
+      "time": 3.7487
+     },
+     "dominatedBy": {
+      "model": "claude-fable-5-2",
+      "effort": "low"
+     }
+    },
+    {
+     "model": "gemini-4-carbon-medium",
+     "effort": "medium",
+     "family": "gemini-4-carbon",
+     "quality": 49.4709,
+     "cost": 2.55169,
+     "minutes": 19.53,
+     "tokens": 6109220,
+     "rows": {
+      "quality": "own-evals.20261116-942520039972",
+      "cost": "own-evals.20261116-212291749012",
+      "time": "own-evals.20261116-948358602790",
+      "tokens": "own-evals.20261116-419573048606"
+     },
+     "extra": {
+      "must-touch files named": {
+       "value": 100,
+       "row": "own-evals.20261116-705210617674"
+      },
+      "nonexistent paths or symbols named": {
+       "value": 26,
+       "row": "own-evals.20261116-383505876452"
+      },
+      "head-to-head place": {
+       "value": 70.0669,
+       "row": "own-evals.20261116-805051704315"
+      }
+     },
+     "q": 7,
+     "e": 5,
+     "s": 3,
+     "sum": 15,
+     "step": null,
+     "dominatedBy": {
+      "model": "claude-fable-5-2",
+      "effort": "low"
+     }
+    },
+    {
+     "model": "gemini-4-carbon-high",
+     "effort": "high",
+     "family": "gemini-4-carbon",
+     "quality": 52.7778,
+     "cost": 4.05235,
+     "minutes": 21.374,
+     "tokens": 8782530,
+     "rows": {
+      "quality": "own-evals.20261116-215255704281",
+      "cost": "own-evals.20261116-994189156367",
+      "time": "own-evals.20261116-159065702837",
+      "tokens": "own-evals.20261116-761469194726"
+     },
+     "extra": {
+      "must-touch files named": {
+       "value": 100,
+       "row": "own-evals.20261116-292954819069"
+      },
+      "nonexistent paths or symbols named": {
+       "value": 6.5,
+       "row": "own-evals.20261116-697895206307"
+      },
+      "head-to-head place": {
+       "value": 71.1538,
+       "row": "own-evals.20261116-331132926951"
+      }
+     },
+     "q": 7,
+     "e": 4,
+     "s": 3,
+     "sum": 14,
+     "step": {
+      "points": 3.3069,
+      "cost": 1.5881,
+      "time": 1.09442
+     },
+     "dominatedBy": {
+      "model": "claude-fable-5-2",
+      "effort": "low"
+     }
+    },
+    {
+     "model": "gemini-4-hydrogen-medium",
+     "effort": "medium",
+     "family": "gemini-4-hydrogen",
+     "quality": 50.5291,
+     "cost": null,
+     "minutes": 3.55,
+     "tokens": 1424390,
+     "rows": {
+      "quality": "own-evals.20261116-715765557127",
+      "cost": null,
+      "time": "own-evals.20261116-752496587420",
+      "tokens": "own-evals.20261116-995405130078"
+     },
+     "extra": {
+      "must-touch files named": {
+       "value": 100,
+       "row": "own-evals.20261116-289807037491"
+      },
+      "nonexistent paths or symbols named": {
+       "value": 9.6667,
+       "row": "own-evals.20261116-868728271715"
+      },
+      "head-to-head place": {
+       "value": 35.1171,
+       "row": "own-evals.20261116-423850036047"
+      }
+     },
+     "q": 7,
+     "e": null,
+     "s": 5,
+     "sum": null,
+     "step": null,
+     "dominatedBy": null
+    },
+    {
+     "model": "gpt-6-astra",
+     "effort": "low",
+     "family": "gpt-6-astra",
+     "quality": 19.5767,
+     "cost": 1.12132,
+     "minutes": 1.986,
+     "tokens": 484182,
+     "rows": {
+      "quality": "own-evals.20261116-210395528013",
+      "cost": "own-evals.20261116-913779676674",
+      "time": "own-evals.20261116-720429916672",
+      "tokens": "own-evals.20261116-904207755696"
+     },
+     "extra": {
+      "must-touch files named": {
+       "value": 100,
+       "row": "own-evals.20261116-594302766421"
+      },
+      "nonexistent paths or symbols named": {
+       "value": 1.3333,
+       "row": "own-evals.20261116-963934455506"
+      },
+      "head-to-head place": {
+       "value": 30.3241,
+       "row": "own-evals.20261116-246144809563"
+      }
+     },
+     "q": 3,
+     "e": 6,
+     "s": 6,
+     "sum": 15,
+     "step": {
+      "points": -1.0582,
+      "cost": 0.905247,
+      "time": 0.754846
+     },
+     "dominatedBy": false
+    },
+    {
+     "model": "gpt-6-astra",
+     "effort": "medium",
+     "family": "gpt-6-astra",
+     "quality": 20.6349,
+     "cost": 1.23869,
+     "minutes": 2.631,
+     "tokens": 526844,
+     "rows": {
+      "quality": "own-evals.20261116-79859226003",
+      "cost": "own-evals.20261116-191633008543",
+      "time": "own-evals.20261116-354284746468",
+      "tokens": "own-evals.20261116-519955111151"
+     },
+     "extra": {
+      "must-touch files named": {
+       "value": 100,
+       "row": "own-evals.20261116-204332683760"
+      },
+      "nonexistent paths or symbols named": {
+       "value": 1,
+       "row": "own-evals.20261116-721081195769"
+      },
+      "head-to-head place": {
+       "value": 14.3519,
+       "row": "own-evals.20261116-960042057932"
+      }
+     },
+     "q": 3,
+     "e": 6,
+     "s": 6,
+     "sum": 15,
+     "step": null,
+     "dominatedBy": false
+    },
+    {
+     "model": "gpt-6-astra",
+     "effort": "high",
+     "family": "gpt-6-astra",
+     "quality": 23.1481,
+     "cost": 1.79108,
+     "minutes": 3.364,
+     "tokens": 821690,
+     "rows": {
+      "quality": "own-evals.20261116-235027515126",
+      "cost": "own-evals.20261116-822404859606",
+      "time": "own-evals.20261116-273798182538",
+      "tokens": "own-evals.20261116-26429928446"
+     },
+     "extra": {
+      "must-touch files named": {
+       "value": 100,
+       "row": "own-evals.20261116-869102384445"
+      },
+      "nonexistent paths or symbols named": {
+       "value": 1,
+       "row": "own-evals.20261116-683558292080"
+      },
+      "head-to-head place": {
+       "value": 41.4352,
+       "row": "own-evals.20261116-262670393849"
+      }
+     },
+     "q": 3,
+     "e": 6,
+     "s": 5,
+     "sum": 14,
+     "step": {
+      "points": 2.5132,
+      "cost": 1.44595,
+      "time": 1.2786
+     },
+     "dominatedBy": false
+    },
+    {
+     "model": "gpt-6-astra",
+     "effort": "xhigh",
+     "family": "gpt-6-astra",
+     "quality": 24.0741,
+     "cost": 3.10454,
+     "minutes": 6.374,
+     "tokens": 1573600,
+     "rows": {
+      "quality": "own-evals.20261116-932142620202",
+      "cost": "own-evals.20261116-749871933464",
+      "time": "own-evals.20261116-926706071088",
+      "tokens": "own-evals.20261116-780441332074"
+     },
+     "extra": {
+      "must-touch files named": {
+       "value": 100,
+       "row": "own-evals.20261116-179169729325"
+      },
+      "nonexistent paths or symbols named": {
+       "value": 1,
+       "row": "own-evals.20261116-250714711594"
+      },
+      "head-to-head place": {
+       "value": 56.713,
+       "row": "own-evals.20261116-796933829176"
+      }
+     },
+     "q": 3,
+     "e": 5,
+     "s": 4,
+     "sum": 12,
+     "step": {
+      "points": 3.4392,
+      "cost": 2.50631,
+      "time": 2.42265
+     },
+     "dominatedBy": {
+      "model": "claude-fable-5-2",
+      "effort": "low"
+     }
+    },
+    {
+     "model": "muse-wonder-full-1.0",
+     "effort": "medium",
+     "family": "muse-wonder-full-1.0",
+     "quality": 46.4286,
+     "cost": null,
+     "minutes": 3.932,
+     "tokens": 2017330,
+     "rows": {
+      "quality": "own-evals.20261116-967095212346",
+      "cost": null,
+      "time": "own-evals.20261116-970026855765",
+      "tokens": "own-evals.20261116-999267445709"
+     },
+     "extra": {
+      "must-touch files named": {
+       "value": 100,
+       "row": "own-evals.20261116-646232500984"
+      },
+      "nonexistent paths or symbols named": {
+       "value": 5.6667,
+       "row": "own-evals.20261116-555238962623"
+      },
+      "head-to-head place": {
+       "value": 40.7738,
+       "row": "own-evals.20261116-615422846282"
+      }
+     },
+     "q": 6,
+     "e": null,
+     "s": 5,
+     "sum": null,
+     "step": null,
+     "dominatedBy": null
+    },
+    {
+     "model": "muse-wonder-full-1.0",
+     "effort": "high",
+     "family": "muse-wonder-full-1.0",
+     "quality": 71.627,
+     "cost": null,
+     "minutes": 4.758,
+     "tokens": 1730760,
+     "rows": {
+      "quality": "own-evals.20261116-471393682186",
+      "cost": null,
+      "time": "own-evals.20261116-139959107425",
+      "tokens": "own-evals.20261116-155682173184"
+     },
+     "extra": {
+      "must-touch files named": {
+       "value": 100,
+       "row": "own-evals.20261116-801071056679"
+      },
+      "nonexistent paths or symbols named": {
+       "value": 4,
+       "row": "own-evals.20261116-866762446825"
+      },
+      "head-to-head place": {
+       "value": 63.3929,
+       "row": "own-evals.20261116-400130104739"
+      }
+     },
+     "q": 10,
+     "e": null,
+     "s": 5,
+     "sum": null,
+     "step": {
+      "points": 25.1984,
+      "cost": null,
+      "time": 1.21007
+     },
+     "dominatedBy": null
+    }
+   ],
    "conflicts": []
   }
  }

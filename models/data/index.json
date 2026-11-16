@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "asOf": "2026-11-12",
- "rows": 94402,
+ "asOf": "2026-11-16",
+ "rows": 94972,
  "models": {
   "claude-3-5-haiku": {
    "": {
@@ -307,46 +307,47 @@
     "newest": "2026-11-12"
    },
    "high": {
-    "rows": 366,
+    "rows": 373,
     "family": {
-     "cost": 77,
+     "cost": 78,
      "meta": 4,
      "ops": 25,
      "price": 13,
-     "quality": 139,
-     "time": 44,
-     "tokens": 64
+     "quality": 143,
+     "time": 45,
+     "tokens": 65
     },
     "kind": {
      "general": 14,
      "implement": 57,
      "judge": 7,
-     "plan": 7,
+     "plan": 14,
      "research": 20,
      "review": 91,
      "synthesize": 24
     },
-    "newest": "2026-11-12"
+    "newest": "2026-11-14"
    },
    "low": {
-    "rows": 288,
+    "rows": 295,
     "family": {
-     "cost": 74,
+     "cost": 75,
      "meta": 4,
      "ops": 10,
      "price": 13,
-     "quality": 96,
-     "time": 36,
-     "tokens": 55
+     "quality": 100,
+     "time": 37,
+     "tokens": 56
     },
     "kind": {
      "general": 13,
      "implement": 26,
+     "plan": 7,
      "research": 20,
      "review": 77,
      "synthesize": 24
     },
-    "newest": "2026-11-12"
+    "newest": "2026-11-14"
    },
    "max": {
     "rows": 617,
@@ -372,50 +373,52 @@
     "newest": "2026-11-12"
    },
    "medium": {
-    "rows": 345,
+    "rows": 372,
     "family": {
-     "cost": 77,
+     "cost": 81,
      "meta": 4,
      "ops": 26,
      "price": 13,
-     "quality": 115,
-     "time": 46,
-     "tokens": 64
+     "quality": 130,
+     "time": 50,
+     "tokens": 68
     },
     "kind": {
      "general": 13,
      "implement": 44,
-     "plan": 8,
+     "judge": 14,
+     "large-repo": 6,
+     "plan": 15,
      "research": 20,
      "review": 85,
      "synthesize": 24,
      "verify": 7
     },
-    "newest": "2026-11-12"
+    "newest": "2026-11-14"
    },
    "xhigh": {
-    "rows": 411,
+    "rows": 418,
     "family": {
-     "cost": 83,
+     "cost": 84,
      "meta": 4,
      "ops": 26,
      "price": 13,
-     "quality": 164,
-     "time": 48,
-     "tokens": 73
+     "quality": 168,
+     "time": 49,
+     "tokens": 74
     },
     "kind": {
      "browser": 7,
      "extract": 3,
      "general": 13,
      "implement": 29,
-     "plan": 6,
+     "plan": 13,
      "research": 28,
      "review": 147,
      "synthesize": 29,
      "verify": 7
     },
-    "newest": "2026-11-12"
+    "newest": "2026-11-14"
    }
   },
   "claude-haiku-4-5": {
@@ -1229,14 +1232,14 @@
   },
   "claude-opus-5-5": {
    "": {
-    "rows": 188,
+    "rows": 189,
     "family": {
      "cost": 15,
      "meta": 6,
      "ops": 15,
      "price": 14,
      "quality": 107,
-     "quota": 7,
+     "quota": 8,
      "time": 9,
      "tokens": 15
     },
@@ -1252,51 +1255,59 @@
      "synthesize": 8,
      "verify": 11
     },
-    "newest": "2026-11-12"
+    "newest": "2026-11-16"
    },
    "high": {
-    "rows": 417,
+    "rows": 456,
     "family": {
-     "cost": 57,
+     "cost": 62,
      "meta": 2,
      "ops": 40,
      "price": 7,
-     "quality": 208,
-     "time": 39,
-     "tokens": 64
+     "quality": 227,
+     "quota": 5,
+     "time": 44,
+     "tokens": 69
     },
     "kind": {
+     "extract": 7,
      "general": 13,
      "implement": 109,
-     "judge": 22,
+     "judge": 38,
+     "large-repo": 7,
      "plan": 27,
      "research": 15,
      "review": 109,
      "synthesize": 40,
-     "verify": 11
+     "verify": 20
     },
-    "newest": "2026-11-12"
+    "newest": "2026-11-14"
    },
    "low": {
-    "rows": 250,
+    "rows": 296,
     "family": {
-     "cost": 57,
+     "cost": 63,
      "meta": 2,
      "ops": 20,
      "price": 7,
-     "quality": 70,
-     "time": 31,
-     "tokens": 63
+     "quality": 92,
+     "quota": 6,
+     "time": 37,
+     "tokens": 69
     },
     "kind": {
+     "browser": 7,
+     "extract": 7,
      "general": 13,
      "implement": 30,
+     "judge": 16,
+     "large-repo": 7,
      "research": 15,
      "review": 111,
      "synthesize": 24,
-     "verify": 7
+     "verify": 16
     },
-    "newest": "2026-11-12"
+    "newest": "2026-11-14"
    },
    "max": {
     "rows": 1631,
@@ -1322,27 +1333,31 @@
     "newest": "2026-11-12"
    },
    "medium": {
-    "rows": 293,
+    "rows": 339,
     "family": {
-     "cost": 55,
+     "cost": 61,
      "meta": 2,
      "ops": 29,
      "price": 7,
-     "quality": 113,
-     "time": 31,
-     "tokens": 56
+     "quality": 135,
+     "quota": 6,
+     "time": 37,
+     "tokens": 62
     },
     "kind": {
-     "browser": 8,
+     "browser": 15,
+     "extract": 7,
      "general": 13,
      "implement": 22,
-     "judge": 23,
+     "judge": 39,
+     "large-repo": 7,
      "plan": 2,
      "research": 16,
      "review": 103,
-     "synthesize": 45
+     "synthesize": 45,
+     "verify": 9
     },
-    "newest": "2026-11-12"
+    "newest": "2026-11-16"
    },
    "xhigh": {
     "rows": 1413,
@@ -1698,26 +1713,26 @@
     "newest": "2026-11-12"
    },
    "medium": {
-    "rows": 235,
+    "rows": 241,
     "family": {
-     "cost": 56,
+     "cost": 57,
      "meta": 2,
      "ops": 20,
      "price": 7,
-     "quality": 68,
+     "quality": 71,
      "quota": 1,
-     "time": 26,
-     "tokens": 55
+     "time": 27,
+     "tokens": 56
     },
     "kind": {
-     "browser": 2,
+     "browser": 8,
      "general": 12,
      "implement": 13,
      "research": 23,
      "review": 103,
      "synthesize": 24
     },
-    "newest": "2026-11-12"
+    "newest": "2026-11-14"
    },
    "xhigh": {
     "rows": 227,
@@ -1919,34 +1934,36 @@
   },
   "gemini-4-carbon-high": {
    "": {
-    "rows": 16,
+    "rows": 17,
     "family": {
      "meta": 4,
-     "price": 12
+     "price": 12,
+     "quota": 1
     },
     "kind": {},
-    "newest": "2026-11-12"
+    "newest": "2026-11-15"
    },
    "high": {
-    "rows": 1188,
+    "rows": 1195,
     "family": {
-     "cost": 53,
+     "cost": 54,
      "meta": 2,
      "ops": 13,
      "price": 8,
-     "quality": 671,
-     "time": 204,
-     "tokens": 237
+     "quality": 675,
+     "time": 205,
+     "tokens": 238
     },
     "kind": {
      "general": 21,
      "implement": 949,
+     "plan": 7,
      "research": 15,
      "review": 134,
      "synthesize": 24,
      "verify": 2
     },
-    "newest": "2026-11-12"
+    "newest": "2026-11-14"
    }
   },
   "gemini-4-carbon-low": {
@@ -1980,33 +1997,53 @@
   },
   "gemini-4-carbon-medium": {
    "": {
-    "rows": 16,
+    "rows": 17,
     "family": {
      "meta": 4,
-     "price": 12
+     "price": 12,
+     "quota": 1
     },
     "kind": {},
-    "newest": "2026-11-12"
+    "newest": "2026-11-14"
    },
    "medium": {
-    "rows": 214,
+    "rows": 253,
     "family": {
-     "cost": 52,
+     "cost": 57,
      "meta": 2,
      "ops": 13,
      "price": 8,
-     "quality": 61,
-     "time": 23,
-     "tokens": 55
+     "quality": 81,
+     "quota": 4,
+     "time": 28,
+     "tokens": 60
     },
     "kind": {
+     "extract": 7,
      "general": 12,
      "implement": 14,
+     "judge": 16,
+     "plan": 7,
      "research": 15,
      "review": 109,
-     "synthesize": 21
+     "synthesize": 21,
+     "verify": 9
     },
-    "newest": "2026-11-12"
+    "newest": "2026-11-14"
+   }
+  },
+  "gemini-4-hydrogen-medium": {
+   "medium": {
+    "rows": 6,
+    "family": {
+     "quality": 4,
+     "time": 1,
+     "tokens": 1
+    },
+    "kind": {
+     "plan": 6
+    },
+    "newest": "2026-11-14"
    }
   },
   "gpt-5.5": {
@@ -2495,14 +2532,14 @@
   },
   "gpt-6-astra": {
    "": {
-    "rows": 169,
+    "rows": 170,
     "family": {
      "cost": 12,
      "meta": 3,
      "ops": 6,
      "price": 35,
      "quality": 86,
-     "quota": 14,
+     "quota": 15,
      "time": 4,
      "tokens": 9
     },
@@ -2518,48 +2555,50 @@
      "synthesize": 8,
      "verify": 3
     },
-    "newest": "2026-11-12"
+    "newest": "2026-11-15"
    },
    "high": {
-    "rows": 1346,
+    "rows": 1353,
     "family": {
-     "cost": 231,
+     "cost": 232,
      "meta": 2,
      "ops": 15,
      "price": 7,
-     "quality": 654,
+     "quality": 658,
      "quota": 2,
-     "time": 205,
-     "tokens": 230
+     "time": 206,
+     "tokens": 231
     },
     "kind": {
      "general": 12,
      "implement": 1146,
+     "plan": 7,
      "research": 15,
      "review": 77,
      "synthesize": 24
     },
-    "newest": "2026-11-12"
+    "newest": "2026-11-14"
    },
    "low": {
-    "rows": 1264,
+    "rows": 1271,
     "family": {
-     "cost": 226,
+     "cost": 227,
      "meta": 2,
      "ops": 7,
      "price": 7,
-     "quality": 600,
-     "time": 199,
-     "tokens": 223
+     "quality": 604,
+     "time": 200,
+     "tokens": 224
     },
     "kind": {
      "general": 12,
      "implement": 1120,
+     "plan": 7,
      "research": 15,
      "review": 51,
      "synthesize": 24
     },
-    "newest": "2026-11-12"
+    "newest": "2026-11-14"
    },
    "max": {
     "rows": 1648,
@@ -2584,26 +2623,28 @@
     "newest": "2026-11-12"
    },
    "medium": {
-    "rows": 1304,
+    "rows": 1334,
     "family": {
-     "cost": 226,
+     "cost": 230,
      "meta": 2,
      "ops": 13,
      "price": 7,
-     "quality": 638,
-     "time": 201,
-     "tokens": 217
+     "quality": 653,
+     "quota": 3,
+     "time": 205,
+     "tokens": 221
     },
     "kind": {
      "general": 12,
      "implement": 1116,
-     "judge": 14,
-     "plan": 30,
+     "judge": 30,
+     "large-repo": 7,
+     "plan": 37,
      "research": 15,
      "review": 51,
      "synthesize": 24
     },
-    "newest": "2026-11-12"
+    "newest": "2026-11-14"
    },
    "none": {
     "rows": 2,
@@ -2617,29 +2658,29 @@
     "newest": "2026-11-12"
    },
    "xhigh": {
-    "rows": 1355,
+    "rows": 1362,
     "family": {
-     "cost": 234,
+     "cost": 235,
      "meta": 2,
      "ops": 23,
      "price": 7,
-     "quality": 655,
+     "quality": 659,
      "quota": 4,
-     "time": 204,
-     "tokens": 226
+     "time": 205,
+     "tokens": 227
     },
     "kind": {
      "browser": 8,
      "general": 12,
      "implement": 1123,
      "large-repo": 6,
-     "plan": 8,
+     "plan": 15,
      "research": 23,
      "review": 82,
      "synthesize": 24,
      "verify": 7
     },
-    "newest": "2026-11-12"
+    "newest": "2026-11-14"
    }
   },
   "gpt-6-luna": {
@@ -2910,14 +2951,14 @@
   },
   "gpt-6.1-sol": {
    "": {
-    "rows": 115,
+    "rows": 116,
     "family": {
      "cost": 9,
      "meta": 4,
      "ops": 6,
      "price": 31,
      "quality": 40,
-     "quota": 14,
+     "quota": 15,
      "time": 3,
      "tokens": 8
     },
@@ -2932,97 +2973,109 @@
      "synthesize": 5,
      "verify": 3
     },
-    "newest": "2026-11-12"
+    "newest": "2026-11-15"
    },
    "high": {
-    "rows": 413,
+    "rows": 452,
     "family": {
-     "cost": 54,
+     "cost": 59,
      "meta": 2,
      "ops": 44,
      "price": 7,
-     "quality": 221,
-     "quota": 4,
-     "time": 32,
-     "tokens": 49
+     "quality": 240,
+     "quota": 9,
+     "time": 37,
+     "tokens": 54
     },
     "kind": {
+     "extract": 7,
      "general": 10,
      "implement": 132,
-     "judge": 22,
+     "judge": 38,
+     "large-repo": 7,
      "plan": 24,
      "research": 15,
      "review": 89,
      "synthesize": 24,
-     "verify": 7
+     "verify": 16
     },
-    "newest": "2026-11-12"
+    "newest": "2026-11-14"
    },
    "low": {
-    "rows": 197,
+    "rows": 243,
     "family": {
-     "cost": 51,
+     "cost": 57,
      "meta": 2,
      "ops": 13,
      "price": 7,
-     "quality": 57,
-     "quota": 2,
-     "time": 22,
-     "tokens": 43
+     "quality": 79,
+     "quota": 8,
+     "time": 28,
+     "tokens": 49
     },
     "kind": {
+     "browser": 7,
+     "extract": 7,
      "general": 18,
      "implement": 13,
+     "judge": 16,
+     "large-repo": 7,
      "research": 15,
      "review": 77,
-     "synthesize": 24
+     "synthesize": 24,
+     "verify": 9
     },
-    "newest": "2026-11-12"
+    "newest": "2026-11-14"
    },
    "max": {
-    "rows": 1347,
+    "rows": 1354,
     "family": {
-     "cost": 237,
+     "cost": 238,
      "meta": 2,
      "ops": 13,
      "price": 7,
-     "quality": 648,
-     "time": 208,
-     "tokens": 232
+     "quality": 651,
+     "quota": 1,
+     "time": 209,
+     "tokens": 233
     },
     "kind": {
      "general": 19,
      "implement": 1127,
-     "large-repo": 14,
+     "large-repo": 21,
      "research": 16,
      "review": 103,
      "synthesize": 24,
      "verify": 2
     },
-    "newest": "2026-11-12"
+    "newest": "2026-11-14"
    },
    "medium": {
-    "rows": 273,
+    "rows": 326,
     "family": {
-     "cost": 51,
+     "cost": 58,
      "meta": 2,
      "ops": 19,
      "price": 7,
-     "quality": 125,
-     "quota": 2,
-     "time": 24,
-     "tokens": 43
+     "quality": 150,
+     "quota": 9,
+     "time": 31,
+     "tokens": 50
     },
     "kind": {
+     "browser": 7,
+     "extract": 14,
      "general": 10,
      "implement": 13,
-     "judge": 23,
+     "judge": 39,
+     "large-repo": 7,
      "plan": 2,
      "research": 15,
      "review": 77,
-     "synthesize": 68
+     "synthesize": 68,
+     "verify": 9
     },
-    "newest": "2026-11-12"
+    "newest": "2026-11-14"
    },
    "xhigh": {
     "rows": 260,
@@ -3048,14 +3101,14 @@
   },
   "gpt-6.1-terra": {
    "": {
-    "rows": 102,
+    "rows": 103,
     "family": {
      "cost": 10,
      "meta": 3,
      "ops": 6,
      "price": 21,
      "quality": 38,
-     "quota": 14,
+     "quota": 15,
      "time": 1,
      "tokens": 9
     },
@@ -3071,7 +3124,7 @@
      "synthesize": 5,
      "verify": 11
     },
-    "newest": "2026-11-12"
+    "newest": "2026-11-14"
    },
    "high": {
     "rows": 223,
@@ -3096,72 +3149,76 @@
     "newest": "2026-11-12"
    },
    "low": {
-    "rows": 277,
+    "rows": 286,
     "family": {
-     "cost": 51,
+     "cost": 52,
      "meta": 2,
      "ops": 25,
      "price": 7,
-     "quality": 112,
-     "time": 30,
-     "tokens": 50
+     "quality": 117,
+     "quota": 1,
+     "time": 31,
+     "tokens": 51
     },
     "kind": {
      "general": 10,
      "implement": 13,
-     "judge": 22,
+     "judge": 31,
      "plan": 7,
      "research": 15,
      "review": 109,
      "synthesize": 48
     },
-    "newest": "2026-11-12"
+    "newest": "2026-11-14"
    },
    "max": {
-    "rows": 1120,
+    "rows": 1136,
     "family": {
-     "cost": 61,
+     "cost": 63,
      "meta": 2,
      "ops": 51,
      "price": 7,
-     "quality": 903,
-     "quota": 2,
-     "time": 37,
-     "tokens": 57
+     "quality": 911,
+     "quota": 4,
+     "time": 39,
+     "tokens": 59
     },
     "kind": {
      "extract": 2,
      "general": 19,
      "implement": 24,
      "judge": 14,
-     "large-repo": 9,
+     "large-repo": 16,
      "plan": 33,
      "research": 17,
      "review": 727,
      "synthesize": 24,
-     "verify": 158
+     "verify": 167
     },
-    "newest": "2026-11-12"
+    "newest": "2026-11-14"
    },
    "medium": {
-    "rows": 207,
+    "rows": 221,
     "family": {
-     "cost": 51,
+     "cost": 53,
      "meta": 2,
      "ops": 13,
      "price": 7,
-     "quality": 63,
-     "time": 22,
-     "tokens": 49
+     "quality": 69,
+     "quota": 2,
+     "time": 24,
+     "tokens": 51
     },
     "kind": {
+     "browser": 7,
+     "extract": 7,
      "general": 10,
      "implement": 13,
      "research": 15,
      "review": 103,
      "synthesize": 24
     },
-    "newest": "2026-11-12"
+    "newest": "2026-11-14"
    },
    "xhigh": {
     "rows": 222,
@@ -3619,12 +3676,13 @@
   },
   "muse-wonder-1.0": {
    "": {
-    "rows": 42,
+    "rows": 43,
     "family": {
      "cost": 3,
      "meta": 4,
      "price": 4,
-     "quality": 31
+     "quality": 31,
+     "quota": 1
     },
     "kind": {
      "browser": 1,
@@ -3637,33 +3695,42 @@
      "synthesize": 5,
      "verify": 3
     },
-    "newest": "2026-11-12"
+    "newest": "2026-11-16"
    },
    "high": {
-    "rows": 102,
+    "rows": 118,
     "family": {
-     "cost": 39,
+     "cost": 41,
      "meta": 3,
      "price": 7,
-     "quality": 23,
-     "time": 11,
-     "tokens": 19
+     "quality": 31,
+     "quota": 2,
+     "time": 13,
+     "tokens": 21
     },
     "kind": {
      "general": 10,
      "implement": 13,
+     "judge": 16,
      "research": 15,
      "synthesize": 21
     },
-    "newest": "2026-11-12"
+    "newest": "2026-11-15"
    },
    "low": {
-    "rows": 2,
+    "rows": 11,
     "family": {
-     "meta": 2
+     "cost": 1,
+     "meta": 2,
+     "quality": 5,
+     "quota": 1,
+     "time": 1,
+     "tokens": 1
     },
-    "kind": {},
-    "newest": "2026-11-12"
+    "kind": {
+     "judge": 9
+    },
+    "newest": "2026-11-15"
    },
    "max": {
     "rows": 1116,
@@ -3688,12 +3755,23 @@
     "newest": "2026-11-12"
    },
    "medium": {
-    "rows": 2,
+    "rows": 48,
     "family": {
-     "meta": 2
+     "cost": 6,
+     "meta": 2,
+     "quality": 22,
+     "quota": 6,
+     "time": 6,
+     "tokens": 6
     },
-    "kind": {},
-    "newest": "2026-11-12"
+    "kind": {
+     "browser": 7,
+     "extract": 7,
+     "judge": 16,
+     "large-repo": 7,
+     "verify": 9
+    },
+    "newest": "2026-11-16"
    },
    "minimal": {
     "rows": 2,
@@ -3796,15 +3874,18 @@
     "newest": "2026-11-12"
    },
    "high": {
-    "rows": 15,
+    "rows": 21,
     "family": {
      "meta": 1,
-     "quality": 14
+     "quality": 18,
+     "time": 1,
+     "tokens": 1
     },
     "kind": {
+     "plan": 6,
      "review": 14
     },
-    "newest": "2026-11-12"
+    "newest": "2026-11-15"
    },
    "low": {
     "rows": 1,
@@ -3834,12 +3915,19 @@
     "newest": "2026-11-12"
    },
    "medium": {
-    "rows": 1,
+    "rows": 15,
     "family": {
-     "meta": 1
+     "meta": 1,
+     "quality": 9,
+     "quota": 1,
+     "time": 2,
+     "tokens": 2
     },
-    "kind": {},
-    "newest": "2026-11-12"
+    "kind": {
+     "judge": 8,
+     "plan": 6
+    },
+    "newest": "2026-11-16"
    },
    "minimal": {
     "rows": 1,
