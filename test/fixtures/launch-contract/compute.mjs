@@ -2,12 +2,17 @@
 // expected.json, which holds what the code before item 1 gave. Machine paths become <NODE>, <NODE_DIR> and <PKG_ROOT>.
 import { dirname, join } from 'node:path';
 import { canonicalOpts, agentKey, helperKey } from '../../../src/keys.mjs';
-import * as agents from '../../../src/agents.mjs';
+import * as config from '../../../src/config.mjs';
+import * as brief from '../../../src/brief.mjs';
+import * as runners from '../../../src/runners/index.mjs';
 import { ARGV_CASES, CUSTOM_RUNNERS, FRAME_CASES, HC_CASES, HELPER_KEY_CASES, KEY_CASES, NAME_CASES, PROFILE_CASES, SUFFIX_CASES, WORDS } from './cases.mjs';
 
 const PKG_ROOT = join(import.meta.dirname, '..', '..', '..');
 
-export function compute(mod = agents) {
+// Where each function lives since item 1 (steps 1.2 to 1.4); before, all of them were agents.mjs's.
+const SRC = { ...config, ...brief, ...runners };
+
+export function compute(mod = SRC) {
   const { HELPER, buildHcRunArgv, buildRunnerArgv, framePrompt, loadConfig, nameWithSuffix, resolveProfile, shellWord, swarmCommand, terminalName } = mod;
   const config = loadConfig(join(PKG_ROOT, 'test', 'fixtures', 'launch-contract', 'no-config.json'));
   config.runners = { ...config.runners, ...CUSTOM_RUNNERS };

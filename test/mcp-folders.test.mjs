@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { claudeFolderServers } from '../src/agents.mjs';
+import { claudeFolderServers } from '../src/runners/claude.mjs';
 import { tempDir } from './tmp.mjs';
 
 const root = tempDir('mcpsym-');

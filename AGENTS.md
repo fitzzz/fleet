@@ -12,7 +12,7 @@ So a half-written file there breaks every live run at once. On 2026-11-11 an in-
   ```
   Edit, test (`npm test`, and that worktree's own `bin/swarm`) and commit there.
 - The main checkout changes only by a merge or fast-forward of finished, tested commits, done by swarm's lead.
-- Never leave it in a state where `node --check src/*.mjs` fails.
+- Never leave it in a state where `node --check` fails on any file under `src/`, subfolders included (`find src -name '*.mjs' -exec node --check {} \;`).
 - A mod change reaches herdr-app only through `./ui/companion/install.sh --key`, run from the main checkout after the merge, here and on Office. It reuses the base layout recorded by an earlier `--base` (on Threadripper, `--base bahamut`) and never switches the window's layout without `--activate` (D120).
 
 ## The skill's text is docs/authoring/ (D118)

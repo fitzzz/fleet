@@ -7,7 +7,7 @@ import { createServer } from 'node:http';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { loadConfig } from '../src/agents.mjs';
+import { loadConfig } from '../src/config.mjs';
 import { BUILTIN_STEP_DOWN, FALLBACK_MODELS } from '../src/lead.mjs';
 import { scanAgentModels } from '../src/meta.mjs';
 import { RUNNERS, closestModels, knownModel, mergeCatalog, modelFlag, newsMessage, parseAgyModels, parseClaudeBinary, parseCodexModels, parseMuseCatalog, readCatalog, spokenNames } from '../src/models.mjs';

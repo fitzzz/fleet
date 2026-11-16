@@ -3,7 +3,8 @@ import { readFileSync, appendFileSync, watch, existsSync, writeFileSync } from '
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AccountPool } from './accounts.mjs';
-import { Fleet, harvestResults, loadConfig } from './agents.mjs';
+import { Fleet, harvestResults } from './agents.mjs';
+import { loadConfig } from './config.mjs';
 import { followEvents } from './hc.mjs';
 import { Journal, fold, readRows } from './journal.mjs';
 import { Lanes } from './keys.mjs';

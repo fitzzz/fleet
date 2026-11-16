@@ -6,7 +6,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { META, finished, launch, project, promptFor, readJournal, readLines, returns, turn } from './harness.mjs';
-import { swarmCommand } from '../src/agents.mjs';
+import { swarmCommand } from '../src/config.mjs';
 
 const TIMEOUT = { timeout: 180000 };
 const lit = (value) => JSON.stringify(value);

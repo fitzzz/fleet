@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { checkOpts, loadConfig, resolveProfile } from '../src/agents.mjs';
+import { checkOpts, loadConfig, resolveProfile } from '../src/config.mjs';
 import { canonicalOpts } from '../src/keys.mjs';
 import { KINDS, kindFlag, readPicks } from '../src/kinds.mjs';
 import { readCatalog } from '../src/models.mjs';

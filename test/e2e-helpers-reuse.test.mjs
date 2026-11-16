@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { HELPER, helperId } from '../src/agents.mjs';
+import { HELPER } from '../src/config.mjs';
+import { helperId } from '../src/brief.mjs';
 import { agentKey, canonicalOpts, helperKey } from '../src/keys.mjs';
 import { META, finished, git, launch, project, promptFor, readJournal, readLines, readState, returns, startedSinceResume, turn, until } from './harness.mjs';
 

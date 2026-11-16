@@ -12,7 +12,7 @@ import * as acorn from 'acorn';
 export const CATALOG_PATH = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'models', 'catalog.json');
 export const RUNNERS = ['claude', 'codex', 'agy', 'muse'];
 const EFFORT_ORDER = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
-// Codex's service tier ids in swarm's words (agents.mjs TIERS, D63).
+// Codex's service tier ids in swarm's words (config.mjs TIERS, D63).
 const TIER_WORDS = { priority: 'fast', ultrafast: 'ultrafast' };
 // Said by Fitz on 2026-11-12, with the model each names. Everything else spoken is derived from the model's own name
 // (inferred), and a refresh keeps what the catalog already has, so a name added by hand stays.
@@ -311,7 +311,7 @@ export function modelFlag(catalog, runner, model) {
   return `flagged: model "${model}" is not in the ${runner} model catalog (swarm models); closest: ${near.join(', ')}. It may fail when its agent starts`;
 }
 
-// The runner a model name belongs to by its form, as agents.mjs reads an agent() that names a model and no runner.
+// The runner a model name belongs to by its form, as config.mjs reads an agent() that names a model and no runner.
 export const vendorOfModel = (model) => (/^(opus|sonnet|haiku|fable)$|^claude-/.test(model) ? 'claude' : /^gpt-/.test(model) ? 'codex' : /^gemini-/.test(model) ? 'agy' : /^muse-/.test(model) ? 'muse' : null);
 
 // One runner's models for a person, one line each.

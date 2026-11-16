@@ -17,14 +17,6 @@ import { CODEX_READ_ONLY_OFF, atHookReview, codexPermissionsChosen, codexTrustAr
 import { AGY_AGENT, AGY_AGENT_DEFINITION } from './runners/agy.mjs';
 import { buildHcRunArgv, buildRunnerArgv } from './runners/index.mjs';
 
-// Until the importers name config.mjs, brief.mjs and the runners themselves (step 1.5).
-export * from './config.mjs';
-export * from './brief.mjs';
-export { claudeFolderServers, outerClaudeMd } from './runners/claude.mjs';
-export { CODEX_AGENT_INSTRUCTIONS, codexPermissionsChosen, codexWorktreeGrant } from './runners/codex.mjs';
-export { AGY_AGENT } from './runners/agy.mjs';
-export { buildHcRunArgv, buildRunnerArgv } from './runners/index.mjs';
-
 // The share of MAX_CALLS at which the lead is told the run nears it (D85).
 const CAP_NEAR = 0.9;
 // A usage-limit wait that starts this soon after the end of the last one of its provider extends it (D87): agents resume
