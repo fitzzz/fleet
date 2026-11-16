@@ -188,9 +188,9 @@ says on stderr how to follow the run.
 | `agents/<i>/result.json` | `swarm return` | `{"attempt","kind":"text"|"json","value"}` |
 | `agents/<i>/helper-<id>.json` | `swarm helper` | a request for a helper: `{prompt, effort, attempt, at}`; `<id>` is the first 16 hex of sha256(prompt \0 effort) (D51) |
 | `agents/<i>/helper-<id>.answer.json` | engine | `{status:"done",value,flagged?}`, or `{status:"failed"|"skipped"|"refused",error}`. Requests and answers an earlier launch left are removed when the agent first starts in a launch |
-| `agents/<i>/permission-<id>.json` | `swarm permission-hook` | a request from a Claude agent's permission hook (D127): `{attempt,terminal,at,event}`, `<id>` 32 random hex, `event` Claude Code's hook input, written new and renamed in without following a link. Read only for a launch given the hook. It never opens a prompt: it joins the prompt read off the screen whose tool and command it names, and the lead's answer to that prompt then goes through the hook. A request whose prompt has gone is retired; one from an earlier launch is removed. The hook removes it when it ends |
-| `agents/<i>/permission-<id>.wait` | `swarm permission-hook` | made with `O_EXCL` and `O_NOFOLLOW` and touched every second through its own descriptor while the hook waits. Untouched for 5 s, or gone with its request, the hook counts as ended, and its prompt is answered with keys |
-| `permission-answers/<i>-<id>.json` | engine | the answer for a hook, `{id,terminal,attempt,tool,command,behavior[,message]}`: `allow`, `deny` with its message, or `retire`. The hook takes it by renaming it to `.taken`, and prints allow or deny only when every field matches its own request and event (the command as the lead saw it, white space and the screen's cut aside); anything else ends it silently. The engine takes back an answer no hook took, by a rename too, and records no outcome then. In the run folder, outside the agent's; an unsandboxed agent can still write here (D127's threat model) |
+| `agents/<i>/permission-<id>.json` | `swarm permission-hook` | a request from a Claude agent's permission hook (D127): `{attempt,terminal,at,pid,start,event}`, `<id>` 32 random hex, `pid` and `start` the hook's process (alive while that pid runs with that start), `event` Claude Code's hook input, written new and renamed in without following a link. Read only for a launch given the hook, as untrusted input. It never opens a prompt: it joins the prompt read off the screen whose tool and exact command it names, and the lead's answer to that prompt then goes through the hook. A request older than a closed prompt is retired; one from an earlier launch, or malformed, is removed. The hook removes it when it ends |
+| `permission-answers/<i>-<id>.json` | engine | the answer for a hook, `{id,terminal,attempt,tool,command,behavior[,message]}`: `allow`, `deny` with its message, or `retire`. The hook takes it by renaming it to `.taken`, and prints allow or deny only when every field matches its own request and event (the command exactly, or the start of it where the screen cut it); anything else ends it silently. The engine takes back an answer no hook took, by a rename to `.withdrawn`, and records no outcome then. In the run folder, outside the agent's; an unsandboxed agent can still write here (D127's threat model) |
+| `permission-answers/<i>-<id>.done` | `swarm permission-hook` | the hook's acknowledgement, `{id,behavior}`, written only after its decision is out on stdout. The lead's outcome counts only with it and the prompt gone from the screen; the engine removes it then, or when the hook ends |
 | `agents/<i>/screen.txt` | engine | final `hc read` capture before the terminal is removed: the screen, plus 2000 lines of history for a custom runner with no transcript (D86) |
 | `agents/<i>/attempt-<n>/unread-prompt-<k>.txt` | engine | the screen of a permission prompt no reader of swarm's recognised, kept while the agent waits at it, `k` counting from 1 for the agent; the run's log says where, as a `flagged:` line (D122) |
 | `result.json` | engine, launcher | final `{status,value,error,report,failures,distinctFailures,usage,phases}`; `report` is the script's `report()` text; `phases` is each phase's `{index,title,state}` as the run ended (D126). A launch that could not start writes `failed`, so the run is finished rather than live forever. So does an engine that exits before it records its terminal in `run.json`: the launcher waits for that record, and reports the engine's own output |
@@ -314,15 +314,18 @@ effort asked of it is refused. A tier on a Claude, agy or muse agent is set asid
 A `runners.<name>` with `"kind":"custom"` is used as given (tests' fake agent).
 
 `runners.claude.permissionHook: true` (off by default, D127) gives each Claude agent that is not readOnly (so no
-helper) a `PermissionRequest` hook, `<swarm> permission-hook`, in the one `--settings` object its launch passes, with a
-time limit of `permissionWaitMs` plus 60 s (`hookTimeout()` in `src/runners/index.mjs`, which also sets the engine's
-`rec.hookWired`). A user's `runners.claude` replaces the built-in entry whole, so it is written
-`{"command":["claude"],"permissionHook":true}`. Claude Code runs the hook only where it shows its dialog, and shows the
-dialog all the same (D123). So the prompt is read off the screen as ever, with one notice, and a request from the
-hook joins it when its tool and command are the prompt's. The lead's answer then goes through the hook, and counts once
-the hook has taken it and the dialog has gone; otherwise nothing is recorded and the lead is told to look. A hook that
-ended, or whose answer Claude Code ignored, leaves the prompt to keys. A blocked status or snapshot during a hook's ask
-re-reads the screen, so a dialog swarm never saw go is closed and the new one asked.
+helper) a `PermissionRequest` hook, `<swarm> permission-hook <permissionWaitMs>`, in the one `--settings` object its
+launch passes, with a time limit of `permissionWaitMs` plus 60 s (`permissionHookFor()` in `src/runners/index.mjs`,
+which also sets the engine's `rec.hookWired`). A user's `runners.claude` replaces the built-in entry whole, so it is
+written `{"command":["claude"],"permissionHook":true}`. Claude Code runs the hook only where it shows its dialog, and
+shows the dialog all the same (D123). So the prompt is read off the screen as ever, with one notice, and a request from
+the hook joins it when its tool and command are exactly the prompt's (the status line's, checked against the screen).
+The lead's answer then goes through the hook, after a fresh status and screen read, and counts once the hook has
+acknowledged it (`.done`) and the dialog has gone; otherwise nothing is recorded and the lead is told to look. A hook
+that took an answer without acknowledging it holds the prompt until it does or ends. A hook that ended, or whose
+answer Claude Code ignored, leaves the prompt to keys. A blocked status or snapshot during a hook's ask re-reads the
+screen, so a dialog swarm never saw go is closed and the new one asked. The switch is live-tested only for approve,
+deny and a Yes in the terminal.
 
 `accounts` is a plan (`{"claude":["<id>",...],"codex":[...]}`), `null` or `"agent-accounts"` for agent-accounts'
 own choice (D30), or `"pool"` for the proxy's pool (D66), with `pool.statusCommand` and `pool.codexWorktreeRoots`

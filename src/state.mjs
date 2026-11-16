@@ -65,7 +65,7 @@ export function writeOwn(dir, name, data, { append = false } = {}) {
   });
 }
 
-function processStart(pid) {
+export function processStart(pid) {
   try {
     const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
     return stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19];
@@ -74,7 +74,7 @@ function processStart(pid) {
   }
 }
 
-function pidAlive(pid, start) {
+export function pidAlive(pid, start) {
   try {
     process.kill(pid, 0);
   } catch (e) {

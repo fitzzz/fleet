@@ -8,8 +8,8 @@ import { AccountPool, PlanError, USAGE_FRESH_MS, accountArgv, launcherListFailur
 import { launchExcerpt, harvestResults } from '../src/agents.mjs';
 import { ConfigError, loadConfig, nameWithSuffix, resolveProfile, runnerProvider, shellWord, swarmCommand, terminalName } from '../src/config.mjs';
 import { compileSchema, framePrompt } from '../src/brief.mjs';
-import { buildHcRunArgv, buildRunnerArgv, hookTimeout } from '../src/runners/index.mjs';
-import { hookAsked, sameAsked, sameCommand } from '../src/permissions.mjs';
+import { buildHcRunArgv, buildRunnerArgv, permissionHookFor } from '../src/runners/index.mjs';
+import { hookAsked, hookFits, pickHook, promptIdentity, sameIdentity } from '../src/permissions.mjs';
 import { claudeFolderServers, outerClaudeMd } from '../src/runners/claude.mjs';
 import { CODEX_AGENT_INSTRUCTIONS, codexPermissionsChosen, codexWorktreeGrant } from '../src/runners/codex.mjs';
 import { hc, followEvents } from '../src/hc.mjs';
@@ -2103,7 +2103,7 @@ test("claude: the folder's own MCP servers are declined by name, the person's ow
   assert.ok(!buildRunnerArgv(claude, {}, config, { runDir: '/r', cwd: '/w', mcpServers: [], prompt: 'p' }).includes('--settings'));
 });
 
-test('claude permission hook (D127): one --settings with every key, none for a readOnly agent, and its time limit', () => {
+test('claude permission hook (D127): one --settings with every key, none for a readOnly agent, its wait and time limit', () => {
   const on = { ...config, runners: { ...config.runners, claude: { ...config.runners.claude, permissionHook: true } }, recovery: { ...config.recovery, permissionWaitMs: 300001 } };
   const claude = resolveProfile({ model: 'haiku' }, on);
   const extra = { runDir: '/r', agentDir: '/a', cwd: '/w', mcpServers: [{ name: 'laravel-boost' }], claudeMdExcludes: ['/repo/CLAUDE.md'], swarm: '/x/swarm', prompt: 'p' };
@@ -2111,31 +2111,46 @@ test('claude permission hook (D127): one --settings with every key, none for a r
   assert.equal(argv.filter((word) => word === '--settings').length, 1);
   const settings = JSON.parse(argv[argv.indexOf('--settings') + 1]);
   assert.deepEqual(Object.keys(settings).sort(), ['claudeMdExcludes', 'disabledMcpjsonServers', 'hooks']);
-  assert.deepEqual(settings.hooks, { PermissionRequest: [{ matcher: '*', hooks: [{ type: 'command', command: '/x/swarm permission-hook', timeout: 361 }] }] });
-  assert.equal(hookTimeout(claude, {}, on), Math.ceil(300001 / 1000) + 60);
+  // The run's own wait goes to the hook on its command line, so it never reads another config (N10).
+  assert.deepEqual(settings.hooks, { PermissionRequest: [{ matcher: '*', hooks: [{ type: 'command', command: '/x/swarm permission-hook 300001', timeout: 361 }] }] });
+  assert.deepEqual(permissionHookFor(claude, {}, on), { waitMs: 300001, timeout: Math.ceil(300001 / 1000) + 60 });
   // readOnly: the same argv as with the switch off.
   assert.deepEqual(buildRunnerArgv(claude, { readOnly: true }, on, extra), buildRunnerArgv(claude, { readOnly: true }, config, extra));
-  assert.equal(hookTimeout(claude, { readOnly: true }, on), null);
+  assert.equal(permissionHookFor(claude, { readOnly: true }, on), null);
   // Off: no hooks key, and no other runner kind gets one.
   assert.equal(JSON.parse(buildRunnerArgv(claude, {}, config, extra).find((w, i, all) => all[i - 1] === '--settings')).hooks, undefined);
-  assert.equal(hookTimeout(resolveProfile({ profile: 'sol' }, on), {}, on), null);
+  assert.equal(permissionHookFor(resolveProfile({ profile: 'sol' }, on), {}, on), null);
 });
 
-test('permission hook matching (D127): a request joins a screen prompt only on its tool and whole command', () => {
-  const raw = `echo ${'x'.repeat(2500)}`;
-  // A screen wraps a long command and cuts it at 2000 with "…".
-  const screen = `${raw.slice(0, 900)}\n${raw.slice(900, 2000)}…`;
-  assert.ok(sameCommand(screen, raw));
-  assert.ok(sameCommand('rm -rf "$OUT"/probe', 'rm  -rf\n"$OUT"/probe'));
-  assert.ok(!sameCommand('rm -rf "$OUT"/probe', 'rm -rf "$OUT"/probe2'));
-  assert.ok(!sameCommand('ab…', 'xab'));
-  assert.ok(!sameCommand('', ''));
-  assert.ok(sameAsked({ tool: 'Bash', command: 'touch a' }, hookAsked({ tool_name: 'Bash', tool_input: { command: 'touch a' } })));
-  assert.ok(!sameAsked({ tool: 'Bash', command: 'touch a' }, hookAsked({ tool_name: 'Bash', tool_input: { command: 'touch b' } })));
-  assert.ok(!sameAsked({ tool: 'Write', command: 'touch a' }, hookAsked({ tool_name: 'Bash', tool_input: { command: 'touch a' } })));
+test('permission hook matching (D127): exact commands, a cut one only when one request fits, and the screen must agree', () => {
+  const bash = (command) => hookAsked({ tool_name: 'Bash', tool_input: { command } });
+  const id = (exact) => ({ tool: 'Bash', exact });
+  assert.ok(hookFits(id("rm -rf '/tmp/a b'"), bash("rm -rf '/tmp/a b'")));
+  // White space is meaning: quoted, doubled or wrapped, never dropped (N1).
+  assert.ok(!hookFits(id("rm -rf '/tmp/a b'"), bash("rm -rf '/tmp/ab'")));
+  assert.ok(!hookFits(id('echo a  b'), bash('echo a b')));
+  assert.ok(!hookFits(id('touch a'), bash('touch a ')));
+  assert.ok(!hookFits({ tool: 'Write', exact: 'touch a' }, bash('touch a')));
+  // A status line's cut command: a request whose command starts with exactly that text, and only one may.
+  const long = 'x'.repeat(1500);
+  assert.ok(hookFits(id(`echo ${long}…`), bash(`echo ${long}-one`)));
+  assert.equal(pickHook(id(`echo ${long}…`), [{ at: 1, asked: bash(`echo ${long}-one`) }, { at: 2, asked: bash(`echo ${long}-two`) }]), null);
+  assert.equal(pickHook(id(`echo ${long}…`), [{ at: 1, asked: bash(`echo ${long}-one`) }, { at: 2, asked: bash('echo other') }])?.at, 1);
+  // Whole commands: the newest request that fits, since Claude Code runs a prompt's hook as it shows it.
+  assert.equal(pickHook(id('touch a'), [{ at: 1, asked: bash('touch a') }, { at: 2, asked: bash('touch a') }, { at: 3, asked: bash('touch b') }])?.at, 2);
   // A tool with no command: what it touches, never its whole input.
   assert.deepEqual(hookAsked({ tool_name: 'Write', tool_input: { file_path: '/w/a', content: 'x'.repeat(5000) } }), { tool: 'Write', command: '/w/a' });
   assert.equal(hookAsked({ tool_input: { command: 'x' } }), null);
+  // The identity is the status line's command, and the screen has to show it too: a status left from the dialog before
+  // does not pass for the one now shown.
+  const screen = (command) => ['─'.repeat(40), ' Bash command', ' Run it', '╌'.repeat(40), ` ${command}`, '╌'.repeat(40), ' why', ' Do you want to proceed?', ' ❯ 1. Yes', '   2. No', ' Esc to cancel · Tab to amend'].join('\n');
+  assert.deepEqual(promptIdentity(screen("rm -rf '/tmp/a b'"), 'claude', "approve Bash: rm -rf '/tmp/a b'"), id("rm -rf '/tmp/a b'"));
+  assert.equal(promptIdentity(screen("rm -rf '/tmp/ab'"), 'claude', "approve Bash: rm -rf '/tmp/a b'"), null);
+  assert.equal(promptIdentity(screen('touch a'), 'claude', ''), null);
+  assert.equal(promptIdentity(screen('touch a'), 'codex', 'approve Bash: touch a'), null);
+  // A wrapped command: the screen's line breaks are not the command's.
+  assert.deepEqual(promptIdentity(screen(`echo ${long.slice(0, 80)}\n ${long.slice(80, 200)}`), 'claude', `approve Bash: echo ${long.slice(0, 200)}`), id(`echo ${long.slice(0, 200)}`));
+  assert.ok(sameIdentity(id('a'), id('a')) && !sameIdentity(id('a'), id('a ')) && !sameIdentity(null, null));
 });
 
 test('claudeFolderServers: every .mcp.json from the folder up, read afresh, broken files skipped', () => {

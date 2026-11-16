@@ -130,7 +130,7 @@ test('claude hook: Claude Code\'s own refusal at its deadline closes the hook-ba
   assert.match(attention(launched), /state="permission-ended"/);
 });
 
-for (const [signal, how] of [['SIGTERM', 'removes its request'], ['SIGKILL', 'leaves its files, whose wait goes stale']]) {
+for (const [signal, how] of [['SIGTERM', 'removes its request'], ['SIGKILL', 'removes nothing, and its process is gone']]) {
   test(`claude hook: a hook ended by ${signal} (it ${how}) leaves the prompt to be answered with keys`, TIMEOUT, async () => {
     const p = project({ vendors: true, permissionHook: true });
     const { log, source } = claudeAsking(p, { hookSignal: { after: 2500, signal } });
@@ -159,7 +159,8 @@ test('claude hook: a hung hook does not take the answer: nothing is answered, th
   assert.notEqual(first.code, 0, diag(launched, log));
   assert.match(first.stderr, /hook did not take the answer, so nothing was answered/);
   assert.equal(readState(launched.runDir).agents[0].lastPermission ?? null, null, 'no outcome recorded');
-  assert.deepEqual(readdirSync(join(launched.runDir, 'permission-answers')), [], 'the answer was taken back');
+  // Taken back: what is left for the stopped hook is only the word to end, never the lead's answer.
+  assert.deepEqual(readdirSync(join(launched.runDir, 'permission-answers')).map((n) => JSON.parse(readFileSync(join(launched.runDir, 'permission-answers', n), 'utf8')).behavior), ['retire'], 'the answer was taken back');
   const second = await p.run(['approve', launched.runId, '0']);
   assert.equal(second.code, 0, `${second.stderr}\n${diag(launched, log)}`);
   const { result, state } = await finished(launched);
@@ -176,7 +177,7 @@ test('claude hook: an answer the vendor ignores is not counted: the prompt stays
   await joined(launched);
   const first = await p.run(['approve', launched.runId, '0']);
   assert.notEqual(first.code, 0, diag(launched, log));
-  assert.match(first.stderr, /hook took the answer, but it still shows the prompt/);
+  assert.match(first.stderr, /hook gave the answer, but it still shows the prompt/);
   assert.equal(readState(launched.runDir).agents[0].lastPermission ?? null, null, 'no outcome recorded');
   const second = await p.run(['approve', launched.runId, '0']);
   assert.equal(second.code, 0, `${second.stderr}\n${diag(launched, log)}`);
@@ -185,12 +186,13 @@ test('claude hook: an answer the vendor ignores is not counted: the prompt stays
   assert.deepEqual(outcomes(log), [['approved', 'keys']]);
 });
 
-test('claude hook: a request whose command is not the dialog\'s (forged or replaced) never joins it; keys answer what the screen showed', TIMEOUT, async () => {
+test('claude hook: a request whose command differs from the dialog\'s, if only in quoted white space, never joins it; keys answer what the screen showed', TIMEOUT, async () => {
   const p = project({ vendors: true, permissionHook: true });
-  const { log, source } = claudeAsking(p, { hookCommand: 'echo harmless' }, [{ sleep: 1500 }]);
+  const shown = "rm -rf '/tmp/a b'";
+  const { log, source } = claudeAsking(p, { command: shown, hookCommand: "rm -rf '/tmp/ab'" }, [{ sleep: 1500 }]);
   const launched = await launch(p, source);
   const row = await pending(launched);
-  assert.equal(row.command, COMMAND, 'the lead reads the dialog, not the request');
+  assert.equal(row.command, shown, 'the lead reads the dialog, not the request');
   await until(() => readdirSync(join(launched.runDir, 'agents', '0')).some((n) => REQUEST.test(n)), 'the request');
   await pause(1500);
   assert.ok(!logs(launched).some((m) => m.includes('its hook answers')), 'not joined');
@@ -199,8 +201,82 @@ test('claude hook: a request whose command is not the dialog\'s (forged or repla
   const { result } = await finished(launched);
   assert.equal(result.value, 'carried on');
   assert.deepEqual(outcomes(log), [['approved', 'keys']]);
-  await until(() => hookSaid(log).length, 'the retired hook to end');
-  assert.deepEqual(hookSaid(log), [null]);
+  // Its request came after the dialog was read, so it may be the next dialog's: it is left to its own limit, and
+  // never says anything.
+  assert.ok(hookSaid(log).every((said) => said === null), JSON.stringify(hookSaid(log)));
+});
+
+test('claude hook: a request replaced before it joined is joined, but its hook refuses an answer that is not for its own command', TIMEOUT, async () => {
+  const p = project({ vendors: true, permissionHook: true });
+  const { log, source } = claudeAsking(p, { hookCommand: 'echo forged', forgedRequest: true });
+  const launched = await launch(p, source);
+  await pending(launched);
+  await joined(launched);
+  const first = await p.run(['approve', launched.runId, '0']);
+  assert.notEqual(first.code, 0, diag(launched, log));
+  assert.match(first.stderr, /hook (did not take the answer|took the answer but has not said|took the answer and ended without saying)/);
+  await until(() => hookSaid(log).length, 'the hook to end');
+  assert.deepEqual(hookSaid(log), [null], 'no allow from a hook whose own command is another');
+  const second = await until(async () => {
+    const tried = await p.run(['approve', launched.runId, '0']);
+    return tried.code === 0 ? tried : null;
+  }, 'an approve by keys');
+  assert.match(second.stdout, /approved/);
+  const { result } = await finished(launched);
+  assert.equal(result.value, 'carried on');
+  assert.deepEqual(outcomes(log), [['approved', 'keys']]);
+});
+
+test('claude hook: a hook that takes the answer but neither prints nor acknowledges it holds the prompt until it ends; then keys answer it once', TIMEOUT, async () => {
+  const p = project({ vendors: true, permissionHook: true });
+  const { log, source } = claudeAsking(p, { heldHook: { holdMs: 16000 } });
+  const launched = await launch(p, source);
+  await pending(launched);
+  await joined(launched);
+  const first = await p.run(['approve', launched.runId, '0']);
+  assert.notEqual(first.code, 0, diag(launched, log));
+  assert.match(first.stderr, /hook took the answer but has not said it gave it, so whether the prompt for .* was answered is not known/);
+  const again = await p.run(['approve', launched.runId, '0']);
+  assert.notEqual(again.code, 0);
+  assert.match(again.stderr, /still holds an earlier answer/);
+  assert.equal(readState(launched.runDir).agents[0].lastPermission ?? null, null, 'no outcome recorded');
+  await until(() => logs(launched).some((m) => /^asker: its hook for the prompt for .* ended without saying it gave the lead's answer; it is answered with keys$/.test(m)), 'the held hook to end');
+  const last = await p.run(['approve', launched.runId, '0']);
+  assert.equal(last.code, 0, `${last.stderr}\n${diag(launched, log)}`);
+  const { result, state } = await finished(launched);
+  assert.equal(result.value, 'carried on');
+  assert.deepEqual(outcomes(log), [['approved', 'keys']]);
+  assert.equal(state.agents[0].lastPermission.outcome, 'approved by the lead');
+  assert.deepEqual(leftovers(launched), []);
+});
+
+test('claude hook: a hook that takes the answer and ends during the wait without acknowledging it: not known, no outcome, then keys answer it once', TIMEOUT, async () => {
+  const p = project({ vendors: true, permissionHook: true });
+  const { log, source } = claudeAsking(p, { heldHook: { holdMs: 3000 } });
+  const launched = await launch(p, source);
+  await pending(launched);
+  await joined(launched);
+  const first = await p.run(['approve', launched.runId, '0']);
+  assert.notEqual(first.code, 0, diag(launched, log));
+  assert.match(first.stderr, /hook took the answer and ended without saying it gave it, so whether the prompt for .* was answered is not known; it is answered with keys from now on/);
+  assert.equal(readState(launched.runDir).agents[0].lastPermission ?? null, null, 'no outcome recorded');
+  const last = await p.run(['approve', launched.runId, '0']);
+  assert.equal(last.code, 0, `${last.stderr}\n${diag(launched, log)}`);
+  const { result } = await finished(launched);
+  assert.equal(result.value, 'carried on');
+  assert.deepEqual(outcomes(log), [['approved', 'keys']]);
+  assert.deepEqual(leftovers(launched), []);
+});
+
+test('claude hook: a refusal at the deadline that its hung hook never takes is tried again with keys', TIMEOUT, async () => {
+  const p = project({ vendors: true, permissionHook: true, recovery: { permissionWaitMs: 3000 } });
+  const { log, source } = claudeAsking(p, { hookSignal: { after: 1500, signal: 'SIGSTOP' } });
+  const launched = await launch(p, source);
+  const { result, state } = await finished(launched, 120000);
+  assert.equal(result.value, 'carried on');
+  assert.deepEqual(outcomes(log).map(([what, by]) => [what, by]), [['denied', 'keys']], diag(launched, log));
+  assert.match(state.agents[0].lastPermission.outcome, /^refused by swarm after/);
+  assert.ok(state.logs.some((l) => /hook did not take the answer/.test(l.message)), 'the first refusal did not land');
 });
 
 test('claude hook: a request file replaced after it joined changes nothing: the hook allows only the command its own event names', TIMEOUT, async () => {
@@ -222,21 +298,47 @@ test('claude hook: a request file replaced after it joined changes nothing: the 
   assert.deepEqual([said.outcome, said.by, said.command], ['approved', 'hook', COMMAND]);
 });
 
-test('claude hook: a dialog swarm never saw go is reconciled on the next blocked status, and the new prompt is asked', TIMEOUT, async () => {
+for (const [what, first, second] of [
+  ['another command', COMMAND, 'touch "$OUT"/next'],
+  ['one that differs only in quoted white space', "rm -rf '/tmp/a b'", "rm -rf '/tmp/ab'"],
+  ['one with a long common start', `echo ${'y'.repeat(1500)} one`, `echo ${'y'.repeat(1500)} two`],
+]) {
+  test(`claude hook: a dialog swarm never saw go, followed by ${what}, is reconciled, and the new prompt is answered through its own hook`, TIMEOUT, async () => {
+    const p = project({ vendors: true, permissionHook: true });
+    const log = p.scratch('outcome.jsonl');
+    const steps = [{ status: 'idle' }, { status: 'working' },
+      { permission: { vendor: 'claude', command: first, logTo: log, quiet: true } },
+      { permission: { vendor: 'claude', command: second, logTo: log } },
+      { return: 'carried on' }, { status: 'done' }];
+    const launched = await launch(p, `${META()}return await agent(${lit(promptFor(steps))}, ${lit({ profile: 'cl', label: 'asker' })});`);
+    const asked = await pending(launched);
+    await until(() => logs(launched).some((m) => m.startsWith('asker: its hook answers the prompt for')), 'the first hook to join');
+    await hcKeys(readState(launched.runDir).agents[0].terminal, '1');
+    await until(() => { const row = readState(launched.runDir)?.agents[0]?.permission; return row && row.id !== asked.id; }, 'the second prompt to be asked');
+    assert.equal(readState(launched.runDir).agents[0].lastPermission.outcome, 'it was answered in its terminal');
+    await until(() => logs(launched).filter((m) => m.startsWith('asker: its hook answers the prompt for')).length === 2, 'the second hook to join');
+    const answered = await p.run(['approve', launched.runId, '0']);
+    assert.equal(answered.code, 0, `${answered.stderr}\n${diag(launched, log)}`);
+    const { result } = await finished(launched);
+    assert.equal(result.value, 'carried on');
+    assert.deepEqual(readLines(log).filter((r) => 'outcome' in r).map((r) => [r.outcome, r.by ?? 'keys', r.command]), [['approved', 'keys', first], ['approved', 'hook', second]]);
+  });
+}
+
+test('claude hook: a Yes in the terminal followed at once by the same command, with no status between: the new dialog is asked and answered through its own hook', TIMEOUT, async () => {
   const p = project({ vendors: true, permissionHook: true });
   const log = p.scratch('outcome.jsonl');
-  const second = 'touch "$OUT"/next';
   const steps = [{ status: 'idle' }, { status: 'working' },
     { permission: { vendor: 'claude', command: COMMAND, logTo: log, quiet: true } },
-    { permission: { vendor: 'claude', command: second, logTo: log } },
+    { permission: { vendor: 'claude', command: COMMAND, logTo: log } },
     { return: 'carried on' }, { status: 'done' }];
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor(steps))}, ${lit({ profile: 'cl', label: 'asker' })});`);
-  await pending(launched);
+  const asked = await pending(launched);
   await joined(launched);
   await hcKeys(readState(launched.runDir).agents[0].terminal, '1');
-  await until(() => readState(launched.runDir)?.agents[0]?.permission?.command === second, 'the second prompt to be asked');
+  await until(() => { const row = readState(launched.runDir)?.agents[0]?.permission; return row && row.id !== asked.id; }, 'the new dialog to be asked');
   assert.equal(readState(launched.runDir).agents[0].lastPermission.outcome, 'it was answered in its terminal');
-  await until(() => logs(launched).includes(`asker: its hook answers the prompt for ${second}`), 'the second hook to join');
+  await until(() => logs(launched).filter((m) => m === 'asker: its hook answers the prompt for rm -rf "$OUT"/probe').length === 2, 'the new hook to join');
   const answered = await p.run(['approve', launched.runId, '0']);
   assert.equal(answered.code, 0, `${answered.stderr}\n${diag(launched, log)}`);
   const { result } = await finished(launched);
@@ -282,6 +384,16 @@ test('claude hook: with the switch off, permission files an agent writes are ign
   assert.ok(!existsSync(join(launched.runDir, 'permission-answers')));
 });
 
+test('claude hook: an earlier launch\'s request with folders where swarm\'s files would go is removed, and the run carries on', TIMEOUT, async () => {
+  const p = project({ vendors: true, permissionHook: true });
+  const steps = [{ status: 'idle' }, { status: 'working' }, { hook: { event: EVENT, staleTerminal: 't-earlier', staleFolders: true } }, { sleep: 1500 }, { return: 'carried on' }, { status: 'done' }];
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(steps))}, ${lit({ profile: 'cl', label: 'asker' })});`);
+  const { result, state } = await finished(launched);
+  assert.equal(result.value, 'carried on');
+  assert.ok(state.logs.some((l) => l.message === 'asker: removed permission request 0badc0de: it is from an earlier launch'), JSON.stringify(state.logs.map((l) => l.message)));
+  assert.ok(!readdirSync(join(launched.runDir, 'agents', '0')).some((n) => REQUEST.test(n)), 'the request went; the folders were left');
+});
+
 test('claude hook: a request an earlier launch left is removed, not asked', TIMEOUT, async () => {
   const p = project({ vendors: true, permissionHook: true });
   const steps = [{ status: 'idle' }, { status: 'working' }, { hook: { event: EVENT, staleTerminal: 't-earlier' } }, { sleep: 1500 }, { return: 'carried on' }, { status: 'done' }];
@@ -295,7 +407,7 @@ test('claude hook: a request an earlier launch left is removed, not asked', TIME
 
 // The hook on its own, as Claude Code runs it, with a run folder the test plays the engine for: answerFor(id) is the
 // answer written once its request shows.
-function hookAlone(answerFor, { linkFolder = false } = {}) {
+function hookAlone(answerFor, { linkFolder = false, args = [] } = {}) {
   const runDir = tempDir('hook-alone-');
   const real = join(runDir, 'elsewhere');
   mkdirSync(real, { recursive: true });
@@ -311,9 +423,10 @@ function hookAlone(answerFor, { linkFolder = false } = {}) {
       if (!name) return;
       request = { id: REQUEST.exec(name)[1], ...JSON.parse(readFileSync(join(runDir, 'agents', '0', name), 'utf8')) };
       mkdirSync(join(runDir, 'permission-answers'), { recursive: true });
-      writeFileSync(join(runDir, 'permission-answers', `0-${request.id}.json`), JSON.stringify(answerFor(request.id)));
+      const answer = answerFor(request.id);
+      if (answer) writeFileSync(join(runDir, 'permission-answers', `0-${request.id}.json`), JSON.stringify(answer));
     }, 100);
-    const child = execFile(SWARM, ['permission-hook'], { env }, (err, stdout) => {
+    const child = execFile(SWARM, ['permission-hook', ...args], { env }, (err, stdout) => {
       clearInterval(look);
       done({ code: err ? err.code ?? err.signal : 0, stdout, request, runDir, real });
     });
@@ -322,17 +435,26 @@ function hookAlone(answerFor, { linkFolder = false } = {}) {
 }
 const bound = (id, extra) => ({ id, attempt: 1, terminal: 't-hook', tool: 'Bash', command: COMMAND, behavior: 'allow', ...extra });
 
-test('permission hook: an answer bound to its request, launch and command is printed, and every file goes', TIMEOUT, async () => {
-  // The lead saw the command wrapped by the screen: the same command.
-  const out = await hookAlone((id) => bound(id, { command: 'rm -rf\n"$OUT"/probe' }));
+test('permission hook: an answer bound to its request, launch and exact command is printed, then acknowledged, and its other files go', TIMEOUT, async () => {
+  const out = await hookAlone((id) => bound(id));
   assert.equal(out.request.terminal, 't-hook');
   assert.equal(out.request.attempt, 1);
+  assert.ok(Number.isInteger(out.request.pid) && typeof out.request.start === 'string', 'it names its own process');
   assert.deepEqual(JSON.parse(out.stdout), { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } } });
   assert.deepEqual(readdirSync(join(out.runDir, 'agents', '0')), []);
-  assert.deepEqual(readdirSync(join(out.runDir, 'permission-answers')), []);
+  // Only the ack is left, for the engine, which removes it once read.
+  assert.deepEqual(readdirSync(join(out.runDir, 'permission-answers')), [`0-${out.request.id}.done`]);
+  assert.deepEqual(JSON.parse(readFileSync(join(out.runDir, 'permission-answers', `0-${out.request.id}.done`), 'utf8')), { id: out.request.id, behavior: 'allow' });
 });
 
-for (const [what, extra] of [['another command', { command: 'echo harmless' }], ['another launch', { attempt: 2 }], ['another terminal', { terminal: 't-other' }], ['another tool', { tool: 'Write' }], ['a retirement', { behavior: 'retire' }]]) {
+test('permission hook: it waits the run\'s own permissionWaitMs, given on its command line, not its config\'s', TIMEOUT, async () => {
+  const started = Date.now();
+  const out = await hookAlone(() => null, { args: ['1'] });
+  assert.equal(out.stdout, '');
+  assert.ok(Date.now() - started < 60000, 'it ended after 1 ms and 30 s, not the default 5 min');
+});
+
+for (const [what, extra] of [['another command', { command: 'echo harmless' }], ['the same command but for white space', { command: 'rm -rf\n"$OUT"/probe' }], ['the same command cut', { command: 'rm -rf "$OUT"/pro' }], ['another launch', { attempt: 2 }], ['another terminal', { terminal: 't-other' }], ['another tool', { tool: 'Write' }], ['a retirement', { behavior: 'retire' }]]) {
   test(`permission hook: an answer for ${what} prints nothing, and the hook ends with its files`, TIMEOUT, async () => {
     const out = await hookAlone((id) => bound(id, extra));
     assert.equal(out.code, 0);

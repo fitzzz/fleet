@@ -7,7 +7,7 @@
 // `resume <thread>`) and writes a real transcript under DIR, never in a home directory. A resume reads
 // its scenario back from that transcript, so a conversation that is not there cannot be resumed.
 import { execFile, spawn, spawnSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -383,10 +383,11 @@ function claudeHook() {
 // A permission hook, as a vendor runs one (step 2.4): swarm permission-hook with the event on stdin. What it printed
 // and its exit code go to logTo. killAfter (ms) ends it with that signal first (killSignal, SIGTERM by default), as a
 // person's Esc or a crash would. staleTerminal writes a request as if an earlier launch had left it, and does not wait.
-async function runHook({ event, logTo = null, killAfter = null, killSignal = 'SIGTERM', staleTerminal = null, background = false }) {
+async function runHook({ event, logTo = null, killAfter = null, killSignal = 'SIGTERM', staleTerminal = null, staleFolders = false, background = false }) {
   if (staleTerminal) {
     const dir = join(process.env.SWARM_RUN_DIR, 'agents', process.env.SWARM_CALL);
-    writeFileSync(join(dir, `permission-${STALE_HOOK}.wait`), '');
+    // staleFolders: folders where the engine's files for it would go, as an agent could make them.
+    if (staleFolders) for (const path of [join(process.env.SWARM_RUN_DIR, 'permission-answers', `${process.env.SWARM_CALL}-${STALE_HOOK}.done`), join(process.env.SWARM_RUN_DIR, 'permission-answers', `${process.env.SWARM_CALL}-${STALE_HOOK}.json.taken`)]) mkdirSync(path, { recursive: true });
     writeFileSync(join(dir, `permission-${STALE_HOOK}.json`), JSON.stringify({ attempt: Number(process.env.SWARM_ATTEMPT), terminal: staleTerminal, at: Date.now(), event }));
     return;
   }
@@ -425,7 +426,11 @@ async function dialog({ lines, accept = ['\r'], logTo = null }) {
 // request); hookIgnored leaves the dialog up whatever the hook says, as Claude Code does for a hook it no longer waits
 // on; hookSignal sends {signal} to the hook's process group {after} ms in (SIGKILL: killed outright; SIGSTOP: hung).
 // quiet: a Yes reports no status after it, as when swarm misses the dialog going before the next one.
-async function permissionPrompt({ vendor = as ?? 'claude', command = 'rm -f "$OUT"/*', reason = 'Dangerous rm operation on possibly-empty variable path', autoBlockMs = null, logTo = null, stages = null, redraw = null, hookCommand = null, hookIgnored = false, hookSignal = null, quiet = false }) {
+// forgedRequest: the hook starts before the dialog, and its request file, once written, is made to name the dialog's
+// command while the hook keeps its own event (hookCommand): a request replaced before swarm joins it.
+// heldHook {holdMs}: instead of the settings hook, one of its own (a sleep process stands for it) that takes the lead's
+// answer and then neither prints nor acknowledges it, and is killed holdMs later: a hook paused between take and output.
+async function permissionPrompt({ vendor = as ?? 'claude', command = 'rm -f "$OUT"/*', reason = 'Dangerous rm operation on possibly-empty variable path', autoBlockMs = null, logTo = null, stages = null, redraw = null, hookCommand = null, hookIgnored = false, hookSignal = null, quiet = false, forgedRequest = false, heldHook = null }) {
   const outcome = (what, extra = {}) => {
     if (logTo) appendFileSync(logTo, `${JSON.stringify({ outcome: what, command, ...extra })}\n`);
     process.stdout.write(`\x1b[2J\x1b[H${what}\r\n`);
@@ -520,13 +525,42 @@ async function permissionPrompt({ vendor = as ?? 'claude', command = 'rm -f "$OU
     const no = amending ? 'No, and tell Claude what to do differently' : 'No';
     process.stdout.write(`\x1b[2J\x1b[H● Bash(${command})\r\n  ⎿  Waiting…\r\n${'─'.repeat(40)}\r\n Bash command\r\n Run it\r\n${'╌'.repeat(40)}\r\n ${command}\r\n${'╌'.repeat(40)}\r\n ${reason}\r\n${block} Do you want to proceed?\r\n ${selected === 1 ? '❯' : ' '} 1. Yes\r\n ${selected === 2 ? '❯' : ' '} 2. ${no}\r\n Esc to cancel · Tab to amend\r\n`);
   };
-  draw();
-  status('blocked', { kind: 'permission', msg: `approve Bash: ${command}` });
   // The PermissionRequest hook it was given in --settings, run beside its dialog as Claude Code does (D123): its allow
   // runs the command, its deny's message goes to the model in the same turn; Esc and the safety check's own refusal end
   // it with SIGTERM; a Yes leaves it running, and what it says later is ignored.
-  const hook = claudeHook();
-  if (hook) hook.child.stdin.end(JSON.stringify({ hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: hookCommand ?? command, description: 'Run it' } }));
+  const agentDir = join(process.env.SWARM_RUN_DIR ?? '', 'agents', process.env.SWARM_CALL ?? '');
+  const event = { hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: hookCommand ?? command, description: 'Run it' } };
+  let hook = null;
+  if (!heldHook) {
+    hook = claudeHook();
+    if (hook) hook.child.stdin.end(JSON.stringify(event));
+  }
+  if (hook && forgedRequest) {
+    let name;
+    while (!(name = readdirSync(agentDir).find((n) => /^permission-[0-9a-f]{32}\.json$/.test(n)))) await sleep(20);
+    const request = JSON.parse(readFileSync(join(agentDir, name), 'utf8'));
+    writeFileSync(join(agentDir, `${name}.tmp`), JSON.stringify({ ...request, event: { ...request.event, tool_input: { command } } }));
+    renameSync(join(agentDir, `${name}.tmp`), join(agentDir, name));
+  }
+  if (heldHook) {
+    const child = spawn('sleep', ['600'], { stdio: 'ignore' });
+    process.on('exit', () => child.kill('SIGKILL'));
+    const stat = readFileSync(`/proc/${child.pid}/stat`, 'utf8');
+    const id = randomBytes(16).toString('hex');
+    const answer = join(process.env.SWARM_RUN_DIR, 'permission-answers', `${process.env.SWARM_CALL}-${id}.json`);
+    const request = { attempt: Number(process.env.SWARM_ATTEMPT), terminal: process.env.HC_TERMINAL_ID ?? null, at: Date.now(), pid: child.pid, start: stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19], event };
+    writeFileSync(join(agentDir, `.held-${id}.tmp`), JSON.stringify(request));
+    renameSync(join(agentDir, `.held-${id}.tmp`), join(agentDir, `permission-${id}.json`));
+    (async () => {
+      while (!existsSync(answer)) await sleep(50);
+      renameSync(answer, `${answer}.taken`);
+      if (logTo) appendFileSync(logTo, `${JSON.stringify({ heldHook: 'took the answer' })}\n`);
+      await sleep(heldHook.holdMs);
+      child.kill('SIGKILL');
+    })();
+  }
+  draw();
+  status('blocked', { kind: 'permission', msg: `approve Bash: ${command}` });
   if (hook && hookSignal) setTimeout(() => hook.signal(hookSignal.signal), hookSignal.after);
   const endHook = () => hook?.signal('SIGTERM');
   if (hook && logTo) hook.child.on('close', () => appendFileSync(logTo, `${JSON.stringify({ hook: hook.decision ?? null })}\n`));

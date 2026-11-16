@@ -87,6 +87,7 @@ function readClaude(lines, statusMsg) {
     question: lines[q].trim(),
     options: opts,
     blocksInMs,
+    shown,
   };
 }
 
@@ -210,8 +211,10 @@ const READERS = { claude: readClaude, codex: readCodex, agy: readAgy, muse: read
 // what the lead reads, cut at 2,000 characters, a muse stage after the command so that it is never cut off.
 export function readPermissionPrompt(screen, vendor, statusMsg = '') {
   const lines = String(screen ?? '').split('\n').filter((l) => !/^\[hc\] /.test(l));
-  const p = READERS[vendor]?.(lines, statusMsg) ?? null;
-  if (!p) return null;
+  const read = READERS[vendor]?.(lines, statusMsg) ?? null;
+  if (!read) return null;
+  // shown is the screen's own command, for promptIdentity only.
+  const { shown, ...p } = read;
   const stage = p.stage ?? null;
   const key = createHash('sha256').update(JSON.stringify([p.vendor, p.question, p.command, stage])).digest('hex');
   const note = stage ? `\n(stage ${stage.n} of ${stage.of}${stage.argv ? `, which runs ${stage.argv}` : ''})` : '';
@@ -223,8 +226,8 @@ export function readPermissionPrompt(screen, vendor, statusMsg = '') {
 export const samePrompt = (a, b) => Boolean(a?.key && a.key === b?.key);
 
 // What a Claude Code permission hook (D127) is asked, from its event: the tool, and its command whole, or for a tool with
-// no command what it touches (its file or address), never its whole input. Only matched against what a screen shows
-// (sameAsked): the lead reads the prompt off the screen, never this. null for an event that is not a tool's request.
+// no command what it touches (its file or address), never its whole input. Only matched against a prompt's identity
+// (hookFits): the lead reads the prompt off the screen, never this. null for an event that is not a tool's request.
 export function hookAsked(event) {
   const tool = typeof event?.tool_name === 'string' ? event.tool_name : null;
   const input = event?.tool_input && typeof event.tool_input === 'object' ? event.tool_input : {};
@@ -233,23 +236,43 @@ export function hookAsked(event) {
   return { tool, command: summary ? input[summary] : tool };
 }
 
-// The same command, as two readers give it: a screen wraps a long one over several lines and cuts it at CUT with "…",
-// so all white space is dropped, and a cut one has to start the other. Empty matches nothing.
-export function sameCommand(a, b) {
-  if (typeof a !== 'string' || typeof b !== 'string') return false;
-  const read = (text) => {
-    const squashed = text.replace(/\s+/g, '');
-    return squashed.endsWith('…') ? { text: squashed.slice(0, -1), cut: true } : { text: squashed, cut: false };
-  };
-  const [x, y] = [read(a), read(b)];
-  if (!x.text || !y.text) return false;
-  if (!x.cut && !y.cut) return x.text === y.text;
-  const [short, long] = x.text.length <= y.text.length ? [x, y] : [y, x];
-  return short.cut && long.text.startsWith(short.text);
+// Which Claude Code prompt is up, exactly (D127): the tool and command from its status line ("approve Bash: <command>"),
+// as Claude Code wrote them, with every character kept. The screen has to show the same command between its dashed
+// rules: that guards against a status line left over from the dialog before. The screen wraps a long command over
+// several lines, so for a wrapped one that check drops white space; the identity itself never does. null when either
+// is missing or they differ: such a prompt is answered with keys only.
+export function promptIdentity(screen, vendor, statusMsg) {
+  if (vendor !== 'claude') return null;
+  const status = fromStatus(statusMsg);
+  const lines = String(screen ?? '').split('\n').filter((l) => !/^\[hc\] /.test(l));
+  const shown = readClaude(lines, '')?.shown;
+  if (!status || !shown) return null;
+  // On one line the screen shows the command as it is; only a wrapped one is compared with white space dropped.
+  const plain = shown.includes('\n') ? (text) => text.replace(/\s+/g, '') : (text) => text;
+  const cut = status.command.endsWith('…');
+  const agrees = cut ? plain(shown).startsWith(plain(status.command.slice(0, -1))) : plain(shown) === plain(status.command);
+  return agrees ? { tool: status.tool, exact: status.command } : null;
 }
 
-// A hook's request (hookAsked) for the prompt on the screen (readPermissionPrompt): its tool and command both.
-export const sameAsked = (screen, hook) => Boolean(screen && hook && screen.tool === hook.tool && sameCommand(screen.command, hook.command));
+export const sameIdentity = (a, b) => Boolean(a && b && a.tool === b.tool && a.exact === b.exact);
+
+// A hook's request (hookAsked) for a prompt (promptIdentity): the same tool and the same command, character for
+// character. A command the status line shows cut ("…" at its end) fits a request whose command starts with exactly
+// that text; the engine then takes it only when one live request does (pickHook).
+export function hookFits(identity, asked) {
+  if (!identity || !asked || identity.tool !== asked.tool || typeof asked.command !== 'string') return false;
+  if (identity.exact === asked.command) return true;
+  const stem = identity.exact.endsWith('…') ? identity.exact.slice(0, -1) : null;
+  return Boolean(stem) && asked.command.startsWith(stem);
+}
+
+// The request a prompt is answered through, of candidates {at, asked}: the newest that fits, since Claude Code runs a
+// prompt's hook as it shows it, one dialog at a time. For a cut command, only the one request that fits. null for none.
+export function pickHook(identity, candidates) {
+  const fit = candidates.filter((c) => hookFits(identity, c.asked));
+  if (identity?.exact.endsWith('…') && fit.length !== 1) return null;
+  return fit.sort((a, b) => b.at - a.at)[0] ?? null;
+}
 
 // The keys that pick Yes, once. Claude: its digit. Codex and muse: the letter (y). Never an "always allow" option.
 export function approveKeys(prompt) {

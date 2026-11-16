@@ -69,7 +69,7 @@ export function outerClaudeMd(worktree, top) {
 }
 
 // Claude Code's part of buildRunnerArgv (see runners/index.mjs).
-export function claudeArgv({ start, resolved, opts, bypass, claudeSession, swarm, cwd, agentDir, mcpServers, claudeMdExcludes, helpers, hookTimeout = null, prompt }) {
+export function claudeArgv({ start, resolved, opts, bypass, claudeSession, swarm, cwd, agentDir, mcpServers, claudeMdExcludes, helpers, hook = null, prompt }) {
   return [
     ...start,
     ...(resolved.model ? ['--model', resolved.model] : []),
@@ -85,10 +85,10 @@ export function claudeArgv({ start, resolved, opts, bypass, claudeSession, swarm
     // Code's permission request to the lead through swarm permission-hook (D123): in the same one object, never a
     // second --settings. It fires only where Claude Code would show its dialog. A readOnly agent, helpers among them,
     // keeps the screen.
-    ...(!opts.readOnly && (mcpServers.length || claudeMdExcludes.length || hookTimeout) ? ['--settings', JSON.stringify({
+    ...(!opts.readOnly && (mcpServers.length || claudeMdExcludes.length || hook) ? ['--settings', JSON.stringify({
       ...(mcpServers.length ? { disabledMcpjsonServers: mcpServers.map((server) => server.name) } : {}),
       ...(claudeMdExcludes.length ? { claudeMdExcludes } : {}),
-      ...(hookTimeout ? { hooks: { PermissionRequest: [{ matcher: '*', hooks: [{ type: 'command', command: `${shellWord(swarm)} permission-hook`, timeout: hookTimeout }] }] } } : {}),
+      ...(hook ? { hooks: { PermissionRequest: [{ matcher: '*', hooks: [{ type: 'command', command: `${shellWord(swarm)} permission-hook ${hook.waitMs}`, timeout: hook.timeout }] }] } } : {}),
     })] : []),
     // The command as the prompt spells it, and the path as it is, should Claude match the words.
     '--allowedTools', ...new Set((helpers ? ['return', 'helper'] : ['return']).flatMap((command) => [`Bash(${shellWord(swarm)} ${command}:*)`, `Bash(${swarm} ${command}:*)`])),
