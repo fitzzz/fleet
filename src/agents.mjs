@@ -10,12 +10,12 @@ import { modelFlag, readCatalog as readModelCatalog } from './models.mjs';
 import { kindFlag, readPicks } from './kinds.mjs';
 import { approveKeys, claudeAmending, claudeDenyMoves, claudeExternalImports, claudeOnNo, codexDenyKeys, readPermissionPrompt, samePrompt, screenPrompt } from './permissions.mjs';
 import { readJson, writeJsonAtomic } from './state.mjs';
-import { ACCOUNT_VENDORS, EFFORTS, HELPER, IGNORED_OPTS, MAX_CALLS, MAX_HELPERS, SWARM_BIN, TIERS, checkOpts, helperSettings, nameWithSuffix, resolveProfile, runnerKind, runnerProvider, swarmCommand, terminalName } from './config.mjs';
+import { ACCOUNT_VENDORS, EFFORTS, HELPER, IGNORED_OPTS, MAX_CALLS, MAX_HELPERS, TIERS, checkOpts, helperSettings, nameWithSuffix, resolveProfile, runnerKind, runnerProvider, swarmCommand, terminalName } from './config.mjs';
 import { MAX_DEPTH, MAX_INVALID, compileSchema, framePrompt, helperId } from './brief.mjs';
-import { claudeArgv, claudeFolderServers, outerClaudeMd } from './runners/claude.mjs';
-import { CODEX_READ_ONLY_OFF, atHookReview, codexArgv, codexPermissionsChosen, codexTrustArgs, codexWorktreeGrant, folderHooks, onlyHerdrHooks, serverName, serverShape } from './runners/codex.mjs';
-import { AGY_AGENT, AGY_AGENT_DEFINITION, agyArgv } from './runners/agy.mjs';
-import { museArgv } from './runners/muse.mjs';
+import { claudeFolderServers, outerClaudeMd } from './runners/claude.mjs';
+import { CODEX_READ_ONLY_OFF, atHookReview, codexPermissionsChosen, codexTrustArgs, codexWorktreeGrant, folderHooks, onlyHerdrHooks, serverName, serverShape } from './runners/codex.mjs';
+import { AGY_AGENT, AGY_AGENT_DEFINITION } from './runners/agy.mjs';
+import { buildHcRunArgv, buildRunnerArgv } from './runners/index.mjs';
 
 // Until the importers name config.mjs, brief.mjs and the runners themselves (step 1.5).
 export * from './config.mjs';
@@ -23,6 +23,7 @@ export * from './brief.mjs';
 export { claudeFolderServers, outerClaudeMd } from './runners/claude.mjs';
 export { CODEX_AGENT_INSTRUCTIONS, codexPermissionsChosen, codexWorktreeGrant } from './runners/codex.mjs';
 export { AGY_AGENT } from './runners/agy.mjs';
+export { buildHcRunArgv, buildRunnerArgv } from './runners/index.mjs';
 
 // The share of MAX_CALLS at which the lead is told the run nears it (D85).
 const CAP_NEAR = 0.9;
@@ -62,43 +63,6 @@ export function ownUsageReset(provider, doc, model) {
     .filter((b) => String(b.id).startsWith(family) && b.remaining_fraction < 0.01)
     .map((b) => Date.parse(b.reset_time)).filter(Number.isFinite);
   return resets.length ? Math.max(...resets) : null;
-}
-
-// sessionId names a new Claude conversation. resumeId is the conversation to carry on with; every
-// other flag stays as it was. gitGrant: a Codex agent's linked worktree metadata it may write (D66).
-// logFile: where an agy agent's log goes, which names its conversation (D70).
-
-export function buildRunnerArgv(resolved, opts, config, { swarm = SWARM_BIN, runDir, agentDir = runDir, cwd = null, mcpServers = [], claudeMdExcludes = [], prompt, sessionId = null, resumeId = null, helpers = false, gitGrant = null, logFile = null }) {
-  const def = config.runners[resolved.runner];
-  const start = [...def.command, ...(def.args ?? [])];
-  const kind = runnerKind(resolved.runner, def);
-  const claudeSession = [...(sessionId ? ['--session-id', sessionId] : []), ...(resumeId ? ['--resume', resumeId] : [])];
-  const codexStart = resumeId ? [start[0], 'resume', ...start.slice(1)] : start;
-  const codexThread = resumeId ? [resumeId] : [];
-  const bypass = resolved.permissions === 'bypass';
-  if (kind === 'claude') return claudeArgv({ start, resolved, opts, bypass, claudeSession, swarm, cwd, agentDir, mcpServers, claudeMdExcludes, helpers, prompt });
-  if (kind === 'codex') return codexArgv({ codexStart, resolved, opts, bypass, codexThread, cwd, agentDir, mcpServers, gitGrant, prompt });
-  if (kind === 'agy') return agyArgv({ start, resolved, opts, bypass, swarm, cwd, agentDir, gitGrant, logFile, helpers, resumeId, prompt });
-  if (kind === 'muse') return museArgv({ start, resolved, bypass, resumeId, prompt });
-  if (def.transcript === 'claude') return [...start, ...claudeSession, prompt];
-  if (def.transcript === 'codex') return [...codexStart, ...codexThread, prompt];
-  return [...start, prompt];
-}
-
-export function buildHcRunArgv({ runId, index, attempt, engineTerminal, cwd, runDir, runnerArgv, keepAgents = false, name = `agent-${index}`, env = [] }) {
-  return [
-    'run', '--bg', '--no-notify',
-    '--name', name,
-    '--parent', engineTerminal,
-    ...(keepAgents ? ['--outlive-parent'] : []),
-    '--label', `swarm.run=${runId}`,
-    '--label', `swarm.call=${index}`,
-    '--label', `swarm.engine=${engineTerminal}`,
-    '--cwd', cwd,
-    '--',
-    'env', `SWARM_RUN_DIR=${runDir}`, `SWARM_CALL=${index}`, `SWARM_ATTEMPT=${attempt}`, ...env,
-    ...runnerArgv,
-  ];
 }
 
 const preview = (value) => {
