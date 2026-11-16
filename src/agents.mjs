@@ -3,7 +3,6 @@ import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import Ajv from 'ajv';
 import Ajv2019 from 'ajv/dist/2019.js';
 import Ajv2020 from 'ajv/dist/2020.js';
@@ -11,31 +10,21 @@ import { PlanError, accountArgv, checkPlan, launcherRefusal, neutralText, poolRe
 import { CONTROL_LIMIT_MS, HcError, hc, hcJson } from './hc.mjs';
 import { agentKey, canonicalOpts, helperKey } from './keys.mjs';
 import { TranscriptWatch, agyHome, agyTranscript, findMuseSession, museHome, readAgyLog, claudeProjectsDir, codexSqliteHome, codexThreadId, findClaudeTranscript, findCodexRollout, processesUnder, secondsSinceBoot, toolWorked } from './progress.mjs';
-import { DEFAULT_EFFORT, FALLBACK_MODELS } from './lead.mjs';
 import { modelFlag, readCatalog as readModelCatalog } from './models.mjs';
-import { KINDS, kindFlag, readPicks } from './kinds.mjs';
+import { kindFlag, readPicks } from './kinds.mjs';
 import { approveKeys, claudeAmending, claudeDenyMoves, claudeExternalImports, claudeOnNo, codexDenyKeys, readPermissionPrompt, samePrompt, screenPrompt } from './permissions.mjs';
-import { configHome, readJson, writeJsonAtomic } from './state.mjs';
+import { readJson, writeJsonAtomic } from './state.mjs';
+import { ACCOUNT_VENDORS, AGY_LEVEL, EFFORTS, HELPER, IGNORED_OPTS, MAX_CALLS, MAX_HELPERS, PKG_ROOT, SWARM_BIN, TIERS, checkOpts, helperSettings, nameWithSuffix, resolveProfile, runnerKind, runnerProvider, shellWord, swarmCommand, terminalName } from './config.mjs';
 
-export const PKG_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-export const SWARM_BIN = join(PKG_ROOT, 'bin', 'swarm');
-// A path as an agent types it into a shell: as it is when nothing in it needs quoting, else in single quotes.
-export const shellWord = (text) => (/^[\w/.,:@%+=-]+$/.test(text) ? text : `'${text.replace(/'/g, "'\\''")}'`);
-// How an agent calls swarm. agy runs its agents' commands with its login shell's PATH, whatever PATH it is started with
-// (measured: a PATH hc kept was gone in agy's shell), and there node is mise's node/latest, a symlink agy's sandbox
-// does not show, so bin/swarm's `env node` failed and every agy agent's first swarm command exited 127 (D83). An agy
-// agent calls node by its own path instead.
-export const swarmCommand = (kind, swarm = SWARM_BIN) => (kind === 'agy' ? `${shellWord(process.execPath)} ${shellWord(swarm)}` : shellWord(swarm));
+// Until the importers name config.mjs themselves (step 1.5).
+export * from './config.mjs';
 
-export const MAX_CALLS = 1000;
 // The share of MAX_CALLS at which the lead is told the run nears it (D85).
 const CAP_NEAR = 0.9;
 // A usage-limit wait that starts this soon after the end of the last one of its provider extends it (D87): agents resume
 // at the end of a wait and meet a limit still in force on their first request, and no agent has taken over 3 minutes
 // from starting to working.
 const LIMIT_GAP_MS = 300000;
-// Helpers have a cap of their own, so however much agents ask, the script's own agent() never meets MAX_CALLS for it (D53).
-export const MAX_HELPERS = 1000;
 export const MAX_INVALID = 5;
 export const MAX_RESTARTS = 5;
 export const DEFAULT_STALL_MS = 600000;
@@ -43,10 +32,6 @@ export const DEFAULT_TOOL_STALL_MS = 1800000;
 // How deep agents nest (D51): 1 is the script's own agents, 2 their helpers. The engine checks it against the
 // asking agent's own row, never anything the agent can set. Raising it is the whole change for helpers of helpers.
 export const MAX_DEPTH = 2;
-// What every helper runs on, whoever asks (stated by Fitz, 2026-11-09): Claude Sonnet, medium unless the script or
-// the asking agent picks another effort. Pinned here, not by the asking agent.
-export const HELPER = { runner: 'claude', model: 'claude-sonnet-5-5', effort: 'medium' };
-export const DEFAULT_HELPERS = 4;
 // A request is helper-<id>.json in the asking agent's own folder, and its answer helper-<id>.answer.json there.
 export const helperId = (prompt, effort) => createHash('sha256').update(`${prompt}\0${effort ?? ''}`).digest('hex').slice(0, 16);
 const HELPER_REQUEST = /^helper-([0-9a-f]{16})\.json$/;
@@ -204,10 +189,6 @@ const AGY_AGENT_DEFINITION = [
   'tools:', ...AGY_TOOLS.map((tool) => `  - ${tool}`), 'skills: []', 'agents: []', 'plugins: []', 'hooks: []', '---',
   CODEX_AGENT_INSTRUCTIONS, '',
 ].join('\n');
-// The effort is part of an agy model's id (gemini-4-carbon-medium); --effort is only for a family's bare name.
-const AGY_LEVEL = /-(low|medium|high|xhigh|max)$/;
-// Stated by Fitz on 2026-11-11: agy's Claude and GPT models are not run, as they have runners of their own.
-export const AGY_REFUSED = /^(claude|gpt)-/;
 // node's install folder (…/node/26.13.0), which the bin/swarm script needs inside agy's sandbox.
 const NODE_DIR = dirname(dirname(process.execPath));
 const agySettings = ({ cwd, agentDir, swarm, commands, readOnly }) => JSON.stringify({
@@ -238,89 +219,6 @@ const MUSE_FLAGS = [
   '-c', 'run.reminder_roster=[]', '-c', 'run.subagent_delegation_mode="off"', '-c', 'run.workflow_trigger_mode="off"',
 ];
 
-export const EFFORTS = {
-  claude: ['low', 'medium', 'high', 'xhigh', 'max'],
-  codex: ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
-  agy: ['low', 'medium', 'high', 'xhigh', 'max'],
-  muse: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
-};
-// The vendors that run on accounts, agent-accounts' or the proxy's pool (D66). The others run on their own login.
-const ACCOUNT_VENDORS = ['claude', 'codex'];
-// Our word for each tier, and Codex's. Which of them a model offers depends on the account's plan.
-const TIERS = { standard: 'default', fast: 'priority', ultrafast: 'ultrafast' };
-// Claude Code's aliases for its latest models (its --help: "an alias for the latest model (e.g. 'fable', 'opus', or
-// 'sonnet')"), so a model of these alone is Claude's.
-const CLAUDE_ALIASES = ['fable', 'opus', 'sonnet', 'haiku'];
-const SANDBOXES = ['read-only', 'workspace-write', 'danger-full-access'];
-const PERMISSIONS = ['default', 'bypass'];
-export const KNOWN_OPTS = ['label', 'phase', 'schema', 'isolation', 'profile', 'runner', 'model', 'effort', 'tier', 'sandbox', 'cwd', 'stallMs', 'toolStallMs', 'permissions', 'readOnly', 'accounts', 'helpers', 'kind'];
-// Accepted so Claude Code workflow scripts run unchanged; they have no effect here.
-export const IGNORED_OPTS = ['agentType', 'disallowedTools', 'bashCommandClamp'];
-
-// "pool": every agent runs on the proxy's pool, as the vendor's program run bare (D66). Its status command and the
-// file naming the repositories whose linked worktrees a Codex agent may write git metadata in.
-export const ACCOUNT_SOURCES = ['agent-accounts', 'pool'];
-const BUILTIN_CONFIG = {
-  concurrency: null,
-  // A plan ({claude: [ids], codex: [ids]}) or null for agent-accounts' own choice, or one of ACCOUNT_SOURCES.
-  accounts: null,
-  pool: {
-    statusCommand: join(homedir(), 'Bahamut', 'bin', 'cliproxy-pool-status'),
-    codexWorktreeRoots: join(homedir(), 'Bahamut', 'experiences', 'cliproxy', 'codex-worktree-roots.json'),
-  },
-  // How long the recovery paths sit still. Tests shrink these; nothing else should need to.
-  // helperStartMs: an agent's own helpers have started by this long after its first transcript row, and its first
-  // command has not. Measured: helpers up to 0.04 s after it, the first command from about 1 s (a row at 1.4 s, less the 0.4 s it can trail).
-  // promptLookMs: how often the screen of an agent that has not yet said it is working is looked at for a prompt (D95).
-  // permissionWaitMs: how long a permission prompt waits for the lead's swarm approve or deny before swarm refuses it (D56).
-  // backgroundGraceMs: once the background commands an idle agent waits on have all ended, how long Claude Code has to
-  // start its own new turn before swarm takes the turn end as one without a return (D59).
-  // limitNoticeMs: how long a provider's usage-limit wait must be, in all, before the lead is told of it (D87).
-  recovery: { throttleSleepMs: 45000, busyWaitMs: 60000, errorWaitMs: 30000, authSettleMs: 5000, errorGraceMs: 30000, limitMarginMs: 30000, listLimitMs: CONTROL_LIMIT_MS, listMemoMs: 30000, helperStartMs: 500, helperWaitMs: 30000, rolloutFlagMs: 120000, promptLookMs: 15000, permissionWaitMs: 300000, backgroundGraceMs: 10000, limitNoticeMs: 1800000 },
-  // How many agent() calls, and how many helpers, one run may start. Tests shrink these; nothing else should need to.
-  limits: { calls: MAX_CALLS, helpers: MAX_HELPERS },
-  transcripts: {},
-  profiles: {
-    opus: { runner: 'claude', model: 'claude-opus-5-5', effort: 'medium' },
-    sol: { runner: 'codex', model: 'gpt-6.1-sol', effort: 'medium', tier: 'ultrafast' },
-  },
-  runners: {
-    claude: { command: ['claude'], args: [] },
-    codex: { command: ['codex', '--no-daemon'], args: [] },
-    agy: { command: ['agy'], args: [] },
-    muse: { command: ['muse'], args: [] },
-  },
-};
-
-export const configPath = () => join(configHome(), 'swarm', 'config.json');
-
-export class ConfigError extends Error {}
-
-export function loadConfig(path = configPath()) {
-  let user = {};
-  if (existsSync(path)) {
-    try {
-      user = JSON.parse(readFileSync(path, 'utf8'));
-    } catch (e) {
-      // Falling back to the defaults here would quietly start the wrong vendor's agents.
-      throw new ConfigError(`${path} is not valid JSON: ${e.message}`);
-    }
-  }
-  // A misspelt source would quietly run agents through agent-accounts, which refuses once the CLIs point at the proxy.
-  if (typeof user.accounts === 'string' && !ACCOUNT_SOURCES.includes(user.accounts)) {
-    throw new ConfigError(`${path}: accounts is "${user.accounts}"; use ${ACCOUNT_SOURCES.map((a) => `"${a}"`).join(' or ')}, or a plan such as {"claude": ["<id>"]}`);
-  }
-  return {
-    ...BUILTIN_CONFIG,
-    ...user,
-    pool: { ...BUILTIN_CONFIG.pool, ...user.pool },
-    profiles: { ...BUILTIN_CONFIG.profiles, ...user.profiles },
-    runners: { ...BUILTIN_CONFIG.runners, ...user.runners },
-    recovery: { ...BUILTIN_CONFIG.recovery, ...user.recovery },
-    limits: { ...BUILTIN_CONFIG.limits, ...user.limits },
-  };
-}
-
 // When a used-up window of a vendor's own usage resets (ms), or null. muse (D71): `muse usage --json` has one allowance
 // for every model, a weekly window and a shorter one, each with resetsAtMs and usedPercent. agy (D70): its buckets,
 // Gemini's ("gemini-") apart from the Claude and GPT models' ("3p-"), each with remaining_fraction and reset_time. Both
@@ -338,88 +236,6 @@ export function ownUsageReset(provider, doc, model) {
     .filter((b) => String(b.id).startsWith(family) && b.remaining_fraction < 0.01)
     .map((b) => Date.parse(b.reset_time)).filter(Number.isFinite);
   return resets.length ? Math.max(...resets) : null;
-}
-
-const runnerKind = (name, def) => def.kind ?? name;
-
-// Whose transcript format this runner writes, and so whose accounts it can run on. A custom
-// runner has to say. With neither it gives no signal at all.
-export function runnerProvider(name, def) {
-  const kind = runnerKind(name, def);
-  if (kind !== 'custom') return EFFORTS[kind] ? kind : null;
-  const provider = def.transcript ?? null;
-  if (provider !== null && provider !== 'claude' && provider !== 'codex') throw new Error(`runner "${name}" declares unknown transcript "${provider}"; use claude or codex`);
-  return provider;
-}
-
-const vendorOfModel = (model) => (CLAUDE_ALIASES.includes(model) || /^claude-/.test(model) ? 'claude' : /^gpt-/.test(model) ? 'codex' : /^gemini-/.test(model) ? 'agy' : /^muse-/.test(model) ? 'muse' : null);
-
-// What a call that names no profile runs on (D19). The runner is the one it names, else its model's
-// vendor, else the lead's, else Claude; with no model given, the lead's (stepped-down) model when the
-// lead is that vendor, else the vendor's fallback.
-function defaultBase(opts, config) {
-  const lead = config.leadDefault ?? null;
-  const runner = opts.runner ?? (opts.model !== undefined ? vendorOfModel(opts.model) : null) ?? lead?.runner ?? null;
-  const name = runner ?? 'claude';
-  if (opts.model !== undefined) return { runner: name };
-  if (lead && lead.runner === name) return { runner: name, model: lead.model };
-  return { runner: name, model: FALLBACK_MODELS[runnerKind(name, config.runners[name] ?? {})] };
-}
-
-// opts.profile, else the default above. opts.model/effort/tier override. Effort left unset is medium,
-// except on a custom runner.
-export function resolveProfile(opts, config) {
-  let base;
-  if (opts.profile !== undefined) {
-    base = config.profiles[opts.profile];
-    if (!base) throw new Error(`unknown profile "${opts.profile}". Known: ${Object.keys(config.profiles).join(', ')}`);
-  } else {
-    base = defaultBase(opts, config);
-  }
-  const def = config.runners[base.runner];
-  if (!def) throw new Error(`unknown runner "${base.runner}". Known: ${Object.keys(config.runners).join(', ')}`);
-  const custom = runnerKind(base.runner, def) === 'custom';
-  const resolved = {
-    runner: base.runner,
-    model: opts.model ?? base.model,
-    effort: opts.effort ?? base.effort ?? (custom ? undefined : DEFAULT_EFFORT),
-    tier: opts.tier ?? base.tier,
-    permissions: opts.permissions ?? base.permissions,
-  };
-  if (resolved.permissions !== undefined && !PERMISSIONS.includes(resolved.permissions)) {
-    throw new Error(`unknown permissions "${resolved.permissions}". Allowed: ${PERMISSIONS.join(' ')}`);
-  }
-  const kind = runnerKind(base.runner, def);
-  if (kind === 'custom') return resolved;
-  if (!EFFORTS[kind]) throw new Error(`runner "${base.runner}" has unknown kind "${kind}"; use ${Object.keys(EFFORTS).join(', ')} or custom`);
-  if (kind === 'agy') {
-    if (AGY_REFUSED.test(resolved.model ?? '')) {
-      throw new Error(`model "${resolved.model}" is not run on agy: swarm runs Claude models on the claude runner and GPT models on the codex runner`);
-    }
-    // A model id with its level carries its own effort; another one asked for is an error agy itself would stop at.
-    const level = AGY_LEVEL.exec(resolved.model ?? '')?.[1];
-    const asked = opts.effort ?? base.effort;
-    if (level && asked !== undefined && asked !== level) throw new Error(`model "${resolved.model}" has effort ${level} in its name; effort "${asked}" cannot be asked of it. Name the model without its level to pick one`);
-    if (level) resolved.effort = level;
-  }
-  // Ultra is not used in swarm (stated by Fitz, 2026-11-12, D80): Codex's "may proactively use multiple agents", which
-  // swarm would not see, count or stop; muse's is the same level, behind a closed experiment (it runs xhigh).
-  if (resolved.effort === 'ultra' && (kind === 'codex' || kind === 'muse')) {
-    throw new Error(`effort "ultra" is not used in swarm: ${kind === 'codex' ? 'Codex\'s ultra may start agents of its own, which swarm cannot see, count or stop' : 'muse\'s ultra is the same level, and runs as xhigh today'}. Use max, or run more agents through parallel()`);
-  }
-  if (resolved.effort !== undefined && !EFFORTS[kind].includes(resolved.effort)) {
-    throw new Error(`unknown effort "${resolved.effort}" for ${kind}. Allowed: ${EFFORTS[kind].join(' ')}`);
-  }
-  if (resolved.tier !== undefined && !TIERS[resolved.tier]) {
-    throw new Error(`unknown tier "${resolved.tier}". Allowed: ${Object.keys(TIERS).join(' ')}`);
-  }
-  if (kind !== 'claude' && CLAUDE_ALIASES.includes(resolved.model)) {
-    throw new Error(`model alias "${resolved.model}" only works with a claude runner, not "${base.runner}"`);
-  }
-  // Claude Code has no tier flag (D63), and agy and muse none either. The agent still runs: its row, key and argv carry no tier,
-  // and the run says so.
-  if (kind !== 'codex' && resolved.tier !== undefined) return { ...resolved, tier: undefined, ignoredTier: resolved.tier };
-  return resolved;
 }
 
 // sessionId names a new Claude conversation. resumeId is the conversation to carry on with; every
@@ -547,15 +363,6 @@ export function buildHcRunArgv({ runId, index, attempt, engineTerminal, cwd, run
   ];
 }
 
-// What a terminal is called in Herdr's sidebar. hc allows 1-32 of a-z 0-9 - _ and one live terminal
-// per name, so "propose:Opus" becomes propose-opus, and a name in use gets -2, -3. Only shown: swarm
-// finds its terminals by address and by their swarm.* labels, never by name.
-export function terminalName(text, fallback) {
-  const clean = (s) => String(s).toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/-{2,}/g, '-').slice(0, 32).replace(/^[-_]+|[-_]+$/g, '');
-  return clean(text) || clean(fallback);
-}
-export const nameWithSuffix = (base, n) => (n < 2 ? base : `${base.slice(0, 32 - String(n).length - 1).replace(/[-_]+$/, '')}-${n}`);
-
 // helpers: {max, effort} when this agent may ask for helpers. helper: this agent is one, asked for by another agent.
 // byInstruction: a readOnly agent whose vendor cannot be made read-only for it (muse, D71): it is told, not held.
 export function framePrompt(prompt, { schema, swarm = shellWord(SWARM_BIN), readOnly = false, byInstruction = false, helpers = null, helper = false }) {
@@ -613,54 +420,6 @@ export function compileSchema(schema) {
   const { $schema, ...rest } = schema;
   const Dialect = DIALECTS.find(([id]) => id.test($schema ?? ''))?.[1] ?? Ajv;
   return new Dialect({ allErrors: true, strict: false }).compile(rest);
-}
-
-export function checkOpts(opts) {
-  if (opts === null || typeof opts !== 'object' || Array.isArray(opts)) throw new TypeError('agent() opts must be an object');
-  for (const key of Object.keys(opts)) {
-    if (!KNOWN_OPTS.includes(key) && !IGNORED_OPTS.includes(key)) {
-      throw new TypeError(`agent(): unknown option "${key}". Known: ${KNOWN_OPTS.join(', ')}`);
-    }
-  }
-  for (const key of ['label', 'phase', 'profile', 'runner', 'model', 'effort', 'tier', 'sandbox', 'cwd', 'permissions']) {
-    if (opts[key] !== undefined && typeof opts[key] !== 'string') throw new TypeError(`agent(): ${key} must be a string`);
-  }
-  if (opts.kind !== undefined && !KINDS.includes(opts.kind)) throw new TypeError(`agent(): unknown kind "${opts.kind}". Known: ${KINDS.join(', ')}`);
-  if (opts.readOnly !== undefined && typeof opts.readOnly !== 'boolean') throw new TypeError('agent(): readOnly must be true or false');
-  if (opts.accounts !== undefined && !(Array.isArray(opts.accounts) && opts.accounts.length && opts.accounts.every((id) => typeof id === 'string' && id))) {
-    throw new TypeError('agent(): accounts must be a list of account ids, primary first, such as ["codex:a@x.com"]');
-  }
-  if (opts.stallMs !== undefined && !(Number.isFinite(opts.stallMs) && opts.stallMs >= 0)) {
-    throw new TypeError('agent(): stallMs must be a number of milliseconds, 0 to switch the stall timer off');
-  }
-  if (opts.toolStallMs !== undefined && !(Number.isFinite(opts.toolStallMs) && opts.toolStallMs >= 0)) {
-    throw new TypeError('agent(): toolStallMs must be a number of milliseconds, 0 to switch the tool timer off');
-  }
-  if (opts.sandbox !== undefined && !SANDBOXES.includes(opts.sandbox)) {
-    throw new TypeError(`agent(): unknown sandbox "${opts.sandbox}". Allowed: ${SANDBOXES.join(' ')}`);
-  }
-  if (opts.isolation !== undefined && opts.isolation !== 'worktree') {
-    throw new TypeError(`agent(): isolation may only be "worktree", not ${JSON.stringify(opts.isolation)}`);
-  }
-  if (opts.schema !== undefined && (opts.schema === null || typeof opts.schema !== 'object' || Array.isArray(opts.schema))) {
-    throw new TypeError('agent(): schema must be a JSON Schema object');
-  }
-  helperSettings(opts.helpers);
-}
-
-// agent()'s helpers option as {max, effort}, or null for none: true, a number of helpers that may run at once,
-// or {max, effort} with either left out.
-function helperSettings(given) {
-  if (given === undefined || given === false) return null;
-  const count = (n) => Number.isInteger(n) && n >= 1;
-  const plain = given === true || count(given);
-  const shaped = given !== null && typeof given === 'object' && !Array.isArray(given) && Object.keys(given).every((k) => k === 'max' || k === 'effort')
-    && (given.max === undefined || count(given.max)) && (given.effort === undefined || EFFORTS.claude.includes(given.effort));
-  if (!plain && !shaped) {
-    throw new TypeError(`agent(): helpers must be true, a number of helpers that may run at once (1 or more), or { max, effort } with effort one of ${EFFORTS.claude.join(' ')}`);
-  }
-  if (plain) return { max: given === true ? DEFAULT_HELPERS : given, effort: HELPER.effort };
-  return { max: given.max ?? DEFAULT_HELPERS, effort: given.effort ?? HELPER.effort };
 }
 
 const preview = (value) => {
