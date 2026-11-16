@@ -21,7 +21,7 @@ src/engine.mjs         the run process (one per run, in its own hc terminal)
 src/sandbox.mjs        vm context, script compile, API injection
 src/keys.mjs           key chain and lanes
 src/journal.mjs        journal append, fold, lookup
-src/agents.mjs         config and profiles, argv building, spawn, the per-agent state machine (Fleet)
+src/agents.mjs         spawn and the per-agent state machine (Fleet), results, a vendor's own usage reset
 src/config.mjs         what a call's options and the config file resolve to: config.json and its defaults, profiles, runners, efforts, agent()'s options
 src/brief.mjs          the agent's side of the contract: the frame around a task, result schemas, helper ids and limits
 src/runners/claude.mjs Claude Code's launch: readOnly settings, a folder's MCP servers and outer CLAUDE.md files, its argv
@@ -68,20 +68,23 @@ Node 22+, ESM. Dependencies: `ajv`, `acorn`. Tests: `node --test`.
 
 ### Where a vendor's code lives
 
-A runner kind (`claude`, `codex`, `agy`, `muse`) is not one file. This list is where each one's code is, and the
-checklist for adding another:
+A runner kind (`claude`, `codex`, `agy`, `muse`) has its own file, `src/runners/<kind>.mjs`: its launch constants
+and settings (`CLAUDE_READ_ONLY_TOOLS` and `claudeReadOnlySettings`, the `CODEX_*` flags and `codexReadOnlyArgs`,
+`AGY_*` and `agySettings`, `MUSE_FLAGS`), `outerClaudeMd` and a folder's MCP servers for Claude, Codex's hook-review
+helpers (`atHookReview`, `folderHooks`, `onlyHerdrHooks`), and its argv (`claudeArgv`, `codexArgv`, `agyArgv`,
+`museArgv`), which `buildRunnerArgv` in `src/runners/index.mjs` calls by kind. The rest of a vendor's code is still
+outside that file. This list of where, with the runner file itself, is the checklist for adding a fifth:
 
-- `src/agents.mjs`, at module level: its launch constants and settings (`CLAUDE_READ_ONLY_TOOLS` and
-  `claudeReadOnlySettings`, the `CODEX_*` flags and `codexReadOnlyArgs`, `AGY_*` and `agySettings`, `MUSE_FLAGS`),
-  its efforts in `EFFORTS`, `outerClaudeMd`, its branch of `buildRunnerArgv`, `ownUsageReset`, and Codex's
-  hook-review helpers (`atHookReview`, `folderHooks`, `onlyHerdrHooks`).
+- `src/runners/index.mjs`: its line in `buildRunnerArgv`.
+- `src/config.mjs`: its efforts in `EFFORTS`, and what tells its models apart (`vendorOfModel`, `AGY_LEVEL`, `TIERS`).
 - `src/agents.mjs`, inside `Fleet`: the steps that serve one vendor (`#writerLockFree`, `#answerHookReview`,
-  `#typeResumePrompt`, `#codexMcpServers`, `#codexMcpList`, `#ownLoginReset`) and `#locate`, which finds each
-  vendor's session file.
+  `#typeResumePrompt`, `#codexMcpServers`, `#codexMcpList`, `#ownLoginReset`), `#locate`, which finds each
+  vendor's session file, and in `#spawn` its MCP servers, its git grant, agy's agent definition and log, and the
+  memory switches in its env. At module level, `ownUsageReset` (muse's and agy's own usage).
 - `src/permissions.mjs`: its permission prompt, read off the screen, and the keys that answer it.
 - `src/progress.mjs`: its transcript's rows (`TranscriptWatch`).
 - `src/lead.mjs`: telling it apart as a lead, and the model its agents get under it.
-- `src/models.mjs`: reading its model listing.
+- `src/models.mjs`: reading its model listing, and its own copy of `vendorOfModel`.
 - As a lead, also `src/cli.mjs` (`swarm rerun`'s `/swarm` or `$swarm`, a muse lead's warning, a Codex lead's
   sandbox) and `src/accounts.mjs` (`PROVIDERS`: only `claude` and `codex` take accounts).
 
@@ -574,7 +577,7 @@ review item O).
 `swarm.call` label. Env alone can be unset by a worker; the label is held by core.
 
 Helpers (D51) are the one nesting there is: depth 1 is the script's agents, depth 2 their helpers, and
-`MAX_DEPTH` in `src/agents.mjs` is the limit. The engine judges a request by the folder it is in, so by its own
+`MAX_DEPTH` in `src/brief.mjs` is the limit. The engine judges a request by the folder it is in, so by its own
 row for that agent, never by an env var or flag the agent could set.
 
 ## Model research
