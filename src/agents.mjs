@@ -15,6 +15,7 @@ import { MAX_DEPTH, MAX_INVALID, compileSchema, framePrompt, helperId } from './
 import { claudeArgv, claudeFolderServers, outerClaudeMd } from './runners/claude.mjs';
 import { CODEX_READ_ONLY_OFF, atHookReview, codexArgv, codexPermissionsChosen, codexTrustArgs, codexWorktreeGrant, folderHooks, onlyHerdrHooks, serverName, serverShape } from './runners/codex.mjs';
 import { AGY_AGENT, AGY_AGENT_DEFINITION, agyArgv } from './runners/agy.mjs';
+import { museArgv } from './runners/muse.mjs';
 
 // Until the importers name config.mjs, brief.mjs and the runners themselves (step 1.5).
 export * from './config.mjs';
@@ -43,17 +44,6 @@ const MAX_ARGV_PROMPT = 100 * 1024;
 const SCREEN_LINES = '2000';
 const PREVIEW = 200;
 
-
-// muse, Meta's Muse Code (D71, all measured with muse 1.4.15 unless said). The folder is trusted for this run only
-// (its .mcp.json servers start: stated by Fitz, 2026-11-10). Approvals go to a person, with muse's own LLM judge off,
-// so a command that leaves its sandbox waits for the lead's swarm approve or deny (D56), as on the other vendors
-// (stated by Fitz, 2026-11-11). Its own subagents, workflows, reminder agents and question tool are off: each would
-// start agents or wait for a person. The run's env adds MUSE_EXPERIMENTAL_MEMORY=0 (its memory off, D69) and TMPDIR,
-// which muse's sandbox lets the shell write, as the agent's own folder, so `swarm return` can deliver.
-const MUSE_FLAGS = [
-  '--trust-workspace', '--disable-request-user-input',
-  '-c', 'run.reminder_roster=[]', '-c', 'run.subagent_delegation_mode="off"', '-c', 'run.workflow_trigger_mode="off"',
-];
 
 // When a used-up window of a vendor's own usage resets (ms), or null. muse (D71): `muse usage --json` has one allowance
 // for every model, a weekly window and a shorter one, each with resetsAtMs and usedPercent. agy (D70): its buckets,
@@ -89,18 +79,7 @@ export function buildRunnerArgv(resolved, opts, config, { swarm = SWARM_BIN, run
   if (kind === 'claude') return claudeArgv({ start, resolved, opts, bypass, claudeSession, swarm, cwd, agentDir, mcpServers, claudeMdExcludes, helpers, prompt });
   if (kind === 'codex') return codexArgv({ codexStart, resolved, opts, bypass, codexThread, cwd, agentDir, mcpServers, gitGrant, prompt });
   if (kind === 'agy') return agyArgv({ start, resolved, opts, bypass, swarm, cwd, agentDir, gitGrant, logFile, helpers, resumeId, prompt });
-  if (kind === 'muse') {
-    return [
-      // A resume is `muse resume <id>` with every flag again, and no prompt: muse refuses one there (exit 2), so it is
-      // typed once muse is ready (see #typeResumePrompt).
-      ...(resumeId ? [start[0], 'resume', resumeId, ...start.slice(1)] : start),
-      ...(resolved.model ? ['--model', resolved.model] : []),
-      ...(resolved.effort ? ['--effort', resolved.effort] : []),
-      ...(bypass ? ['--yolo'] : ['--approval-mode', 'on-request', '--approval-judge', 'off']),
-      ...MUSE_FLAGS,
-      ...(resumeId ? [] : [prompt]),
-    ];
-  }
+  if (kind === 'muse') return museArgv({ start, resolved, bypass, resumeId, prompt });
   if (def.transcript === 'claude') return [...start, ...claudeSession, prompt];
   if (def.transcript === 'codex') return [...codexStart, ...codexThread, prompt];
   return [...start, prompt];
