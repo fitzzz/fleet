@@ -128,3 +128,4 @@ whole text. How swarm works now is `docs/DESIGN.md`.
 | D120 | [The Companion's base layout is named once, recorded, and never switched to by an ordinary install…](decisions/D120.md) | inferred, requested by the console |  |
 | D121 | [swarm cannot turn agy's terminal sandbox off for a whole agent, so `sandbox` still has no effect on…](decisions/D121.md) | measured; asked for by swarm's lead |  |
 | D122 | [The screen of a permission prompt swarm cannot read is kept](decisions/D122.md) | inferred, from the Astra council plan (step 2.1) | 2026-11-16 |
+| D123 | [Permission channels per vendor, from the 2.2 measurement: a hook for Claude only](decisions/D123.md) | measured, with the choices that follow from the Astra council plan's rules inferred | 2026-11-16 |
