@@ -1,4 +1,4 @@
-import { appendFileSync, closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, watch, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, watch, writeFileSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
@@ -8,14 +8,14 @@ import { agentKey, canonicalOpts, helperKey } from './keys.mjs';
 import { TranscriptWatch, agyHome, agyTranscript, findMuseSession, museHome, readAgyLog, claudeProjectsDir, codexSqliteHome, codexThreadId, findClaudeTranscript, findCodexRollout, processesUnder, secondsSinceBoot, toolWorked } from './progress.mjs';
 import { modelFlag, readCatalog as readModelCatalog } from './models.mjs';
 import { kindFlag, readPicks } from './kinds.mjs';
-import { approveKeys, claudeAmending, claudeDenyMoves, claudeExternalImports, claudeOnNo, codexDenyKeys, readPermissionPrompt, samePrompt, screenPrompt } from './permissions.mjs';
-import { readJson, writeJsonAtomic } from './state.mjs';
+import { approveKeys, claudeAmending, claudeDenyMoves, claudeExternalImports, claudeOnNo, codexDenyKeys, hookAsked, readPermissionPrompt, sameAsked, samePrompt, screenPrompt } from './permissions.mjs';
+import { inOwnDir, ownDir, readJson, writeJsonAtomic, writeOwn } from './state.mjs';
 import { ACCOUNT_VENDORS, EFFORTS, HELPER, IGNORED_OPTS, MAX_CALLS, MAX_HELPERS, TIERS, checkOpts, helperSettings, nameWithSuffix, resolveProfile, runnerKind, runnerProvider, swarmCommand, terminalName } from './config.mjs';
 import { MAX_DEPTH, MAX_INVALID, compileSchema, framePrompt, helperId } from './brief.mjs';
 import { claudeFolderServers, outerClaudeMd } from './runners/claude.mjs';
 import { CODEX_READ_ONLY_OFF, atHookReview, codexPermissionsChosen, codexTrustArgs, codexWorktreeGrant, folderHooks, onlyHerdrHooks, serverName, serverShape } from './runners/codex.mjs';
 import { AGY_AGENT, AGY_AGENT_DEFINITION } from './runners/agy.mjs';
-import { buildHcRunArgv, buildRunnerArgv } from './runners/index.mjs';
+import { buildHcRunArgv, buildRunnerArgv, hookTimeout } from './runners/index.mjs';
 
 // The share of MAX_CALLS at which the lead is told the run nears it (D85).
 const CAP_NEAR = 0.9;
@@ -27,9 +27,9 @@ export const MAX_RESTARTS = 5;
 export const DEFAULT_STALL_MS = 600000;
 export const DEFAULT_TOOL_STALL_MS = 1800000;
 const HELPER_REQUEST = /^helper-([0-9a-f]{16})\.json$/;
-// A request from an agent's permission hook (swarm permission-hook, step 2.4), and how long its wait file may go
+// A request from an agent's permission hook (swarm permission-hook, D127), and how long its wait file may go
 // untouched (it is touched every second) before the hook counts as gone.
-const PERMISSION_REQUEST = /^permission-([0-9a-f]{8})\.json$/;
+const PERMISSION_REQUEST = /^permission-([0-9a-f]{32})\.json$/;
 const HOOK_STALE_MS = 5000;
 const THROTTLED_UNDER_TOKENS = 50;
 // How often at most an agent's changing token count is journaled (D55).
@@ -158,49 +158,6 @@ const firstLine = (text) => {
 };
 const clock = (ms) => new Date(ms).toTimeString().slice(0, 8);
 const minutes = (ms) => (ms >= 90000 ? `${Math.round(ms / 60000)} min` : `${Math.max(1, Math.round(ms / 1000))} s`);
-
-// An agent can write to its own folder, a readOnly one too, so whatever the engine keeps there is never
-// written through a link the agent may have planted. A folder of the engine's own in it (attempt-N) that
-// is not a real folder is replaced, then opened without following a link, and every path under it goes
-// through that open folder, so swapping it for a link later changes nothing. A file is written new and
-// renamed into place: that replaces a link or a hard link where opening it would write through it.
-function ownDir(path) {
-  try {
-    if (!lstatSync(path).isDirectory()) rmSync(path, { force: true });
-  } catch {}
-  mkdirSync(path, { recursive: true, mode: 0o700 });
-  return path;
-}
-function inOwnDir(dir, use) {
-  const fd = openSync(dir, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
-  try {
-    return use(`/proc/self/fd/${fd}`);
-  } finally {
-    closeSync(fd);
-  }
-}
-function writeOwn(dir, name, data, { append = false } = {}) {
-  inOwnDir(dir, (at) => {
-    let before = '';
-    if (append) {
-      try {
-        const fd = openSync(join(at, name), constants.O_RDONLY | constants.O_NOFOLLOW);
-        try {
-          before = readFileSync(fd, 'utf8');
-        } finally {
-          closeSync(fd);
-        }
-      } catch {}
-    }
-    const tmp = join(at, `.${name}.${randomUUID()}.tmp`);
-    try {
-      writeFileSync(tmp, before + data, { flag: 'wx', mode: 0o600 });
-      renameSync(tmp, join(at, name));
-    } finally {
-      rmSync(tmp, { force: true });
-    }
-  });
-}
 
 const git = (cwd, ...args) =>
   new Promise((done, fail) => {
@@ -775,8 +732,13 @@ export class Fleet {
         inOwnDir(kept, (at) => renameSync(join(dir, 'result.json'), join(at, 'result.json')));
       }
       for (const name of ['result.json', 'invalid', 'schema.json', 'screen.txt']) rmSync(join(dir, name), { force: true });
-      // Helper requests and answers left by an earlier launch: the journal keeps what its helpers delivered.
-      if (!rec.cleared) for (const name of readdirSync(dir)) if (/^helper-[0-9a-f]{16}(\.answer\.json|\.json|\.wait)$/.test(name)) rmSync(join(dir, name), { force: true });
+      // Helper requests and answers left by an earlier launch: the journal keeps what its helpers delivered. Permission
+      // hook requests and their answers too: nothing waits on them (D127).
+      if (!rec.cleared) {
+        for (const name of readdirSync(dir)) if (/^(helper-[0-9a-f]{16}(\.answer\.json|\.json|\.wait)|permission-[0-9a-f]{32}\.(json|wait))$/.test(name)) rmSync(join(dir, name), { force: true });
+        const answers = join(this.runDir, 'permission-answers');
+        if (existsSync(answers)) for (const name of readdirSync(answers)) if (name.startsWith(`${rec.index}-`)) rmSync(join(answers, name), { force: true });
+      }
       rec.cleared = true;
       if (rec.opts.schema) writeOwn(dir, 'schema.json', JSON.stringify(rec.opts.schema));
       if (rec.opts.isolation === 'worktree' && !rec.row.worktree) await this.#createWorktree(rec);
@@ -1114,7 +1076,7 @@ export class Fleet {
     }
     // Off while a tool runs or the agent waits on someone, and it starts afresh when that ends.
     // Waiting on its own helpers is not a stall: its command sits idle until one answers (D51).
-    const paused = frozen || rec.row.state === 'blocked' || rec.row.state === 'error' || Boolean(rec.ask) || this.#helping(rec);
+    const paused = frozen || rec.row.state === 'blocked' || rec.row.state === 'error' || this.#helping(rec);
     // A prompt on its screen that swarm told the lead of (D95): looked at again until it moves.
     if (rec.screenPrompt) this.#sampleScreen(rec, now);
     if (paused || inTool) rec.lastProgress = now;
@@ -1630,6 +1592,10 @@ export class Fleet {
     rec.agyLog = kind === 'agy' ? join(dir, `agy-${rec.attempt}-${Date.now()}.log`) : null;
     if (kind === 'agy') writeOwn(ownDir(join(ownDir(join(dir, '.agents')), 'agents')), `${AGY_AGENT}.md`, AGY_AGENT_DEFINITION);
     const claudeMdExcludes = kind === 'claude' && rec.row.worktree && rec.top ? outerClaudeMd(rec.row.worktree, rec.top) : [];
+    // A launch given the permission hook (D127) is the only kind whose permission files swarm reads; their state is this
+    // launch's own. Helpers are readOnly, so never given it.
+    rec.hookWired = hookTimeout(rec.resolved, rec.opts, this.config) !== null;
+    Object.assign(rec, { hookRequests: new Map(), hookSeen: new Set(), hookClosedAt: 0 });
     const native = buildRunnerArgv(rec.resolved, rec.opts, this.config, {
       runDir: this.runDir, agentDir: dir, cwd, mcpServers, claudeMdExcludes, prompt, sessionId: known ? null : rec.sessionId, resumeId: known?.id ?? null, helpers: Boolean(canHelp(rec)), gitGrant, logFile: rec.agyLog,
     });
@@ -2162,9 +2128,7 @@ A resume does not reset the count: it runs the script from the start, and every 
     if (word !== 'blocked') {
       rec.blockedTold = false;
       // Off a prompt swarm did not answer: Claude Code's own refusal when nobody answers, or a person at its terminal.
-      // A hook's ask (step 2.4) ends with its answer or its hook, or, once its vendor's dialog was seen, when that
-      // dialog goes: Claude Code leaves its hook running when a person answers Yes there (D123).
-      if (rec.ask && !rec.answering && (rec.ask.source === 'screen' || rec.ask.sawDialog)) this.#askGone(rec);
+      if (rec.ask && !rec.answering) this.#askGone(rec);
     }
     if (word === 'working') rec.deniedTurn = false;
     if (word !== 'error') {
@@ -2178,17 +2142,14 @@ A resume does not reset the count: it runs the script from the start, and every 
     if (word === 'working') {
       rec.seenWorking = true;
       rec.armed = true;
-      // hc can say working while a hook waits for the lead's answer: the row stays blocked on it.
-      if (rec.ask?.source !== 'hook') this.#update(rec, { state: 'working', statusMsg: msg, blockedKind: null });
+      this.#update(rec, { state: 'working', statusMsg: msg, blockedKind: null });
     } else if (word === 'blocked') {
       rec.armed = rec.seenWorking;
-      // Its vendor says it waits on a person: the hook's request is on its screen too (D123).
-      if (rec.ask?.source === 'hook') rec.ask.sawDialog = true;
       this.#update(rec, { state: 'blocked', blockedKind: status.kind ?? null, statusMsg: msg });
       if (!rec.blockedTold && !rec.answering) {
         rec.blockedTold = true;
         this.#seeBlocked(rec, status);
-      }
+      } else if (rec.ask?.source === 'hook' && !rec.answering) this.#track(this.#recheckAsk(rec));
     } else if (word === 'error') {
       rec.armed = rec.seenWorking;
       this.#update(rec, { state: 'error', statusMsg: msg, blockedKind: null });
@@ -2256,20 +2217,19 @@ Look at it: hc read ${terminal}. Answer it: hc send --force ${terminal} "<answer
       }
       // A permission prompt none of the readers knows, on an agent still waiting at it: its screen is kept, since a
       // vendor's update can change the prompt's layout and nothing else would show what it looked like.
-      if (!prompt && screen !== null && still() && rec.ask?.source !== 'hook') this.#keepUnreadPrompt(rec, screen);
+      if (!prompt && screen !== null && still()) this.#keepUnreadPrompt(rec, screen);
     }
     // Not a prompt swarm knows: the plain message, as it was when the agent turned blocked. The sender drops it if
     // the agent has moved on by the time the lead can take text; attention.txt keeps it either way.
-    // The vendor's own dialog while its hook waits on the lead (D123: Claude Code shows it): the hook's ask answers it.
-    if (rec.ask?.source === 'hook') return this.#hookShown(rec, prompt);
     if (!prompt) return same() && this.#tellBlocked(rec, seen);
     if (!still() || rec.answering) return;
     this.#openAsk(rec, prompt, 'screen');
   }
 
-  // A permission prompt becomes the lead's to answer: the ask, its timer, the row and the notice. source says where it
-  // came from and so how its answer goes back: 'screen', read off the terminal and answered with keys, is the only one
-  // today (Astra council plan, step 2.3).
+  // A permission prompt becomes the lead's to answer: the ask, its timer, the row and the notice. source says how its
+  // answer goes back: 'screen' with keys, or 'hook' through the agent's permission hook once a request from it has
+  // joined the prompt (#joinHook, D127). Every prompt is read off the screen first, so the notice has its text and
+  // its vendor's own deadline.
   #openAsk(rec, prompt, source) {
     const vendor = rec.row.runnerKind;
     const { terminal } = rec;
@@ -2296,6 +2256,7 @@ ${reason ? `${by}: ${escapeBody(reason)}\n` : ''}Approve it: swarm approve ${thi
 Refuse it: swarm deny ${this.run.id} ${rec.index} "<what to do instead>"
 ${deadline} Its stall timer is off until then.
 </swarm:attention>`, () => rec.ask?.id === id);
+    this.#joinHook(rec);
   }
 
   // How a prompt ended, kept on the row so a late approve or deny can say what happened.
@@ -2303,11 +2264,14 @@ ${deadline} Its stall timer is off until then.
     const ask = rec.ask;
     if (!ask) return;
     clearTimeout(rec.askTimer);
-    clearInterval(rec.hookTimer);
     rec.askTimer = null;
-    rec.hookTimer = null;
     rec.ask = null;
-    this.#update(rec, { permission: null, lastPermission: { id: ask.id, command: ask.command, outcome, at: Date.now() } });
+    // Closed while its answer was offered to its hook (the agent can end before swarm sees the hook take it): taken if
+    // it is gone, since only the hook moves it while it is offered.
+    if (ask.offered && !ask.taken && !existsSync(this.#hookAnswer(rec, ask.hookId))) Object.assign(ask, { taken: ask.offered, takenAt: ask.offeredAt });
+    if (rec.hookWired) this.#retireHooks(rec, ask);
+    // An answer its hook took stands, whatever closes the ask while the vendor carries it out.
+    this.#update(rec, { permission: null, lastPermission: { id: ask.id, command: ask.command, outcome: ask.taken ?? outcome, at: Date.now() } });
   }
 
   // The prompt went without swarm: Claude Code refused it itself at its own deadline, or someone answered it there.
@@ -2388,14 +2352,58 @@ ${deadline} Its stall timer is off until then.
     const send = (args) => hc(['send', ...args], { limitMs: CONTROL_LIMIT_MS, env: untagged });
     rec.answering = true;
     try {
-      // From a hook: the answer goes to the run folder, where the hook reads it; nothing is pressed.
+      // Through its hook (D127): nothing is pressed. The answer goes to the run folder, bound to the hook's request, its
+      // launch and the command the lead saw, which the hook checks against its own before it says allow.
       if (ask.source === 'hook') {
-        writeJsonAtomic(join(this.runDir, 'permission-answers', `${rec.index}-${ask.hookId}.json`), op === 'approve' ? { behavior: 'allow' } : { behavior: 'deny', message: text });
-        this.#closeAsk(rec, outcome);
-        // Until the vendor has taken the answer and left its dialog, a blocked status is still this prompt: still
-        // answering, so it is not read as a new one. A hook that died first leaves the dialog, read once this ends.
-        await seen(async () => (await hcJson(['get', terminal], { limitMs: CONTROL_LIMIT_MS }).catch(() => null))?.status?.state !== 'blocked', Boolean, 10000);
-        if (rec.row.state === 'blocked' && rec.working) this.#update(rec, { state: 'working', blockedKind: null });
+        const screen = await hc(['read', terminal], { limitMs: CONTROL_LIMIT_MS }).catch(() => null);
+        if (screen === null) return fail(`could not read agent ${rec.index}'s screen, so nothing was answered. Look at it: hc read ${terminal}`);
+        if (!samePrompt(readPermissionPrompt(screen, ask.vendor, rec.row.statusMsg), ask)) return fail(`agent ${rec.index} no longer shows the permission prompt for ${what}, so nothing was answered`);
+        const id = ask.hookId;
+        const path = this.#hookAnswer(rec, id);
+        // Its hook's request is older than its answer; a request written after it is from a newer dialog.
+        Object.assign(ask, { offered: outcome, offeredAt: Date.now() });
+        writeJsonAtomic(path, { id, terminal, attempt: rec.attempt, tool: ask.tool, command: ask.command, ...(op === 'approve' ? { behavior: 'allow' } : { behavior: 'deny', message: text }) });
+        // The hook takes its answer by moving it away. One that has ended never will: the answer is taken back, by a
+        // move too, so the two cannot both have it.
+        await seen(async () => !existsSync(path) || !this.#hookAlive(rec, id), Boolean, 10000);
+        let took = !existsSync(path);
+        ask.offered = null;
+        if (!took) {
+          try {
+            renameSync(path, `${path}.withdrawn`);
+            rmSync(`${path}.withdrawn`, { force: true });
+          } catch (e) {
+            if (e.code !== 'ENOENT') throw e;
+            took = true;
+          }
+        }
+        if (!took) {
+          // An ended hook's prompt is answered with keys from now on, as with no hook.
+          if (!this.#hookAlive(rec, id)) {
+            this.#dropHook(rec, id);
+            rec.hookRequests.delete(id);
+            Object.assign(ask, { source: 'screen', hookId: null });
+          }
+          return fail(`agent ${rec.index}'s hook did not take the answer, so nothing was answered. Look at it: hc read ${terminal}`);
+        }
+        if (!ask.taken) Object.assign(ask, { taken: outcome, takenAt: ask.offeredAt });
+        rec.hookRequests.delete(id);
+        // Then its vendor carries it out and leaves the dialog: a request from a newer one says so too, even for the
+        // same command. A status or screen that could not be read is not known to be off it.
+        const left = async () => {
+          if (rec.ask !== ask || [...rec.hookRequests.values()].some((e) => e.at > ask.takenAt)) return true;
+          const state = (await hcJson(['get', terminal], { limitMs: CONTROL_LIMIT_MS }).catch(() => null))?.status?.state ?? null;
+          if (state === null) return false;
+          if (state !== 'blocked') return true;
+          const now = await hc(['read', terminal], { limitMs: CONTROL_LIMIT_MS }).catch(() => null);
+          return now !== null && !samePrompt(readPermissionPrompt(now, ask.vendor, rec.row.statusMsg), ask);
+        };
+        if (!(await seen(left, Boolean, 10000))) {
+          // Its hook has ended with the answer and the dialog stays: from here it is answered with keys.
+          Object.assign(ask, { taken: null, takenAt: null, source: 'screen', hookId: null });
+          return fail(`agent ${rec.index}'s hook took the answer, but it still shows the prompt for ${what}; it is answered with keys from now on. Look at it first: hc read ${terminal}`);
+        }
+        if (rec.ask === ask) this.#closeAsk(rec, outcome);
         return { ok: true, command: ask.command, message: `agent ${rec.index} (${rec.row.label}): ${op === 'approve' ? 'approved' : 'refused, and told why'}; it carries on (${what})` };
       }
       const shown = readPermissionPrompt(await read(), ask.vendor, rec.row.statusMsg);
@@ -2457,84 +2465,130 @@ ${deadline} Its stall timer is off until then.
     await this.#seeBlocked(rec, status);
   }
 
-  // A request from the agent's permission hook (step 2.4), or, with its file gone, the hook that wrote it ending. The
-  // request is the lead's to answer as a prompt on the screen is, with source 'hook'. It is bound to the terminal it came
-  // from: a request an earlier launch left, even one of the same attempt, waits on nobody and is not asked.
+  // A request from the agent's permission hook (D127), or, with its file gone, the hook that wrote it ending. Only an
+  // agent launched with the hook has any (rec.hookWired): every other agent's permission files are nothing to swarm.
+  // A request never opens a prompt of its own: Claude Code shows its dialog while the hook waits (D123), and the prompt
+  // read off the screen is the lead's to answer, with its own text and deadline. A request joins that prompt when its
+  // tool and command are the prompt's (#joinHook), and the lead's answer then goes back through the hook. One whose
+  // prompt has gone is retired; one from an earlier launch is removed.
   #hookRequest(rec, id) {
-    const open = rec.ask?.source === 'hook' && rec.ask.hookId === id ? rec.ask : null;
+    if (!rec.hookWired) return;
     const request = readJson(join(this.#dir(rec), `permission-${id}.json`));
-    if (!request) {
-      if (open && !rec.answering) this.#hookEnded(rec, open);
-      return;
-    }
-    if (open || rec.closing || this.stopping || !rec.terminal) return;
+    if (!request) return this.#hookGone(rec, id);
+    if (rec.hookSeen.has(id) || rec.closing || this.stopping || !rec.terminal) return;
+    rec.hookSeen.add(id);
     if (request.attempt !== rec.attempt || request.terminal !== rec.terminal) {
-      this.hooks.log(`${rec.row.label}: ignored permission request ${id}: it is from an earlier launch`);
-      return;
+      this.hooks.log(`${rec.row.label}: removed permission request ${id.slice(0, 8)}: it is from an earlier launch`);
+      return this.#dropHook(rec, id);
     }
-    // The dialog came first (Claude Code shows it while its hook waits, D123): the ask keeps its id and notice, and its
-    // answer goes through the hook. The hook fires only where the dialog shows, so the open prompt is its.
-    if (rec.ask?.source === 'screen' && !rec.answering) {
-      Object.assign(rec.ask, { source: 'hook', hookId: id, sawDialog: true });
-      this.#watchHook(rec, id);
-      this.hooks.log(`${rec.row.label}: its hook answers the prompt for ${firstLine(rec.ask.command)}`);
-      return;
-    }
-    if (rec.ask) {
-      this.hooks.log(`${rec.row.label}: ignored permission request ${id} from its hook while another prompt is being answered`);
-      return;
-    }
-    const input = request.event?.tool_input ?? {};
-    const prompt = {
-      vendor: rec.row.runnerKind,
-      tool: typeof request.event?.tool_name === 'string' ? request.event.tool_name : null,
-      command: typeof input.command === 'string' ? input.command : JSON.stringify(input),
-      reason: typeof input.description === 'string' ? input.description : null,
-      blocksInMs: null,
-      key: `hook:${id}`,
-      hookId: id,
-    };
-    // Blocked by the vendor's own word already: its dialog is up beside the hook (D123).
-    const shown = rec.row.state === 'blocked' && !rec.working;
-    this.#update(rec, { state: 'blocked', blockedKind: 'permission' });
-    this.#openAsk(rec, prompt, 'hook');
-    if (shown) rec.ask.sawDialog = true;
-    this.#watchHook(rec, id);
+    const asked = hookAsked(request.event);
+    if (!asked) return this.#dropHook(rec, id);
+    const entry = { id, at: Number.isFinite(request.at) ? request.at : Date.now(), ...asked };
+    // Claude Code shows one dialog at a time: a request from before the last prompt closed was for that one, or an
+    // earlier one, and nobody waits on it.
+    if (entry.at <= rec.hookClosedAt) return this.#retireHook(rec, entry);
+    rec.hookRequests.set(id, entry);
+    this.#watchHooks(rec);
+    this.#joinHook(rec);
   }
 
-  // A hook killed outright leaves its files: its wait file going stale ends its ask too.
-  #watchHook(rec, id) {
-    clearInterval(rec.hookTimer);
+  // The prompt on the screen and the newest request for the same tool and command: its answer goes through that hook.
+  // Any older request for it was for an earlier dialog of the same command, and is retired.
+  #joinHook(rec) {
+    const ask = rec.ask;
+    if (!rec.hookWired || ask?.source !== 'screen' || rec.answering) return;
+    const [entry, ...older] = [...rec.hookRequests.values()].filter((e) => sameAsked(ask, e)).sort((a, b) => b.at - a.at);
+    if (!entry) return;
+    for (const stale of older) this.#retireHook(rec, stale);
+    Object.assign(ask, { source: 'hook', hookId: entry.id });
+    this.hooks.log(`${rec.row.label}: its hook answers the prompt for ${firstLine(ask.command)}`);
+  }
+
+  // A closed prompt's requests wait on nobody: every one from before the close is retired, except the one whose hook
+  // took its answer and is ending by itself. A prompt its hook answered is over for every request written after its
+  // answer, so a request for the next dialog, which can come before swarm sees the first go, is kept.
+  #retireHooks(rec, ask) {
+    rec.hookClosedAt = ask.takenAt ?? Date.now();
+    for (const entry of [...rec.hookRequests.values()]) {
+      if (entry.id === ask.hookId && ask.taken) rec.hookRequests.delete(entry.id);
+      else if (entry.at <= rec.hookClosedAt) this.#retireHook(rec, entry);
+    }
+  }
+
+  // Told to end without a word, so its vendor goes on as it would with no hook; a hook that has already ended only
+  // has its files removed.
+  #retireHook(rec, entry) {
+    rec.hookRequests.delete(entry.id);
+    if (!this.#hookAlive(rec, entry.id)) return this.#dropHook(rec, entry.id);
+    try {
+      writeJsonAtomic(this.#hookAnswer(rec, entry.id), { id: entry.id, terminal: rec.terminal, attempt: rec.attempt, behavior: 'retire' });
+    } catch (e) {
+      this.hooks.log(`${rec.row.label}: could not retire permission request ${entry.id.slice(0, 8)}: ${e.message}`);
+    }
+  }
+
+  // Its request file gone: the hook ended. An ask it was to answer is answered with keys from now on, as with no hook.
+  #hookGone(rec, id) {
+    if (rec.answering && rec.ask?.hookId === id) return;
+    rec.hookRequests.delete(id);
+    rmSync(this.#hookAnswer(rec, id), { force: true });
+    if (rec.ask?.hookId !== id) return;
+    Object.assign(rec.ask, { source: 'screen', hookId: null });
+    this.hooks.log(`${rec.row.label}: its hook for the prompt for ${firstLine(rec.ask.command)} ended before an answer; it is answered with keys`);
+  }
+
+  // A hook killed outright leaves its files, and its wait file, touched every second while it waits, goes stale.
+  #watchHooks(rec) {
+    if (rec.hookTimer) return;
+    const { terminal } = rec;
     rec.hookTimer = setInterval(() => {
-      if (rec.ask?.hookId !== id || rec.answering) return;
-      let fresh = false;
-      try {
-        fresh = Date.now() - statSync(join(this.#dir(rec), `permission-${id}.wait`)).mtimeMs < HOOK_STALE_MS;
-      } catch {}
-      if (!fresh) this.#hookEnded(rec, rec.ask);
+      const over = rec.closing || this.stopping || rec.terminal !== terminal;
+      for (const id of [...rec.hookRequests.keys()]) {
+        if (!over && (this.#hookAlive(rec, id) || (rec.answering && rec.ask?.hookId === id))) continue;
+        this.#dropHook(rec, id);
+        this.#hookGone(rec, id);
+      }
+      if (over || !rec.hookRequests.size) {
+        clearInterval(rec.hookTimer);
+        rec.hookTimer = null;
+      }
     }, 1000);
     rec.hookTimer.unref?.();
   }
 
-  // The vendor's dialog for a request its hook brought first: the ask stays the hook's, ends when the dialog goes, and
-  // takes the dialog's own deadline if it shows one (Claude Code's safety check refuses at 2:00, then ends the hook).
-  #hookShown(rec, prompt) {
-    const ask = rec.ask;
-    ask.sawDialog = true;
-    if (prompt?.blocksInMs == null || ask.blocksAt !== null) return;
-    ask.blocksAt = Date.now() + prompt.blocksInMs;
-    this.#update(rec, { permission: { ...rec.row.permission, blocksAt: ask.blocksAt } });
+  #hookAlive(rec, id) {
+    try {
+      return existsSync(join(this.#dir(rec), `permission-${id}.json`)) && Date.now() - statSync(join(this.#dir(rec), `permission-${id}.wait`)).mtimeMs < HOOK_STALE_MS;
+    } catch {
+      return false;
+    }
   }
 
-  // The hook ended with no answer from the lead: the vendor goes on to its own dialog, or has run or refused the call
-  // itself. The lead is told, and a dialog on the screen is taken up as any other.
-  #hookEnded(rec, ask) {
-    this.#closeAsk(rec, 'its hook ended before an answer');
-    this.hooks.log(`${rec.row.label}: permission request for ${firstLine(ask.command)}: its hook ended before an answer`);
-    const label = escapeNotice(rec.row.label);
-    this.hooks.tellLead(`<swarm:attention run="${this.run.id}" agent="${label}" terminal="${rec.terminal}" state="permission-ended">\n"${label}": its request to run ${escapeBody(firstLine(ask.command))} ended before an answer; if it still asks, a new notice follows.\n</swarm:attention>`, () => true);
-    if (rec.row.state === 'blocked' && rec.working) this.#update(rec, { state: 'working', blockedKind: null });
-    else if (!rec.closing) this.#nextPrompt(rec, rec.terminal);
+  #hookAnswer(rec, id) {
+    return join(this.runDir, 'permission-answers', `${rec.index}-${id}.json`);
+  }
+
+  #dropHook(rec, id) {
+    for (const name of [`permission-${id}.json`, `permission-${id}.wait`]) rmSync(join(this.#dir(rec), name), { force: true });
+    rmSync(this.#hookAnswer(rec, id), { force: true });
+  }
+
+  // A hook's ask, on a blocked status or snapshot that may follow a dialog swarm never saw go (D127): the screen says
+  // which prompt is up. Another one means the first was answered in its terminal, and the new one is asked.
+  async #recheckAsk(rec) {
+    if (rec.rechecking) return;
+    rec.rechecking = true;
+    try {
+      const { ask, terminal } = rec;
+      const screen = await hc(['read', terminal], { limitMs: CONTROL_LIMIT_MS }).catch(() => null);
+      if (screen === null || rec.ask !== ask || rec.answering || rec.closing || rec.terminal !== terminal) return;
+      const prompt = readPermissionPrompt(screen, ask.vendor, rec.row.statusMsg);
+      if (!prompt || samePrompt(prompt, ask)) return;
+      this.#askGone(rec);
+      if (rec.row.state === 'blocked' && !rec.ask) this.#openAsk(rec, prompt, 'screen');
+    } finally {
+      rec.rechecking = false;
+    }
   }
 
   // Status error that stayed for the whole grace period. The transcript says what kind it was.

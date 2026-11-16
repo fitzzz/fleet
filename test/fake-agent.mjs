@@ -66,6 +66,8 @@ const now = () => new Date().toISOString();
 // Where the transcript goes, and whether this start carries on an existing conversation.
 const vendor = { resumed: false, id: null, path: null, fd: null };
 if (as === 'claude') {
+  // swarm gives a Claude agent all its settings in one --settings (D127): a second would leave one of them unread.
+  if (argv.filter((word) => word === '--settings').length > 1) refuse('this fake claude takes one --settings, as swarm gives it');
   const projects = join(root, '.claude', 'projects');
   const resumeId = flag('--resume');
   vendor.id = resumeId ?? flag('--session-id');
@@ -340,8 +342,9 @@ async function callReturn(step) {
   if (step.logTo) appendFileSync(step.logTo, `${JSON.stringify(outcome)}\n`);
 }
 
-// Claude Code's PermissionRequest hook from the launch's --settings (step 2.5), started through a shell as Claude Code
-// starts a command hook; decision is what it printed, once it has.
+// Claude Code's PermissionRequest hook from the launch's --settings (D127), started through a shell as Claude Code
+// starts a command hook, in a process group of its own so a signal reaches the hook under the shell; decision is what
+// it printed, once it has.
 function claudeHook() {
   const command = argv.flatMap((word, i) => {
     if (argv[i - 1] !== '--settings') return [];
@@ -352,10 +355,24 @@ function claudeHook() {
     }
   })[0];
   if (!command) return null;
-  const hook = { child: spawn('sh', ['-c', command], { stdio: ['pipe', 'pipe', 'ignore'] }), decision: null };
+  const hook = { child: spawn('sh', ['-c', command], { stdio: ['pipe', 'pipe', 'ignore'], detached: true }), decision: null, ended: false };
+  hook.signal = (signal) => {
+    try {
+      process.kill(-hook.child.pid, signal);
+    } catch {}
+  };
+  // Its own end ends the hook too, as Claude Code's does: a hook left stopped (SIGSTOP) would outlive the test.
+  process.on('exit', () => hook.ended || hook.signal('SIGKILL'));
+  for (const signal of ['SIGTERM', 'SIGHUP']) {
+    process.once(signal, () => {
+      if (!hook.ended) hook.signal('SIGKILL');
+      process.kill(process.pid, signal);
+    });
+  }
   let out = '';
   hook.child.stdout.on('data', (chunk) => (out += chunk));
   hook.child.on('close', () => {
+    hook.ended = true;
     try {
       hook.decision = JSON.parse(out).hookSpecificOutput.decision;
     } catch {}
@@ -366,20 +383,21 @@ function claudeHook() {
 // A permission hook, as a vendor runs one (step 2.4): swarm permission-hook with the event on stdin. What it printed
 // and its exit code go to logTo. killAfter (ms) ends it with that signal first (killSignal, SIGTERM by default), as a
 // person's Esc or a crash would. staleTerminal writes a request as if an earlier launch had left it, and does not wait.
-async function runHook({ event, logTo = null, killAfter = null, killSignal = 'SIGTERM', staleTerminal = null }) {
+async function runHook({ event, logTo = null, killAfter = null, killSignal = 'SIGTERM', staleTerminal = null, background = false }) {
   if (staleTerminal) {
     const dir = join(process.env.SWARM_RUN_DIR, 'agents', process.env.SWARM_CALL);
-    writeFileSync(join(dir, 'permission-0badc0de.wait'), '');
-    writeFileSync(join(dir, 'permission-0badc0de.json'), JSON.stringify({ attempt: Number(process.env.SWARM_ATTEMPT), terminal: staleTerminal, at: Date.now(), event }));
+    writeFileSync(join(dir, `permission-${STALE_HOOK}.wait`), '');
+    writeFileSync(join(dir, `permission-${STALE_HOOK}.json`), JSON.stringify({ attempt: Number(process.env.SWARM_ATTEMPT), terminal: staleTerminal, at: Date.now(), event }));
     return;
   }
-  const outcome = await new Promise((done) => {
+  const outcome = new Promise((done) => {
     const child = execFile(SWARM, ['permission-hook'], (err, stdout) => done({ code: err ? err.code ?? err.signal : 0, stdout }));
     child.stdin.end(JSON.stringify(event));
     if (killAfter !== null) setTimeout(() => child.kill(killSignal), killAfter);
-  });
-  if (logTo) appendFileSync(logTo, `${JSON.stringify(outcome)}\n`);
+  }).then((ended) => logTo && appendFileSync(logTo, `${JSON.stringify(ended)}\n`));
+  if (!background) await outcome;
 }
+const STALE_HOOK = '0badc0de'.repeat(4);
 
 // A dialog the vendor reports no status for, as Claude Code's "Allow external CLAUDE.md file imports?" (D95): its lines are
 // drawn, and it waits until one of the keys in accept comes (Enter by default), recorded in logTo, then clears.
@@ -403,7 +421,11 @@ async function dialog({ lines, accept = ['\r'], logTo = null }) {
 // Codex: y or 1 is Yes; 3 or Esc ends the turn, and the next line typed is the person's answer. Each outcome is a
 // line in logTo. step.permission: { vendor, command, reason, autoBlockMs, logTo }. muse only: redraw: { afterMs, command }
 // draws another prompt in its place after afterMs, with no status change, and logs {redrawn} (D117).
-async function permissionPrompt({ vendor = as ?? 'claude', command = 'rm -f "$OUT"/*', reason = 'Dangerous rm operation on possibly-empty variable path', autoBlockMs = null, logTo = null, stages = null, redraw = null }) {
+// For Claude's hook (D127): hookCommand is the command its event names, when it is not the dialog's (a forged or replaced
+// request); hookIgnored leaves the dialog up whatever the hook says, as Claude Code does for a hook it no longer waits
+// on; hookSignal sends {signal} to the hook's process group {after} ms in (SIGKILL: killed outright; SIGSTOP: hung).
+// quiet: a Yes reports no status after it, as when swarm misses the dialog going before the next one.
+async function permissionPrompt({ vendor = as ?? 'claude', command = 'rm -f "$OUT"/*', reason = 'Dangerous rm operation on possibly-empty variable path', autoBlockMs = null, logTo = null, stages = null, redraw = null, hookCommand = null, hookIgnored = false, hookSignal = null, quiet = false }) {
   const outcome = (what, extra = {}) => {
     if (logTo) appendFileSync(logTo, `${JSON.stringify({ outcome: what, command, ...extra })}\n`);
     process.stdout.write(`\x1b[2J\x1b[H${what}\r\n`);
@@ -504,14 +526,17 @@ async function permissionPrompt({ vendor = as ?? 'claude', command = 'rm -f "$OU
   // runs the command, its deny's message goes to the model in the same turn; Esc and the safety check's own refusal end
   // it with SIGTERM; a Yes leaves it running, and what it says later is ignored.
   const hook = claudeHook();
-  if (hook) hook.child.stdin.end(JSON.stringify({ hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command, description: 'Run it' } }));
-  const endHook = () => hook?.child.kill('SIGTERM');
+  if (hook) hook.child.stdin.end(JSON.stringify({ hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: hookCommand ?? command, description: 'Run it' } }));
+  if (hook && hookSignal) setTimeout(() => hook.signal(hookSignal.signal), hookSignal.after);
+  const endHook = () => hook?.signal('SIGTERM');
+  if (hook && logTo) hook.child.on('close', () => appendFileSync(logTo, `${JSON.stringify({ hook: hook.decision ?? null })}\n`));
+  const decided = () => !hookIgnored && hook?.decision;
   let timer = autoBlockMs === null ? null : setTimeout(() => {
     timer = 'fired';
   }, autoBlockMs);
   for (;;) {
-    while (allInput.length <= from && timer !== 'fired' && !hook?.decision) await sleep(20);
-    if (hook?.decision && allInput.length <= from) {
+    while (allInput.length <= from && timer !== 'fired' && !decided()) await sleep(20);
+    if (decided() && allInput.length <= from) {
       clearTimeout(timer);
       const { behavior, message } = hook.decision;
       return outcome(behavior === 'allow' ? 'approved' : 'denied', { by: 'hook', ...(behavior === 'deny' ? { text: message } : {}) }), status('working');
@@ -532,7 +557,7 @@ async function permissionPrompt({ vendor = as ?? 'claude', command = 'rm -f "$OU
       timer = null;
       autoBlockMs = null;
     }
-    if (keys === '1') return outcome('approved'), status('working');
+    if (keys === '1') return outcome('approved'), quiet || status('working');
     if (keys === '2' || keys === '\x1b') return endHook(), outcome('interrupted'), status('done');
     if (keys === '\x1b[B') selected = 2;
     else if (keys === '\x1b[A') selected = 1;

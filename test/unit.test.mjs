@@ -8,7 +8,8 @@ import { AccountPool, PlanError, USAGE_FRESH_MS, accountArgv, launcherListFailur
 import { launchExcerpt, harvestResults } from '../src/agents.mjs';
 import { ConfigError, loadConfig, nameWithSuffix, resolveProfile, runnerProvider, shellWord, swarmCommand, terminalName } from '../src/config.mjs';
 import { compileSchema, framePrompt } from '../src/brief.mjs';
-import { buildHcRunArgv, buildRunnerArgv } from '../src/runners/index.mjs';
+import { buildHcRunArgv, buildRunnerArgv, hookTimeout } from '../src/runners/index.mjs';
+import { hookAsked, sameAsked, sameCommand } from '../src/permissions.mjs';
 import { claudeFolderServers, outerClaudeMd } from '../src/runners/claude.mjs';
 import { CODEX_AGENT_INSTRUCTIONS, codexPermissionsChosen, codexWorktreeGrant } from '../src/runners/codex.mjs';
 import { hc, followEvents } from '../src/hc.mjs';
@@ -2100,6 +2101,41 @@ test("claude: the folder's own MCP servers are declined by name, the person's ow
   assert.deepEqual(argv.slice(-2), ['--', 'p']);
   assert.ok(argv.indexOf('--settings') < argv.indexOf('--allowedTools'));
   assert.ok(!buildRunnerArgv(claude, {}, config, { runDir: '/r', cwd: '/w', mcpServers: [], prompt: 'p' }).includes('--settings'));
+});
+
+test('claude permission hook (D127): one --settings with every key, none for a readOnly agent, and its time limit', () => {
+  const on = { ...config, runners: { ...config.runners, claude: { ...config.runners.claude, permissionHook: true } }, recovery: { ...config.recovery, permissionWaitMs: 300001 } };
+  const claude = resolveProfile({ model: 'haiku' }, on);
+  const extra = { runDir: '/r', agentDir: '/a', cwd: '/w', mcpServers: [{ name: 'laravel-boost' }], claudeMdExcludes: ['/repo/CLAUDE.md'], swarm: '/x/swarm', prompt: 'p' };
+  const argv = buildRunnerArgv(claude, {}, on, extra);
+  assert.equal(argv.filter((word) => word === '--settings').length, 1);
+  const settings = JSON.parse(argv[argv.indexOf('--settings') + 1]);
+  assert.deepEqual(Object.keys(settings).sort(), ['claudeMdExcludes', 'disabledMcpjsonServers', 'hooks']);
+  assert.deepEqual(settings.hooks, { PermissionRequest: [{ matcher: '*', hooks: [{ type: 'command', command: '/x/swarm permission-hook', timeout: 361 }] }] });
+  assert.equal(hookTimeout(claude, {}, on), Math.ceil(300001 / 1000) + 60);
+  // readOnly: the same argv as with the switch off.
+  assert.deepEqual(buildRunnerArgv(claude, { readOnly: true }, on, extra), buildRunnerArgv(claude, { readOnly: true }, config, extra));
+  assert.equal(hookTimeout(claude, { readOnly: true }, on), null);
+  // Off: no hooks key, and no other runner kind gets one.
+  assert.equal(JSON.parse(buildRunnerArgv(claude, {}, config, extra).find((w, i, all) => all[i - 1] === '--settings')).hooks, undefined);
+  assert.equal(hookTimeout(resolveProfile({ profile: 'sol' }, on), {}, on), null);
+});
+
+test('permission hook matching (D127): a request joins a screen prompt only on its tool and whole command', () => {
+  const raw = `echo ${'x'.repeat(2500)}`;
+  // A screen wraps a long command and cuts it at 2000 with "…".
+  const screen = `${raw.slice(0, 900)}\n${raw.slice(900, 2000)}…`;
+  assert.ok(sameCommand(screen, raw));
+  assert.ok(sameCommand('rm -rf "$OUT"/probe', 'rm  -rf\n"$OUT"/probe'));
+  assert.ok(!sameCommand('rm -rf "$OUT"/probe', 'rm -rf "$OUT"/probe2'));
+  assert.ok(!sameCommand('ab…', 'xab'));
+  assert.ok(!sameCommand('', ''));
+  assert.ok(sameAsked({ tool: 'Bash', command: 'touch a' }, hookAsked({ tool_name: 'Bash', tool_input: { command: 'touch a' } })));
+  assert.ok(!sameAsked({ tool: 'Bash', command: 'touch a' }, hookAsked({ tool_name: 'Bash', tool_input: { command: 'touch b' } })));
+  assert.ok(!sameAsked({ tool: 'Write', command: 'touch a' }, hookAsked({ tool_name: 'Bash', tool_input: { command: 'touch a' } })));
+  // A tool with no command: what it touches, never its whole input.
+  assert.deepEqual(hookAsked({ tool_name: 'Write', tool_input: { file_path: '/w/a', content: 'x'.repeat(5000) } }), { tool: 'Write', command: '/w/a' });
+  assert.equal(hookAsked({ tool_input: { command: 'x' } }), null);
 });
 
 test('claudeFolderServers: every .mcp.json from the folder up, read afresh, broken files skipped', () => {

@@ -222,6 +222,35 @@ export function readPermissionPrompt(screen, vendor, statusMsg = '') {
 // answered on the earlier one's behalf.
 export const samePrompt = (a, b) => Boolean(a?.key && a.key === b?.key);
 
+// What a Claude Code permission hook (D127) is asked, from its event: the tool, and its command whole, or for a tool with
+// no command what it touches (its file or address), never its whole input. Only matched against what a screen shows
+// (sameAsked): the lead reads the prompt off the screen, never this. null for an event that is not a tool's request.
+export function hookAsked(event) {
+  const tool = typeof event?.tool_name === 'string' ? event.tool_name : null;
+  const input = event?.tool_input && typeof event.tool_input === 'object' ? event.tool_input : {};
+  if (!tool) return null;
+  const summary = ['command', 'file_path', 'notebook_path', 'path', 'url', 'pattern'].find((k) => typeof input[k] === 'string');
+  return { tool, command: summary ? input[summary] : tool };
+}
+
+// The same command, as two readers give it: a screen wraps a long one over several lines and cuts it at CUT with "…",
+// so all white space is dropped, and a cut one has to start the other. Empty matches nothing.
+export function sameCommand(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const read = (text) => {
+    const squashed = text.replace(/\s+/g, '');
+    return squashed.endsWith('…') ? { text: squashed.slice(0, -1), cut: true } : { text: squashed, cut: false };
+  };
+  const [x, y] = [read(a), read(b)];
+  if (!x.text || !y.text) return false;
+  if (!x.cut && !y.cut) return x.text === y.text;
+  const [short, long] = x.text.length <= y.text.length ? [x, y] : [y, x];
+  return short.cut && long.text.startsWith(short.text);
+}
+
+// A hook's request (hookAsked) for the prompt on the screen (readPermissionPrompt): its tool and command both.
+export const sameAsked = (screen, hook) => Boolean(screen && hook && screen.tool === hook.tool && sameCommand(screen.command, hook.command));
+
 // The keys that pick Yes, once. Claude: its digit. Codex and muse: the letter (y). Never an "always allow" option.
 export function approveKeys(prompt) {
   if (prompt.vendor === 'claude') return [String(prompt.options.find((o) => o.label === 'Yes').n)];

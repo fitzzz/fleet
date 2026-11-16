@@ -1,4 +1,5 @@
-import { linkSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, linkSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -19,6 +20,49 @@ export function writeJsonAtomic(path, value) {
   const tmp = `${path}.${process.pid}.tmp`;
   writeFileSync(tmp, typeof value === 'string' ? value : JSON.stringify(value));
   renameSync(tmp, path);
+}
+
+// An agent can write to its own folder, a readOnly one too, so whatever the engine keeps there is never
+// written through a link the agent may have planted. A folder of the engine's own in it (attempt-N) that
+// is not a real folder is replaced, then opened without following a link, and every path under it goes
+// through that open folder, so swapping it for a link later changes nothing. A file is written new and
+// renamed into place: that replaces a link or a hard link where opening it would write through it.
+export function ownDir(path) {
+  try {
+    if (!lstatSync(path).isDirectory()) rmSync(path, { force: true });
+  } catch {}
+  mkdirSync(path, { recursive: true, mode: 0o700 });
+  return path;
+}
+export function inOwnDir(dir, use) {
+  const fd = openSync(dir, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+  try {
+    return use(`/proc/self/fd/${fd}`);
+  } finally {
+    closeSync(fd);
+  }
+}
+export function writeOwn(dir, name, data, { append = false } = {}) {
+  inOwnDir(dir, (at) => {
+    let before = '';
+    if (append) {
+      try {
+        const fd = openSync(join(at, name), constants.O_RDONLY | constants.O_NOFOLLOW);
+        try {
+          before = readFileSync(fd, 'utf8');
+        } finally {
+          closeSync(fd);
+        }
+      } catch {}
+    }
+    const tmp = join(at, `.${name}.${randomUUID()}.tmp`);
+    try {
+      writeFileSync(tmp, before + data, { flag: 'wx', mode: 0o600 });
+      renameSync(tmp, join(at, name));
+    } finally {
+      rmSync(tmp, { force: true });
+    }
+  });
 }
 
 function processStart(pid) {

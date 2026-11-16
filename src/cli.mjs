@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { accessSync, appendFileSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { accessSync, appendFileSync, closeSync, constants, copyFileSync, existsSync, futimesSync, mkdirSync, openSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { basename, delimiter, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -19,7 +19,8 @@ import { KIND_PAGE_BYTES, kindPage, kindRow } from './model-guide.mjs';
 import { ADVICE_BYTES, adviseScript, catalogItems, renderAdvice } from './advice.mjs';
 import { readPicks } from './kinds.mjs';
 import { PageError, TOPICS, readSegments, renderAll, renderPage } from './skill-pages.mjs';
-import { lockOwner, readJson, releaseDeadLock, releaseLock, runsRoot, takeLock, writeJsonAtomic } from './state.mjs';
+import { inOwnDir, lockOwner, readJson, releaseDeadLock, releaseLock, runsRoot, takeLock, writeJsonAtomic, writeOwn } from './state.mjs';
+import { hookAsked, sameCommand } from './permissions.mjs';
 
 const VERSION = readJson(join(PKG_ROOT, 'package.json')).version;
 const TERMINAL_STATES = ['done', 'failed', 'skipped', 'stopped', 'cached'];
@@ -1040,23 +1041,34 @@ async function cmdHelper(argv) {
   fail(`no answer, because the helper ${answer.status === 'skipped' ? 'was skipped' : 'failed'}: ${answer.error}. Do that part yourself.`);
 }
 
-// Worker side, run by a vendor's permission hook (Astra council plan, step 2.4; no runner gives its agents one yet):
-// hands the vendor's permission request to the engine, which asks the lead as it does for a prompt on the screen, and
-// prints the lead's answer in the hook's shape. The request goes in the agent's own folder, which the engine watches,
-// with a wait file touched every second while this waits, as swarm helper does; the answer is read from the run
-// folder, outside the agent's, so an agent cannot approve its own request. Anything else (no run, input it cannot
-// read, no answer in time, a signal) prints nothing and exits 0: the vendor's own dialog stays, and swarm reads it off
-// the screen as before.
+// Worker side, run by a Claude agent's PermissionRequest hook (D127; only with runners.<name>.permissionHook): hands
+// the request to the engine and prints the lead's answer in the hook's shape. The request goes in the agent's own
+// folder, which the engine watches, with a wait file touched every second while this waits, as swarm helper does. The
+// engine joins it to the prompt it read off the screen, and the lead's answer comes back in the run folder, bound to
+// this request's id, its launch and the command the lead saw, which is checked against this hook's own event before it
+// says allow. That guards against mistakes, not a hostile agent: one with no sandbox runs as the same user and can write
+// there too (D127). Anything else (no run, input it cannot read, no answer in time, an answer not for this request, a
+// signal) prints nothing and exits 0: the vendor's own dialog stays, and swarm answers it with keys as before.
 async function cmdPermissionHook() {
   const { SWARM_RUN_DIR: runDir, SWARM_CALL: call, SWARM_ATTEMPT: attempt } = process.env;
   if (!runDir || !call || !attempt) return;
-  const id = randomBytes(4).toString('hex');
+  const id = randomBytes(16).toString('hex');
   const dir = join(runDir, 'agents', call);
-  const requestPath = join(dir, `permission-${id}.json`);
-  const waitPath = join(dir, `permission-${id}.wait`);
+  const answerPath = join(runDir, 'permission-answers', `${call}-${id}.json`);
+  const takenPath = `${answerPath}.taken`;
+  let wait = null;
+  // Its files in the agent's folder go through that folder opened without following a link (inOwnDir).
   const end = () => {
-    rmSync(requestPath, { force: true });
-    rmSync(waitPath, { force: true });
+    try {
+      inOwnDir(dir, (at) => {
+        rmSync(join(at, `permission-${id}.json`), { force: true });
+        rmSync(join(at, `permission-${id}.wait`), { force: true });
+      });
+    } catch {}
+    rmSync(answerPath, { force: true });
+    rmSync(takenPath, { force: true });
+    if (wait !== null) closeSync(wait);
+    wait = null;
   };
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
     process.on(signal, () => {
@@ -1066,18 +1078,30 @@ async function cmdPermissionHook() {
   }
   try {
     const event = JSON.parse(readFileSync(0, 'utf8'));
+    const asked = hookAsked(event);
+    if (!asked) return;
     const until = Date.now() + loadConfig().recovery.permissionWaitMs + 30000;
-    writeFileSync(waitPath, '');
-    writeJsonAtomic(requestPath, { attempt: Number(attempt), terminal: process.env.HC_TERMINAL_ID ?? null, at: Date.now(), event });
-    const answerPath = join(runDir, 'permission-answers', `${call}-${id}.json`);
+    // The wait file is made new and touched through the descriptor that made it, never through a path.
+    wait = inOwnDir(dir, (at) => openSync(join(at, `permission-${id}.wait`), constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600));
+    writeOwn(dir, `permission-${id}.json`, JSON.stringify({ attempt: Number(attempt), terminal: process.env.HC_TERMINAL_ID ?? null, at: Date.now(), event }));
     for (let beat = 1; Date.now() < until; beat++) {
-      const answer = readJson(answerPath);
-      if (answer?.behavior === 'allow' || answer?.behavior === 'deny') {
-        const decision = answer.behavior === 'allow' ? { behavior: 'allow' } : { behavior: 'deny', message: String(answer.message ?? '') };
-        process.stdout.write(`${JSON.stringify({ hookSpecificOutput: { hookEventName: event.hook_event_name ?? 'PermissionRequest', decision } })}\n`);
+      // Taken by moving it away, so the engine, which takes back an answer the same way, never has it too.
+      let answer = null;
+      try {
+        renameSync(answerPath, takenPath);
+        answer = readJson(takenPath);
+      } catch {}
+      if (answer) {
+        // Only an answer to this request, from this launch, about the command its own event names (D127). Anything
+        // else ends the hook without a word, and the vendor's dialog stays to be answered.
+        const ours = answer.id === id && answer.attempt === Number(attempt) && answer.terminal === (process.env.HC_TERMINAL_ID ?? null) && answer.tool === asked.tool && sameCommand(answer.command, asked.command);
+        if (ours && (answer.behavior === 'allow' || answer.behavior === 'deny')) {
+          const decision = answer.behavior === 'allow' ? { behavior: 'allow' } : { behavior: 'deny', message: String(answer.message ?? '') };
+          process.stdout.write(`${JSON.stringify({ hookSpecificOutput: { hookEventName: event.hook_event_name ?? 'PermissionRequest', decision } })}\n`);
+        }
         return;
       }
-      if (beat % 4 === 0) writeFileSync(waitPath, '');
+      if (beat % 4 === 0) futimesSync(wait, new Date(), new Date());
       await sleep(250);
     }
   } catch {
