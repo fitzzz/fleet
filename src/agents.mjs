@@ -10,16 +10,18 @@ import { modelFlag, readCatalog as readModelCatalog } from './models.mjs';
 import { kindFlag, readPicks } from './kinds.mjs';
 import { approveKeys, claudeAmending, claudeDenyMoves, claudeExternalImports, claudeOnNo, codexDenyKeys, readPermissionPrompt, samePrompt, screenPrompt } from './permissions.mjs';
 import { readJson, writeJsonAtomic } from './state.mjs';
-import { ACCOUNT_VENDORS, AGY_LEVEL, EFFORTS, HELPER, IGNORED_OPTS, MAX_CALLS, MAX_HELPERS, PKG_ROOT, SWARM_BIN, TIERS, checkOpts, helperSettings, nameWithSuffix, resolveProfile, runnerKind, runnerProvider, swarmCommand, terminalName } from './config.mjs';
+import { ACCOUNT_VENDORS, EFFORTS, HELPER, IGNORED_OPTS, MAX_CALLS, MAX_HELPERS, SWARM_BIN, TIERS, checkOpts, helperSettings, nameWithSuffix, resolveProfile, runnerKind, runnerProvider, swarmCommand, terminalName } from './config.mjs';
 import { MAX_DEPTH, MAX_INVALID, compileSchema, framePrompt, helperId } from './brief.mjs';
 import { claudeArgv, claudeFolderServers, outerClaudeMd } from './runners/claude.mjs';
-import { CODEX_AGENT_INSTRUCTIONS, CODEX_READ_ONLY_OFF, atHookReview, codexArgv, codexPermissionsChosen, codexTrustArgs, codexWorktreeGrant, folderHooks, onlyHerdrHooks, serverName, serverShape } from './runners/codex.mjs';
+import { CODEX_READ_ONLY_OFF, atHookReview, codexArgv, codexPermissionsChosen, codexTrustArgs, codexWorktreeGrant, folderHooks, onlyHerdrHooks, serverName, serverShape } from './runners/codex.mjs';
+import { AGY_AGENT, AGY_AGENT_DEFINITION, agyArgv } from './runners/agy.mjs';
 
 // Until the importers name config.mjs, brief.mjs and the runners themselves (step 1.5).
 export * from './config.mjs';
 export * from './brief.mjs';
 export { claudeFolderServers, outerClaudeMd } from './runners/claude.mjs';
 export { CODEX_AGENT_INSTRUCTIONS, codexPermissionsChosen, codexWorktreeGrant } from './runners/codex.mjs';
+export { AGY_AGENT } from './runners/agy.mjs';
 
 // The share of MAX_CALLS at which the lead is told the run nears it (D85).
 const CAP_NEAR = 0.9;
@@ -41,39 +43,6 @@ const MAX_ARGV_PROMPT = 100 * 1024;
 const SCREEN_LINES = '2000';
 const PREVIEW = 200;
 
-
-// agy, Google's Antigravity CLI (D70, all measured with agy 1.5.5 unless said). An agent runs as the custom agent below:
-// no subagents, no question tool, no MCP servers, hooks, skills or plugins of the person's or the folder's, and only
-// these tools (the CLI has no others: names it does not know are dropped without a word). agy finds the definition
-// in a folder given to --add-dir, so it is written into the agent's own folder. It is kept for a resumed
-// conversation, which ignores --agent. Its terminal sandbox is always on and hides the home folder, so swarm's own
-// package and node are mounted read-only for `swarm return`, the one command allowed without asking.
-export const AGY_AGENT = 'swarm-worker';
-const AGY_TOOLS = ['read_file', 'edit_file', 'write_file', 'run_command', 'manage_task', 'search_web'];
-const AGY_AGENT_DEFINITION = [
-  '---', `name: ${AGY_AGENT}`, 'description: An agent in a swarm workflow, which nobody is watching',
-  'mainAgent: true', 'subagent: false', 'inheritMcp: false', 'inheritCustomizations: false',
-  'tools:', ...AGY_TOOLS.map((tool) => `  - ${tool}`), 'skills: []', 'agents: []', 'plugins: []', 'hooks: []', '---',
-  CODEX_AGENT_INSTRUCTIONS, '',
-].join('\n');
-// node's install folder (…/node/26.13.0), which the bin/swarm script needs inside agy's sandbox.
-const NODE_DIR = dirname(dirname(process.execPath));
-const agySettings = ({ cwd, agentDir, swarm, commands, readOnly }) => JSON.stringify({
-  // Each of these is a dialog that would wait for a person (the survey and tips from agy's settings list, not seen).
-  trustedWorkspaces: [cwd],
-  artifactReviewPolicy: 'always-proceed',
-  showFeedbackSurvey: false,
-  showTips: false,
-  permissions: {
-    allow: [
-      `read_file(${PKG_ROOT})`, `read_file(${NODE_DIR})`,
-      ...commands.map((command) => `command(${swarmCommand('agy', swarm)} ${command})`),
-      // readOnly (from the consultant's run, D70): a deny beats an allow, so the folder is read-only and its own takes writes.
-      ...(readOnly ? [`write_file(${agentDir})`] : []),
-    ],
-    ...(readOnly ? { deny: [`write_file(${cwd})`] } : {}),
-  },
-});
 
 // muse, Meta's Muse Code (D71, all measured with muse 1.4.15 unless said). The folder is trusted for this run only
 // (its .mcp.json servers start: stated by Fitz, 2026-11-10). Approvals go to a person, with muse's own LLM judge off,
@@ -119,24 +88,7 @@ export function buildRunnerArgv(resolved, opts, config, { swarm = SWARM_BIN, run
   const bypass = resolved.permissions === 'bypass';
   if (kind === 'claude') return claudeArgv({ start, resolved, opts, bypass, claudeSession, swarm, cwd, agentDir, mcpServers, claudeMdExcludes, helpers, prompt });
   if (kind === 'codex') return codexArgv({ codexStart, resolved, opts, bypass, codexThread, cwd, agentDir, mcpServers, gitGrant, prompt });
-  if (kind === 'agy') {
-    return [
-      ...start,
-      ...(resolved.model ? ['--model', resolved.model] : []),
-      ...(resolved.effort && !AGY_LEVEL.test(resolved.model ?? '') ? ['--effort', resolved.effort] : []),
-      // Routine work runs by itself and the rest asks, which the lead answers (D56; stated by Fitz, 2026-11-11).
-      '--mode', 'auto',
-      ...(bypass ? ['--dangerously-skip-permissions'] : []),
-      // Its own folder is where the agent definition is, and where it writes its result.
-      '--add-dir', agentDir,
-      ...(gitGrant ? ['--add-dir', gitGrant] : []),
-      ...(logFile ? ['--log-file', logFile] : []),
-      '--agent', AGY_AGENT,
-      '--settings', agySettings({ cwd, agentDir, swarm, commands: helpers ? ['return', 'helper'] : ['return'], readOnly: opts.readOnly }),
-      ...(resumeId ? ['--conversation', resumeId] : []),
-      '-i', prompt,
-    ];
-  }
+  if (kind === 'agy') return agyArgv({ start, resolved, opts, bypass, swarm, cwd, agentDir, gitGrant, logFile, helpers, resumeId, prompt });
   if (kind === 'muse') {
     return [
       // A resume is `muse resume <id>` with every flag again, and no prompt: muse refuses one there (exit 2), so it is
