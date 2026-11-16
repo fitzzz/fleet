@@ -1,0 +1,44 @@
+// What swarm runs for an agent: the runner's argv, each vendor's from its own file and a custom runner's here, and hc's
+// run argv around it. Moved verbatim from agents.mjs (Astra council plan, step 1.4).
+import { SWARM_BIN, runnerKind } from '../config.mjs';
+import { claudeArgv } from './claude.mjs';
+import { codexArgv } from './codex.mjs';
+import { agyArgv } from './agy.mjs';
+import { museArgv } from './muse.mjs';
+
+// sessionId names a new Claude conversation. resumeId is the conversation to carry on with; every
+// other flag stays as it was. gitGrant: a Codex agent's linked worktree metadata it may write (D66).
+// logFile: where an agy agent's log goes, which names its conversation (D70).
+
+export function buildRunnerArgv(resolved, opts, config, { swarm = SWARM_BIN, runDir, agentDir = runDir, cwd = null, mcpServers = [], claudeMdExcludes = [], prompt, sessionId = null, resumeId = null, helpers = false, gitGrant = null, logFile = null }) {
+  const def = config.runners[resolved.runner];
+  const start = [...def.command, ...(def.args ?? [])];
+  const kind = runnerKind(resolved.runner, def);
+  const claudeSession = [...(sessionId ? ['--session-id', sessionId] : []), ...(resumeId ? ['--resume', resumeId] : [])];
+  const codexStart = resumeId ? [start[0], 'resume', ...start.slice(1)] : start;
+  const codexThread = resumeId ? [resumeId] : [];
+  const bypass = resolved.permissions === 'bypass';
+  if (kind === 'claude') return claudeArgv({ start, resolved, opts, bypass, claudeSession, swarm, cwd, agentDir, mcpServers, claudeMdExcludes, helpers, prompt });
+  if (kind === 'codex') return codexArgv({ codexStart, resolved, opts, bypass, codexThread, cwd, agentDir, mcpServers, gitGrant, prompt });
+  if (kind === 'agy') return agyArgv({ start, resolved, opts, bypass, swarm, cwd, agentDir, gitGrant, logFile, helpers, resumeId, prompt });
+  if (kind === 'muse') return museArgv({ start, resolved, bypass, resumeId, prompt });
+  if (def.transcript === 'claude') return [...start, ...claudeSession, prompt];
+  if (def.transcript === 'codex') return [...codexStart, ...codexThread, prompt];
+  return [...start, prompt];
+}
+
+export function buildHcRunArgv({ runId, index, attempt, engineTerminal, cwd, runDir, runnerArgv, keepAgents = false, name = `agent-${index}`, env = [] }) {
+  return [
+    'run', '--bg', '--no-notify',
+    '--name', name,
+    '--parent', engineTerminal,
+    ...(keepAgents ? ['--outlive-parent'] : []),
+    '--label', `swarm.run=${runId}`,
+    '--label', `swarm.call=${index}`,
+    '--label', `swarm.engine=${engineTerminal}`,
+    '--cwd', cwd,
+    '--',
+    'env', `SWARM_RUN_DIR=${runDir}`, `SWARM_CALL=${index}`, `SWARM_ATTEMPT=${attempt}`, ...env,
+    ...runnerArgv,
+  ];
+}
