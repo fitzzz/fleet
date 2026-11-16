@@ -9,6 +9,75 @@ Evidence for how Claude Code 2.1.318 does this:
 `~/.local/share/agent-work/herdr-dynamic-workflows-rea/reports/MECHANISM.md`. No code is copied
 from it; only behaviour is reproduced.
 
+## Layout
+
+The short map: where each part of swarm lives. Each `src/` file's opening comment says more.
+
+```
+bin/swarm              shebang entry, calls src/cli.mjs
+bin/swarm-models-refresh  the nightly model refresh's entry, calls src/models-refresh.mjs (D89)
+src/cli.mjs            commands
+src/engine.mjs         the run process (one per run, in its own hc terminal)
+src/sandbox.mjs        vm context, script compile, API injection
+src/keys.mjs           key chain and lanes
+src/journal.mjs        journal append, fold, lookup
+src/agents.mjs         config and profiles, argv building, spawn, the per-agent state machine (Fleet)
+src/accounts.mjs       a run's plan of agent-accounts accounts, choosing from it, and which ones hit a limit (D50, D66, D119)
+src/permissions.mjs    a permission prompt an agent stops at: what it asks, and the keys that answer it (D56, D117)
+src/progress.mjs       what a running agent writes about itself: transcript growth, tools in flight, tokens, limits, errors
+src/hc.mjs             hc wrapper and events stream
+src/meta.mjs           meta parser, determinism scan and the agent() call scan (acorn)
+src/advice.mjs         swarm check's advice: each kind's picks and the pages a script needs, read from its source (D118)
+src/registry.mjs       saved workflows
+src/state.mjs          state.json batcher
+src/notify.mjs         outbox and delivery to the lead
+src/ntfy.mjs           push notifications through ntfy, for critical alerts only (D90)
+src/lead.mjs           the lead's model and the agent default (D19)
+src/models.mjs         the model catalog: each CLI's own listing, merged into models/catalog.json (D89)
+src/models-refresh.mjs the nightly refresh: finds each CLI's models again and commits a changed catalog (D89)
+src/model-data.mjs     the research rows, the index and the measures (D103, D111)
+src/model-guide.mjs    renders and checks the model guide in docs/authoring/models.md (D100), and one kind's picks (D118)
+src/model-summary.mjs  the model effectiveness summary, `swarm models --summary` (D97)
+src/skill-pages.mjs    the skill's segments, pages and routes; --write generates docs/AUTHORING.md, --check checks it (D118)
+src/kinds.mjs          the 11 kinds of work and their flags (D105)
+src/decisions.mjs      the decision record; --write generates docs/DECISIONS.md from docs/decisions/, --check checks it
+models/                catalog.json, boards.json, measures.json, picks.json, guide.md, data/, research/
+skill/SKILL.md         thin skill pointing at `swarm --skill`
+skill-model-research/  the swarm-model-research skill (D106)
+skill-model-effectiveness-summary/  the swarm-model-effectiveness-summary skill (D97)
+docs/authoring/        the skill's text, one file per segment: edit these, then node src/skill-pages.mjs --write (D118)
+docs/AUTHORING.md      generated: every segment joined, the whole handbook for people; bare `swarm --skill` prints the core (D118)
+docs/decisions/        one file per decision, D<n>.md: add one, then node src/decisions.mjs --write
+docs/DECISIONS.md      generated: the index of docs/decisions/
+docs/RECOVERY.md       how an agent is recovered: stalls, restarts, usage limits and account moves (replaces D8)
+workflows/             built-in saved workflows
+systemd/               the nightly refresh's user service and timer, installed by install.sh (D89)
+test/                  node --test, fake agent, isolated core
+ui/companion/          the Companion UI: three herdr-app mods and their install script
+install.sh             swarm's own setup: PATH link, skill links, Companion
+```
+
+Node 22+, ESM. Dependencies: `ajv`, `acorn`. Tests: `node --test`.
+
+### Where a vendor's code lives
+
+A runner kind (`claude`, `codex`, `agy`, `muse`) is not one file. This list is where each one's code is, and the
+checklist for adding another:
+
+- `src/agents.mjs`, at module level: its launch constants and settings (`CLAUDE_READ_ONLY_TOOLS` and
+  `claudeReadOnlySettings`, the `CODEX_*` flags and `codexReadOnlyArgs`, `AGY_*` and `agySettings`, `MUSE_FLAGS`),
+  its efforts in `EFFORTS`, `outerClaudeMd`, its branch of `buildRunnerArgv`, `ownUsageReset`, and Codex's
+  hook-review helpers (`atHookReview`, `folderHooks`, `onlyHerdrHooks`).
+- `src/agents.mjs`, inside `Fleet`: the steps that serve one vendor (`#writerLockFree`, `#answerHookReview`,
+  `#typeResumePrompt`, `#codexMcpServers`, `#codexMcpList`, `#ownLoginReset`) and `#locate`, which finds each
+  vendor's session file.
+- `src/permissions.mjs`: its permission prompt, read off the screen, and the keys that answer it.
+- `src/progress.mjs`: its transcript's rows (`TranscriptWatch`).
+- `src/lead.mjs`: telling it apart as a lead, and the model its agents get under it.
+- `src/models.mjs`: reading its model listing.
+- As a lead, also `src/cli.mjs` (`swarm rerun`'s `/swarm` or `$swarm`, a muse lead's warning, a Codex lead's
+  sandbox) and `src/accounts.mjs` (`PROVIDERS`: only `claude` and `codex` take accounts).
+
 ## Decisions
 
 Each decision is its own file, `docs/decisions/D<n>.md`, named by its id, and [DECISIONS.md](DECISIONS.md) lists
@@ -46,41 +115,6 @@ Observed on this machine, 2026-11-06, hc 0.1.18, claude 2.1.318, codex 0.166.0.
 - A scratch app window works, does not take focus, and `herdr-app shot` renders it:
   `hyprctl eval 'hl.exec_cmd("env HC_SESSION=x XDG_STATE_HOME=.. XDG_DATA_HOME=.. HERDR_APP_HOME=.. herdr-app", {workspace="name:swarm-test silent", no_initial_focus=true})'`,
   then `HERDR_APP_HOME=.. herdr-app status|shot|do|check`.
-
-## Layout
-
-```
-bin/swarm              shebang entry, calls src/cli.mjs
-src/cli.mjs            commands
-src/engine.mjs         the run process (one per run, in its own hc terminal)
-src/sandbox.mjs        vm context, script compile, API injection
-src/keys.mjs           key chain and lanes
-src/journal.mjs        journal append, fold, lookup
-src/agents.mjs         profiles, argv building, spawn, per-agent state machine
-src/hc.mjs             hc wrapper and events stream
-src/meta.mjs           meta parser, determinism scan and the agent() call scan (acorn)
-src/advice.mjs         swarm check's advice: each kind's picks and the pages a script needs, read from its source (D118)
-src/registry.mjs       saved workflows
-src/state.mjs          state.json batcher
-src/notify.mjs         outbox and delivery to the lead
-src/lead.mjs           the lead's model and the agent default (D19)
-src/models.mjs         the model catalog and its nightly refresh (D89)
-src/model-data.mjs     the research rows, the index and the measures (D103, D111)
-src/model-guide.mjs    renders and checks the model guide in docs/authoring/models.md (D100), and one kind's picks (D118)
-src/skill-pages.mjs    the skill's segments, pages and routes; --write generates docs/AUTHORING.md, --check checks it (D118)
-src/kinds.mjs          the 11 kinds of work and their flags (D105)
-models/                catalog.json, boards.json, measures.json, picks.json, guide.md, data/, research/
-skill/SKILL.md         thin skill pointing at `swarm --skill`
-skill-model-research/  the swarm-model-research skill (D106)
-docs/authoring/       the skill's text, one file per segment: edit these, then node src/skill-pages.mjs --write (D118)
-docs/AUTHORING.md      generated: every segment joined, the whole handbook for people; bare `swarm --skill` prints the core (D118)
-workflows/             built-in saved workflows
-test/                  node --test, fake agent, isolated core
-ui/companion/          the Companion UI: three herdr-app mods and their install script
-install.sh             swarm's own setup: PATH link, skill links, Companion
-```
-
-Node 22+, ESM. Dependencies: `ajv`, `acorn`. Tests: `node --test`.
 
 ## CLI
 

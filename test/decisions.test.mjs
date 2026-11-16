@@ -1,5 +1,6 @@
 // The decision record (src/decisions.mjs): one file per decision under docs/decisions/, the generated index
-// docs/DECISIONS.md, every D<n> the repository names has its file, and the DESIGN.md headings other files name exist.
+// docs/DECISIONS.md, every D<n> the repository names has its file, the DESIGN.md headings other files name exist, and
+// DESIGN.md's Layout names every source file.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
@@ -111,4 +112,20 @@ test('docs/DESIGN.md keeps the headings other files name', () => {
   for (const heading of ['## Decisions', '## Layout', '## Model research', '### Agent defaults (D19)']) {
     assert.ok(design.includes(heading), `docs/DESIGN.md has no "${heading}" line`);
   }
+});
+
+// The Layout section is the short map: every source file is in it, so a new file shows here until it is named.
+test('docs/DESIGN.md\'s Layout names every file under src/', () => {
+  const design = readFileSync(join(ROOT, 'docs', 'DESIGN.md'), 'utf8');
+  const layout = design.slice(design.indexOf('\n## Layout\n'), design.indexOf('\n## ', design.indexOf('\n## Layout\n') + 1));
+  const sources = [];
+  const walk = (dir) => {
+    for (const name of readdirSync(join(ROOT, dir))) {
+      if (statSync(join(ROOT, dir, name)).isDirectory()) walk(`${dir}/${name}`);
+      else if (name.endsWith('.mjs')) sources.push(`${dir}/${name}`);
+    }
+  };
+  walk('src');
+  assert.ok(sources.length > 20);
+  assert.deepEqual(sources.filter((path) => !new RegExp(`^${path.replaceAll('.', '\\.')}\\s`, 'm').test(layout)), []);
 });
