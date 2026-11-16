@@ -1,5 +1,5 @@
 // Which model the lead runs, read from the vendor's own records, never from what the lead says, and
-// so which model a workflow's agents get when a call names none. Rules: docs/DESIGN.md, D19.
+// so which model a workflow's agents get when a call names none. Rules: docs/decisions/D19.md.
 import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, readdirSync, readlinkSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { hc, hcJson } from './hc.mjs';

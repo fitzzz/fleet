@@ -1,6 +1,6 @@
 # Agent recovery
 
-Replaces decision D8 in `DESIGN.md`. Stated by Fitz on 2026-11-06: recovery mirrors Claude Code's dynamic
+Replaces decision D8 (`docs/decisions/D8.md`). Stated by Fitz on 2026-11-06: recovery mirrors Claude Code's dynamic
 workflows, and his general rule G17 on wall-clock limits does not decide product behaviour here.
 
 Source: Claude Code 2.1.318, `MECHANISM.md` section 4.5 and `agent-runner.verified.md` section 11, in

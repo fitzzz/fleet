@@ -14,7 +14,7 @@ ui/companion/install.sh --uninstall [--base LAYOUT] [APP_HOME]
 ```
 
 It copies three mods (`swarm`, `swarm-bar`, `swarm-start`) into `mods/`. The layout that shows the swarm slot
-is the **base**, named once and then reused (DESIGN.md D120):
+is the **base**, named once and then reused (`docs/decisions/D120.md`):
 
 - **Choosing it:** `--base <layout>` names a layout in `layouts/` by its plain name (no `/`, no `..`, not
   `swarm`; anything else is refused before any write). It must have the slot, a node whose
@@ -118,7 +118,7 @@ Extra lines appear only when something needs explaining:
 
 The header counts the agents that need you. The pane grows to fit, up to 460 px, and keeps its height while a
 run is live; once every run in it has ended it shrinks to fit, once. It resizes at most once every 1.5 s,
-because a resize can change the size of a terminal shown in another window (DESIGN.md D41). In every other tab,
+because a resize can change the size of a terminal shown in another window (`docs/decisions/D41.md`). In every other tab,
 the run's pill in the tab bar shows its current phase, how many agents are done, and "1 needs you"
 in red. Clicking the pill takes you to the run's tab.
 

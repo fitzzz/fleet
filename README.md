@@ -177,9 +177,10 @@ Push notifications through [ntfy](https://ntfy.sh) carry critical alerts only, a
 
 Today the one alert is the nightly model refresh's, when models were added or removed. A run sends no push:
 not at its start, its phases or its end. `SWARM_NTFY=<url>` overrides the key, and `SWARM_NTFY=` turns pushes
-off. A push that fails is never retried; the refresh logs it. See D90 in [docs/DESIGN.md](docs/DESIGN.md).
+off. A push that fails is never retried; the refresh logs it. See [D90](docs/decisions/D90.md).
 
-[docs/DESIGN.md](docs/DESIGN.md) records the decisions and the file formats.
+[docs/DESIGN.md](docs/DESIGN.md) describes how swarm works and its file formats. Each decision is its own file
+under `docs/decisions/`, listed in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Tests
 

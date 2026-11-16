@@ -19,9 +19,13 @@ So a half-written file there breaks every live run at once. On 2026-11-11 an in-
 
 `docs/AUTHORING.md` is generated. To change what `swarm --skill` prints, edit `docs/authoring/<segment>.md` (the order is `SEGMENTS` in `src/skill-pages.mjs`; bare `swarm --skill` prints `core.md`, the core, under 8,000 bytes, and `skill/SKILL.md` is the short bootstrap, under 1,800), then run `node src/skill-pages.mjs --write`. The model guide's section in `docs/authoring/models.md` is written by `node src/model-guide.mjs --write`. `npm test` fails while AUTHORING.md differs from the segments.
 
+## Decisions are files: docs/decisions/D<n>.md
+
+A decision is its own file, `docs/decisions/D<n>.md`, the next free id, written in the same commit as its code: `# D<n>: <title>`, a blank line, `Source:` (stated, inferred or measured, as before) and, where known, `Date:` and `Replaces:`, a blank line, then its text. Then run `node src/decisions.mjs --write`, which regenerates `docs/DECISIONS.md`; `npm test` fails while the index differs. `docs/DESIGN.md` holds how swarm works now, not the decisions.
+
 ## Runner feature parity (Fitz, 2026-11-12)
 
-The goal is always as much feature parity between the four runners as each vendor allows. An agent that changes a capability set (a runner kind, efforts, accounts, recovery, helpers, read-only, lead support or the skill) updates this table in the same commit. A gap is closed where the vendor allows it; a gap that cannot be closed says why, with its DESIGN note.
+The goal is always as much feature parity between the four runners as each vendor allows. An agent that changes a capability set (a runner kind, efforts, accounts, recovery, helpers, read-only, lead support or the skill) updates this table in the same commit. A gap is closed where the vendor allows it; a gap that cannot be closed says why, with its decision.
 
 ✅ works, live-tested unless noted. ⚠️ works with a limit. ❌ not possible for that vendor.
 
