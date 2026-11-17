@@ -24,9 +24,9 @@ const SHAPES = [...PATTERN_LEAVES, 'mixed-vendor'];
 // name, role (core, topic, index or pattern), the byte cap of the page as printed (its title line included, the
 // warnings before it not), its title and its segments. The core is what bare `swarm --skill` prints (merge 5): one
 // segment of its own, docs/authoring/core.md, with no title line. Caps from ASTRA-REVIEW section 3, and the core's
-// 8,000 bytes from its section 4; `running` is merge 5's (D118).
+// 8,000 bytes from its section 4, raised to 10,000 by D128; `running` is merge 5's (D118).
 export const PAGES = [
-  { name: 'core', role: 'core', cap: 8000, title: null, segments: ['core'] },
+  { name: 'core', role: 'core', cap: 10000, title: null, segments: ['core'] },
   { name: 'running', role: 'topic', cap: 6500, title: 'launching and following a run, the end message and the summary', segments: ['running', 'request-and-summary', 'end-message'],
     see: ['A Codex lead\'s sandbox and `codex-job`: `swarm --skill codex`', 'Resuming, and the Re-run button: `swarm --skill resume`'] },
   { name: 'api', role: 'topic', cap: 7000, title: 'the script\'s meta and names, the calls, the agent() options, what a script cannot use, limits and the final return', segments: ['script-shape', 'api', 'restrictions', 'script-limits', 'final-return'],

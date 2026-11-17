@@ -35,6 +35,7 @@
     "core": [
       "# Write and run a swarm workflow",
       "## Choose the steps",
+      "## Do not narrow reviewers and judges",
       "## Write the script",
       "## Check, run and report",
       "## Read only the detail you need"

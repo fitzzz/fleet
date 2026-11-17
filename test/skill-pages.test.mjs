@@ -410,20 +410,20 @@ test('all prints the core, then each page in order, every segment once and none 
       assert.ok(first >= 0, `${name} is in all`);
       assert.equal(out.stdout.indexOf(body, first + 1), -1, `${name} is in all once`);
     }
-    assert.ok(Buffer.byteLength(out.stdout) < 90000, 'under the 90 KB ceiling of the plan');
+    assert.ok(Buffer.byteLength(out.stdout) < 100000, 'under 100 KB: the plan\'s 90 KB, raised by D128');
   } finally {
     rmSync(models, { recursive: true, force: true });
   }
 });
 
-test('bare --skill prints the core (merge 5): docs/authoring/core.md, untitled, under its 8,000 bytes', () => {
+test('bare --skill prints the core (merge 5): docs/authoring/core.md, untitled, under its 10,000 bytes (D128)', () => {
   const models = quietModels();
   try {
     const out = swarm(['--skill'], { SWARM_MODELS_DIR: models }).stdout;
     assert.equal(out, CORE);
     assert.equal(out, `${SEGS.core.replace(/\n+$/, '')}\n`);
-    assert.ok(Buffer.byteLength(out) <= 8000);
-    assert.deepEqual(PAGES.find((p) => p.name === 'core'), { name: 'core', role: 'core', cap: 8000, title: null, segments: ['core'] });
+    assert.ok(Buffer.byteLength(out) <= 10000);
+    assert.deepEqual(PAGES.find((p) => p.name === 'core'), { name: 'core', role: 'core', cap: 10000, title: null, segments: ['core'] });
     assert.ok(!out.includes(GENERATED_LINE));
   } finally {
     rmSync(models, { recursive: true, force: true });

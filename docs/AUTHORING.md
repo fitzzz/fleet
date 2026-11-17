@@ -19,6 +19,16 @@ Before writing the script, read `swarm --skill models <kind>` once for each kind
 
 Do not name accounts: Claude and Codex agents use the pool only where this deployment configures it, other runners their own logins. Read the runner's topic before using agy, muse or a feature of one runner.
 
+## Do not narrow reviewers and judges
+
+An agent that reviews, judges or investigates works on everything the person asked about. Never narrow it to what you think they want.
+
+- Quote the person's request for the work in its prompt, in their words. Areas they named are more places to look, never the limit: say so.
+- Keep your own findings, theories and priorities out of its prompt and out of any file you tell it to read. Tell it where things are, not what to find.
+- Add no cap, ranking or exclusion the person did not ask for. The only limits you add are what it must not change or run.
+- Give it the access the work needs, data as well as code, as far as the person allows. On Claude and Codex a `readOnly: true` agent has no network in its shell and no MCP tools, so it cannot query a database or call a service: leave `readOnly` off for such a step and say in its prompt what must not change.
+- A judge gets the person's request, the person's own rules for judging if they gave any, and all the results, unedited. Nothing of yours tells it which results matter.
+
 ## Write the script
 
 Put a `meta` of pure literals first, with a short specific name and a description. Top-level `await` and `return` work. The returned value must be JSON.
@@ -47,7 +57,7 @@ Build prompts only from constants, `args` and earlier results. A script cannot r
 
 `phase(title)` and `log(text)` show progress. `report(text)` gives the outcome in plain words when no lead will write the summary. `agentDetail()` also returns the worktree and branch an agent kept.
 
-Agents that edit files in parallel need `isolation: 'worktree'`. Give one step the job of integrating: worktrees do not merge themselves (`swarm --skill worktrees`). For work that must change nothing, use `readOnly: true` (`swarm --skill readonly`); a prompt or the `sandbox` option is not a guarantee. On muse it is only an instruction, and on a custom runner it has no effect.
+Agents that edit files in parallel need `isolation: 'worktree'`. Give one step the job of integrating: worktrees do not merge themselves (`swarm --skill worktrees`). For work that must change nothing, use `readOnly: true` (`swarm --skill readonly`); a prompt or the `sandbox` option is not a guarantee. It also cuts the agent off from databases and services: see "Do not narrow reviewers and judges". On muse it is only an instruction, and on a custom runner it has no effect.
 
 ## Check, run and report
 
@@ -662,7 +672,8 @@ return { classification: label, answer };
 
 When several independent views of one thing are worth more than one. Run them with `parallel`, which is
 a barrier, then one agent merges what came back. Give each a distinct angle, and say in the result which
-ones are missing.
+ones are missing. The angles and the five-bullet cap below are this example's: in a real run, the angles cover
+everything the person asked about, and only the person sets a cap ("Do not narrow reviewers and judges" in the core).
 
 ```js
 const FINDINGS = { type: 'object', required: ['findings'], properties: { findings: { type: 'array', items: { type: 'string' } } } };

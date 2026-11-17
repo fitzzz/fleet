@@ -2,7 +2,8 @@
 
 When several independent views of one thing are worth more than one. Run them with `parallel`, which is
 a barrier, then one agent merges what came back. Give each a distinct angle, and say in the result which
-ones are missing.
+ones are missing. The angles and the five-bullet cap below are this example's: in a real run, the angles cover
+everything the person asked about, and only the person sets a cap ("Do not narrow reviewers and judges" in the core).
 
 ```js
 const FINDINGS = { type: 'object', required: ['findings'], properties: { findings: { type: 'array', items: { type: 'string' } } } };

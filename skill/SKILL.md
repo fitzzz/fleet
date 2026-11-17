@@ -7,6 +7,8 @@ description: Run a JavaScript workflow script that drives a fleet of live termin
 
 Run `swarm --skill` and follow what it prints before you write a script. It is the short guide to writing, checking, running and reporting a workflow, and it says which topic to read for anything more (`swarm --skill <topic>`). Do not read the full reference unless you need it.
 
+When the person asks for a review, an audit or a judgement, those agents get the person's whole request. Never narrow it to what you think they want: "Do not narrow reviewers and judges" in the guide says how.
+
 Before that first command, apply the line for your own CLI:
 
 - **Claude Code:** run `swarm` as any shell command.
