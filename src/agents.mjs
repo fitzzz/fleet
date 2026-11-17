@@ -255,7 +255,9 @@ export class Fleet {
       const weak = kindFlag(this.#picks.picks, this.modelCatalog ??= readModelCatalog(), rawOpts.kind, resolved.model, resolved.effort);
       if (weak) this.#logOnce(`agent(): ${weak}`);
     }
-    if (rawOpts.sandbox !== undefined && runnerKind(resolved.runner, this.config.runners[resolved.runner]) !== 'codex') {
+    // Codex takes every sandbox; muse only danger-full-access, which turns its sandbox off (D129).
+    const sandboxKind = runnerKind(resolved.runner, this.config.runners[resolved.runner]);
+    if (rawOpts.sandbox !== undefined && sandboxKind !== 'codex' && !(sandboxKind === 'muse' && rawOpts.sandbox === 'danger-full-access')) {
       this.hooks.log(`agent(): sandbox has no effect on ${resolved.runner}`);
     }
     if (resolved.permissions === 'bypass') {

@@ -310,7 +310,8 @@ switches it off. `toolStallMs` is the same for a tool in flight, where nothing h
 the processes under the agent: default 1800000, or `SWARM_TOOL_STALL_MS`, and 0 switches it off. A build that prints or computes keeps it
 open however long it runs, so raise it only for a tool that sits idle on purpose for longer, such as a wait on a remote job. Neither
 is part of the cache key. `sandbox` is passed to Codex (`read-only`, `workspace-write`,
-`danger-full-access`); on any other runner it has no effect and says so in the log. Any other value is
+`danger-full-access`). On muse, `danger-full-access` turns its sandbox off and the other values have no effect.
+On any other runner it has no effect. Wherever it has no effect, the log says so. Any other value is
 rejected. It is not how to make an agent read-only: Codex's `read-only` ignores `--add-dir`, so the agent
 could not deliver its result. Use `readOnly: true`. Claude Code's `agentType`, `disallowedTools`
 and `bashCommandClamp` are accepted, logged and ignored, so its scripts keep running.
@@ -891,14 +892,21 @@ the pool does not apply to it; a usage limit waits for the reset `muse usage --j
 session.
 
 A muse agent trusts its working folder for that run, so the folder's own `.mcp.json` servers start (Fitz's choice),
-and its `AGENTS.md`, skills and plugins load. Its commands run in muse's sandbox, and one that has to leave it (the
-network, a path outside the folder) asks, with muse's own LLM judge off, so you answer it with `swarm approve` and
+and its `AGENTS.md`, skills and plugins load. Its commands run in muse's sandbox, which has the network
+(`--sandbox-network enabled`, D129), so a local database or a service on another port works without asking. A write
+outside the working folder, `/tmp` and the agent's own folder is still blocked or asks. A command that has to leave
+the sandbox asks, with muse's own LLM judge off, so you answer it with `swarm approve` and
 `swarm deny` as for the other vendors. muse gives no reason with its prompt. A refused muse command is refused at
 once, and swarm sends your reason straight after; the agent stays in its turn. A command of several stages can ask
 for one stage at a time ("Stage 1/3", with the stage's argv): the notice names the stage, `swarm approve` allows that
-stage only, a later stage that asks is a notice of its own, and `swarm deny` aborts the whole command (D91). muse's own subagents, workflows,
+stage only, a later stage that asks is a notice of its own, and `swarm deny` aborts the whole command (D91). muse's
+own classifier also asks about some commands that stay in the sandbox, such as `find … -exec`, a `for` loop over
+`$(…)` or `diff <(…)`; you answer those as any other. muse's own subagents, workflows,
 reminder agents, question tool and memory are off. Its `TMPDIR` is the agent's own folder, which is how `swarm return`
-writes from inside the sandbox. `permissions: 'bypass'` gives it `--yolo`. A command it runs in the background ends
+writes from inside the sandbox. `permissions: 'bypass'` gives it `--yolo`. `sandbox: 'danger-full-access'` turns
+muse's sandbox off for that agent (`--disable-sandbox`): a command can reach any file and the network, and only what
+muse's classifier sees in a command still asks, so a write inside `python3 -c` goes through with no ask (measured).
+muse's other `sandbox` values have no effect. A command it runs in the background ends
 its turn, and muse starts a new one when the command ends; swarm waits, as for Claude Code's background commands.
 
 **readOnly on muse is by instruction only** (Fitz's choice): no muse permission profile lets `swarm return` write while

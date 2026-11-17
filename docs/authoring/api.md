@@ -23,7 +23,8 @@ switches it off. `toolStallMs` is the same for a tool in flight, where nothing h
 the processes under the agent: default 1800000, or `SWARM_TOOL_STALL_MS`, and 0 switches it off. A build that prints or computes keeps it
 open however long it runs, so raise it only for a tool that sits idle on purpose for longer, such as a wait on a remote job. Neither
 is part of the cache key. `sandbox` is passed to Codex (`read-only`, `workspace-write`,
-`danger-full-access`); on any other runner it has no effect and says so in the log. Any other value is
+`danger-full-access`). On muse, `danger-full-access` turns its sandbox off and the other values have no effect.
+On any other runner it has no effect. Wherever it has no effect, the log says so. Any other value is
 rejected. It is not how to make an agent read-only: Codex's `read-only` ignores `--add-dir`, so the agent
 could not deliver its result. Use `readOnly: true`. Claude Code's `agentType`, `disallowedTools`
 and `bashCommandClamp` are accepted, logged and ignored, so its scripts keep running.

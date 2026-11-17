@@ -34,7 +34,7 @@ test('muse argv: the folder trusted, approvals to a person with the judge off, i
   const argv = buildRunnerArgv(resolved, {}, config, { runDir: '/r', agentDir: '/r/agents/0', cwd: '/w', prompt: 'p' });
   assert.deepEqual(argv, [
     'muse', '-c', 'model="muse-ember-1.0"', '-c', 'model_reasoning_efforts={"muse-ember-1.0":"low"}', '--approval-mode', 'on-request', '--approval-judge', 'off',
-    '--trust-workspace', '--disable-request-user-input',
+    '--sandbox-network', 'enabled', '--trust-workspace', '--disable-request-user-input',
     '-c', 'run.reminder_roster=[]', '-c', 'run.subagent_delegation_mode="off"', '-c', 'run.workflow_trigger_mode="off"', 'p',
   ]);
   // A resume names its session after the subcommand and has no prompt: it is typed once muse is ready.
@@ -43,6 +43,38 @@ test('muse argv: the folder trusted, approvals to a person with the judge off, i
   assert.equal(resumed.at(-1), 'run.workflow_trigger_mode="off"');
   const bypass = buildRunnerArgv({ ...resolved, permissions: 'bypass' }, {}, config, { runDir: '/r', prompt: 'p' });
   assert.ok(bypass.includes('--yolo') && !bypass.includes('--approval-mode'));
+});
+
+test('muse sandbox: the shell has the network by default, and danger-full-access turns the sandbox off (D129)', () => {
+  const resolved = resolveProfile({ runner: 'muse', model: 'muse-ember-1.0', effort: 'low' }, config);
+  const ctx = { runDir: '/r', agentDir: '/r/agents/0', cwd: '/w', prompt: 'p' };
+  const off = buildRunnerArgv(resolved, { sandbox: 'danger-full-access' }, config, ctx);
+  assert.ok(off.includes('--disable-sandbox') && !off.includes('--sandbox-network'));
+  assert.deepEqual(off.slice(off.indexOf('--approval-mode'), off.indexOf('--approval-mode') + 5), ['--approval-mode', 'on-request', '--approval-judge', 'off', '--disable-sandbox']);
+  // The other values leave muse's own sandbox, with the network; readOnly too (by instruction, D71).
+  for (const opts of [{}, { sandbox: 'workspace-write' }, { sandbox: 'read-only' }, { readOnly: true }]) {
+    const argv = buildRunnerArgv(resolved, opts, config, ctx);
+    assert.ok(!argv.includes('--disable-sandbox'), JSON.stringify(opts));
+    assert.deepEqual(argv.slice(argv.indexOf('--sandbox-network'), argv.indexOf('--sandbox-network') + 2), ['--sandbox-network', 'enabled']);
+  }
+  // --yolo already has no sandbox: nothing else is added.
+  const yolo = buildRunnerArgv({ ...resolved, permissions: 'bypass' }, { sandbox: 'danger-full-access' }, config, ctx);
+  assert.ok(!yolo.includes('--disable-sandbox') && !yolo.includes('--sandbox-network'));
+});
+
+test('muse never gets --permission-profile beside --approval-mode, --approval-judge or --sandbox-network, which it refuses to start with', () => {
+  const resolved = resolveProfile({ runner: 'muse', model: 'muse-ember-1.0', effort: 'low' }, config);
+  const ctx = { runDir: '/r', agentDir: '/r/agents/0', cwd: '/w', prompt: 'p' };
+  for (const permissions of [undefined, 'default', 'bypass']) {
+    for (const opts of [{}, { readOnly: true }, { sandbox: 'danger-full-access' }, { sandbox: 'read-only' }]) {
+      for (const resumeId of [null, 'sess-1']) {
+        const argv = buildRunnerArgv({ ...resolved, permissions }, opts, config, { ...ctx, resumeId });
+        if (argv.includes('--permission-profile')) {
+          for (const clash of ['--approval-mode', '--approval-judge', '--sandbox-network']) assert.ok(!argv.includes(clash), `${clash} beside --permission-profile: ${argv.join(' ')}`);
+        }
+      }
+    }
+  }
 });
 
 test('muse readOnly is by instruction: the brief says plainly it is read-only, and the other vendors\' line is not there', () => {

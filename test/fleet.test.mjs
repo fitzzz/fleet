@@ -416,6 +416,15 @@ test('a name another run or another agent holds is never killed for: the new ter
   assert.deepEqual(calls('run').map(nameOf), ['propose-opus', 'propose-opus-2', 'propose-opus-3']);
 });
 
+test('muse takes sandbox: danger-full-access (--disable-sandbox, D129); its other values are logged as having no effect', () => {
+  const { fleet, logs } = harness({}, { config: { runners: { muse: { kind: 'muse', command: ['stub'] } } } });
+  fleet.concurrency = 0;
+  fleet.call('m1', { runner: 'muse', model: 'muse-ember-1.0', sandbox: 'danger-full-access', label: 'off' }, false);
+  assert.ok(!logs.some((m) => /sandbox has no effect/.test(m)), logs.join('\n'));
+  fleet.call('m2', { runner: 'muse', model: 'muse-ember-1.0', sandbox: 'read-only', label: 'ro' }, false);
+  assert.ok(logs.some((m) => /sandbox has no effect on muse/.test(m)), logs.join('\n'));
+});
+
 test('a call over the 1000 cap and an unknown sandbox reject; a sandbox outside codex is logged', async () => {
   const { fleet, logs } = harness();
   assert.throws(() => fleet.call('p', { sandbox: 'bogus' }, false), /unknown sandbox "bogus"/);

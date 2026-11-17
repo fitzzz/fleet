@@ -385,7 +385,7 @@ codex:  -m M -c model_reasoning_effort=E -c service_tier=T -c developer_instruct
 agy:    --model M [--effort E, unless the id ends in its level] --mode auto --add-dir <runDir>/agents/<i>
         [--log-file <file>] --agent swarm-worker --settings <swarm's> -i <prompt>
 muse:   -c 'model="M"' -c 'model_reasoning_efforts={"M":"E"}' (never --model or --effort, which muse saves, D124)
-        --approval-mode on-request --approval-judge off --trust-workspace
+        --approval-mode on-request --approval-judge off --sandbox-network enabled (D129) --trust-workspace
         --disable-request-user-input -c run.reminder_roster=[] -c 'run.subagent_delegation_mode="off"'
         -c 'run.workflow_trigger_mode="off"' <prompt>
 ```
@@ -396,7 +396,9 @@ A continued conversation has `--resume <id>` in place of `--session-id` for Clau
 `codex resume` with the thread before the prompt, for agy adds `--conversation <id>`, and for muse starts
 `muse resume <id>` with no prompt, which is typed once muse is ready. `permissions: 'bypass'` adds `--permission-mode bypassPermissions` for Claude, replaces
 `--sandbox` and `--add-dir` with `--dangerously-bypass-approvals-and-sandbox` for Codex, adds
-`--dangerously-skip-permissions` for agy, and replaces muse's approval flags with `--yolo`. `readOnly` adds, for
+`--dangerously-skip-permissions` for agy, and replaces muse's approval and network flags with `--yolo`. `sandbox: 'danger-full-access'` on muse puts
+`--disable-sandbox` in place of `--sandbox-network enabled` (D129); muse's other `sandbox` values are logged as having
+no effect. `readOnly` adds, for
 Claude, `--settings <sandbox> --setting-sources user --strict-mcp-config --tools Bash,Read,WebFetch,WebSearch`, and
 replaces, for Codex, `--sandbox` and `--add-dir` with approval `never`, a permissions profile writable only in
 `<runDir>/agents/<i>`, and apps, plugins, hooks and its MCP servers off (see D23). A Codex agent's approval policy
