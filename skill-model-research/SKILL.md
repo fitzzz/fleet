@@ -42,6 +42,13 @@ node "$S/models/research/prepare.mjs" --work <folder> [--models <id,id>|unmeasur
   proposal would look at the catalog's newest models instead. `--roles '<json>'` replaces a step's model (the defaults are `DEFAULT_ROLES` in
   `model-research.js`).
 
+**Our own eval runs its blocks in parallel unless an account is reserved for it** (Fitz, stated, 2026-11-18: "if were
+not reserving an account for evals run parallel"; D133). To measure a model the eval has no cell for, its driver runs
+the new cells' blocks (`drive.mjs fill --cells`). Scores, dollars and minutes come from each agent's own tokens and
+clock; only the quota-draw reading needs one block at a time, and only on an account kept for the eval alone. On the
+pool, or with no account paused, every reading is unisolated anyway: run every block at once. Never pause an account
+to get that isolation.
+
 Show the user the models, sources and depth it chose, in one short list, then go on.
 
 ## 2. The work folder
