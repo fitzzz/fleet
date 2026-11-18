@@ -28048,13 +28048,14 @@
    "conflicts": []
   },
   "own-contest": {
-   "name": "Own eval: planning contest",
-   "what": "plans for three merged changes, posed at the commit before: hazards covered by readers of three other vendors, files and symbols checked in code, head-to-head places from blind judges",
+   "name": "Own eval: planning contest, hazards",
+   "what": "plans for three merged changes, posed at the commit before: hazards covered as the plan's readers counted them (models of the other vendors), files and symbols checked in code",
    "unit": "%",
    "decimals": 1,
    "per": "entry",
    "efforts": "some",
-   "caveat": "One run of our own eval (swarm-model-evals), 3 tasks; a cell is known to about 15 points. Cells with a gap are scored over the items they ran (n of N in each row's note); compare two cells only where compare.mjs says a difference is shown.",
+   "caveat": "Compare within one runner only: each runner's plans had other readers (agy's three, a hazard covered at two of three; the others' two, covered at two of two), so a score is not comparable across vendors and no cell is set against another runner's. One run of our own eval (swarm-model-evals), 3 tasks; a cell is known to about 15 points. Cells with a gap are scored over the items they ran (n of N in each row's note); compare two cells only where compare.mjs says a difference is shown.",
+   "compare": "runner",
    "axes": [
     "quality",
     "cost",
@@ -28258,10 +28259,7 @@
      "s": 3,
      "sum": 15,
      "step": null,
-     "dominatedBy": {
-      "model": "claude-fable-5-2",
-      "effort": "low"
-     }
+     "dominatedBy": false
     },
     {
      "model": "gemini-4-carbon-high",
@@ -28300,10 +28298,7 @@
       "cost": 1.5881,
       "time": 1.09442
      },
-     "dominatedBy": {
-      "model": "claude-fable-5-2",
-      "effort": "low"
-     }
+     "dominatedBy": false
     },
     {
      "model": "gemini-4-hydrogen-medium",
@@ -28490,10 +28485,7 @@
       "cost": 2.50631,
       "time": 2.42265
      },
-     "dominatedBy": {
-      "model": "claude-fable-5-2",
-      "effort": "low"
-     }
+     "dominatedBy": false
     },
     {
      "model": "muse-wonder-full-1.0",
@@ -28564,6 +28556,353 @@
      "sum": null,
      "step": {
       "points": 25.1984,
+      "cost": null,
+      "time": 1.21007
+     },
+     "dominatedBy": null
+    }
+   ],
+   "conflicts": []
+  },
+  "own-contest-place": {
+   "name": "Own eval: planning contest, places",
+   "what": "the same plans head to head: the share of blind pairings a plan won, judged by models; a judge's comparisons of its own vendor's plans are left out",
+   "unit": "%",
+   "decimals": 1,
+   "per": "entry",
+   "efforts": "some",
+   "caveat": "One run of our own eval (swarm-model-evals), 3 tasks, model judges; a cell is known to about 15 points, and the eval shows no pair of cells as different. Cells with a gap are scored over the items they ran (n of N in each row's note); compare two cells only where compare.mjs says a difference is shown.",
+   "axes": [
+    "quality",
+    "cost",
+    "minutes"
+   ],
+   "best": 71.1538,
+   "medianCost": 2.64769,
+   "medianMinutes": 3.932,
+   "cells": [
+    {
+     "model": "claude-fable-5-2",
+     "effort": "low",
+     "family": "claude-fable-5-2",
+     "quality": 34.0278,
+     "cost": 2.13737,
+     "minutes": 2.427,
+     "tokens": 1040760,
+     "rows": {
+      "quality": "own-evals.20261116-893091368586",
+      "cost": "own-evals.20261116-674284664856",
+      "time": "own-evals.20261116-732849159210",
+      "tokens": "own-evals.20261116-439169724765"
+     },
+     "extra": {},
+     "q": 5,
+     "e": 5,
+     "s": 6,
+     "sum": 16,
+     "step": {
+      "points": -30.787,
+      "cost": 0.77901,
+      "time": 0.744707
+     },
+     "dominatedBy": false
+    },
+    {
+     "model": "claude-fable-5-2",
+     "effort": "medium",
+     "family": "claude-fable-5-2",
+     "quality": 64.8148,
+     "cost": 2.7437,
+     "minutes": 3.259,
+     "tokens": 1515690,
+     "rows": {
+      "quality": "own-evals.20261116-55066931468",
+      "cost": "own-evals.20261116-319907480372",
+      "time": "own-evals.20261116-626570063601",
+      "tokens": "own-evals.20261116-676566475636"
+     },
+     "extra": {},
+     "q": 9,
+     "e": 5,
+     "s": 5,
+     "sum": 19,
+     "step": null,
+     "dominatedBy": false
+    },
+    {
+     "model": "claude-fable-5-2",
+     "effort": "high",
+     "family": "claude-fable-5-2",
+     "quality": 68.75,
+     "cost": 5.65268,
+     "minutes": 6.839,
+     "tokens": 5728680,
+     "rows": {
+      "quality": "own-evals.20261116-390870715837",
+      "cost": "own-evals.20261116-104994364503",
+      "time": "own-evals.20261116-559152671423",
+      "tokens": "own-evals.20261116-873200592444"
+     },
+     "extra": {},
+     "q": 10,
+     "e": 4,
+     "s": 4,
+     "sum": 18,
+     "step": {
+      "points": 3.9352,
+      "cost": 2.06024,
+      "time": 2.0985
+     },
+     "dominatedBy": false
+    },
+    {
+     "model": "claude-fable-5-2",
+     "effort": "xhigh",
+     "family": "claude-fable-5-2",
+     "quality": 57.8704,
+     "cost": 9.96118,
+     "minutes": 12.217,
+     "tokens": 12631500,
+     "rows": {
+      "quality": "own-evals.20261116-746947314033",
+      "cost": "own-evals.20261116-950901260117",
+      "time": "own-evals.20261116-916727486504",
+      "tokens": "own-evals.20261116-256776104870"
+     },
+     "extra": {},
+     "q": 8,
+     "e": 3,
+     "s": 3,
+     "sum": 14,
+     "step": {
+      "points": -6.9444,
+      "cost": 3.63056,
+      "time": 3.7487
+     },
+     "dominatedBy": {
+      "model": "claude-fable-5-2",
+      "effort": "high"
+     }
+    },
+    {
+     "model": "gemini-4-carbon-medium",
+     "effort": "medium",
+     "family": "gemini-4-carbon",
+     "quality": 70.0669,
+     "cost": 2.55169,
+     "minutes": 19.53,
+     "tokens": 6109220,
+     "rows": {
+      "quality": "own-evals.20261116-805051704315",
+      "cost": "own-evals.20261116-212291749012",
+      "time": "own-evals.20261116-948358602790",
+      "tokens": "own-evals.20261116-419573048606"
+     },
+     "extra": {},
+     "q": 10,
+     "e": 5,
+     "s": 3,
+     "sum": 18,
+     "step": null,
+     "dominatedBy": false
+    },
+    {
+     "model": "gemini-4-carbon-high",
+     "effort": "high",
+     "family": "gemini-4-carbon",
+     "quality": 71.1538,
+     "cost": 4.05235,
+     "minutes": 21.374,
+     "tokens": 8782530,
+     "rows": {
+      "quality": "own-evals.20261116-331132926951",
+      "cost": "own-evals.20261116-994189156367",
+      "time": "own-evals.20261116-159065702837",
+      "tokens": "own-evals.20261116-761469194726"
+     },
+     "extra": {},
+     "q": 10,
+     "e": 4,
+     "s": 3,
+     "sum": 17,
+     "step": {
+      "points": 1.0869,
+      "cost": 1.5881,
+      "time": 1.09442
+     },
+     "dominatedBy": false
+    },
+    {
+     "model": "gemini-4-hydrogen-medium",
+     "effort": "medium",
+     "family": "gemini-4-hydrogen",
+     "quality": 35.1171,
+     "cost": null,
+     "minutes": 3.55,
+     "tokens": 1424390,
+     "rows": {
+      "quality": "own-evals.20261116-423850036047",
+      "cost": null,
+      "time": "own-evals.20261116-752496587420",
+      "tokens": "own-evals.20261116-995405130078"
+     },
+     "extra": {},
+     "q": 5,
+     "e": null,
+     "s": 5,
+     "sum": null,
+     "step": null,
+     "dominatedBy": null
+    },
+    {
+     "model": "gpt-6-astra",
+     "effort": "low",
+     "family": "gpt-6-astra",
+     "quality": 30.3241,
+     "cost": 1.12132,
+     "minutes": 1.986,
+     "tokens": 484182,
+     "rows": {
+      "quality": "own-evals.20261116-246144809563",
+      "cost": "own-evals.20261116-913779676674",
+      "time": "own-evals.20261116-720429916672",
+      "tokens": "own-evals.20261116-904207755696"
+     },
+     "extra": {},
+     "q": 4,
+     "e": 6,
+     "s": 6,
+     "sum": 16,
+     "step": {
+      "points": 15.9722,
+      "cost": 0.905247,
+      "time": 0.754846
+     },
+     "dominatedBy": false
+    },
+    {
+     "model": "gpt-6-astra",
+     "effort": "medium",
+     "family": "gpt-6-astra",
+     "quality": 14.3519,
+     "cost": 1.23869,
+     "minutes": 2.631,
+     "tokens": 526844,
+     "rows": {
+      "quality": "own-evals.20261116-960042057932",
+      "cost": "own-evals.20261116-191633008543",
+      "time": "own-evals.20261116-354284746468",
+      "tokens": "own-evals.20261116-519955111151"
+     },
+     "extra": {},
+     "q": 2,
+     "e": 6,
+     "s": 6,
+     "sum": 14,
+     "step": null,
+     "dominatedBy": {
+      "model": "gpt-6-astra",
+      "effort": "low"
+     }
+    },
+    {
+     "model": "gpt-6-astra",
+     "effort": "high",
+     "family": "gpt-6-astra",
+     "quality": 41.4352,
+     "cost": 1.79108,
+     "minutes": 3.364,
+     "tokens": 821690,
+     "rows": {
+      "quality": "own-evals.20261116-262670393849",
+      "cost": "own-evals.20261116-822404859606",
+      "time": "own-evals.20261116-273798182538",
+      "tokens": "own-evals.20261116-26429928446"
+     },
+     "extra": {},
+     "q": 6,
+     "e": 6,
+     "s": 5,
+     "sum": 17,
+     "step": {
+      "points": 27.0833,
+      "cost": 1.44595,
+      "time": 1.2786
+     },
+     "dominatedBy": false
+    },
+    {
+     "model": "gpt-6-astra",
+     "effort": "xhigh",
+     "family": "gpt-6-astra",
+     "quality": 56.713,
+     "cost": 3.10454,
+     "minutes": 6.374,
+     "tokens": 1573600,
+     "rows": {
+      "quality": "own-evals.20261116-796933829176",
+      "cost": "own-evals.20261116-749871933464",
+      "time": "own-evals.20261116-926706071088",
+      "tokens": "own-evals.20261116-780441332074"
+     },
+     "extra": {},
+     "q": 8,
+     "e": 5,
+     "s": 4,
+     "sum": 17,
+     "step": {
+      "points": 42.3611,
+      "cost": 2.50631,
+      "time": 2.42265
+     },
+     "dominatedBy": {
+      "model": "claude-fable-5-2",
+      "effort": "medium"
+     }
+    },
+    {
+     "model": "muse-wonder-full-1.0",
+     "effort": "medium",
+     "family": "muse-wonder-full-1.0",
+     "quality": 40.7738,
+     "cost": null,
+     "minutes": 3.932,
+     "tokens": 2017330,
+     "rows": {
+      "quality": "own-evals.20261116-615422846282",
+      "cost": null,
+      "time": "own-evals.20261116-970026855765",
+      "tokens": "own-evals.20261116-999267445709"
+     },
+     "extra": {},
+     "q": 6,
+     "e": null,
+     "s": 5,
+     "sum": null,
+     "step": null,
+     "dominatedBy": null
+    },
+    {
+     "model": "muse-wonder-full-1.0",
+     "effort": "high",
+     "family": "muse-wonder-full-1.0",
+     "quality": 63.3929,
+     "cost": null,
+     "minutes": 4.758,
+     "tokens": 1730760,
+     "rows": {
+      "quality": "own-evals.20261116-400130104739",
+      "cost": null,
+      "time": "own-evals.20261116-139959107425",
+      "tokens": "own-evals.20261116-155682173184"
+     },
+     "extra": {},
+     "q": 9,
+     "e": null,
+     "s": 5,
+     "sum": null,
+     "step": {
+      "points": 22.6191,
       "cost": null,
       "time": 1.21007
      },

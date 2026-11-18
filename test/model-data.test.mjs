@@ -507,8 +507,8 @@ test('a later run: rows with no family get one at import and reach the index, --
   }
 });
 
-// Our own eval's seven boards (swarm-model-evals, BUILD item 16): rows as its rows.mjs writes them.
-const OWN_BOARDS = { 'own-judge': 'judge', 'own-judge-handon': 'judge', 'own-verify': 'verify', 'own-extract': 'extract', 'own-browser': 'browser', 'own-largerepo': 'large-repo', 'own-contest': 'plan' };
+// Our own eval's boards (swarm-model-evals, BUILD item 16; the contest's place a board of its own, D130): rows as its rows.mjs writes them.
+const OWN_BOARDS = { 'own-judge': 'judge', 'own-judge-handon': 'judge', 'own-verify': 'verify', 'own-extract': 'extract', 'own-browser': 'browser', 'own-largerepo': 'large-repo', 'own-contest': 'plan', 'own-contest-place': 'plan' };
 const ownRow = (n, model, effort, benchmark, metric, value, more = {}) => withFamily({
   id: `own-evals.20261120-${n}`, source: 'own-evals', url: null, captured: '2026-11-20', model_named: model, model_id: model, effort, metric, value,
   unit: '%', better: 'higher', benchmark, task_kind: 'judge', evidence: '~/eval/runs/rows/t1a/x.json', how: 'computed',
@@ -517,7 +517,7 @@ const ownRow = (n, model, effort, benchmark, metric, value, more = {}) => withFa
 // rows.mjs sets each row's family itself, the one the rule gives (checked above for every metric of the boards).
 const withFamily = (row) => ({ ...row, family: familyOf(row) });
 
-test('our own eval\'s seven boards: spot boards matched exactly, their rows land as cells, families by the rule, and quota rows reach swarm models <id>', () => {
+test('our own eval\'s boards: spot boards matched exactly, their rows land as cells, families by the rule, and quota rows reach swarm models <id>', () => {
   const committed = readJson(join(MODELS, 'boards.json'));
   for (const [id, kind] of Object.entries(OWN_BOARDS)) {
     const b = committed.boards.find((x) => x.id === id);
@@ -538,7 +538,7 @@ test('our own eval\'s seven boards: spot boards matched exactly, their rows land
     assert.equal(fam(b.tokens, 'tokens'), 'tokens');
   }
   for (const m of ['weekly limit use per $100 of API-equivalent work', 'weekly Fable limit use per $100 of API-equivalent work', 'weekly limit points per good result, judge pick']) assert.equal(familyOf({ metric: m, unit: 'percent points' }), 'quota', m);
-  // No other board moved: past the seven, every kind's lists are those of the last commit (committed, the own boards
+  // No other board moved: past the eval's own, every kind's lists are those of the last commit (committed, the own boards
   // are in HEAD too, so they are left out on both sides).
   const before = JSON.parse(execFileSync('git', ['show', 'HEAD:models/boards.json'], { cwd: ROOT, encoding: 'utf8' }));
   const others = (ids) => ids.filter((id) => !(id in OWN_BOARDS));
@@ -588,6 +588,79 @@ test('our own eval\'s seven boards: spot boards matched exactly, their rows land
     assert.match(one.stdout, /weekly limit points per good result, judge pick \(medium\): 0\.13 percent points {2}r2qe-22/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// D130: the contest's hazards were read by other readers for each runner, so that board compares within one runner.
+test('a board with compare: runner sets a cell only against cells of its own runner; the hazards board is one, the place board is not', () => {
+  const board = { id: 't', name: 'T', benchmark: 'T Bench', match: 'exact', what: 'w', unit: '%', scale: 1, decimals: 1, efforts: 'some', quality: 'score', cost: 'cost', time: 'time', timeUnit: 'minutes', per: 'entry', extra: [], caveat: 'c' };
+  let n = 0;
+  const made = [];
+  const cell = (model, effort, score, cost, minutes) => {
+    for (const [metric, value] of [['score', score], ['cost', cost], ['time', minutes]]) made.push({ id: `t-${++n}`, model_id: model, effort, benchmark: 'T Bench', metric, value, check: 'ok' });
+  };
+  cell('claude-fable-5-2', 'low', 53, 2.1, 2.4);
+  cell('claude-fable-5-2', 'medium', 26, 2.7, 3.3);
+  cell('gemini-4-carbon-medium', 'medium', 49, 2.6, 20);
+  cell('gemini-4-carbon-high', 'high', 48, 4, 21);
+  cell('not-in-the-catalog', 'medium', 10, 9, 30);
+  const beaten = (b) => Object.fromEntries(buildMeasures([b], made).boards.t.cells.map((c) => [`${c.model} ${c.effort}`, c.dominatedBy && `${c.dominatedBy.model} ${c.dominatedBy.effort}`]));
+  const open = buildMeasures([board], made).boards.t;
+  assert.equal('compare' in open, false);
+  assert.deepEqual(beaten(board), {
+    'claude-fable-5-2 low': false, 'claude-fable-5-2 medium': 'claude-fable-5-2 low', 'gemini-4-carbon-medium medium': 'claude-fable-5-2 low',
+    'gemini-4-carbon-high high': 'claude-fable-5-2 low', 'not-in-the-catalog medium': 'claude-fable-5-2 low',
+  });
+  const within = { ...board, compare: 'runner' };
+  assert.equal(buildMeasures([within], made).boards.t.compare, 'runner');
+  assert.deepEqual(beaten(within), {
+    'claude-fable-5-2 low': false, 'claude-fable-5-2 medium': 'claude-fable-5-2 low', 'gemini-4-carbon-medium medium': false,
+    'gemini-4-carbon-high high': 'gemini-4-carbon-medium medium', 'not-in-the-catalog medium': false,
+  });
+
+  // The committed boards: hazards covered compares within a runner and says so; the place is its own board, of every runner.
+  const boards = readJson(join(MODELS, 'boards.json')).boards;
+  const hazards = boards.find((b) => b.id === 'own-contest');
+  const place = boards.find((b) => b.id === 'own-contest-place');
+  assert.equal(hazards.compare, 'runner');
+  assert.match(hazards.caveat, /^Compare within one runner only: .*not comparable across vendors/);
+  assert.doesNotMatch(hazards.what, /three other vendors/);
+  assert.deepEqual([place.benchmark, place.quality, place.compare], [hazards.benchmark, 'head-to-head place', undefined]);
+  assert.deepEqual(boards.filter((b) => b.compare).map((b) => b.id), ['own-contest']);
+  // The two Carbon cells are no longer beaten by Fable 5.2 low, whose plans had other readers (oe-942520039972, oe-215255704281, oe-278106001140).
+  const measured = readJson(join(MODELS, 'measures.json')).boards;
+  const runner = (model) => (model.startsWith('claude-') ? 'claude' : model.startsWith('gpt-') ? 'codex' : model.startsWith('gemini-') ? 'agy' : 'muse');
+  const carbon = measured['own-contest'].cells.filter((c) => c.family === 'gemini-4-carbon');
+  assert.deepEqual(carbon.map((c) => [c.effort, c.dominatedBy]), [['medium', false], ['high', false]]);
+  for (const c of measured['own-contest'].cells) if (c.dominatedBy) assert.equal(runner(c.dominatedBy.model), runner(c.model), `${c.model} ${c.effort}`);
+  assert.equal(measured['own-contest'].compare, 'runner');
+  const plan = swarm(['models', '--kind', 'plan']);
+  assert.equal(plan.status, 0, plan.stderr);
+  const hazardsTable = plan.stdout.slice(plan.stdout.indexOf('(own-contest):'));
+  assert.match(hazardsTable, /Compare within one runner only/);
+  assert.doesNotMatch(hazardsTable, /gemini-4-carbon-\S+ .* beaten by claude-/);
+  // Each place is the contest's head-to-head place row, with the entry's own cost and time.
+  for (const c of measured['own-contest-place'].cells) {
+    assert.equal(rowById(c.rows.quality).metric, 'head-to-head place', c.model);
+    const h = measured['own-contest'].cells.find((x) => x.model === c.model && x.effort === c.effort);
+    assert.deepEqual([c.quality, c.cost, c.minutes], [h.extra['head-to-head place'].value, h.cost, h.minutes], `${c.model} ${c.effort}`);
+  }
+});
+
+test('the hand-on board is a spot board of synthesize: swarm models --kind synthesize prints its cells and caveat', () => {
+  const doc = readJson(join(MODELS, 'boards.json'));
+  assert.deepEqual(doc.kinds.synthesize, { ladder: ['briefcase', 'gdpval'], near: [], spot: ['own-judge-handon'] });
+  assert.deepEqual(doc.kinds.judge.spot, ['own-judge', 'own-judge-handon']);
+  const got = swarm(['models', '--kind', 'synthesize']);
+  assert.equal(got.status, 0, got.stderr);
+  const board = got.stdout.slice(got.stdout.indexOf('Own eval: judge hand-on (own-judge-handon)'));
+  assert.match(board, /^Own eval: judge hand-on \(own-judge-handon\): .* Top efforts only: cross-checks the model, says nothing about effort\./);
+  assert.match(board, /a cell is known to about 15 points/);
+  // The two cells the cheaper pick's comparison is between, with their dollars and minutes.
+  const cells = readJson(join(MODELS, 'measures.json')).boards['own-judge-handon'].cells;
+  for (const [model, effort] of [['claude-opus-5-5', 'medium'], ['gpt-6.1-sol', 'medium']]) {
+    const c = cells.find((x) => x.model === model && x.effort === effort);
+    assert.match(board, new RegExp(`${model.replace('.', '\\.')} +${effort} +${c.quality.toFixed(1)} +\\$${c.cost.toFixed(2)} `), `${model} ${effort}`);
   }
 });
 

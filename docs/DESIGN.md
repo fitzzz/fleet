@@ -651,6 +651,7 @@ nothing: both rows count, and the board lists the second as a conflict.
 3. Only cells with a quality value are kept. A cell keeps its raw values: `quality` (the value times the board's `scale`, 6 significant digits), `cost`, `minutes` (3 decimals), `tokens`, and `family` (the model id without a trailing `-<effort>`, so agy's three Carbon ids are one family).
 4. `step`: the cell against the same family's medium cell on that board, `{points, cost, time}`, the score difference and the two ratios; null for the medium cell and where there is none.
 5. `dominatedBy`: `{model, effort}` of the best cell at least as good on every axis the board has and better on one, on the raw values; `false` when none; null when the cell lacks an axis.
+   On a board with `compare: "runner"` (its runners' cells were scored under other conditions; D130) only cells of the same runner, by the catalog, are set against each other, and the guide takes no `delta` there between two runners' cells (check 10).
 6. `q`, `e` and `s` (D101's 1 to 10 scores) and their `sum` stay for `swarm models --scores` only; they choose nothing.
 
 **Boards and kinds (D111).** Each board has `efforts`: `all` (every effort for most models), `some` or `top`. Each kind
@@ -667,10 +668,13 @@ opt-in source (`optIn: true` in `SOURCES`; a run without `--sources` leaves it o
 eval folder). Its gatherer runs the eval's `rows.mjs copy`, which restamps the ids with the run's date and sets
 `replaces` against the eval's earlier rows; its checker, of another vendor, runs `rows.mjs check`, which re-scores
 every cell from the stored returns with the eval's scorers, so the eval's answer keys must be unlocked for the run
-(locked, no verdict is written and the rows stay `unchecked`, counting toward nothing). Seven spot boards read them,
-one benchmark each, matched exactly: `own-judge` and `own-judge-handon` (judge), `own-verify`, `own-extract` and
-`own-browser` (the kind of their name), `own-largerepo` (large-repo) and `own-contest` (plan), `efforts: some`. Being spot boards, they
-cross-check which model and never decide effort.
+(locked, no verdict is written and the rows stay `unchecked`, counting toward nothing). Eight spot boards read them,
+each its benchmark matched exactly: `own-judge` and `own-judge-handon` (judge; the hand-on board is also a spot board
+of synthesize), `own-verify`, `own-extract` and `own-browser` (the kind of their name), `own-largerepo` (large-repo),
+and for plan two boards on the one contest benchmark (D130): `own-contest-place`, the head-to-head place, which the
+plan picks sit on, and `own-contest`, the hazards covered, which compares within one runner only because each runner's
+plans had other readers. All are `efforts: some`. Being spot boards, they cross-check which model and never decide effort. What the eval's
+first import changed in the picks, which of it Fitz stated, and the proposals held for him are in D130.
 
 **Picks (D112).** Per kind, `picks.json` has four columns, `start`, `stepUp`, `cheaper` and `avoid`, and `evidence`. A
 cell in the first three without `aside` is a pick; it names `model`, `effort`, usually `board`, and optionally `vs`
@@ -712,11 +716,11 @@ reads a kind's boards with `swarm models --kind <kind> --all`, as the default vi
 3. A cell is shown in its column's text; a pick is named there; a cell with a board cites at least one of its rows in that text.
 4. A pick without a board has `proxy`.
 5. A pick at xhigh or max has `because`, and so does a `start` pick above medium. Every kind has at least one `start` pick at medium or lower.
-6. A step up gains: a `stepUp` pick with `vs` has `delta.points > 0`; without `vs` it has `because`.
+6. A step up gains, over a pick: a `stepUp` pick with `vs` has `delta.points > 0`, and its `vs` is a pick of the same kind (the start, or the lower pick its text names; D130); without `vs` it has `because`.
 7. A cheaper pick is cheaper or faster than its `vs` (a cost or time ratio under 1).
 8. A pick that another cell of the same runner beats on every axis has `despite`.
 9. A cell in `avoid` is not also a pick of that kind.
-10. Every filled field, the curve and the facts equal `measures.json` (or the measures of the data state the picks record). A `delta` has the `vs` of its board it is measured against; one without is a leftover and fails (D116).
+10. Every filled field, the curve and the facts equal `measures.json` (or the measures of the data state the picks record). A `delta` has the `vs` of its board it is measured against; one without is a leftover and fails (D116). A `vs` of another runner on a board that compares within one runner fails (D130).
 11. The section is at most 12,500 bytes and 46 lines and equals the render.
 
 There is no cap on how many picks may be xhigh or max: rule 5 makes each carry its reason, and the count is printed.

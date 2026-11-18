@@ -188,9 +188,11 @@ test('check 5 fails on a pick at xhigh or max without because, a start above med
   list = problemsWith((p) => { kind(p, 'verify').start.cells.forEach((c) => { c.effort = 'high'; }); }, { authoring: null });
   fails(5, list, /verify start cell 0 \(gpt-6.1-sol high\) starts above medium, with no because/);
   fails(5, list, /verify has no start pick at medium or lower/);
-  only(5, list);
+  // With the start moved, the step up's gain is over a cell that is no longer a pick (check 6, D130).
+  assert.deepEqual(list.filter((x) => !x.startsWith('check 5:')), ['check 6: verify stepUp cell 0 (gpt-6.1-terra max) steps up from gpt-6.1-sol medium, which is no pick of verify: its gain is over a cell nobody starts from']);
   // A start above medium with its reason passes rule 5 for that cell; the kind still needs one start at medium or lower.
-  list = problemsWith((p) => { kind(p, 'verify').start.cells[0].effort = 'high'; kind(p, 'verify').start.cells[0].because = 'why'; }, { authoring: null });
+  // (Cell 1: cell 0 is the cell the step up gains over, check 6.)
+  list = problemsWith((p) => { kind(p, 'verify').start.cells[1].effort = 'high'; kind(p, 'verify').start.cells[1].because = 'why'; }, { authoring: null });
   assert.deepEqual(list, []);
 });
 
@@ -207,6 +209,16 @@ test('check 6 fails on a step up that gains nothing over its vs, and one with ne
   list = problemsWith((p) => { const c = kind(p, 'general').stepUp.cells[0]; delete c.vs; delete c.delta; const s = kind(p, 'general').stepUp; s.text = s.text.replace('{0} {0:d}', '{0:b}'); }, { authoring: null });
   fails(6, list, /general stepUp cell 0 \(gpt-6.1-sol high\) steps up with no vs and no because/);
   only(6, list);
+});
+
+// D130: an advertised gain is over a cell someone starts from. Plan's step up kept its gain over Astra medium after
+// the start moved to Fable 5.2 medium.
+test('check 6 fails on a step up whose vs is no pick of its kind', () => {
+  const list = problemsWith((p) => { kind(p, 'general').start.cells[1].model = 'gpt-6.1-terra'; }, { measures: null, authoring: null });
+  fails(6, list, /general stepUp cell 0 \(gpt-6.1-sol high\) steps up from gpt-6.1-sol medium, which is no pick of general/);
+  only(6, list);
+  // A step up from another step up, or from the cheaper pick, names a pick.
+  assert.deepEqual(problemsWith((p) => { kind(p, 'general').stepUp.cells[2].vs = { model: 'gpt-6.1-sol', effort: 'high' }; delete kind(p, 'general').stepUp.cells[2].delta; syncPicks(p, measures, { catalog }); }, { authoring: null }).filter((x) => x.startsWith('check 6:')), []);
 });
 
 test('check 7 fails on a cheaper pick that is neither cheaper nor faster than its vs, and one with no vs', () => {
@@ -455,6 +467,71 @@ test('the guide checks against the committed batches and measures, and --sync on
 });
 
 // D118 merge 3: with no --doc the section is in the skill's models segment, and docs/AUTHORING.md is regenerated with it.
+// D130: the plan picks sit on the contest's place board, so the place the guide prints is the measured one.
+test('a plan pick prints the place the data measures: a re-score moves the guide, a typed place is caught, and the hazards board gives no delta across runners', async () => {
+  const p = live.picks();
+  const { cite, rowById: liveRow, measures: liveMeasures } = await checkInputs(p, live.guideMd);
+  const o = { catalog, cite, rowById: liveRow, measures: liveMeasures, authoring: null };
+  const plan = kind(p, 'plan');
+  const start = plan.start.cells[0];
+  const cheaper = plan.cheaper.cells[0];
+  assert.deepEqual([start.board, start.model, start.effort], ['own-contest-place', 'claude-fable-5-2', 'medium']);
+  assert.deepEqual([cheaper.board, cheaper.model, cheaper.effort], ['own-contest-place', 'gpt-6-astra', 'high']);
+  for (const c of [start, cheaper]) assert.equal(liveRow(c.rows.quality).metric, 'head-to-head place');
+  // No score is typed into the plan row: every number beside a pick comes from its cell.
+  for (const col of ['start', 'stepUp', 'cheaper']) assert.doesNotMatch(plan[col].text.replace(/\([^)]*\)/g, ''), /\d\.\d/, col);
+  const row = (picks) => renderGuide(live.guideMd, picks).split('\n').find((l) => l.startsWith('| `plan`'));
+  assert.ok(row(p).includes(`| \`claude-fable-5-2\` medium ${num(start.quality, 1)} · `));
+  assert.ok(row(p).includes(`| Codex \`gpt-6-astra\` high ${num(cheaper.quality, 1)} · `));
+
+  // The contest is scored again and Fable 5.2 medium's place is 50: --sync prints 50.0, and the cheaper pick's delta moves with it.
+  const rescored = structuredClone(liveMeasures);
+  rescored.boards['own-contest-place'].cells.find((c) => c.model === 'claude-fable-5-2' && c.effort === 'medium').quality = 50;
+  const synced = live.picks();
+  syncPicks(synced, rescored, { catalog });
+  assert.ok(row(synced).includes('| `claude-fable-5-2` medium 50.0 · '), row(synced));
+  assert.doesNotMatch(row(synced), new RegExp(`medium ${num(start.quality, 1).replace('.', '\\.')} · `));
+  assert.equal(kind(synced, 'plan').cheaper.cells[0].delta.points, Number((cheaper.quality - 50).toPrecision(6)));
+  // The picks left as they were fail against the new score.
+  fails(10, validatePicks(live.picks(), live.guideMd, { ...o, measures: rescored }), /plan start cell 0 \(claude-fable-5-2 medium\) on own-contest-place: quality is [\d.]+, measured 50/);
+  // A place that is not the measured one is caught.
+  const typed = live.picks();
+  kind(typed, 'plan').start.cells[0].quality = 99.9;
+  fails(10, validatePicks(typed, live.guideMd, o), /plan start cell 0 \(claude-fable-5-2 medium\) on own-contest-place: quality is 99\.9, measured [\d.]+/);
+
+  // The step up is over the Codex pick, not over a cell nobody starts from, and prints where it stands against the start.
+  const [up, onIndex, againstStart] = plan.stepUp.cells;
+  assert.deepEqual([up.vs, onIndex.vs, onIndex.board, onIndex.aside], [{ model: 'gpt-6-astra', effort: 'high' }, { model: 'gpt-6-astra', effort: 'high' }, 'aa-index', true]);
+  assert.deepEqual([againstStart.vs, againstStart.aside], [{ model: start.model, effort: start.effort }, true]);
+  assert.match(plan.stepUp.text, /^Codex \{0\}: over its high /);
+  const stale = live.picks();
+  kind(stale, 'plan').stepUp.cells[0].vs = { model: 'gpt-6-astra', effort: 'medium' };
+  syncPicks(stale, liveMeasures, { catalog });
+  fails(6, validatePicks(stale, live.guideMd, o), /plan stepUp cell 0 \(gpt-6-astra xhigh\) steps up from gpt-6-astra medium, which is no pick of plan/);
+
+  // On the hazards board a delta against another runner's cell is refused, and --sync fills none.
+  const hazards = live.picks();
+  kind(hazards, 'plan').cheaper.cells[0].board = 'own-contest';
+  fails(10, validatePicks(hazards, live.guideMd, o), /plan cheaper cell 0 \(gpt-6-astra high\): its vs, claude-fable-5-2 medium, is of another runner, and own-contest compares within one runner only/);
+  assert.deepEqual(syncPicks(hazards, liveMeasures, { catalog }), []);
+});
+
+// D130: the eval measured the merge gate verify keeps, so the guide says what it found beside the pick.
+test('verify\'s kept merge gate carries the eval\'s result: its score from the cell, the false alarms cited, and no claim that nothing measures verifying', async () => {
+  const p = live.picks();
+  const { rowById: liveRow } = await checkInputs(p, live.guideMd);
+  const { stepUp, avoid } = kind(p, 'verify');
+  const [gate, measured] = stepUp.cells;
+  assert.deepEqual([gate.model, gate.effort, measured.board, measured.model, measured.effort, measured.aside], ['gpt-6.1-terra', 'max', 'own-verify', 'gpt-6.1-terra', 'max', true]);
+  assert.doesNotMatch(gate.because, /Nothing measures verifying/);
+  assert.match(gate.because, /oe-795593573214.*oe-425635046730.*D130/);
+  assert.match(stepUp.text, /Flagged: \{1:q\} on our claims, half the sound ones alarmed \(oe-795593573214, oe-425635046730\)/);
+  assert.equal(liveRow('own-evals.20261116-425635046730').value, 50);
+  assert.equal(liveRow('own-evals.20261116-425635046730').metric, 'false alarm rate');
+  // Still a pick, so not also under does not pay (check 9); the held change is c2 with c3.
+  assert.deepEqual(avoid.cells, []);
+});
+
 test('--write with no --doc rewrites docs/authoring/models.md and regenerates docs/AUTHORING.md from the segments', () => {
   const dir = tempDir('mg-');
   try {

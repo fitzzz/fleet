@@ -1,6 +1,6 @@
 {
  "schema": 2,
- "note": "A ladder board measures most models at every effort, with dollars and minutes: only ladder boards decide effort. A spot board measured top efforts only, or a few cells: it cross-checks the choice of model and never decides effort. A near board is not this kind's work and is shown for reference only. A kind with no ladder board of its own uses fallbackLadder.",
+ "note": "A ladder board measures most models at every effort, with dollars and minutes: only ladder boards decide effort. A spot board measured top efforts only, or a few cells: it cross-checks the choice of model and never decides effort. A near board is not this kind's work and is shown for reference only. A kind with no ladder board of its own uses fallbackLadder. A board with compare: runner scored each runner's cells under other conditions: its cells are set only against cells of the same runner.",
  "fallbackLadder": "aa-index",
  "kinds": {
   "general": {
@@ -56,6 +56,7 @@
    "near": [],
    "spot": [
     "livebench-design",
+    "own-contest-place",
     "own-contest"
    ]
   },
@@ -97,7 +98,9 @@
     "gdpval"
    ],
    "near": [],
-   "spot": []
+   "spot": [
+    "own-judge-handon"
+   ]
   },
   "browser": {
    "ladder": [
@@ -686,14 +689,15 @@
   },
   {
    "id": "own-contest",
-   "name": "Own eval: planning contest",
+   "name": "Own eval: planning contest, hazards",
    "benchmark": "swarm eval v1: planning contest",
    "match": "exact",
-   "what": "plans for three merged changes, posed at the commit before: hazards covered by readers of three other vendors, files and symbols checked in code, head-to-head places from blind judges",
+   "what": "plans for three merged changes, posed at the commit before: hazards covered as the plan's readers counted them (models of the other vendors), files and symbols checked in code",
    "unit": "%",
    "scale": 1,
    "decimals": 1,
    "efforts": "some",
+   "compare": "runner",
    "quality": "hazards covered",
    "cost": "cost per entry",
    "time": "wall duration per entry",
@@ -705,7 +709,26 @@
     "nonexistent paths or symbols named",
     "head-to-head place"
    ],
-   "caveat": "One run of our own eval (swarm-model-evals), 3 tasks; a cell is known to about 15 points. Cells with a gap are scored over the items they ran (n of N in each row's note); compare two cells only where compare.mjs says a difference is shown."
+   "caveat": "Compare within one runner only: each runner's plans had other readers (agy's three, a hazard covered at two of three; the others' two, covered at two of two), so a score is not comparable across vendors and no cell is set against another runner's. One run of our own eval (swarm-model-evals), 3 tasks; a cell is known to about 15 points. Cells with a gap are scored over the items they ran (n of N in each row's note); compare two cells only where compare.mjs says a difference is shown."
+  },
+  {
+   "id": "own-contest-place",
+   "name": "Own eval: planning contest, places",
+   "benchmark": "swarm eval v1: planning contest",
+   "match": "exact",
+   "what": "the same plans head to head: the share of blind pairings a plan won, judged by models; a judge's comparisons of its own vendor's plans are left out",
+   "unit": "%",
+   "scale": 1,
+   "decimals": 1,
+   "efforts": "some",
+   "quality": "head-to-head place",
+   "cost": "cost per entry",
+   "time": "wall duration per entry",
+   "timeUnit": "minutes",
+   "tokens": "tokens per entry",
+   "per": "entry",
+   "extra": [],
+   "caveat": "One run of our own eval (swarm-model-evals), 3 tasks, model judges; a cell is known to about 15 points, and the eval shows no pair of cells as different. Cells with a gap are scored over the items they ran (n of N in each row's note); compare two cells only where compare.mjs says a difference is shown."
   }
  ],
  "scheduled": [

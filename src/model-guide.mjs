@@ -295,6 +295,10 @@ function filled(c, boards, runner) {
   if (c.vs) {
     const v = findCell(boards, c.board, c.vs.model, c.vs.effort);
     if (!v) return { missing: `its vs, ${c.vs.model} ${c.vs.effort ?? '-'}, is not a measured cell of ${c.board}` };
+    // A board that compares within a runner only (D130) gives no delta between two runners' cells.
+    if (board.compare === 'runner' && runner && (runner.get(c.model) ?? c.model) !== (runner.get(c.vs.model) ?? c.vs.model)) {
+      return { missing: `its vs, ${c.vs.model} ${c.vs.effort ?? '-'}, is of another runner, and ${c.board} compares within one runner only` };
+    }
     out.delta = {
       points: r6(x.quality - v.quality),
       cost: x.cost && v.cost ? r6(x.cost / v.cost) : null,
@@ -376,7 +380,7 @@ export function syncPicks(picks, measures, { data = null, catalog = null } = {})
 // `authoring` (the text of docs/authoring/models.md, or of the file --doc names) are optional: a check whose input is missing is not run.
 //  1 cited rows are usable; 2 models and efforts are in the catalog; 3 each cell is shown, each pick named, each board
 //  cell cites a row; 4 a pick without a board is a proxy; 5 xhigh and max need because, a start above medium needs
-//  because, each kind starts at medium or lower; 6 a step up gains; 7 a cheaper pick is cheaper or faster; 8 a pick
+//  because, each kind starts at medium or lower; 6 a step up gains, over a pick of its kind; 7 a cheaper pick is cheaper or faster; 8 a pick
 //  beaten by its own runner says despite; 9 a cell that does not pay is no pick; 10 the filled fields are the measured
 //  ones, and a delta has the vs it is measured against; 11 the section renders, is small, and is what
 //  docs/authoring/models.md holds.
@@ -411,6 +415,7 @@ export function validatePicks(picks, guideMd, { catalog = null, cite = CITE_CODE
 
   for (const k of picks.kinds ?? []) {
     const picked = new Set();
+    const kindPicks = new Set(PICK_COLUMNS.flatMap((col) => (k[col]?.cells ?? []).filter((c) => !c.aside).map((c) => `${c.model}\0${c.effort}`)));
     let efficientStart = false;
     for (const col of [...COLUMNS, 'evidence']) {
       const { text = '', cells = [] } = k[col] ?? {};
@@ -452,11 +457,13 @@ export function validatePicks(picks, guideMd, { catalog = null, cite = CITE_CODE
           if (AT_MOST_MEDIUM.includes(c.effort)) efficientStart = true;
           else if (!c.because) say(5, `${cell} starts above medium, with no because`);
         }
-        // 6. A step up gains over the cell it steps from, or says why without one.
+        // 6. A step up gains over the cell it steps from, which is a pick of the kind (the start, or the lower pick
+        // its text names), or says why without one.
         const d = deltaOf(c);
         if (col === 'stepUp') {
           if (d) {
             if (!(d.points > 0)) say(6, `${cell} steps up and gains ${d.points} over ${c.vs.model} ${c.vs.effort}`);
+            if (!kindPicks.has(`${c.vs.model}\0${c.vs.effort}`)) say(6, `${cell} steps up from ${c.vs.model} ${c.vs.effort}, which is no pick of ${k.kind}: its gain is over a cell nobody starts from`);
           } else if (!c.because) say(6, `${cell} steps up with no vs and no because`);
         }
         // 7. A cheaper pick is cheaper or faster than its vs.

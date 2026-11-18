@@ -19,4 +19,4 @@ What effort buys on general work (an index over nine benchmarks):
 
 {{table}}
 
-**Not in the data, so never assume:** quality on the `fast` or `ultrafast` tier; Muse Wonder and Wonder Full at medium or below, muse's default (`muse-wonder-1.0` medium) among them; what a muse or agy step costs in quota; Mythos 5.2 beyond two quality scores at max with safeguards off (bm-1875, bm-1877): no other effort, no cost, no time; Carbon after its first weeks, and its API price doubles on 2026-12-01 (ve-604..607).
+**Not in the data, so never assume:** quality on `ultrafast`, or on `fast` beyond one extract cell (oe-494942662494); Muse Wonder and Wonder Full at medium or below beyond our eval's single runs (oe-40181523699, oe-178608373459); what a muse or agy step costs in quota; Mythos 5.2 beyond two quality scores at max with safeguards off (bm-1875, bm-1877): no other effort, no cost, no time; Carbon after its first weeks, and its API price doubles on 2026-12-01 (ve-604..607).

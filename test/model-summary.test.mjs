@@ -48,7 +48,7 @@ test('swarm models --summary prints both tables from the committed picks and mea
   assert.deepEqual(areas.body.map((r) => r[0].replace(/ \(.*$/, '')), picks.kinds.map((k) => AREAS[k.kind]));
   for (const r of areas.body) assert.equal(r.length, 5, r[0]);
   // Each start pick's values, as the guide prints them ({i:v} or {i:b}), are in its area's Start cell. A start
-  // that prints only its score, or a place written in its text, has no full values to carry.
+  // that prints only its score has no full values to carry. Plan's start prints its measured place this way (D130).
   picks.kinds.forEach((k, i) => {
     assert.ok(areas.body[i][0].includes(`(${k.evidence.strength}`), k.kind);
     k.start.cells.forEach((c, j) => {
@@ -56,7 +56,8 @@ test('swarm models --summary prints both tables from the committed picks and mea
       assert.ok(areas.body[i][1].includes(values(c)), `${k.kind}: ${values(c)}`);
     });
   });
-  assert.ok(picks.kinds.filter((k) => /\{\d:[vb]\}/.test(k.start.text)).length >= 6);
+  assert.ok(picks.kinds.filter((k) => /\{\d:[vb]\}/.test(k.start.text)).length >= 7);
+  assert.match(picks.kinds.find((k) => k.kind === 'plan').start.text, /^\{0:b\} /);
 
   const byModel = tableAfter(out, '**By model.**');
   assert.deepEqual(byModel.head.slice(0, 5), ['Model', 'Runner', 'Quality', 'Speed', 'Price']);
