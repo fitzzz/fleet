@@ -69,10 +69,10 @@ test('one renderer: the review row keeps "First and in loops" and the final pair
 });
 
 test('one renderer: large-repo\'s steering audit comes before its second pass, and a named exception keeps its words', () => {
-  // The picks as check prints them, each moved to the newest model of its line (D132); the data has no 6.2 cell yet.
+  // The picks as check prints them, each moved to the newest model of its line (D132), except a cell that keeps its model (D134: large-repo keeps Sol 6.1).
   const shown = currentPicks(PICKS, CATALOG);
   const large = column(kindRow(shown, 'large-repo'), 'stepUp');
-  assert.match(large, /^The steering audit: `gpt-6\.2-sol` max \(unmeasured successor of `gpt-6\.1-sol`\) .*; a second pass `gpt-6\.1-terra` max .*the lead reconciles them/);
+  assert.match(large, /^The steering audit: `gpt-6\.1-sol` max TR .*; a second pass `gpt-6\.1-terra` max .*the lead reconciles them/);
   const research = column(kindRow(shown, 'research'), 'stepUp');
   assert.match(research, /Effort keeps paying here, so for the one report the person reads `claude-opus-5-5` xhigh/);
   const checked = check("await agent('a', { kind: 'large-repo' });\nawait agent('b', { kind: 'research' });");

@@ -1513,7 +1513,8 @@
       "beatenBy": {
        "model": "gpt-6.1-sol",
        "effort": "low"
-      }
+      },
+      "keep": "Fitz, stated 2026-11-18: \"for big-repo audit lets revett back to sol 6.1\". Our eval (own-largerepo, 48 questions): Sol 6.1 right on all 48 at low, medium, high and max; Sol 6.2 21 of 48 at low, about 43 at medium, 46 at high, 47 at max, at 2 to 3 times the dollars (READY-62-eval.md, 2026-11-18). Kept over gpt-6.2-sol (D132)."
      },
      {
       "board": "own-largerepo",
@@ -1549,7 +1550,8 @@
        "cost": "video-5",
        "time": "video-4"
       },
-      "beatenBy": false
+      "beatenBy": false,
+      "keep": "Fitz, stated 2026-11-18: \"for big-repo audit lets revett back to sol 6.1\". Our eval (own-largerepo, 48 questions): Sol 6.1 right on all 48 at low, medium, high and max; Sol 6.2 21 of 48 at low, about 43 at medium, 46 at high, 47 at max, at 2 to 3 times the dollars (READY-62-eval.md, 2026-11-18). Kept over gpt-6.2-sol (D132)."
      },
      {
       "board": "theo-t3code",
