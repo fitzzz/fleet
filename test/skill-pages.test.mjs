@@ -416,14 +416,14 @@ test('all prints the core, then each page in order, every segment once and none 
   }
 });
 
-test('bare --skill prints the core (merge 5): docs/authoring/core.md, untitled, under its 10,000 bytes (D128)', () => {
+test('bare --skill prints the core (merge 5): docs/authoring/core.md, untitled, under its 12,000 bytes (D128, D131)', () => {
   const models = quietModels();
   try {
     const out = swarm(['--skill'], { SWARM_MODELS_DIR: models }).stdout;
     assert.equal(out, CORE);
     assert.equal(out, `${SEGS.core.replace(/\n+$/, '')}\n`);
-    assert.ok(Buffer.byteLength(out) <= 10000);
-    assert.deepEqual(PAGES.find((p) => p.name === 'core'), { name: 'core', role: 'core', cap: 10000, title: null, segments: ['core'] });
+    assert.ok(Buffer.byteLength(out) <= 12000);
+    assert.deepEqual(PAGES.find((p) => p.name === 'core'), { name: 'core', role: 'core', cap: 12000, title: null, segments: ['core'] });
     assert.ok(!out.includes(GENERATED_LINE));
   } finally {
     rmSync(models, { recursive: true, force: true });

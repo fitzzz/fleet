@@ -188,7 +188,7 @@ test('swarm --skill puts the muse warning first (D82), then the data alerts (D10
   }
 });
 
-test('the entry\'s caps: SKILL.md within 2,000 bytes, the core within 10,000 (D128), and the lines before it within 1,200, however many models are new', () => {
+test('the entry\'s caps: SKILL.md within 2,000 bytes, the core within 12,000 (D128, D131), and the lines before it within 1,200, however many models are new', () => {
   assert.ok(bytes(skillFile) <= CAPS.skillMd, `skill/SKILL.md is ${bytes(skillFile)} bytes`);
   assert.ok(bytes(core) <= CAPS.core, `the core is ${bytes(core)} bytes`);
   assert.equal(PAGES.find((p) => p.name === 'core').cap, CAPS.core, 'the registry holds the same cap');

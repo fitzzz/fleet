@@ -62,9 +62,10 @@ Agents that edit files in parallel need `isolation: 'worktree'`. Give one step t
 ## Check, run and report
 
 1. Run `swarm check <script>`. Fix its errors, and read its flags and the topics it points to. It runs nothing, cannot see every computed option, and does not prove the script right.
-2. Run `swarm run <script> --request "<the person's own words>"`, with `--args` if needed and `--wait` from a plain terminal. Read the launch output's defaults and `notify`.
-3. Tell the person it started. With `"notify":true`, swarm types `<swarm:end>` into your terminal when the run ends: start no watcher, polling, sleep or `codex-job`; carry on with other work or end your turn. With `"notify":false`, follow it with `swarm watch <id>`, never a new launch.
-4. When the run ends, read the result, with its failures, skips and the models that really ran. Without `<swarm:end>`, `end.txt` holds it, in the run dir `swarm status <id>` names. Run the `swarm summary` command the end message gives, then reply to the person. Both answer what they asked, in a few plain sentences: the verdict, the number, the fix, the catch. No field names, and no report of problems that did not happen.
+2. Work out the most agents the script could run at the same time: its widest `parallel` or `pipeline` (the most it could be, when an earlier step's result sets it), plus the helpers those agents may run. swarm runs at most `--concurrency` at once, else the config's `concurrency`, else `min(16, max(2, cpus-2))`: 16 with 18 or more CPU threads (`nproc`). If the script could run more, ask the person before you launch, unless they already gave a number: keep that cap, or raise it with `--concurrency N` (up to 256)? Give both numbers and what changes: under the cap the rest wait their turn; raised, the run ends sooner and draws the same quota in less time. Recommend one, and do not pick for them. A resume keeps the first launch's cap.
+3. Run `swarm run <script> --request "<the person's own words>"`, with `--args` if needed and `--wait` from a plain terminal. Read the launch output's defaults and `notify`.
+4. Tell the person it started. With `"notify":true`, swarm types `<swarm:end>` into your terminal when the run ends: start no watcher, polling, sleep or `codex-job`; carry on with other work or end your turn. With `"notify":false`, follow it with `swarm watch <id>`, never a new launch.
+5. When the run ends, read the result, with its failures, skips and the models that really ran. Without `<swarm:end>`, `end.txt` holds it, in the run dir `swarm status <id>` names. Run the `swarm summary` command the end message gives, then reply to the person. Both answer what they asked, in a few plain sentences: the verdict, the number, the fix, the catch. No field names, and no report of problems that did not happen.
 
 swarm restarts stalled agents itself. Act on a `<swarm:attention>` message when it asks you to. For a permission prompt, judge it and use the `swarm approve` or `swarm deny` command it gives; an approval is for that one command. For any other blocked agent, follow the message. Do not bypass permissions unless the person asked for it.
 
@@ -405,7 +406,9 @@ counts of done, failed, skipped, stopped and cached are the script's agents only
 `pipeline`. You get one `state="agent-cap"` notice when a launch has made 900 `agent()` calls, and one when it refuses
 the first call past 1000; from then on every `agent()` call throws at once. A resume does not reset the count, since
 it runs the script from the start and every cached call counts again: work past the cap needs a new run.
-Concurrency is `min(16, max(2, cpus-2))` unless `--concurrency` or the config says otherwise. Extra
+Concurrency is `min(16, max(2, cpus-2))` unless `--concurrency` or the config says otherwise; when a
+script could run more agents at once than that, the person chooses whether to keep it or raise it (the
+core, "Check, run and report"). Extra
 calls queue in order and an agent holds its slot until it is done. The one excess is a helper running in its
 waiting agent's slot while every slot is taken (see Helpers).
 
