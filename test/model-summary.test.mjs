@@ -5,7 +5,8 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { num, values } from '../src/model-guide.mjs';
+import { currentPicks, num, values } from '../src/model-guide.mjs';
+import { readCatalog } from '../src/models.mjs';
 import { AREAS, buildSummary, familyOf, renderSummary, withoutCitations } from '../src/model-summary.mjs';
 import { tempDir } from './tmp.mjs';
 
@@ -49,7 +50,9 @@ test('swarm models --summary prints both tables from the committed picks and mea
   for (const r of areas.body) assert.equal(r.length, 5, r[0]);
   // Each start pick's values, as the guide prints them ({i:v} or {i:b}), are in its area's Start cell. A start
   // that prints only its score has no full values to carry. Plan's start prints its measured place this way (D130).
-  picks.kinds.forEach((k, i) => {
+  // The picks are as swarm shows them (D132): one moved to a measured successor carries the successor's own values.
+  const shown = currentPicks(picks, readCatalog(join(ROOT, 'models', 'catalog.json')), measures);
+  shown.kinds.forEach((k, i) => {
     assert.ok(areas.body[i][0].includes(`(${k.evidence.strength}`), k.kind);
     k.start.cells.forEach((c, j) => {
       if (!c.board || !new RegExp(`\\{${j}:[vb]\\}`).test(k.start.text)) return;

@@ -3,7 +3,7 @@
 // call names kept; the effort and tier fit on a fake catalog; the picks as the guide prints them; the nightly message.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { loadConfig, resolveProfile } from '../src/config.mjs';
@@ -207,8 +207,15 @@ test('swarm check says a newer model exists for a model a script names', () => {
   try {
     const path = join(dir, 'w.js');
     writeFileSync(path, "export const meta = { name: 't', description: 'd' };\nawait agent('a', { model: 'gpt-6.1-sol', kind: 'general' });\nawait agent('b', { kind: 'general' });\n");
-    const env = { ...process.env };
-    for (const name of ['SWARM_MODEL_CATALOG', 'SWARM_MODELS_DIR', 'MUSE_SESSION_ID']) delete env[name];
+    // The committed models with no 6.2 cell in the measures, so the successor the guide names is unmeasured, whatever
+    // the data has measured since.
+    const models = join(dir, 'models');
+    cpSync(join(ROOT, 'models'), models, { recursive: true });
+    const measures = JSON.parse(readFileSync(join(models, 'measures.json'), 'utf8'));
+    for (const board of Object.values(measures.boards)) board.cells = board.cells.filter((c) => !c.model.startsWith('gpt-6.2-'));
+    writeFileSync(join(models, 'measures.json'), JSON.stringify(measures));
+    const env = { ...process.env, SWARM_MODELS_DIR: models };
+    for (const name of ['SWARM_MODEL_CATALOG', 'MUSE_SESSION_ID']) delete env[name];
     const out = spawnSync(SWARM, ['check', path], { env, encoding: 'utf8' });
     assert.equal(out.status, 0, out.stderr);
     assert.match(out.stderr, /line 2: model gpt-6\.1-sol is kept as named; a newer model of its line is listed: gpt-6\.2-sol/);
