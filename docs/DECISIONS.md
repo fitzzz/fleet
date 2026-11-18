@@ -141,3 +141,4 @@ whole text. How swarm works now is `docs/DESIGN.md`.
 | D133 | [Our own eval runs its blocks in parallel unless an account is reserved for it](decisions/D133.md) | stated (Fitz, 2026-11-18), measured (the 6.2 fill) | 2026-11-18 |
 | D134 | [large-repo keeps Sol 6.1 over Sol 6.2](decisions/D134.md) | stated (Fitz, 2026-11-18), measured (our eval's 6.2 cells) | 2026-11-18 |
 | D135 | [The research run's update path fans out per kind of work; the agreed columns are spliced in by code](decisions/D135.md) | stated (the problem, Fitz, 2026-11-18), inferred (the design, swarm's lead's BRIEF-parallel and the builder), measured (wf_3d0861ee17fa's step times) | 2026-11-18 |
+| D136 | [Re-pick model and effort when a step fans out; the research proposer runs Fable 5.2 medium](decisions/D136.md) | stated (Fitz, 2026-11-18), measured | 2026-11-18 |

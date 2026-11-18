@@ -25,7 +25,8 @@ const DEFAULT_ROLES = {
     { key: 'wonder', opts: { runner: 'muse', model: 'muse-wonder-full-1.0', effort: 'xhigh' } },
   ],
   decide: { model: 'claude-fable-5-2', effort: 'xhigh' },
-  propose: { model: 'claude-fable-5-2', effort: 'xhigh' },
+  // Fable 5.2 medium: Fitz's pick (stated, 2026-11-18), after twelve per-kind proposers ran at xhigh (D136).
+  propose: { model: 'claude-fable-5-2', effort: 'medium' },
   verify: { runner: 'codex', model: 'gpt-6-astra', effort: 'xhigh' },
   build: { opts: { model: 'claude-opus-5-5', effort: 'high' }, coauthor: 'Claude Opus 5.5 <noreply@anthropic.com>' },
   review: { runner: 'codex', model: 'gpt-6-astra', effort: 'xhigh' },
