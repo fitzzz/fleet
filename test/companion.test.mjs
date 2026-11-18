@@ -1464,7 +1464,11 @@ test('companion: Dismiss takes a finished run off the panel at once', async () =
     exec: statusExec(() => null),
     readTextFile: async (path) => JSON.stringify({ status: 'completed', value: { ok: true }, report: `${path.split('/')[2]} report.`, failures: [], usage: { agents: 1 } }),
   });
-  globalThis.herdrStub.exec = async (cmd, args) => (cmd === 'swarm' && args[0] === 'status' ? { code: 0, stdout: JSON.stringify(status[args[1]]) } : { code: 1, stdout: '', stderr: '' });
+  const calls = [];
+  globalThis.herdrStub.exec = async (cmd, args) => {
+    calls.push([cmd, ...args]);
+    return cmd === 'swarm' && args[0] === 'status' ? { code: 0, stdout: JSON.stringify(status[args[1]]) } : { code: 1, stdout: '', stderr: '' };
+  };
   const cx = fakeCx();
   const pane = new Companion();
   pane.init({}, cx);
@@ -1478,6 +1482,8 @@ test('companion: Dismiss takes a finished run off the panel at once', async () =
   assert.equal(draws.n, 1, 'the panel is drawn again at once');
   assert.equal(byId(pane.render(), 'head-old'), null, 'gone without a tick');
   assert.ok(byId(pane.render(), 'dismiss-new'), 'the other run stays');
+  // Its worktrees whose work is on main go with it (D137).
+  assert.deepEqual(calls.filter((c) => c[1] === 'clean'), [['swarm', 'clean', 'old', '--json']]);
 });
 
 // Fitz, 2026-11-12, of portal-v2's r5-wire run, whose Ruling phase listed 50 agents with the working one at the bottom: "i dont

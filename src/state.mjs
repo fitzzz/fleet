@@ -1,4 +1,4 @@
-import { closeSync, constants, linkSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, existsSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -91,6 +91,15 @@ const liveOwner = (path) => {
 
 // `lock` is held by the run's engine; `resume.lock` by a swarm resume from its check to its engine's start.
 export const lockOwner = (runDir, name = 'lock') => liveOwner(join(runDir, name));
+
+export const pidNamespace = () => readlinkSync('/proc/self/ns/pid');
+
+// Codex's sandbox has its own pid namespace, so from there the engine's pid looks dead (a lead was told a live
+// run was killed, and resumed it). There only the lock file itself can be read.
+export function engineHeld(runDir) {
+  const launchedIn = readJson(join(runDir, 'run.json'))?.pidNamespace;
+  return launchedIn && launchedIn !== pidNamespace() ? existsSync(join(runDir, 'lock')) : Boolean(lockOwner(runDir));
+}
 
 // This one lock file, not whatever is at the path now.
 const fileId = (path) => {

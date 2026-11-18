@@ -567,8 +567,11 @@ export default class Companion extends View {
     });
   }
 
-  // A finished run leaves this pane (and the tab bar); the last one to go closes the pane.
+  // A finished run leaves this pane (and the tab bar); the last one to go closes the pane. Its worktrees whose work is
+  // on main go too, with their branches, through swarm clean on the run's machine, quietly: what it keeps it logs in
+  // the run (D137).
   dismiss(id) {
+    exec("swarm", ["clean", bare(id), "--json"], { on: this.machine(id) }).catch(() => {});
     const reg = { ...(shared("swarm.runs") ?? {}) };
     reg[id] = { ...reg[id], dismissed: true };
     setShared("swarm.runs", reg);

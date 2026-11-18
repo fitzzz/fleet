@@ -132,7 +132,12 @@ swarm watch <runId>
 swarm stop <runId>
 swarm resume <runId> --script hello.js
 swarm rerun <runId>              # types the run's request into its lead again: /swarm or $swarm <request>
+swarm clean --dry-run            # finished runs' worktrees: which would go (work on main, nothing uncommitted) and which stay, with why
 ```
+
+A finished run's kept worktree goes, with its branch, once its work is on main and it holds nothing uncommitted: at the
+run's end, at the next `swarm run` or `swarm resume` in that repository, when you dismiss the run in the panel, or with
+`swarm clean` (D137, `swarm help clean`).
 
 The `<swarm:end>` message is typed into the terminal that ran `swarm run` and submitted, so it goes only to a
 program that reports status, such as Claude Code or Codex. From a plain shell nothing is typed: use

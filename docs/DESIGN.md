@@ -22,6 +22,8 @@ src/sandbox.mjs        vm context, script compile, API injection
 src/keys.mjs           key chain and lanes
 src/journal.mjs        journal append, fold, lookup
 src/agents.mjs         spawn and the per-agent state machine (Fleet), results, a vendor's own usage reset
+src/git.mjs            the git calls of a worktree's cleanup: what counts as a change, marked files included
+src/sweep.mjs          a finished run's kept worktrees, removed with their branches once their work is on main (D137)
 src/config.mjs         what a call's options and the config file resolve to: config.json and its defaults, profiles, runners, efforts, agent()'s options
 src/brief.mjs          the agent's side of the contract: the frame around a task, result schemas, helper ids and limits
 src/runners/claude.mjs Claude Code's launch: readOnly settings, a folder's MCP servers and outer CLAUDE.md files, its argv
@@ -134,6 +136,7 @@ swarm run <name|path|-> [--request TEXT] [--args JSON] [--cwd D] [--concurrency 
           [--accounts P=ID,ID]... [--named-accounts] [--wait] [--json]
 swarm resume <runId> [--script path] [--wait] [--json]   keeps the first launch's other options
 swarm ls [--all] [--json]              runs for this project (--all: every project)
+swarm clean [<runId>] [--all] [--dry-run] [--json]   finished runs' worktrees whose work is on main, removed with their branches (D137)
 swarm status <runId> [--json]
 swarm watch <runId>                    live text view for a plain terminal
 swarm result <runId>
@@ -202,6 +205,8 @@ says on stderr how to follow the run.
 | `ntfy-end.<launch>` | `swarm summary` and watcher, runs before D90 only | the end push's claim for one launch, created with O_EXCL: `{by,at,summary,error}` (D46) |
 | `lock` | engine, watcher, launcher | pid and start time, there from the moment the file exists; a second engine on one run refuses (D37). The engine lets go of it once the outcome is written, before its end message, and on any exit, so one that throws before its watcher runs leaves none. The watcher of an engine that died without releasing it (SIGKILL) removes it, under the same claim a takeover needs, and so does the launcher for an engine killed before it recorded its terminal, so from another pid namespace the run does not look live |
 | `resume.lock` | `swarm resume` | held from its check of `lock` until its engine holds `lock`, so a second resume cannot reset a run the first has just started |
+| `sweep.lock` | `swarm clean`, `swarm run`, `swarm resume` | held while one of them sweeps the finished run's worktrees (D137), so two sweeps never work on one run at once; a sweep that finds it held leaves the run |
+| `sweep-memo.json` | the sweep | each kept worktree's "not on main" verdict, under its tips' and main's commits, reused while they are the same (D137); not written by a dry run |
 | `resume.undo/` | `swarm resume` | copies of the files a resume changes, made before it changes any and removed once its engine holds `lock`. A resume killed in between leaves it, with a `run.json` that names no engine; the next `swarm` command to look at the run (status, ls, watch, result, stop, resume) takes `resume.lock` and puts the run back as it was. From another pid namespace it is left alone |
 
 ### state.json
@@ -507,7 +512,7 @@ prints errors and exits 1 on mismatch, up to 5 failures
 (recorded in `agents/<i>/invalid`). A later valid return overwrites an earlier one until the turn ends, unless the earlier one was `--final` (D67).
 
 Script end: `value` JSON-checked; status completed, or failed on a throw. Un-awaited agents are
-stopped and listed in a log line. Write `result.json`, the outbox, final `state.json`, then exit. The
+stopped and listed in a log line. The run's kept worktrees are swept (D137, "Worktree sweep" below). Write `result.json`, the outbox, final `state.json`, then exit. The
 outcome is decided before the first wait in that sequence, so a signal during it keeps it.
 
 SIGHUP, SIGTERM (from `hc kill`) and SIGINT (ctrl+c on its tab): status `killed`, final state, exit. An
@@ -564,6 +569,47 @@ run stays completed with its script and summary (inferred fix, review item D). W
 disk (`resume.undo/`), not in memory, so a resume killed before its engine starts (SIGKILL, a crash, while it
 waits for an old engine's name) is undone by the next command that looks at the run, and does not look
 running for good with `swarm stop` waiting on it (inferred fix, review item C).
+
+### Worktree sweep (D137)
+
+An agent's worktree is removed at its end only when it is clean with no commits (`#cleanWorktree`); any other is kept,
+and its row names it. `src/sweep.mjs` removes a kept one later, with its branch, when both hold:
+
+- **On main.** Every commit on its branch, and on its worktree's HEAD, is an ancestor of main (`git merge-base
+  --is-ancestor`), or `git cherry` marks each as already there, which covers a rebase then fast-forward. A commit main
+  has only in a changed form is a `+` and keeps it, with the commit named. Main is the branch `origin/HEAD` names, else
+  `main`, else `master`; it counts as on main on the local branch or on `origin/<it>`.
+- **Nothing uncommitted.** In the worktree and each submodule checked out in it: no line in `git status --porcelain
+  --untracked-files=all --ignore-submodules=none`, no changed file marked assume-unchanged or skip-worktree, and no
+  path in `git status --ignored=matching` unless one of its parts is in `REBUILT` (`node_modules`, `vendor`, `.venv`,
+  `venv`, `__pycache__` and the Python caches, `.tox`, `.phpunit.cache`, `target`, `dist`, `build`, `.next`, `.nuxt`, `.svelte-kit`,
+  `.turbo`, `.parcel-cache`, `.gradle`, `coverage`, `bower_components`), which go with it and are named in the log.
+  `git worktree remove` without `--force` deletes ignored files without asking, so this check is what keeps them.
+
+Never touched: a run whose engine holds `lock` (as `engineHeld` reads it, from another pid namespace too) or whose
+`resume.lock` is held; a worktree some process on this machine has as its working folder (`/proc/<pid>/cwd`); one
+locked with `git worktree lock`; one whose branch is checked out in another worktree; a folder that is not a
+registered worktree of its repository; and anything but `<top>/.herdr/worktrees/<runId>-<n>[-<m>]` on
+`swarm/<that name>`, as the run's `state.json` rows (or, for rows it lacks, its journal) record it. Removal is
+`git worktree remove` without `--force`, then `git branch -D` only if the branch still points at the commit checked.
+
+The commits are checked first, as most kept worktrees stay for them and `git status` reads the whole tree. Each
+repository's worktree list (with each HEAD) and `swarm/` branch tips are read once per sweep. A "not on main" verdict
+is kept in the run's `sweep-memo.json`, by worktree, under its tips and main's commits, and reused while those are the
+same (commits never change), so a launch re-checks a worktree that stays for its commits without git.
+
+When: the engine sweeps its own rows in `finish()`, after the open agents stop and before `result.json` and the final
+`state.json` (an engine killed by a signal does not, and the next launch does); `swarm run` and `swarm resume` sweep
+every finished run whose worktrees are in the same repository (same `--git-common-dir`) after their engine starts,
+printing one line on stderr only when something went; `swarm clean` sweeps this repository's runs, one run, or every
+run (`--all`), and `--dry-run` changes nothing, not even a lock; the panel's Dismiss runs `swarm clean <id>`. A
+sweep of a finished run holds `sweep.lock`, and checks the run is still finished just before removing anything and
+again before writing its records. A removed or already gone worktree's row gets `worktree: null, branch: null` in
+`state.json`; each removal is a line in `events.jsonl` and `state.json`'s logs, and so is each kept worktree with its
+reason at the run's end and at `swarm clean`. Measured on Threadripper (2026-11-18): reading all 1,009 runs' `state.json` took 90 ms; of the 148 worktrees runs
+still named, a dry run would remove 75 and keep 73. With the verdicts remembered, re-checking the 49 kept in
+nexus-dialer took 139 ms and the 18 in a nexus linked worktree 320 ms (three kept for `.env` need `git status` each
+time); without the memo the first took 1.4 s. Nexus's `origin/HEAD` names `staging`, so there main is `staging`.
 
 ### End message
 

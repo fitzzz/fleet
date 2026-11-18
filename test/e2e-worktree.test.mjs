@@ -224,3 +224,47 @@ test('a resume re-runs an agent whose worktree folder was removed and whose bran
   assert.notEqual(result.value.worktree, row.worktree);
   assert.equal(git(p.work, 'branch', '--list', row.branch).replace(/^[+*]?\s*/, ''), row.branch, 'the kept branch is left alone');
 });
+
+// D137 (a): a run's kept worktree whose work an integrate step merged into main inside the run goes at the run's end.
+test('at its end a run removes its kept worktree once an agent of the run merged it into main', TIMEOUT, async () => {
+  const p = repo(project());
+  const merge = JSON.stringify(returns('merged', { sh: '@@' }));
+  const launched = await launch(p, `${META()}
+const work = await agentDetail(${lit(promptFor(returns('w', { writeFile: 'work.txt' }, { commit: 'work' }), 'work'))}, { label: 'work', isolation: 'worktree' });
+await agent('SCENARIO<<' + ${lit(merge)}.replace('@@', 'git merge -q --ff-only ' + work.branch) + '>>', { label: 'integrate' });
+return work;`);
+  const { result, state } = await finished(launched);
+  assert.equal(result.status, 'completed', result.error);
+  const { worktree, branch } = result.value;
+  assert.ok(existsSync(join(p.work, 'work.txt')), 'the work is on main');
+  assert.equal(existsSync(worktree), false);
+  assert.equal(git(p.work, 'branch', '--list', branch), '');
+  assert.equal(state.agents.find((a) => a.label === 'work').worktree, null);
+  assert.ok(state.logs.some((l) => l.message.includes(`worktree ${worktree} and branch ${branch} removed`)), JSON.stringify(state.logs));
+});
+
+// D137 (b): a lead merges after the run ended; the next launch in the repository removes the worktree, with one line.
+test('the next launch removes a finished run\'s worktree the lead merged after it ended', TIMEOUT, async () => {
+  const p = repo(project());
+  const first = await launch(p, `${META()}return await agentDetail(${lit(promptFor(returns('w', { writeFile: 'work.txt' }, { commit: 'work' })))}, { label: 'work', isolation: 'worktree' });`);
+  const { result, state } = await finished(first);
+  const { worktree, branch } = result.value;
+  assert.equal(state.agents[0].worktree, worktree, 'kept: its commit is not on main yet');
+  assert.ok(state.logs.some((l) => l.message.includes(`worktree kept at ${worktree}`) && l.message.includes('not on main')), JSON.stringify(state.logs));
+
+  git(p.work, 'merge', '-q', '--ff-only', branch);
+  const second = await p.run(['run', p.script('second.js', `${META()}return await agent(${lit(promptFor(returns('x')))});`)]);
+  assert.equal(second.code, 0, second.stderr);
+  assert.match(second.stderr, new RegExp(`swarm: removed a finished run's worktree whose work is on main, with its branch: ${worktree}`));
+  assert.equal(second.stderr.split('\n').filter((l) => l.includes('removed')).length, 1);
+  await finished(JSON.parse(second.stdout));
+  assert.equal(existsSync(worktree), false);
+  assert.equal(git(p.work, 'branch', '--list', branch), '');
+  const after = readState(first.runDir);
+  assert.equal(after.agents[0].worktree, null);
+  assert.equal(after.agents[0].branch, null);
+  assert.ok(after.logs.some((l) => l.message.includes(`worktree ${worktree} and branch ${branch} removed`)));
+  const status = await p.run(['status', first.runId]);
+  const row = status.stdout.split('\n').find((l) => /^ +0 /.test(l));
+  assert.ok(row && !row.includes(worktree), `swarm status no longer names it in the row: ${row}`);
+});

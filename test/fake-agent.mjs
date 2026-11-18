@@ -629,6 +629,8 @@ async function run(step) {
   else if ('commit' in step) await new Promise((done) => {
     execFile('sh', ['-c', `git add -A && git -c user.name=t -c user.email=t@t commit -qm ${JSON.stringify(step.commit)}`], done);
   });
+  // A shell command in the agent's folder, as an agent that merges another's branch runs one (D137's tests).
+  else if ('sh' in step) await new Promise((done) => execFile('sh', ['-c', step.sh], done));
   else if ('waitLine' in step) await nextLine();
   else if ('swarmRun' in step) {
     const env = { ...process.env };

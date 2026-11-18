@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { accessSync, appendFileSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { accessSync, appendFileSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { basename, delimiter, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -20,7 +20,8 @@ import { KIND_PAGE_BYTES, currentPicks, kindPage, kindRow } from './model-guide.
 import { ADVICE_BYTES, adviseScript, catalogItems, renderAdvice } from './advice.mjs';
 import { readPicks } from './kinds.mjs';
 import { PageError, TOPICS, readSegments, renderAll, renderPage } from './skill-pages.mjs';
-import { inOwnDir, lockOwner, processStart, readJson, releaseDeadLock, releaseLock, runsRoot, takeLock, writeJsonAtomic, writeOwn } from './state.mjs';
+import { repoOf, sweepAtLaunch, sweepRuns } from './sweep.mjs';
+import { engineHeld, inOwnDir, lockOwner, pidNamespace, processStart, readJson, releaseDeadLock, releaseLock, runsRoot, takeLock, writeJsonAtomic, writeOwn } from './state.mjs';
 import { hookAsked, hookFits } from './permissions.mjs';
 
 const VERSION = readJson(join(PKG_ROOT, 'package.json')).version;
@@ -63,6 +64,24 @@ const SPECS = {
     notes: 'A resume keeps what the first launch was given: --request, --args, --cwd, --concurrency, --keep-agents, and where its accounts come from, whatever config.json says now. It takes none of them.',
   },
   ls: { about: 'runs started in this project', options: { all: { type: 'boolean', about: 'runs from every project' }, json: JSON_OUT } },
+  clean: {
+    args: '[runId]', positionals: [0, 1], about: "remove finished runs' worktrees, with their branches, once their work is on main and nothing in them is uncommitted; print what was removed and what was kept, with why (D137)",
+    options: {
+      all: { type: 'boolean', about: "every repository's runs, not only the one this folder is in" },
+      'dry-run': { type: 'boolean', about: 'change nothing: print what would be removed and what kept' },
+      json: JSON_OUT,
+    },
+    notes: [
+      'Without a run id: every finished run whose worktrees are in the git repository this folder is in. A run still running is left alone.',
+      "A worktree goes only when every commit on its branch (and on its HEAD) is on main, as an ancestor or, after a rebase, as the same patch",
+      '(git cherry); main is the branch origin/HEAD names, else main, else master, locally or on origin. A commit main has only in a changed form keeps it.',
+      'It must hold no tracked change, no untracked file and no ignored file, except folders a command makes again (node_modules, .venv, target,',
+      'dist, build and the like), which go with it and are named. A live process working in it, a lock (git worktree lock) or its branch checked',
+      'out elsewhere also keep it. Only what swarm made for that run is touched (.herdr/worktrees/<runId>-<n>, swarm/<runId>-<n>), never with --force.',
+      'swarm run and swarm resume do the same for the repository at each launch, saying one line when they remove something, and a run does it for',
+      "its own worktrees when it ends. Each removal, and here each kept worktree, goes into the run's log, and the agent's row stops naming the path.",
+    ].join('\n'),
+  },
   status: { args: '<runId>', positionals: 1, about: 'phases, agents, logs, and whether the end message arrived', options: { json: JSON_OUT } },
   watch: { args: '<runId>', positionals: 1, about: 'live text view, for a plain terminal' },
   result: { args: '<runId>', positionals: 1, about: "the run's value" },
@@ -431,15 +450,6 @@ function tellEnd(run) {
   else if (process.env.CODEX_THREAD_ID) process.stderr.write(`swarm: could not tell which terminal this Codex session is in, so nothing will be typed into it when the run ends. ${follow}\n`);
 }
 
-const pidNamespace = () => readlinkSync('/proc/self/ns/pid');
-
-// Codex's sandbox has its own pid namespace, so from there the engine's pid looks dead (a lead was told a live
-// run was killed, and resumed it). There only the lock file itself can be read.
-function engineHeld(runDir) {
-  const launchedIn = readJson(join(runDir, 'run.json'))?.pidNamespace;
-  return launchedIn && launchedIn !== pidNamespace() ? existsSync(join(runDir, 'lock')) : Boolean(lockOwner(runDir));
-}
-
 // The engine records its terminal right after taking the lock, so a known terminal with no
 // live lock and no outcome means it was lost, not that it has yet to start.
 function engineLost(runDir) {
@@ -517,6 +527,8 @@ async function cmdRun(argv) {
   writeJsonAtomic(join(runDir, 'run.json'), run);
   const terminal = await launchEngine(runDir, run);
   process.stderr.write(`${run.notice}\n`);
+  // Finished runs' worktrees whose work a lead merged since (D137): after the launch, so it never holds one up.
+  await sweepAtLaunch(cwd);
   if (o.wait) return waitAndPrint(runDir, o.json);
   tellEnd(run);
   printJson({ status: 'async_launched', runId: id, terminal, scriptPath, runDir, notify: run.notify, notice: run.notice, defaults: defaultsJson(run) });
@@ -545,6 +557,7 @@ async function cmdResume(argv) {
   }
   const scriptPath = join(runDir, 'script.js');
   process.stderr.write(`${run.notice}\n`);
+  await sweepAtLaunch(run.cwd);
   if (o.wait) return waitAndPrint(runDir, o.json);
   tellEnd(run);
   printJson({ status: 'async_launched', runId: run.id, terminal, scriptPath, runDir, notify: run.notify, notice: run.notice, defaults: defaultsJson(run) });
@@ -793,6 +806,24 @@ function cmdLs(argv) {
   rows.sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0));
   if (o.json) return printJson(rows);
   for (const r of rows) process.stdout.write(`${r.runId}  ${r.status.padEnd(9)} ${String(r.agents).padStart(4)} agents  ${age(r.startedAt).padStart(4)} ago  ${r.name}  ${r.cwd}\n`);
+}
+
+async function cmdClean(argv) {
+  const o = args(argv, 'clean');
+  const runIds = o._[0] ? [basename(runDirOf(o._[0]))] : null;
+  let repo = null;
+  if (!runIds && !o.all) {
+    repo = await repoOf(process.cwd());
+    if (!repo) fail('swarm clean: this folder is not in a git repository; name a run, or use --all');
+  }
+  for (const id of runIds ?? []) undoLostResume(join(runsRoot(), id));
+  const results = await sweepRuns({ repo, runIds, dryRun: Boolean(o['dry-run']), logKept: true });
+  const rows = results.flatMap((r) => r.outcomes.filter((x) => x.action !== 'gone').map((x) => ({ runId: r.runId, index: x.index, label: x.label, worktree: x.worktree, branch: x.branch, action: x.action, reason: x.reason })));
+  const skipped = results.filter((r) => r.skipped).map((r) => ({ runId: r.runId, reason: r.skipped }));
+  if (o.json) return printJson({ dryRun: Boolean(o['dry-run']), removed: rows.filter((x) => x.action !== 'kept'), kept: rows.filter((x) => x.action === 'kept'), skipped });
+  if (!rows.length && !skipped.length) return process.stdout.write('nothing to clean: no finished run here names a worktree\n');
+  for (const x of rows) process.stdout.write(`${x.action.padEnd(12)} ${x.runId} ${x.label}  ${x.worktree} (${x.branch}): ${x.reason}\n`);
+  for (const x of skipped) process.stdout.write(`${'skipped'.padEnd(12)} ${x.runId}: ${x.reason}\n`);
 }
 
 async function cmdWatch(argv) {
@@ -1583,6 +1614,7 @@ const COMMANDS = {
   run: outsideSandbox('run', cmdRun),
   resume: outsideSandbox('resume', cmdResume),
   ls: cmdLs,
+  clean: cmdClean,
   status: cmdStatus,
   watch: cmdWatch,
   result: cmdResult,

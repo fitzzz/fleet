@@ -269,6 +269,12 @@ async function finish(finalStatus, value, error, reason) {
   if (unfinished.length && finalStatus !== 'killed') {
     log(`Stopped because the workflow finished without waiting for: ${unfinished.map((r) => r.row.label).join(', ')}`);
   }
+  // Before the outcome, so the final state.json no longer names a worktree that went (D137).
+  try {
+    await fleet.sweepWorktrees();
+  } catch (e) {
+    log(`worktree sweep failed: ${e.message}`);
+  }
   writeOutcome(finalStatus, value, error);
   events.stop();
   reportStatus('done');

@@ -12,6 +12,8 @@ import { currentPicks } from './model-guide.mjs';
 import { kindFlag, readPicks } from './kinds.mjs';
 import { approveKeys, claudeAmending, claudeDenyMoves, claudeExternalImports, claudeOnNo, codexDenyKeys, hookAsked, hookFits, pickHook, promptIdentity, readPermissionPrompt, sameIdentity, samePrompt, screenPrompt } from './permissions.mjs';
 import { inOwnDir, ownDir, pidAlive, readJson, writeJsonAtomic, writeOwn } from './state.mjs';
+import { git, gitOk, hasChanges } from './git.mjs';
+import { Sweep, keptLine, removedLine } from './sweep.mjs';
 import { ACCOUNT_VENDORS, EFFORTS, HELPER, IGNORED_OPTS, MAX_CALLS, MAX_HELPERS, TIERS, checkOpts, helperSettings, nameWithSuffix, resolveProfile, runnerKind, runnerProvider, swarmCommand, terminalName } from './config.mjs';
 import { MAX_DEPTH, MAX_INVALID, compileSchema, framePrompt, helperId } from './brief.mjs';
 import { claudeFolderServers, outerClaudeMd } from './runners/claude.mjs';
@@ -164,47 +166,6 @@ const dropFile = (path) => {
   } catch {}
 };
 const minutes = (ms) => (ms >= 90000 ? `${Math.round(ms / 60000)} min` : `${Math.max(1, Math.round(ms / 1000))} s`);
-
-const git = (cwd, ...args) =>
-  new Promise((done, fail) => {
-    execFile('git', ['-C', cwd, ...args], (err, stdout, stderr) => (err ? fail(new Error(stderr.trim() || err.message)) : done(stdout.trim())));
-  });
-const gitOk = (cwd, ...args) => git(cwd, ...args).then(() => true, () => false);
-
-// Whether a checkout, or any submodule checked out in it, holds a change, a new file or a new ignored
-// file, whatever the config hides from git status: a submodule's ignore setting, or files marked
-// assume-unchanged or skip-worktree, which status does not look at. A marked file counts when it
-// differs from the index, in content or in mode (git hash-object reads content only, so a chmod
-// would pass); a skip-worktree file that is not there is a sparse checkout's, not a change.
-async function hasChanges(top) {
-  const checkouts = [top, ...(await git(top, 'submodule', 'foreach', '--recursive', '--quiet', 'pwd')).split('\n').filter(Boolean)];
-  for (const dir of checkouts) {
-    if (await git(dir, 'status', '--porcelain', '--untracked-files=all', '--ignored', '--ignore-submodules=none')) return true;
-    // "<tag> <mode> <object> <stage>\t<path>": a lowercase tag is assume-unchanged, S skip-worktree.
-    const marked = (await git(dir, 'ls-files', '-v', '-s', '-z')).split('\0')
-      .map((line) => /^(\S) (\d+) (\S+) \d+\t(.*)$/s.exec(line))
-      .filter((m) => m && m[2] !== '160000' && (m[1] === 'S' || m[1] !== m[1].toUpperCase()))
-      .map(([, tag, mode, object, path]) => ({ mode, object, path, sparse: tag.toUpperCase() === 'S', there: existsSync(join(dir, path)) }));
-    if (marked.some((f) => !f.there && !f.sparse)) return true;
-    const present = marked.filter((f) => f.there);
-    // The mode git would record, as it works it out: with core.fileMode off it keeps the index's bit.
-    const fileMode = present.length > 0 && (await git(dir, 'config', '--type=bool', '--default=true', 'core.fileMode')) === 'true';
-    const modeNow = (f) => {
-      const st = lstatSync(join(dir, f.path));
-      if (st.isSymbolicLink()) return '120000';
-      if (!st.isFile()) return 'other';
-      if (!fileMode) return f.mode === '100755' ? '100755' : '100644';
-      return st.mode & 0o100 ? '100755' : '100644';
-    };
-    if (present.some((f) => modeNow(f) !== f.mode)) return true;
-    for (let at = 0; at < present.length; at += 500) {
-      const chunk = present.slice(at, at + 500);
-      const now = (await git(dir, 'hash-object', '--', ...chunk.map((f) => f.path))).split('\n');
-      if (chunk.some((f, i) => now[i] !== f.object)) return true;
-    }
-  }
-  return false;
-}
 
 // The fleet of one run: the slot queue and the per-agent state machine, driven only by
 // core events and each agent's result file.
@@ -1794,6 +1755,29 @@ export class Fleet {
         clean();
       } catch (e) {
         this.hooks.log(`${rec.row.label}: worktree left at ${worktree}: ${e.message}`);
+      }
+    };
+    const done = this.#worktreeChain.then(job);
+    this.#worktreeChain = done.catch(() => {});
+    await done;
+  }
+
+  // At the run's end, its kept worktrees whose work is already on main (an integrate step merged it) and that hold
+  // nothing uncommitted go, with their branches; each one kept is logged with why (D137).
+  async sweepWorktrees() {
+    const job = async () => {
+      const sweep = new Sweep();
+      for (const rec of this.recs.filter((r) => r.row.worktree && r.row.branch)) {
+        const { worktree, branch, label } = rec.row;
+        let outcome;
+        try {
+          outcome = await sweep.one(this.run.id, { worktree, branch });
+        } catch (e) {
+          outcome = { action: 'kept', reason: `could not be checked: ${e.message.split('\n')[0]}` };
+        }
+        if (outcome.action === 'removed' || outcome.action === 'gone') this.#update(rec, { worktree: null, branch: null });
+        if (outcome.action === 'removed') this.hooks.log(removedLine(label, { worktree, branch }, outcome.reason));
+        else if (outcome.action === 'kept') this.hooks.log(keptLine(label, { worktree, branch }, outcome.reason));
       }
     };
     const done = this.#worktreeChain.then(job);

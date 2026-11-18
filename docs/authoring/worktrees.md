@@ -4,8 +4,20 @@ A Claude agent in it does not load the CLAUDE.md files of the folders around it,
 commits, it and its branch are removed; otherwise it is kept and `agentDetail` tells you where. Clean
 means no change, no new file (ignored ones included, whatever your git config hides from `git status`),
 no change in a checked-out submodule or in a file marked assume-unchanged or skip-worktree, and no
-commit on HEAD or on its branch. If you remove a kept worktree's folder and keep its branch, an agent
-that runs again gets a new worktree and branch (`-2`), and yours is left alone:
+commit on HEAD or on its branch.
+
+A kept worktree goes later, with its branch, once **its work is on main** and **it holds nothing uncommitted** (D137):
+at the run's end (an integrate step in the run merged it), at the next `swarm run` or `swarm resume` in that
+repository (you merged after the run), when the run is dismissed in the panel, or with `swarm clean` (`--dry-run`
+first to see). On main: every commit on its branch and HEAD is an ancestor of main, or main has it as the same patch
+after a rebase (`git cherry`); main is the branch origin/HEAD names, else `main`, else `master`, locally or on origin.
+A commit main has only in a changed form, such as a rebase with a conflict fixed, keeps it. Nothing uncommitted: no
+tracked change, no untracked file and no ignored file, except folders a command makes again (`node_modules`, `.venv`,
+`target`, `dist`, `build` and the like, named in the log). So merge, don't copy, the work you want, and commit or move
+any notes an agent left in its worktree. A running run, a worktree a live process works in, a locked one and anything
+swarm did not make for that run are never touched, and never with `--force`. The row then names no worktree. If you
+remove a kept worktree's folder and keep its branch, an agent that runs again gets a new worktree and branch (`-2`),
+and yours is left alone:
 
 ```js
 const { result, worktree, branch } = await agentDetail('Fix the login bug and commit', { kind: 'implement', isolation: 'worktree' });

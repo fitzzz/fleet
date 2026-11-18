@@ -158,7 +158,9 @@ then shows as an error notification, as Stop's and Resume's do. While `swarm rer
 "re-running…" and a second Re-run (a click or the `rerun` key) does nothing, so two requests cannot interleave.
 
 "Dismiss" removes
-the run from the pane. The pane closes when its last run is dismissed. A dismissed or already seen run that is
+the run from the pane. The pane closes when its last run is dismissed. It also runs `swarm clean <id>` on the run's
+machine, quietly, so the run's worktrees whose work is on main and that hold nothing uncommitted go with their branches;
+the run's log says what went and what stayed, with why (D137). A dismissed or already seen run that is
 resumed (`swarm resume`, which keeps its id) comes back as a new run does: its pill, its pane and, when you are
 looking elsewhere, a notification. If you close the pane while
 a run is live, it stays closed, and the pill brings it back.
