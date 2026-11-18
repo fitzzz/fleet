@@ -638,7 +638,7 @@ models/
   boards.json                          per board: benchmark, match, what, unit, scale, decimals, efforts (all, some, top), quality, cost, time and tokens metrics, caveat; per kind its ladder, near and spot boards; fallbackLadder; `scheduled` price changes (D111)
   measures.json                        generated: every board's cells with their measured values, step against medium and dominatedBy; Q E S for --scores
   picks.json, guide.md                 the guide's table cells and prose (D100)
-  research/                            model-research.js, prepare.mjs, BRIEF.template.md (D106, D107)
+  research/                            model-research.js, prepare.mjs, splice.mjs, BRIEF.template.md (D106, D107, D135)
   data/
     MANIFEST.json                      one entry per batch, in data order: file, prefix, cite code, rows, sha256, check counts
     rows/2026-11-12/<prefix>.jsonl.gz  the first run: 16 batches, 94,402 rows; a batch is never rewritten (D103)
@@ -732,6 +732,21 @@ agreed (D116): a pick failing check 8 is kept with a `despite` stating the fact,
 check puts the update off, the three guide files going back to what they were before the run, so that the guide is
 again checked against the data its picks were made from, the rows stay imported, and Fitz is asked. The research
 reads a kind's boards with `swarm models --kind <kind> --all`, as the default view leaves out a model no pick names.
+
+**The update path fans out (D135).** At depth `update`, after the import, one proposer per kind of work (`propose:<kind>`,
+the eleven of `src/kinds.mjs`, its own entry of `picks.json` only) and one for what no kind owns (`propose:global`: the
+guide's prose, the curve and the facts) run at once in one `pipeline`, each going on to its own verifier of another
+vendor (`verify:<part>`) as soon as it is done; a failing guide check goes to the proposer of the kind it names, a
+fact, curve or size check to the global one. A column goes in whole, and only when its verifier agreed with every
+change in it; an agreed change in a column with a refused one is a question. `models/research/splice.mjs apply`, run
+by one short agent (the script has no file access), puts the agreed columns into `picks.json` and `guide.md`, never
+dropping a cell with `keep` (D132; such a column is skipped and reported), runs `--sync`, `--check` and `npm test`, and
+commits when both pass. Only a failing check or test brings in an agent (`apply`), which settles it as D116 says. The
+review is three reviewers at once, one per area (the data, the picks, the text); each area with findings gets its own
+cleanup, at once, editing only its files and not committing; `splice.mjs finish` then regenerates the guide, the
+handbook and the decision index, runs the checks and the tests and commits, and only a failure there brings in an
+agent (`cleanup:fix`). Every call up to the import is as before, so a run started on the earlier script resumes onto
+this one with those calls from its cache.
 
 **The checks** (`validatePicks`, run by `npm test`; D112):
 1. Every cited row exists, is `ok` and is not superseded.

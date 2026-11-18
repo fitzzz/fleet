@@ -13,6 +13,8 @@ import { FAMILIES } from '../src/model-data.mjs';
 import { readCatalog } from '../src/models.mjs';
 import { DEPTHS, SCRIPT, TEMPLATE, blind, fillBrief, prepare, scriptDefaults } from '../models/research/prepare.mjs';
 import { tempDir } from './tmp.mjs';
+import { parseTake, splicePicks } from '../models/research/splice.mjs';
+import { KINDS } from '../src/kinds.mjs';
 
 const here = import.meta.dirname;
 const ROOT = join(here, '..');
@@ -81,7 +83,7 @@ test('prepare: refuses an unknown depth, source, model, role or date, and a miss
 test('prepare: the same inputs give the same args, and the roles are the script\'s own DEFAULT_ROLES', () => {
   const argv = ['--work', '/w', '--depth', 'data', '--sources', 'benchmarks'];
   assert.equal(JSON.stringify(prepare({ ...base, argv })), JSON.stringify(prepare({ ...base, argv: [...argv] })));
-  assert.deepEqual(Object.keys(defaults.roles).sort(), ['build', 'check', 'cleanup', 'clerk', 'council', 'decide', 'gather', 'gatherDeep', 'graders', 'merge', 'propose', 'review', 'verify']);
+  assert.deepEqual(Object.keys(defaults.roles).sort(), ['build', 'check', 'cleanup', 'clerk', 'council', 'decide', 'gather', 'gatherDeep', 'graders', 'merge', 'propose', 'review', 'splice', 'verify']);
   assert.deepEqual(defaults.sources, ['slopalytics', 'video', 'artificialanalysis', 'benchmarks', 'vendors', 'our-runs', 'our-quality', 'own-evals']);
   assert.deepEqual(defaults.optIn, ['own-evals']);
 });
@@ -177,6 +179,8 @@ const checked = { checked: 3, ok: 3, wrong: 0, unverifiable: 0, verdictsFile: 'v
 // What a test adds to the import's and the applier's stand-in answers, and whether the verifier agrees with anything.
 let importMore = {};
 let applyMore = {};
+let spliceMore = {};
+let finishMore = {};
 let verifierAgrees = true;
 let buildNotes = '';
 // The effort lines `node src/model-guide.mjs --check` prints, as the import, the reviewer and the cleanup report them.
@@ -191,20 +195,27 @@ const ANSWERS = [
   [/^council1:/, () => ({ file: 'f', headline: 'h', requests: [{ what: 'w', why: 'y', where: 'x' }] })],
   [/^research2:plan$/, () => ({ tasks: [{ key: 'extra', task: 'get more', browser: true }], dropped: '' })],
   [/^import$/, () => ({ commits: 'abc', rowsImported: 9, batches: ['benchmarks.20261222'], superseded: [], scoresMoved: [], picksFailing: [], effortsBefore: efforts.before ?? LINE, tests: 'pass', notes: '', ...importMore })],
-  [/^propose$/, () => ({ changes: [{ id: 'c1', kind: 'review', column: 'stepUp', was: 'a', now: 'b', rows: ['bm-1'], why: 'better' }, { id: 'c2', kind: 'plan', column: 'cheaper', was: 'c', now: 'd', rows: ['bm-2'], why: 'cheaper' }], files: ['p'], summary: 's' })],
-  [/^verify$/, () => ({ verdicts: [{ id: 'c1', agree: verifierAgrees, why: 'holds' }, { id: 'c2', agree: false, why: 'one source only' }], citations: { checked: 2, problems: [] }, summary: 's' })],
-  [/^apply$/, () => ({ commits: 'def', applied: applyMore.applied ?? ['c1'], kept: applyMore.kept ?? [], deferred: applyMore.deferred ?? [], tests: 'pass', notes: '' })],
+  // Depth update (D135): review's proposer changes its step up, plan's its cheaper pick; the other parts change nothing.
+  [/^propose:/, (label) => ({ changes: { 'propose:review': [{ id: 'c1', column: 'stepUp', was: 'a', now: 'b', rows: ['bm-1'], why: 'better' }], 'propose:plan': [{ id: 'c1', column: 'cheaper', was: 'c', now: 'd', rows: ['bm-2'], why: 'cheaper' }] }[label] ?? [], crossKind: [], summary: 's' })],
+  [/^verify:/, (label) => ({ verdicts: [label === 'verify:review' ? { id: 'c1', agree: verifierAgrees, why: 'holds' } : { id: 'c1', agree: false, why: 'one source only' }], citations: { checked: 1, problems: [] }, summary: 's' })],
+  [/^splice$/, () => ({ taken: ['review stepUp'], skipped: [], picksFailing: [], checkOk: true, tests: { ok: true, summary: 'pass' }, commit: 's1', efforts: LINE, ...spliceMore })],
+  [/^apply$/, () => ({ commits: 'def', applied: applyMore.applied ?? ['review stepUp'], kept: applyMore.kept ?? [], deferred: applyMore.deferred ?? [], tests: 'pass', notes: '' })],
   [/^blind$/, () => ({ moved: ['W', 'X', 'Y'], missing: ['Z'] })],
   [/^rank:/, () => ({ ranking: ['W', 'X', 'Y'], entries: [{ letter: 'W', best: 'b', flaws: 'f', citationsChecked: '3 ok' }] })],
   [/^decide$/, () => ({ basis: 'W', why: 'w', taken: [], items: [{ id: 'one', title: 'First', files: ['a'], brief: 'b' }, { id: 'two', title: 'Second', files: ['b'], brief: 'b' }], questions: ['Q1?'], notes: '' })],
   [/^build:/, () => ({ commits: 'x', tests: 'pass', notes: buildNotes })],
-  [/^review$/, () => ({ tests: 'pass', efforts: efforts.review ?? LINE, findings: [{ severity: 'P2', where: 'a', problem: 'p', fix: 'f' }], summary: 's' })],
-  [/^cleanup$/, () => ({ outcomes: [{ finding: 'p', outcome: 'not fixed', why: 'disagree' }], tests: 'pass', commits: 'y', efforts: efforts.cleanup ?? LINE })],
+  // Review by area (D135): only the text area has a finding; the picks reviewer reports the effort line.
+  [/^review:/, (label) => ({ tests: label === 'review:data' ? 'pass' : 'not run', efforts: label === 'review:picks' ? efforts.review ?? LINE : '', findings: label === 'review:text' ? [{ severity: 'P2', where: 'a', problem: 'p', fix: 'f' }] : [], summary: 's' })],
+  [/^cleanup:(data|picks|text)$/, () => ({ outcomes: [{ finding: 'p', outcome: 'not fixed', why: 'disagree' }], files: [] })],
+  [/^finish$/, () => ({ taken: [], skipped: [], picksFailing: [], checkOk: true, tests: { ok: true, summary: 'pass' }, commit: 'f1', efforts: efforts.cleanup ?? LINE, ...finishMore })],
+  [/^cleanup:fix$/, () => ({ outcomes: [], tests: 'pass', commits: 'y', efforts: efforts.cleanup ?? LINE })],
 ];
 
 async function runScript(args, more = {}) {
   importMore = more.imported ?? {};
   applyMore = more.applied ?? {};
+  spliceMore = more.spliced ?? {};
+  finishMore = more.finished ?? {};
   verifierAgrees = more.verifierAgrees ?? true;
   buildNotes = more.buildNotes ?? '';
   efforts = more.efforts ?? {};
@@ -241,7 +252,7 @@ async function runScript(args, more = {}) {
     report: (text) => { reported = text; },
     failures: () => [],
   };
-  const body = source.replace(/^export const meta/, 'const meta');
+  const body = (more.source ?? source).replace(/^export const meta/, 'const meta');
   const AsyncFunction = (async () => {}).constructor;
   const value = await new AsyncFunction(...Object.keys(globals), body)(...Object.values(globals));
   return { value, calls, logs, reported, labels: calls.map((c) => c.opts.label) };
@@ -256,7 +267,7 @@ test('the workflow at depth data: gathers, checks by another vendor, merges, imp
   // Each source goes through its own stages; the two sources interleave.
   assert.deepEqual(run.labels.slice(0, 5).sort(), ['browse:benchmarks', 'check:benchmarks', 'check:slopalytics', 'gather:benchmarks', 'gather:slopalytics']);
   assert.ok(run.labels.indexOf('browse:benchmarks') < run.labels.indexOf('check:benchmarks'));
-  assert.deepEqual(run.labels.slice(5), ['merge', 'import', 'review', 'cleanup']);
+  assert.deepEqual(run.labels.slice(5), ['merge', 'import', 'review:data', 'review:picks', 'review:text', 'cleanup:text', 'finish']);
   const opts = Object.fromEntries(run.calls.map((c) => [c.opts.label, c.opts]));
   // Browser work at medium or lower, whatever the role says.
   assert.equal(opts['gather:slopalytics'].effort, 'medium');
@@ -267,7 +278,7 @@ test('the workflow at depth data: gathers, checks by another vendor, merges, imp
   assert.equal(opts['check:benchmarks'].runner, undefined);
   assert.equal(opts.import.isolation, 'worktree');
   assert.equal(opts.import.cwd, '/repo');
-  assert.equal(opts.review.cwd, '/repo/.herdr/worktrees/import');
+  assert.equal(opts['review:data'].cwd, '/repo/.herdr/worktrees/import');
   const gather = run.calls[1].prompt;
   assert.match(gather, /^Read \/work\/BRIEF\.md first/);
   assert.match(gather, /Gather only for these models: gpt-new\./);
@@ -279,7 +290,7 @@ test('the workflow at depth data: gathers, checks by another vendor, merges, imp
   assert.match(importPrompt, /Do not change models\/picks\.json, models\/guide\.md, docs\/authoring\/models\.md or docs\/AUTHORING\.md, and do not run `node src\/model-guide\.mjs --sync` or `--write`/);
   assert.match(importPrompt, /`node src\/model-guide\.mjs --drift`, which writes nothing/);
   assert.doesNotMatch(importPrompt, /3\. `node src\/model-guide\.mjs --sync`/);
-  assert.match(run.calls.find((c) => c.opts.label === 'review').prompt, /must leave models\/picks\.json, models\/guide\.md, docs\/authoring\/models\.md and docs\/AUTHORING\.md unchanged/);
+  assert.match(run.calls.find((c) => c.opts.label === 'review:picks').prompt, /must leave models\/picks\.json, models\/guide\.md, docs\/authoring\/models\.md and docs\/AUTHORING\.md unchanged/);
   // A replacement is a field the checker confirms and the merge keeps only then; the merge sets every row's family.
   assert.match(gather, /add a new row with the field "replaces":"<prior id>"/);
   assert.match(run.calls.find((c) => c.opts.label === 'check:benchmarks').prompt, /For a row with "replaces", read the earlier row it names .*"sameMeasurement": true or false/);
@@ -321,7 +332,7 @@ test('own-evals: gathered only when named; the gatherer copies the eval\'s rows 
   assert.equal(gather.opts.runner, undefined);
   assert.equal(check.opts.runner, 'codex');
   assert.match(call('check:vendors').prompt, /You check the data gathered for source "vendors"/);
-  assert.deepEqual(run.labels.slice(-4), ['merge', 'import', 'review', 'cleanup']);
+  assert.deepEqual(run.labels.slice(-7), ['merge', 'import', 'review:data', 'review:picks', 'review:text', 'cleanup:text', 'finish']);
   // The skill says what such a run needs: the eval's keys unlocked, as the checker re-scores with them, and the eval's
   // own models as the scope, or the proposal would look at the catalog's newest models (D125).
   const skill = readFileSync(join(ROOT, 'skill-model-research', 'SKILL.md'), 'utf8').replace(/\s+/g, ' ');
@@ -332,26 +343,39 @@ test('own-evals: gathered only when named; the gatherer copies the eval\'s rows 
 test('the workflow at depth data with rows that move the picks: nothing is applied, and what would move is flagged and reported', async () => {
   const args = prepare({ ...base, argv: ['--work', '/work', '--models', 'gpt-new', '--depth', 'data', '--sources', 'benchmarks'] }).args;
   const run = await runScript(args, { imported: MOVED });
-  assert.ok(!run.labels.some((l) => ['propose', 'verify', 'apply'].includes(l)));
+  assert.ok(!run.labels.some((l) => /^(propose|verify|splice|apply)/.test(l)));
   assert.deepEqual(run.value.picksChanged, []);
   assert.ok(run.value.flagged.some((line) => /^depth data applied no pick change: the new rows move 1 score\(s\) of the picks, and 1 guide check\(s\) would then fail \(check 6: implement stepUp/.test(line)));
   assert.match(run.reported, /Scores the new rows would move \(not applied at depth data\): implement stepUp: m high on bughunt 38\.0/);
   assert.match(run.reported, /Earlier rows replaced: superseded bm-1254: replaced by benchmarks\.20261222-4\./);
 });
 
+// What a depth-update run's labels come to after the import (D135): a proposer per kind and the global part, a
+// verifier for each part that changed something, the splice, then the review by area.
+const KIND_LIST = ['plan', 'implement', 'large-repo', 'review', 'verify', 'research', 'extract', 'judge', 'synthesize', 'browser', 'general'];
+const afterImport = (run) => run.labels.slice(run.labels.indexOf('import') + 1);
+const SPLICE_FAILS = { checkOk: false, picksFailing: ['check 6: implement stepUp cell 0 (m high) gains -1.0 over m medium'], tests: { ok: false, summary: 'not run: the guide\'s check fails' }, commit: '' };
+
 test('the workflow at depth update with a pick the new rows made fail and no agreed change: check 6 or 7 puts the guide\'s update off, check 8 keeps the pick with a note (D116)', async () => {
-  // The verifier agrees with nothing. No written reason settles check 6, so the applier puts the guide back and Fitz is asked.
+  // The verifier agrees with nothing. No written reason settles check 6, so the splice leaves it failing, the applier
+  // puts the guide back and Fitz is asked.
   const [CHECK6] = MOVED.picksFailing;
-  const run = await runScript(scope(['--sources', 'vendors']), { imported: MOVED, verifierAgrees: false, applied: { applied: [], deferred: [CHECK6] } });
-  assert.deepEqual(run.labels, ['gather:vendors', 'check:vendors', 'merge', 'import', 'propose', 'verify', 'apply', 'review', 'cleanup']);
+  const run = await runScript(scope(['--sources', 'vendors']), { imported: MOVED, verifierAgrees: false, spliced: { ...SPLICE_FAILS, taken: [] }, applied: { applied: [], deferred: [CHECK6] } });
+  assert.deepEqual(run.labels.slice(0, 4), ['gather:vendors', 'check:vendors', 'merge', 'import']);
+  assert.deepEqual(afterImport(run).slice(-7), ['splice', 'apply', 'review:data', 'review:picks', 'review:text', 'cleanup:text', 'finish']);
   const prompt = (label) => run.calls.find((c) => c.opts.label === label).prompt;
   assert.match(prompt('import'), /3\. `node src\/model-guide\.mjs --sync`: it copies into models\/picks\.json every value, row and delta of a pick, the curve and the facts/);
   assert.match(prompt('import'), /this commit is the rows and the synced scores, not the finished change/);
   assert.doesNotMatch(prompt('import'), /--drift/);
-  assert.match(prompt('propose'), /these guide checks now fail:\n- check 6: implement stepUp cell 0 \(m high\) gains -1\.0 over m medium\nYour proposal must settle each of them with a change of its own: another cell that passes takes the pick's place, or the pick is taken out, or, only where the check takes a written reason \(check 8, /);
-  assert.match(prompt('propose'), /No written reason settles a step up that no longer gains \(check 6\) or a cheaper pick that is no longer cheaper or faster \(check 7\)\./);
+  // The failing check goes to the proposer of its kind, and to no other.
+  assert.match(prompt('propose:implement'), /these guide checks now fail in your part:\n- check 6: implement stepUp cell 0 \(m high\) gains -1\.0 over m medium\nYour proposal must settle each of them with a change of its own: another cell that passes takes the pick's place, or the pick is taken out, or, only where the check takes a written reason \(check 8, /);
+  assert.match(prompt('propose:implement'), /No written reason settles a step up that no longer gains \(check 6\) or a cheaper pick that is no longer cheaper or faster \(check 7\)\./);
+  for (const label of ['propose:review', 'propose:global']) assert.doesNotMatch(prompt(label), /guide checks now fail/, label);
+  // Nothing agreed: the splice takes no column, and its failing check brings the applier in.
+  assert.match(prompt('splice'), /splice\.mjs apply --tree \/repo\/\.herdr\/worktrees\/import --work \/work --take "" --global ""/);
   const apply = prompt('apply');
-  assert.match(apply, /and only those:\n\[\]\n/);
+  assert.match(apply, /column by column: \[\]\n/);
+  assert.match(apply, /The checks that fail now:\n- check 6: implement stepUp/);
   assert.match(apply, /\n- Check 8 \(another cell of its runner beats the pick\) takes a written reason: keep the pick as it is and give its cell a "despite"/);
   assert.match(apply, /\n- Any other check takes none\. No written reason settles a step up that no longer gains \(check 6\) or a cheaper pick that is no longer cheaper or faster \(check 7\)\. Do not write around such a check: add no note, take no pick out and drop no vs for it\. Put the guide's update off instead/);
   assert.match(apply, /`git checkout \$\(git merge-base main HEAD\) -- models\/picks\.json models\/guide\.md docs\/authoring\/models\.md docs\/AUTHORING\.md`/);
@@ -363,19 +387,20 @@ test('the workflow at depth update with a pick the new rows made fail and no agr
   assert.match(run.reported, /\nNo pick changed\.\n/);
   assert.match(run.reported, /Scores the new rows would move \(not applied: the guide's update is put off\): implement stepUp/);
   // The update is whole or not at all: a change the verifier agreed with waits too, and is a question.
-  const both = await runScript(scope(['--sources', 'vendors']), { imported: MOVED, applied: { applied: [], deferred: [CHECK6] } });
+  const both = await runScript(scope(['--sources', 'vendors']), { imported: MOVED, spliced: SPLICE_FAILS, applied: { applied: [], deferred: [CHECK6] } });
   assert.deepEqual(both.value.picksChanged, []);
   assert.ok(both.value.questions.includes('review stepUp: agreed but not applied: "b"'));
 
   // Check 8 takes a written reason: the pick stays with its despite, Fitz is asked, and the update goes through.
   const beaten = { ...MOVED, picksFailing: ['check 8: review start cell 1 (m medium): n max beats it on every axis of bughunt, with no despite'] };
-  const kept = await runScript(scope(['--sources', 'vendors']), { imported: beaten, verifierAgrees: false, applied: { applied: [], kept: ['review start: m medium'] } });
+  const kept = await runScript(scope(['--sources', 'vendors']), { imported: beaten, verifierAgrees: false, spliced: { ...SPLICE_FAILS, taken: [], picksFailing: beaten.picksFailing }, applied: { applied: [], kept: ['review start: m medium'] } });
   assert.ok(kept.value.questions.includes('kept with a note, though the new rows made it fail a guide check: review start: m medium'));
   assert.ok(!kept.value.flagged.some((line) => /the guide was not updated/.test(line)));
   assert.match(kept.reported, /Scores the new rows moved: implement stepUp/);
-  // With no failing check and nothing agreed, there is nothing to apply.
+  assert.match(kept.calls.find((c) => c.opts.label === 'propose:review').prompt, /now fail in your part:\n- check 8: review start/);
+  // With no failing check and nothing agreed, there is nothing to splice or apply.
   const quiet = await runScript(scope(['--sources', 'vendors']), { verifierAgrees: false });
-  assert.ok(!quiet.labels.includes('apply'));
+  assert.ok(!quiet.labels.includes('splice') && !quiet.labels.includes('apply'));
 });
 
 test('the workflow at depth council with a pick the new rows made fail: the plan must settle it, and only the last item must pass in full', async () => {
@@ -395,7 +420,7 @@ test('the workflow at depth council with a pick the new rows made fail: the plan
 });
 
 test('the research reads a kind\'s boards with --all, so a measured model the guide does not name yet is in the evidence of the proposer, the verifier and the applier', async () => {
-  const run = await runScript(scope(['--sources', 'vendors']), { imported: MOVED });
+  const run = await runScript(scope(['--sources', 'vendors']), { imported: MOVED, spliced: SPLICE_FAILS });
   const prompt = (label) => run.calls.find((c) => c.opts.label === label).prompt;
   // The seed's boards and picks: muse-ember-1.0 is measured on the index at xhigh and max, and no pick or curve row names it.
   const emberCells = (argv) => {
@@ -405,13 +430,13 @@ test('the research reads a kind\'s boards with --all, so a measured model the gu
     const view = JSON.parse(execFileSync(SWARM, argv, { env, encoding: 'utf8' }));
     return view.boards.flatMap((b) => b.cells).filter((c) => c.model === 'muse-ember-1.0').map((c) => c.effort);
   };
-  for (const label of ['propose', 'verify', 'apply']) {
+  for (const label of ['propose:general', 'propose:global', 'verify:review', 'apply']) {
     // The command each is told to take its values from, run as written for one kind.
     const told = /`\/repo\/\.herdr\/worktrees\/import\/bin\/swarm (models --kind <kind> [^`]*--json)`/.exec(prompt(label));
     assert.ok(told, `${label} names the command its values come from`);
     assert.deepEqual(emberCells(told[1].replace('<kind>', 'general').split(' ')), ['xhigh', 'max'], label);
   }
-  for (const label of ['propose', 'verify']) assert.match(prompt(label), /`--all` matters: without it the view holds only the models the guide already names, so a new model is missing\. With it there are also cells of models swarm does not offer, which no pick may name/, label);
+  for (const label of ['propose:general', 'verify:review']) assert.match(prompt(label), /`--all` matters: without it the view holds only the models the guide already names, so a new model is missing\. With it there are also cells of models swarm does not offer, which no pick may name/, label);
   // A lead's view of the kind leaves that model out: it is no pick yet.
   assert.deepEqual(emberCells(['models', '--kind', 'general', '--json']), []);
   // The council and the decider read the same view.
@@ -423,28 +448,94 @@ test('the research reads a kind\'s boards with --all, so a measured model the gu
   }
 });
 
-test('the workflow at depth update: only the changes the verifier agrees with are applied; the rest are questions', async () => {
+test('the workflow at depth update: only the columns the verifier agrees with are spliced in, by code; the rest are questions', async () => {
   const run = await runScript(scope(['--sources', 'vendors']));
-  assert.deepEqual(run.labels, ['gather:vendors', 'check:vendors', 'merge', 'import', 'propose', 'verify', 'apply', 'review', 'cleanup']);
-  const apply = run.calls.find((c) => c.opts.label === 'apply');
-  assert.match(apply.prompt, /"id": "c1"/);
-  assert.doesNotMatch(apply.prompt, /guide checks now fail/);
-  assert.match(run.calls.find((c) => c.opts.label === 'import').prompt, /`npm test`\. A failure that is not one of the picksFailing checks is yours to fix/);
-  assert.doesNotMatch(apply.prompt, /"id": "c2"/);
-  assert.equal(apply.opts.cwd, '/repo/.herdr/worktrees/import');
-  // Proposer and verifier are of different vendors.
+  const prompt = (label) => run.calls.find((c) => c.opts.label === label).prompt;
+  // The splice takes review's step up and not plan's cheaper pick, and with its check and tests passing no agent applies anything.
+  assert.match(prompt('splice'), /^Run exactly this one command and return what it prints, in the schema given: `node \/repo\/models\/research\/splice\.mjs apply --tree \/repo\/\.herdr\/worktrees\/import --work \/work --take "review=stepUp" --global "" --message "model picks: the research run's agreed changes, spliced \(2026-12-22\)" --coauthor "Claude Sonnet 5\.5 <noreply@anthropic\.com>"`/);
+  assert.ok(!run.labels.includes('apply'));
+  assert.match(prompt('import'), /`npm test`\. A failure that is not one of the picksFailing checks is yours to fix/);
   const opts = Object.fromEntries(run.calls.map((c) => [c.opts.label, c.opts]));
-  assert.notEqual(opts.propose.runner ?? 'claude', opts.verify.runner ?? 'claude');
+  assert.equal(opts.splice.cwd, '/repo/.herdr/worktrees/import');
+  // Proposer and verifier are of different vendors.
+  assert.notEqual(opts['propose:review'].runner ?? 'claude', opts['verify:review'].runner ?? 'claude');
   assert.deepEqual(run.value.picksChanged, ['review stepUp: b']);
+  assert.equal(run.value.built.notes, 'spliced in code; no agent edited the picks');
   assert.equal(run.value.questions.length, 2);
   assert.match(run.value.questions[0], /^plan cheaper: "c" -> "d" \(cheaper\); the verifier: one source only$/);
+});
+
+test('depth update fans out: one proposer per kind and one for the global part, each going on to its own verifier, and the review by area (D135)', async () => {
+  const run = await runScript(scope(['--sources', 'vendors']));
+  const after = afterImport(run);
+  const proposers = after.filter((l) => l.startsWith('propose:'));
+  assert.deepEqual(proposers, [...KIND_LIST, 'global'].map((k) => `propose:${k}`));
+  // Only a part that changed something is verified; the in-process pipeline starts every proposer before any verifier.
+  assert.deepEqual(after.filter((l) => l.startsWith('verify:')), ['verify:plan', 'verify:review']);
+  assert.ok(after.indexOf('verify:plan') > after.indexOf('propose:global'));
+  assert.deepEqual(after.slice(-6), ['splice', 'review:data', 'review:picks', 'review:text', 'cleanup:text', 'finish']);
+  assert.ok(run.logs.includes('propose: 12 proposers (11 kinds and the global part), each going on to its own verifier; past the run\'s concurrency cap they queue in order'));
+  assert.ok(run.logs.includes('agreed columns: review=stepUp'));
+  const prompt = (label) => run.calls.find((c) => c.opts.label === label).prompt;
+  // Each kind's proposer owns its entry only; the global one the guide's prose, the curve and the facts.
+  assert.match(prompt('propose:review'), /You propose the change for one kind of work only: "review", its entry in \/repo\/\.herdr\/worktrees\/import\/models\/picks\.json/);
+  assert.match(prompt('propose:review'), /write the whole proposed entry, in models\/picks\.json's shape, to \/work\/propose\/kinds\/review\.json/);
+  assert.match(prompt('propose:review'), /A cell with `keep` stays as it is: its reason is Fitz's \(D132\)/);
+  assert.match(prompt('propose:global'), /Yours: the guide's prose .*and in \/repo\/\.herdr\/worktrees\/import\/models\/picks\.json the curve and the facts the prose quotes/);
+  assert.match(prompt('verify:review'), /the entry of the kind of work "review" in swarm's model picks: \/work\/propose\/kinds\/review\.json/);
+  assert.match(prompt('verify:review'), /one that drops a cell with `keep` \(D132\)/);
+  const opts = Object.fromEntries(run.calls.map((c) => [c.opts.label, c.opts]));
+  assert.deepEqual(opts['propose:review'].schema.properties.changes.items.properties.column.enum, ['label', 'start', 'stepUp', 'cheaper', 'avoid', 'evidence']);
+  assert.deepEqual(opts['propose:global'].schema.properties.changes.items.properties.column.enum, ['guide', 'curve', 'facts']);
+  // The reviewers each take an area; only the data reviewer runs the tests; the cleanup does not commit, the finish step does.
+  assert.match(prompt('review:data'), /Your area: models\/data\/, models\/measures\.json and models\/boards\.json/);
+  assert.match(prompt('review:data'), /Run `npm ci` first/);
+  assert.match(prompt('review:text'), /Do not run `npm test`: the data reviewer runs it/);
+  assert.match(prompt('cleanup:text'), /Do not commit, do not run `npm test`/);
+  assert.match(prompt('finish'), /splice\.mjs finish --tree \/repo\/\.herdr\/worktrees\/import --message "model research: the reviewers' findings fixed \(2026-12-22\)" --coauthor "Claude Fable 5\.2 <noreply@anthropic\.com>"/);
+  assert.ok(!run.labels.includes('cleanup:fix'));
+});
+
+test('depth update: a check or a test that fails after the splice, or after the fixes, brings an agent in; otherwise none (D135)', async () => {
+  const failed = await runScript(scope(['--sources', 'vendors']), { spliced: { ...SPLICE_FAILS, taken: ['review stepUp'] } });
+  assert.ok(failed.labels.includes('apply'));
+  const apply = failed.calls.find((c) => c.opts.label === 'apply').prompt;
+  assert.match(apply, /The splice put these columns in: \["review stepUp"\], ran `node src\/model-guide\.mjs --sync` and `--check`, and left its edits uncommitted\./);
+  assert.match(apply, /"part": "review",\n  "column": "stepUp"/);
+  assert.match(apply, /never by dropping a row or a check, and never by dropping a cell with `keep` \(D132\)/);
+  assert.deepEqual(failed.value.picksChanged, ['review stepUp: b']);
+  // A test that fails after a passing check is the same.
+  const tests = await runScript(scope(['--sources', 'vendors']), { spliced: { tests: { ok: false, summary: 'fail 1; ✖ x' } } });
+  assert.match(tests.calls.find((c) => c.opts.label === 'apply').prompt, /npm test: fail 1; ✖ x/);
+  // A splice that skipped a column (a kept cell) says so to Fitz.
+  const skipped = await runScript(scope(['--sources', 'vendors']), { spliced: { skipped: ['large-repo start: it drops gpt-6.1-sol medium, kept on Fitz\'s word (keep, D132)'] } });
+  assert.ok(skipped.value.questions.includes('not spliced: large-repo start: it drops gpt-6.1-sol medium, kept on Fitz\'s word (keep, D132)'));
+  // The fixes fail their checks: one agent finishes the branch.
+  const fix = await runScript(scope(['--sources', 'vendors']), { finished: { checkOk: false, picksFailing: ['check 11: the section is 15000 bytes, over 14000'], tests: { ok: false, summary: 'not run' } } });
+  assert.ok(fix.labels.includes('cleanup:fix'));
+  assert.match(fix.calls.find((c) => c.opts.label === 'cleanup:fix').prompt, /the failing guide checks \["check 11: the section is 15000 bytes, over 14000"\]/);
+  assert.equal(fix.value.cleanup.commits, 'y');
+});
+
+test('depth update keeps every call up to the import byte for byte as main had it, so a run resumed with this script takes them from the cache (D135)', async () => {
+  const main = spawnSync('git', ['-C', ROOT, 'show', 'main:models/research/model-research.js'], { encoding: 'utf8' });
+  if (main.status !== 0) return; // no main branch in this checkout
+  // main's script is before the fan-out: its first calls are the ones a live run has cached.
+  if (!/phase\('Propose'\);\n  const proposal = await one\('propose'/.test(main.stdout)) return;
+  const args = scope(['--sources', 'vendors,benchmarks,our-quality']);
+  const was = await runScript(args, { source: main.stdout });
+  const now = await runScript(args);
+  const upTo = (run) => run.calls.slice(0, run.labels.indexOf('import') + 1).map((c) => ({ prompt: c.prompt, opts: { ...c.opts, schema: JSON.stringify(c.opts.schema) } }));
+  assert.ok(upTo(was).length > 4);
+  assert.deepEqual(upTo(now).map((c) => c.opts.label).slice(-2), ['merge', 'import']);
+  assert.deepEqual(upTo(now), upTo(was));
 });
 
 test('the workflow at depth council: designs are moved under letters before ranking, and the decider sees no author', async () => {
   const run = await runScript(scope(['--depth', 'council', '--sources', 'our-quality']));
   assert.deepEqual(run.labels.slice(0, 5), ['gather:our-quality', 'grade:1', 'grade:2', 'check:our-quality', 'merge']);
   assert.ok(run.labels.includes('research2:extra') && run.labels.includes('check2:extra') && run.labels.includes('merge2'));
-  const order = ['council1:wonder', 'research2:plan', 'import', 'council2:wonder', 'blind', 'rank:wonder', 'decide', 'build:one', 'build:two', 'review'];
+  const order = ['council1:wonder', 'research2:plan', 'import', 'council2:wonder', 'blind', 'rank:wonder', 'decide', 'build:one', 'build:two', 'review:data'];
   assert.deepEqual(order.map((l) => run.labels.indexOf(l)), [...order.map((l) => run.labels.indexOf(l))].sort((a, b) => a - b));
   assert.ok(order.every((l) => run.labels.includes(l)));
   // The research2 task needs a browser, so it runs at medium or lower.
@@ -465,16 +556,18 @@ test('the workflow at depth council: designs are moved under letters before rank
 test('the workflow proposes, verifies and decides by version 2\'s method: effort only from ladder boards, medium first, xhigh and max with a reason (D111, D115)', async () => {
   const run = await runScript(scope(['--sources', 'vendors']));
   const call = (label) => run.calls.find((c) => c.opts.label === label);
-  const propose = call('propose').prompt;
+  const propose = call('propose:review').prompt;
   assert.match(propose, /whether the start pick still holds \(the default model at medium unless the ladder board shows otherwise\), whether a step up now shows a gain over the cell it steps from, whether a cheaper cell exists, and what no longer pays/);
   assert.match(propose, /Effort is decided only on a kind's ladder boards .*a board that ran top efforts only \(`spot`\) may change which model, never which effort/);
   assert.match(propose, /A pick at xhigh or max needs `because` with its price\./);
-  assert.match(propose, /If the table asks for a measurement and the data now has it, drop the request and propose from the rows\./);
-  assert.match(call('verify').prompt, /Refuse a change that raises a pick's effort without a gain measured on a ladder board\./);
-  assert.deepEqual(call('propose').opts.schema.properties.changes.items.properties.column.enum, ['start', 'stepUp', 'cheaper', 'avoid', 'evidence', 'prose']);
+  assert.match(propose, /If the entry asks for a measurement and the data now has it, drop the request and propose from the rows\./);
+  assert.match(call('verify:review').prompt, /Refuse a change that raises a pick's effort without a gain measured on a ladder board/);
+  assert.match(call('propose:global').prompt, /Effort is decided only on a kind's ladder boards/);
   // The picks per effort are taken before the import changes anything, and again by the reviewer and the cleanup.
   assert.match(call('import').prompt, /1\. Before you change anything, `node src\/model-guide\.mjs --check`: put the line it ends with, the one that starts "The table's" and counts the picks per effort, in effortsBefore/);
-  for (const label of ['review', 'cleanup']) assert.match(call(label).prompt, /`node src\/model-guide\.mjs --check`.*put the line it ends with, the one that starts "The table's", in efforts/, label);
+  assert.match(call('review:picks').prompt, /`node src\/model-guide\.mjs --check`.*put the line it ends with, the one that starts "The table's", in efforts/);
+  const fixing = await runScript(scope(['--sources', 'vendors']), { finished: { checkOk: false } });
+  assert.match(fixing.calls.find((c) => c.opts.label === 'cleanup:fix').prompt, /`node src\/model-guide\.mjs --check`.*put the line it ends with, the one that starts "The table's", in efforts/);
   const council = await runScript(scope(['--depth', 'council', '--sources', 'vendors']));
   for (const label of ['council1:astra', 'council2:astra', 'decide']) {
     assert.match(council.calls.find((c) => c.opts.label === label).prompt, /effort only from boards that measured every effort|Effort is decided only on a kind's ladder boards/, label);
@@ -494,7 +587,7 @@ test('the run reports the picks per effort before and after, and flags a rise in
   assert.ok(!(await runScript(scope(['--sources', 'vendors']), { efforts: { cleanup: fewer } })).value.flagged.some((line) => /picks rose/.test(line)));
   const more = "The table's 48 picks by effort: low 3, medium 29, high 7, xhigh 3, max 6.";
   const run = await runScript(scope(['--sources', 'vendors']), { efforts: { cleanup: more } });
-  assert.deepEqual(run.labels, ['gather:vendors', 'check:vendors', 'merge', 'import', 'propose', 'verify', 'apply', 'review', 'cleanup']);
+  assert.deepEqual(afterImport(run).slice(-6), ['splice', 'review:data', 'review:picks', 'review:text', 'cleanup:text', 'finish']);
   assert.ok(run.value.flagged.includes('picks rose at xhigh from 2 to 3 and at max from 4 to 6; each needs its "because" (swarm models --kind <kind> prints it)'));
   assert.ok(run.reported.includes(`after: ${more}`));
   assert.deepEqual(run.value.picksChanged, ['review stepUp: b']);
@@ -557,4 +650,77 @@ test('the skill has a name and a description, and install.sh links it for each C
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
+});
+
+// ---- The apply step in code (D135): models/research/splice.mjs.
+test('splice: the agreed columns of each kind go in whole, a kept cell is never dropped and its keep is carried, and the global parts go in', () => {
+  const cell = (model, effort, more = {}) => ({ board: 'b', model, effort, ...more });
+  const picks = {
+    curve: { rows: ['old'] },
+    facts: { a: 1 },
+    kinds: [
+      { kind: 'review', label: 'old label', start: { text: '{0}', cells: [cell('m', 'medium')] }, stepUp: { text: '{0}', cells: [cell('m', 'high')] } },
+      { kind: 'large-repo', label: 'lr', start: { text: '{0}', cells: [cell('sol-old', 'medium', { keep: 'Fitz said so' })] } },
+    ],
+  };
+  const proposals = {
+    review: { kind: 'review', label: 'new label', start: { text: 'x', cells: [cell('n', 'medium')] }, stepUp: { text: 'up {0}', cells: [cell('n', 'high')] } },
+    'large-repo': { kind: 'large-repo', start: { text: 'y {0}', cells: [cell('sol-new', 'medium')] }, stepUp: { text: 'z {0}', cells: [cell('sol-old', 'medium')] } },
+  };
+  const out = splicePicks(picks, proposals, { review: ['label', 'stepUp'], 'large-repo': ['start'] }, { facts: { a: 2 } }, ['facts', 'curve']);
+  assert.equal(picks.kinds[0].label, 'new label');
+  assert.deepEqual(picks.kinds[0].stepUp, { text: 'up {0}', cells: [cell('n', 'high')] });
+  // A column not agreed stays as it was.
+  assert.deepEqual(picks.kinds[0].start, { text: '{0}', cells: [cell('m', 'medium')] });
+  // The proposal drops a cell kept on Fitz's word: that column is skipped and says why.
+  assert.deepEqual(picks.kinds[1].start.cells, [cell('sol-old', 'medium', { keep: 'Fitz said so' })]);
+  assert.deepEqual(picks.facts, { a: 2 });
+  assert.deepEqual(picks.curve, { rows: ['old'] });
+  assert.deepEqual(out.taken, ['review label', 'review stepUp', 'global facts']);
+  assert.deepEqual(out.skipped, ["large-repo start: it drops sol-old medium, kept on Fitz's word (keep, D132)", 'global curve: the proposal has none']);
+  // A proposed column that keeps the cell gets its keep back when the proposer left it off.
+  const again = { kinds: [{ kind: 'large-repo', start: { text: '{0}', cells: [cell('sol-old', 'medium', { keep: 'Fitz said so' })] } }] };
+  splicePicks(again, { 'large-repo': { kind: 'large-repo', start: { text: 'new {0}', cells: [cell('sol-old', 'medium')] } } }, { 'large-repo': ['start'] });
+  assert.deepEqual(again.kinds[0].start, { text: 'new {0}', cells: [cell('sol-old', 'medium', { keep: 'Fitz said so' })] });
+  // A kind with no proposal, or an entry of another kind, is skipped.
+  assert.deepEqual(splicePicks(structuredClone(again), {}, { 'large-repo': ['start'] }).skipped, ['large-repo: no proposed entry for it']);
+  assert.deepEqual(parseTake('review=start,stepUp plan=cheaper'), { review: ['start', 'stepUp'], plan: ['cheaper'] });
+  assert.deepEqual(parseTake(''), {});
+  assert.throws(() => parseTake('review=prose'), /prose is not one of label, start, stepUp, cheaper, avoid, evidence/);
+  assert.throws(() => parseTake('review'), /is not <kind>=<column>/);
+});
+
+test('splice on the command line: usage without its options; apply on a worktree splices, and a failing check leaves the edits uncommitted', () => {
+  const SPLICE = join(ROOT, 'models', 'research', 'splice.mjs');
+  assert.equal(spawnSync(process.execPath, [SPLICE, 'apply', '--tree', '/x'], { encoding: 'utf8' }).status, 2);
+  assert.equal(spawnSync(process.execPath, [SPLICE, 'nothing'], { encoding: 'utf8' }).status, 2);
+  // A worktree whose guide check fails (a stand-in model-guide.mjs that prints a failing check): the splice is written,
+  // npm test is not run, nothing is committed.
+  const dir = tempDir('splice-');
+  try {
+    const tree = join(dir, 'tree');
+    const work = join(dir, 'work');
+    mkdirSync(join(tree, 'models'), { recursive: true });
+    mkdirSync(join(tree, 'src'), { recursive: true });
+    mkdirSync(join(work, 'propose', 'kinds'), { recursive: true });
+    writeFileSync(join(tree, 'models', 'picks.json'), JSON.stringify({ kinds: [{ kind: 'review', label: 'a', start: { text: 'x', cells: [] } }] }));
+    writeFileSync(join(tree, 'src', 'model-guide.mjs'), "if (process.argv.includes('--check')) { console.log('check 6: review stepUp cell 0 (m high) gains 0 over m medium'); console.log(\"The table's 1 picks by effort: medium 1.\"); process.exit(1); }\n");
+    writeFileSync(join(work, 'propose', 'kinds', 'review.json'), JSON.stringify({ kind: 'review', label: 'b', start: { text: 'y', cells: [] } }));
+    for (const a of [['init', '-q'], ['add', '.'], ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'base']]) spawnSync('git', a, { cwd: tree });
+    const r = spawnSync(process.execPath, [SPLICE, 'apply', '--tree', tree, '--work', work, '--take', 'review=label,start', '--message', 'm', '--coauthor', 'X <x@x>'], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    const out = JSON.parse(r.stdout);
+    assert.deepEqual(out, { taken: ['review label', 'review start'], skipped: [], picksFailing: ['check 6: review stepUp cell 0 (m high) gains 0 over m medium'], checkOk: false, tests: { ok: false, summary: "not run: the guide's check fails" }, commit: '', efforts: "The table's 1 picks by effort: medium 1." });
+    assert.equal(JSON.parse(readFileSync(join(tree, 'models', 'picks.json'), 'utf8')).kinds[0].label, 'b');
+    assert.match(spawnSync('git', ['status', '--porcelain'], { cwd: tree, encoding: 'utf8' }).stdout, / M models\/picks\.json/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the workflow\'s kinds are swarm\'s kinds, as models/picks.json lists them (D135)', () => {
+  const declared = /const KINDS_DEFAULT = (\[[^\]]*\]);/.exec(source)[1];
+  const kinds = JSON.parse(declared.replaceAll("'", '"'));
+  assert.deepEqual(kinds, KINDS);
+  assert.deepEqual(JSON.parse(readFileSync(join(ROOT, 'models', 'picks.json'), 'utf8')).kinds.map((k) => k.kind).sort(), [...KINDS].sort());
 });

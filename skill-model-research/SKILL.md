@@ -71,7 +71,9 @@ swarm check "$S/models/research/model-research.js"
 swarm run "$S/models/research/model-research.js" --args "$ARGS"
 ```
 
-Then wait for `<swarm:end>` as for any run. Expect hours at `update` and more at `council`. The import builder takes
+Then wait for `<swarm:end>` as for any run. At `update`, after the gathering, each kind of work is proposed and
+verified at once and the picks are spliced in by code (D135): that part is estimated at under an hour, against
+about two before, until a run measures it. `council` takes longer. The import builder takes
 its own worktree of `$S`; every other agent works in `<folder>`.
 
 ## 4. Report

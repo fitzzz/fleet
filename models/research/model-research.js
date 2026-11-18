@@ -1,6 +1,6 @@
 export const meta = {
   name: 'model-research',
-  description: 'Re-runs swarm\'s model research for new or unmeasured models: each source is gathered and checked by another vendor, the new rows are merged and imported into models/data on a branch, and at depth update a proposal to the picks and the guide is verified by another vendor and applied; depth council adds a four-model council. Ends on a branch and never merges.',
+  description: 'Re-runs swarm\'s model research for new or unmeasured models: each source is gathered and checked by another vendor, the new rows are merged and imported into models/data on a branch, and at depth update each kind of work is proposed and verified by another vendor at once and the agreed changes are spliced in by code; depth council adds a four-model council. Ends on a branch and never merges.',
   whenToUse: 'Only through the swarm-model-research skill, with the args that models/research/prepare.mjs prints.',
   phases: [
     { title: 'Gather' }, { title: 'Check' }, { title: 'Merge' }, { title: 'Council 1' }, { title: 'Research 2' },
@@ -30,7 +30,12 @@ const DEFAULT_ROLES = {
   build: { opts: { model: 'claude-opus-5-5', effort: 'high' }, coauthor: 'Claude Opus 5.5 <noreply@anthropic.com>' },
   review: { runner: 'codex', model: 'gpt-6-astra', effort: 'xhigh' },
   cleanup: { opts: { model: 'claude-fable-5-2', effort: 'medium' }, coauthor: 'Claude Fable 5.2 <noreply@anthropic.com>' },
+  // Runs models/research/splice.mjs and returns what it prints (D135): the commits it makes carry this name.
+  splice: { opts: { model: 'claude-sonnet-5-5', effort: 'medium' }, coauthor: 'Claude Sonnet 5.5 <noreply@anthropic.com>' },
 };
+// The kinds of work in models/picks.json, one proposer and one verifier each at depth update (D135). A test keeps
+// this equal to src/kinds.mjs; args.kinds overrides it.
+const KINDS_DEFAULT = ['plan', 'implement', 'large-repo', 'review', 'verify', 'research', 'extract', 'judge', 'synthesize', 'browser', 'general'];
 
 const A = args ?? {};
 if (!A.work || !A.repo || !A.date || !Array.isArray(A.models) || !A.models.length) {
@@ -180,6 +185,41 @@ const VERDICTS = {
     summary: str,
   },
   required: ['verdicts', 'citations', 'summary'],
+};
+// Depth update proposes per kind and, beside them, for what no one kind owns (D135).
+const KIND_COLUMNS = ['label', 'start', 'stepUp', 'cheaper', 'avoid', 'evidence'];
+const GLOBAL_PARTS = ['guide', 'curve', 'facts'];
+const proposalOf = (columns) => ({
+  type: 'object',
+  properties: {
+    changes: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { id: { type: 'string', pattern: '^c[0-9]+$' }, column: { type: 'string', enum: columns }, was: str, now: str, rows: { type: 'array', items: str }, why: str },
+        required: ['id', 'column', 'was', 'now', 'rows', 'why'],
+      },
+    },
+    crossKind: { type: 'array', items: str, description: 'Changes this data calls for outside your part, for Fitz; empty when none.' },
+    summary: str,
+  },
+  required: ['changes', 'crossKind', 'summary'],
+});
+const KIND_PROPOSAL = proposalOf(KIND_COLUMNS);
+const GLOBAL_PROPOSAL = proposalOf(GLOBAL_PARTS);
+const TESTED = { type: 'object', properties: { ok: { type: 'boolean' }, summary: str }, required: ['ok', 'summary'] };
+const SPLICED = {
+  type: 'object',
+  properties: {
+    taken: { type: 'array', items: str }, skipped: { type: 'array', items: str }, picksFailing: { type: 'array', items: str },
+    checkOk: { type: 'boolean' }, tests: TESTED, commit: str, efforts: str, error: str,
+  },
+  required: ['taken', 'skipped', 'picksFailing', 'checkOk', 'tests', 'commit', 'efforts'],
+};
+const CLEANED_AREA = {
+  type: 'object',
+  properties: { outcomes: { type: 'array', items: { type: 'object', properties: { finding: str, outcome: { type: 'string', enum: ['fixed', 'not fixed'] }, why: str }, required: ['finding', 'outcome', 'why'] } }, files: { type: 'array', items: str } },
+  required: ['outcomes', 'files'],
 };
 const BUILT = { type: 'object', properties: { commits: str, tests: str, notes: str }, required: ['commits', 'tests', 'notes'] };
 const APPLIED = {
@@ -397,36 +437,79 @@ let built = null;
 let deferred = [];
 
 if (DEPTH === 'update') {
-  // ---- One proposal, checked by another vendor; only the changes both agree on are applied.
+  // ---- One proposer per kind and one for what no kind owns, each going on to its own verifier of another vendor as
+  // soon as it is done (D135); only the columns whose every change a verifier agrees with are spliced in, by code.
   phase('Propose');
-  const proposal = await one('propose', () => agent(`${BRIEF}\n\nThis run's rows are imported on branch ${BRANCH}, in the worktree ${TREE} (read only for you). The picks per kind of work are ${TREE}/models/picks.json and the guide's prose ${TREE}/models/guide.md; the rendered guide is between the model-guide markers in ${TREE}/docs/authoring/models.md (\`node src/model-guide.mjs --write\` and \`--sync\` write it there and regenerate ${TREE}/docs/AUTHORING.md from it), and ${TREE}/docs/DESIGN.md (section "Model research") explains the method and the checks a pick must pass. Take every value from ${KIND_VIEW} and every row from \`${SWARM} models --row <id>\`; never type a number by hand. ${ALL_NOTE}
-Draft the change the new data supports, for the in-scope models (${A.models.map((m) => m.id).join(', ')}): for each kind, whether the start pick still holds (the default model at medium unless the ladder board shows otherwise), whether a step up now shows a gain over the cell it steps from, whether a cheaper cell exists, and what no longer pays (the columns start, stepUp, cheaper and avoid), and what in the prose no longer holds. ${METHOD} If the table asks for a measurement and the data now has it, drop the request and propose from the rows. Change nothing the new rows do not bear on. Every changed pick cites the rows of its score in its text.${FAILING ? `${FAILING}Your proposal must settle each of them with a change of its own: another cell that passes takes the pick's place, or the pick is taken out, or, only where the check takes a written reason (check 8, a pick another cell of its runner beats: "despite"), the pick stays with one that says why, citing rows. ${NO_NOTE}\n` : ' '}Write the whole proposed files to ${WORK}/propose/picks.json and ${WORK}/propose/guide.md, and one entry per change (ids c1, c2, ...) in the schema given, each with its rows and why.`,
-    { label: 'propose', phase: 'Propose', cwd: WORK, schema: PROPOSAL, ...R.propose }));
-  let agreed = [];
-  let disputed = [];
-  if (proposal?.changes.length) {
-    phase('Verify');
-    const verdicts = await one('verify', () => agent(`${BRIEF}\n\nA proposal changes swarm's model picks: ${WORK}/propose/picks.json and ${WORK}/propose/guide.md against ${TREE}/models/picks.json and ${TREE}/models/guide.md. Its changes:\n${JSON.stringify(proposal.changes, null, 1)}\nCheck every row it cites (\`${SWARM} models --row <id>\`: it exists, its check is ok, it is not superseded, and it says what the change says) and every score against ${KIND_VIEW}. ${ALL_NOTE} Then argue against each change: is there a cell that is better on the board, does another board disagree, is the evidence one source where the guide asks for more? ${METHOD} Refuse a change that raises a pick's effort without a gain measured on a ladder board. Agree only with a change the data carries. Do not edit any file. Return one verdict per change id in the schema given.`,
-      { label: 'verify', phase: 'Verify', cwd: WORK, schema: VERDICTS, ...R.verify }));
-    agreed = proposal.changes.filter((c) => verdicts?.verdicts.find((v) => v.id === c.id)?.agree === true);
-    disputed = proposal.changes.filter((c) => !agreed.includes(c));
-    questions = disputed.map((c) => `${c.kind} ${c.column}: "${c.was}" -> "${c.now}" (${c.why}); the verifier: ${verdicts?.verdicts.find((v) => v.id === c.id)?.why ?? 'no verdict'}`);
-    if (!verdicts) flag('verify: no verdicts, so no change is applied');
+  const KINDS = A.kinds ?? KINDS_DEFAULT;
+  const kindOf = (line) => {
+    const word = /^check \d+: ([a-z-]+) /.exec(line)?.[1];
+    return KINDS.includes(word) ? word : 'global';
+  };
+  const failingFor = (part) => failing.filter((line) => kindOf(line) === part);
+  const SETTLE = (lines) => (lines.length ? `\nThe new rows moved the picks' scores (already copied into models/picks.json), and these guide checks now fail in your part:\n${lines.map((line) => `- ${line}`).join('\n')}\nYour proposal must settle each of them with a change of its own: another cell that passes takes the pick's place, or the pick is taken out, or, only where the check takes a written reason (check 8, a pick another cell of its runner beats: "despite"), the pick stays with one that says why, citing rows. ${NO_NOTE}\n` : ' ');
+  const READ = `This run's rows are imported on branch ${BRANCH}, in the worktree ${TREE} (read only for you). The picks per kind of work are ${TREE}/models/picks.json and the guide's prose ${TREE}/models/guide.md; the rendered guide is between the model-guide markers in ${TREE}/docs/authoring/models.md, and ${TREE}/docs/DESIGN.md (section "Model research") explains the method and the checks a pick must pass. Take every value from ${KIND_VIEW} and every row from \`${SWARM} models --row <id>\`; never type a number by hand. ${ALL_NOTE}`;
+  const KEEP = 'A cell with `keep` stays as it is: its reason is Fitz\'s (D132). Write model ids as models/picks.json has them; the successor rule (D132) moves a pick to a newer model of its line when the guide is read, so do not rename one to its successor without a measured reason.';
+  const parts = [...KINDS, 'global'];
+  log(`propose: ${parts.length} proposers (${KINDS.length} kinds and the global part), each going on to its own verifier; past the run's concurrency cap they queue in order`);
+  const proposePrompt = (part) => (part === 'global'
+    ? `${BRIEF}\n\n${READ}\nYou propose the part of the change no one kind of work owns; other agents propose each kind's entry at the same time. Yours: the guide's prose (${TREE}/models/guide.md: its rules, the curve's words, "Not in the data"), and in ${TREE}/models/picks.json the curve and the facts the prose quotes. Draft what the new data supports, for the in-scope models (${A.models.map((m) => m.id).join(', ')}): which of the rules, the facts and the "Not in the data" line no longer hold, and what the data now measures that the prose says it does not. ${METHOD} Change nothing the new rows do not bear on.${SETTLE(failingFor('global'))}Write the whole proposed ${WORK}/propose/guide.md when you change the prose (column guide), and ${WORK}/propose/global.json, {"curve": ..., "facts": ...} in models/picks.json's shape, when you change the curve or the facts. A column is taken whole, and only when the verifier agrees with every change in it. One entry per change (ids c1, c2, ...) in the schema given, each with its rows and why. Changes a kind's entry needs go in crossKind, for Fitz.`
+    : `${BRIEF}\n\n${READ}\nYou propose the change for one kind of work only: "${part}", its entry in ${TREE}/models/picks.json (kinds[] where kind is "${part}": label, start, stepUp, cheaper, avoid, evidence). Other agents propose the other kinds and the guide's prose at the same time. Draft the change the new data supports for the in-scope models (${A.models.map((m) => m.id).join(', ')}): whether the start pick still holds (the default model at medium unless the ladder board shows otherwise), whether a step up now shows a gain over the cell it steps from, whether a cheaper cell exists, and what no longer pays, and what in the kind's label and evidence no longer holds. ${METHOD} ${KEEP} If the entry asks for a measurement and the data now has it, drop the request and propose from the rows. Change nothing the new rows do not bear on. Every changed pick cites the rows of its score in its text.${SETTLE(failingFor(part))}When you change anything, write the whole proposed entry, in models/picks.json's shape, to ${WORK}/propose/kinds/${part}.json. A column is taken whole, and only when the verifier agrees with every change in it. One entry per change (ids c1, c2, ...) in the schema given, each with its rows and why. Changes outside this kind (another kind, the guide's rules or facts) go in crossKind, for Fitz.`);
+  const verifyPrompt = (part, proposal) => `${BRIEF}\n\nA proposal changes ${part === 'global' ? `the part of swarm's model guide no one kind owns: ${WORK}/propose/guide.md against ${TREE}/models/guide.md, and ${WORK}/propose/global.json against the curve and the facts in ${TREE}/models/picks.json` : `the entry of the kind of work "${part}" in swarm's model picks: ${WORK}/propose/kinds/${part}.json against that kind's entry in ${TREE}/models/picks.json`}. Its changes:\n${JSON.stringify(proposal.changes, null, 1)}\nCheck every row it cites (\`${SWARM} models --row <id>\`: it exists, its check is ok, it is not superseded, and it says what the change says) and every score against ${KIND_VIEW}. ${ALL_NOTE} Then argue against each change: is there a cell that is better on the board, does another board disagree, is the evidence one source where the guide asks for more? ${METHOD} Refuse a change that raises a pick's effort without a gain measured on a ladder board, and one that drops a cell with \`keep\` (D132). Agree only with a change the data carries. Do not edit any file. Return one verdict per change id in the schema given.`;
+  const proposals = await pipeline(
+    parts,
+    (part) => agent(proposePrompt(part), { label: `propose:${part}`, phase: 'Propose', cwd: WORK, schema: part === 'global' ? GLOBAL_PROPOSAL : KIND_PROPOSAL, ...R.propose }),
+    async (proposal, part) => {
+      if (!proposal.changes.length) return { part, proposal, verdicts: null };
+      const verdicts = await one(`verify:${part}`, () => agent(verifyPrompt(part, proposal), { label: `verify:${part}`, phase: 'Verify', cwd: WORK, schema: VERDICTS, ...R.verify }));
+      if (!verdicts) flag(`verify:${part}: no verdicts, so none of its changes is applied`);
+      return { part, proposal, verdicts };
+    },
+  );
+  // A column goes in whole, and only when the verifier agreed with every change in it.
+  const take = {};
+  const globalTake = [];
+  const takenChanges = [];
+  for (const [i, r] of proposals.entries()) {
+    if (!r) { flag(`propose:${parts[i]}: no proposal, so that part stays as it is`); continue; }
+    const verdictOf = (c) => r.verdicts?.verdicts.find((v) => v.id === c.id);
+    const cols = [...new Set(r.proposal.changes.map((c) => c.column))];
+    const ok = cols.filter((col) => r.proposal.changes.filter((c) => c.column === col).every((c) => verdictOf(c)?.agree === true));
+    if (r.part === 'global') globalTake.push(...ok); else if (ok.length) take[r.part] = ok;
+    for (const c of r.proposal.changes) {
+      const name = `${r.part} ${c.column}`;
+      if (ok.includes(c.column)) takenChanges.push({ ...c, part: r.part, name });
+      else if (verdictOf(c)?.agree === true) questions.push(`${name}: agreed, but not applied, as another change in the same column was not agreed: "${c.was}" -> "${c.now}" (${c.why})`);
+      else questions.push(`${name}: "${c.was}" -> "${c.now}" (${c.why}); the verifier: ${verdictOf(c)?.why ?? 'no verdict'}`);
+    }
+    for (const x of r.proposal.crossKind) questions.push(`${r.part}, outside its part: ${x}`);
   }
+  log(`agreed columns: ${[...Object.entries(take).map(([k, cols]) => `${k}=${cols.join(',')}`), ...globalTake.map((g) => `global=${g}`)].join(' ') || 'none'}`);
   // Apply also runs with nothing agreed when the moved scores left a check failing: the branch must end passing.
-  if (agreed.length || failing.length) {
+  if (takenChanges.length || failing.length) {
     phase('Apply');
-    built = await one('apply', () => agent(`${BRIEF}\n\nApply to this worktree's models/picks.json and models/guide.md the changes of ${WORK}/propose/ that the verifier agreed with, and only those:\n${JSON.stringify(agreed, null, 1)}\nLeave out these, which stay as they are now:\n${JSON.stringify(disputed.map((c) => c.id))}\nThen \`node src/model-guide.mjs --write\` and \`npm test\`; fix what the check names in your own edits (a citation, a score, the size cap), never by dropping a row or a check.${FAILING ? `${FAILING}Where one of these still fails after the agreed changes (no change for it was agreed):
+    const takeArg = Object.entries(take).map(([k, cols]) => `${k}=${cols.join(',')}`).join(' ');
+    const S = R.splice;
+    const spliced = await one('splice', () => agent(`Run exactly this one command and return what it prints, in the schema given: \`node ${A.repo}/models/research/splice.mjs apply --tree ${TREE} --work ${WORK} --take "${takeArg}" --global "${globalTake.join(',')}" --message "model picks: the research run's agreed changes, spliced (${A.date})" --coauthor "${S.coauthor}"\`. It takes a while: it runs npm test. Do not read, open or change any other file.`,
+      { label: 'splice', phase: 'Apply', cwd: TREE, schema: SPLICED, ...S.opts }));
+    for (const x of spliced?.skipped ?? []) questions.push(`not spliced: ${x}`);
+    const settled = spliced && !spliced.error && spliced.checkOk && spliced.tests.ok;
+    if (settled) {
+      built = { commits: spliced.commit, applied: spliced.taken, kept: [], deferred: [], tests: spliced.tests.summary, notes: 'spliced in code; no agent edited the picks' };
+    } else {
+      // Only a failing check or test brings an agent in: it settles what no single kind's change settles (D116).
+      const now = spliced ? `The splice put these columns in: ${JSON.stringify(spliced.taken)}${spliced.skipped.length ? ` (skipped: ${JSON.stringify(spliced.skipped)})` : ''}, ran \`node src/model-guide.mjs --sync\` and \`--check\`${spliced.checkOk ? ' and `npm test`' : ''}, and left its edits uncommitted. ${spliced.error ? `It stopped: ${spliced.error}. ` : ''}The checks that fail now:\n${spliced.picksFailing.map((line) => `- ${line}`).join('\n') || '- none'}\nnpm test: ${spliced.tests.summary}` : 'The splice step gave no result: apply the agreed columns yourself, from the proposed entries.';
+      built = await one('apply', () => agent(`${BRIEF}\n\nThis worktree's models/picks.json and models/guide.md take the changes the verifiers agreed with, column by column: ${JSON.stringify(takenChanges.map((c) => ({ part: c.part, column: c.column, now: c.now, rows: c.rows })), null, 1)}\nThe proposed entries are ${WORK}/propose/kinds/<kind>.json, ${WORK}/propose/guide.md and ${WORK}/propose/global.json. ${now}\nFix what the check or the tests name in the spliced edits (a citation, a score, the size cap: a cap is raised to fit, D128), never by dropping a row or a check, and never by dropping a cell with \`keep\` (D132). Then \`node src/model-guide.mjs --write\` and \`npm test\`.${FAILING ? `${FAILING}Where one of these still fails (no agreed change settles it):
 - Check 8 (another cell of its runner beats the pick) takes a written reason: keep the pick as it is and give its cell a "despite" that states the measured fact and its row, such as "beaten by <model> <effort> since <row id>; kept until Fitz decides", and list it in kept; Fitz is asked about each.
-- Any other check takes none. ${NO_NOTE} Do not write around such a check: add no note, take no pick out and drop no vs for it. Put the guide's update off instead: undo your own edits and bring the guide's files back as they were before this run, \`git checkout $(git merge-base main HEAD) -- models/picks.json models/guide.md docs/authoring/models.md docs/AUTHORING.md\`. The new rows stay imported, and the guide's checks then run against the data its picks were made from (\`node src/model-guide.mjs --check\` then says the picks are of the earlier data, which is right). Return applied and kept empty and each check line that forced this in deferred; Fitz is asked.
-Take every value from ${KIND_VIEW}. \`npm test\` must pass when you are done.` : ''} ${COMMITS(B)}. Return your result in the schema given (applied: the change ids applied; kept: the picks kept with such a note; deferred: the check lines that put the update off, empty when it was not).`,
-      { label: 'apply', phase: 'Apply', cwd: TREE, schema: APPLIED, ...B.opts }));
-    picksChanged = built ? agreed.filter((c) => built.applied.includes(c.id)).map((c) => `${c.kind} ${c.column}: ${c.now}`) : [];
-    for (const c of agreed) if (built && !built.applied.includes(c.id)) questions.push(`${c.kind} ${c.column}: agreed but not applied: "${c.now}"`);
+- Any other check takes none. ${NO_NOTE} Do not write around such a check: add no note, take no pick out and drop no vs for it. Put the guide's update off instead: undo the spliced edits and bring the guide's files back as they were before this run, \`git checkout $(git merge-base main HEAD) -- models/picks.json models/guide.md docs/authoring/models.md docs/AUTHORING.md\`. The new rows stay imported, and the guide's checks then run against the data its picks were made from. Return applied and kept empty and each check line that forced this in deferred; Fitz is asked.
+Take every value from ${KIND_VIEW}. \`npm test\` must pass when you are done.` : ''} ${COMMITS(B)}. Return your result in the schema given (applied: the "<part> <column>" names applied; kept: the picks kept with such a note; deferred: the check lines that put the update off, empty when it was not).`,
+        { label: 'apply', phase: 'Apply', cwd: TREE, schema: APPLIED, ...B.opts }));
+    }
+    deferred = built?.deferred ?? [];
+    picksChanged = built && !deferred.length ? takenChanges.filter((c) => built.applied.includes(c.name) || built.applied.includes(c.id)).map((c) => `${c.name}: ${c.now}`) : [];
+    for (const c of takenChanges) if (built && !picksChanged.some((p) => p.startsWith(`${c.name}: `))) questions.push(`${c.name}: agreed but not applied: "${c.now}"`);
     for (const k of built?.kept ?? []) questions.push(`kept with a note, though the new rows made it fail a guide check: ${k}`);
     // A failing check that neither an agreed change nor a written reason settles puts the whole update off (D116):
     // the branch keeps the rows, and the guide stays as it was, checked against the data its picks were made from.
-    deferred = built?.deferred ?? [];
     for (const d of deferred) questions.push(`the guide's update is put off: the new rows make a pick fail a check no written reason settles, and no change for it was agreed: ${d}`);
     if (deferred.length) flag(`the guide was not updated: ${deferred.length} guide check(s) fail with the new rows and no agreed change settles them; the rows are imported, and the picks stay as they were, of the earlier data`);
     if (!built && failing.length) flag(`apply: no result, so these guide checks still fail on the branch: ${failing.join('; ')}`);
@@ -486,17 +569,47 @@ Choose the design to build on, take what is better from the others, and fix what
   if (FAILING && built.at(-1)?.notes) questions.push(`the last item, on the guide checks the new rows made fail: ${built.at(-1).notes}`);
 }
 
-// ---- Another vendor reviews the branch; one cleanup pass, and no further round.
+// ---- Another vendor reviews the branch, one reviewer per area at once (D135); each area with findings gets its own
+// cleanup, all at once, editing only that area's files; then one step regenerates, tests and commits. No further round.
 phase('Review');
-const review = await one('review', () => agent(`${BRIEF}\n\nReview the branch in this worktree (${BRANCH}): \`git log --oneline main..HEAD\` and \`git diff main...HEAD\`. It imports this research run's rows (${WORK}/data/)${DEPTH === 'update' ? ` and applies the agreed changes of ${WORK}/propose/` : DEPTH === 'council' ? ` and builds ${WORK}/final/PLAN.md` : ', and at this depth must leave models/picks.json, models/guide.md, docs/authoring/models.md and docs/AUTHORING.md unchanged'}. Find the real problems: rows that differ from ${WORK}/data/rows.jsonl; guide text that misstates the data (check its row citations with \`${SWARM} models --row <id>\`); a number typed by hand; a pick whose effort rose without a gain measured on a ladder board (\`models/boards.json\`); missing tests; the repository's AGENTS.md rules broken. ${TESTS}. Also run \`node src/model-guide.mjs --check\` and put the line it ends with, the one that starts "The table's", in efforts, as printed. Do not change any file. Return your findings in the schema given, each with its severity (P1 worst) and the fix you suggest.`,
-  { label: 'review', phase: 'Review', cwd: TREE, schema: REVIEW, ...R.review }));
+const WHAT = `It imports this research run's rows (${WORK}/data/)${DEPTH === 'update' ? ` and applies the agreed changes of ${WORK}/propose/` : DEPTH === 'council' ? ` and builds ${WORK}/final/PLAN.md` : ', and at this depth must leave models/picks.json, models/guide.md, docs/authoring/models.md and docs/AUTHORING.md unchanged'}.`;
+const AREAS = [
+  { key: 'data', files: 'models/data/, models/measures.json and models/boards.json', look: `rows that differ from ${WORK}/data/rows.jsonl (ids, values, units, models, families, "replaces" and the amendments it made), a cite code that clashes, a board or measure that misreads its rows` },
+  { key: 'picks', files: 'models/picks.json', look: `a pick whose effort rose without a gain measured on a ladder board (\`models/boards.json\`), a cited row that does not say what the pick says (\`${SWARM} models --row <id>\`), a number typed by hand, a cell with \`keep\` dropped or changed (D132), a pick at xhigh or max without its reason` },
+  { key: 'text', files: 'models/guide.md, docs/ (the rendered guide in docs/authoring/models.md and docs/AUTHORING.md, DESIGN, decisions), test/ and src/', look: `guide text that misstates the data (check its row citations with \`${SWARM} models --row <id>\`), a number typed by hand, missing tests, the repository's AGENTS.md rules broken` },
+];
+const reviews = await parallel(AREAS.map((a) => () => agent(`${BRIEF}\n\nReview one area of the branch in this worktree (${BRANCH}): \`git log --oneline main..HEAD\` and \`git diff main...HEAD\`. ${WHAT} Your area: ${a.files}; two other reviewers take the other areas at the same time. Find the real problems in your area: ${a.look}. ${a.key === 'data' ? `${TESTS}.` : 'Do not run `npm test`: the data reviewer runs it; put "not run" in tests.'} ${a.key === 'picks' ? 'Also run `node src/model-guide.mjs --check` and put the line it ends with, the one that starts "The table\'s", in efforts, as printed.' : 'Put an empty string in efforts.'} Do not change any file. Return your findings in the schema given, each with its severity (P1 worst) and the fix you suggest.`,
+  { label: `review:${a.key}`, phase: 'Review', cwd: TREE, schema: REVIEW, ...R.review })));
+const review = reviews.some(Boolean) ? {
+  tests: reviews[0]?.tests ?? 'not run: the data review gave no result',
+  efforts: reviews[1]?.efforts ?? '',
+  findings: AREAS.flatMap((a, i) => (reviews[i]?.findings ?? []).map((f) => ({ ...f, area: a.key }))),
+  summary: AREAS.map((a, i) => `${a.key}: ${reviews[i]?.summary ?? 'no review'}`).join(' | '),
+} : null;
+for (const [i, a] of AREAS.entries()) if (!reviews[i]) flag(`review:${a.key}: no review, so that area was not reviewed`);
 
 phase('Cleanup');
 let cleanup = null;
-if (review?.findings.length) {
-  cleanup = await one('cleanup', () => agent(`${BRIEF}\n\nA reviewer checked this branch (${BRANCH}). Its findings:\n${JSON.stringify(review.findings, null, 1)}\nDeal with them in one pass: fix each one you agree with; for one you do not, say why. There is no further review round after you, so leave the branch finished: ${TESTS}, and it must pass. Then \`node src/model-guide.mjs --check\`: put the line it ends with, the one that starts "The table's", in efforts, as printed. ${COMMITS(R.cleanup)}. Return your result in the schema given.`,
-    { label: 'cleanup', phase: 'Cleanup', cwd: TREE, schema: CLEANED, ...R.cleanup.opts }));
-  for (const o of cleanup?.outcomes ?? []) if (o.outcome === 'not fixed') questions.push(`review finding not fixed: ${o.finding} (${o.why})`);
+const withFindings = AREAS.filter((a) => review?.findings.some((f) => f.area === a.key));
+if (withFindings.length) {
+  const fixes = await parallel(withFindings.map((a) => () => agent(`${BRIEF}\n\nA reviewer checked one area of this branch (${BRANCH}): ${a.files}. Its findings:\n${JSON.stringify(review.findings.filter((f) => f.area === a.key), null, 1)}\nDeal with them in one pass: fix each one you agree with; for one you do not, say why. Change only files of your area: other agents fix the other areas at the same time, in this same worktree. Do not commit, do not run \`npm test\`, and do not run \`node src/model-guide.mjs --write\` or \`--sync\`: one step after you regenerates the guide, runs the checks and the tests, and commits everyone's fixes. There is no further review round. Return your result in the schema given (files: the files you changed).`,
+    { label: `cleanup:${a.key}`, phase: 'Cleanup', cwd: TREE, schema: CLEANED_AREA, ...R.cleanup.opts })));
+  const S = R.splice;
+  const finished = await one('finish', () => agent(`Run exactly this one command and return what it prints, in the schema given: \`node ${A.repo}/models/research/splice.mjs finish --tree ${TREE} --message "model research: the reviewers' findings fixed (${A.date})" --coauthor "${R.cleanup.coauthor}"\`. It takes a while: it runs npm test. Do not read, open or change any other file.`,
+    { label: 'finish', phase: 'Cleanup', cwd: TREE, schema: SPLICED, ...S.opts }));
+  let fixed = finished && !finished.error && finished.checkOk && finished.tests.ok ? finished : null;
+  if (!fixed) {
+    // Only a failing check or test after the fixes brings an agent in to finish the branch.
+    const after = await one('cleanup:fix', () => agent(`${BRIEF}\n\nThe reviewers' findings on this branch (${BRANCH}) were fixed by area, uncommitted, in this worktree: ${JSON.stringify(withFindings.map((a, i) => ({ area: a.key, outcomes: fixes[i]?.outcomes ?? null, files: fixes[i]?.files ?? [] })), null, 1)}\nThe step that regenerates, checks and tests them ${finished ? `reported: the failing guide checks ${JSON.stringify(finished.picksFailing)}; npm test: ${finished.tests.summary}${finished.error ? `; it stopped: ${finished.error}` : ''}` : 'gave no result'}. Make the branch pass: fix what fails in those edits, never by dropping a row, a check or a cell with \`keep\`, or by editing a test's expected values to fit; a cap is raised to fit (D128). Leave the branch finished: ${TESTS}, and it must pass. Then \`node src/model-guide.mjs --check\`: put the line it ends with, the one that starts "The table's", in efforts, as printed. ${COMMITS(R.cleanup)}. Return your result in the schema given.`,
+      { label: 'cleanup:fix', phase: 'Cleanup', cwd: TREE, schema: CLEANED, ...R.cleanup.opts }));
+    fixed = after ? { commit: after.commits, efforts: after.efforts, tests: { summary: after.tests } } : null;
+    for (const o of after?.outcomes ?? []) if (o.outcome === 'not fixed') questions.push(`after the fixes, not settled: ${o.finding} (${o.why})`);
+  }
+  const outcomes = fixes.flatMap((f) => f?.outcomes ?? []);
+  cleanup = { outcomes, tests: fixed?.tests.summary ?? 'not passing', commits: fixed?.commit ?? '', efforts: fixed?.efforts ?? '' };
+  for (const o of outcomes) if (o.outcome === 'not fixed') questions.push(`review finding not fixed: ${o.finding} (${o.why})`);
+  for (const [i, a] of withFindings.entries()) if (!fixes[i]) flag(`cleanup:${a.key}: no result, so that area's findings were not dealt with`);
+  if (!fixed) flag('cleanup: the fixed branch did not pass its checks and tests, and no agent finished it');
 }
 for (const f of failures()) if (!flags.some((line) => line.startsWith(`${f.label}: `))) flag(`${f.label}: ${f.reason}`);
 
