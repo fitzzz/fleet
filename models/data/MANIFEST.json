@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "asOf": "2026-11-16",
+ "asOf": "2026-11-18",
  "batches": [
   {
    "file": "rows/2026-11-12/artificialanalysis.jsonl.gz",
@@ -267,6 +267,171 @@
    "evidence": "~/.local/share/agent-work/swarm-model-research-2026-11-16/raw/",
    "checks": {
     "ok": 65,
+    "wrong": 0,
+    "unverifiable": 0,
+    "unchecked": 0
+   }
+  },
+  {
+   "file": "rows/2026-11-18/slopalytics.20261118.jsonl.gz",
+   "prefix": "slopalytics.20261118",
+   "cite": "sln",
+   "captured": "2026-11-18",
+   "rows": 170,
+   "sha256": "650737ac6c5db517e16a5266c02a558324ab812e89d15a9314603a2b50a12d83",
+   "evidence": "~/.local/share/agent-work/swarm-model-research-2026-11-18/raw/",
+   "checks": {
+    "ok": 148,
+    "wrong": 22,
+    "unverifiable": 0,
+    "unchecked": 0
+   }
+  },
+  {
+   "file": "rows/2026-11-18/video.20261118.jsonl.gz",
+   "prefix": "video.20261118",
+   "cite": "vin",
+   "captured": "2026-11-18",
+   "rows": 34,
+   "sha256": "2a7d92897b23ac9e9c8d4876c67b00948201187af43add7c2526e6de836d3ff1",
+   "evidence": "~/.local/share/agent-work/swarm-model-research-2026-11-18/raw/",
+   "checks": {
+    "ok": 32,
+    "wrong": 0,
+    "unverifiable": 2,
+    "unchecked": 0
+   }
+  },
+  {
+   "file": "rows/2026-11-18/video-b.20261118.jsonl.gz",
+   "prefix": "video-b.20261118",
+   "cite": "vbn",
+   "captured": "2026-11-18",
+   "rows": 80,
+   "sha256": "7a08016db68180438525677f7964aff38bb04a50f3e16385e66d3d901dabef24",
+   "evidence": "~/.local/share/agent-work/swarm-model-research-2026-11-18/raw/",
+   "checks": {
+    "ok": 80,
+    "wrong": 0,
+    "unverifiable": 0,
+    "unchecked": 0
+   }
+  },
+  {
+   "file": "rows/2026-11-18/artificialanalysis.20261118.jsonl.gz",
+   "prefix": "artificialanalysis.20261118",
+   "cite": "aan",
+   "captured": "2026-11-18",
+   "rows": 698,
+   "sha256": "f3ba3d1c0f11f83957188e89079316489ab6654ce6a164c9bbb53d015e5191a5",
+   "evidence": "~/.local/share/agent-work/swarm-model-research-2026-11-18/raw/",
+   "checks": {
+    "ok": 452,
+    "wrong": 246,
+    "unverifiable": 0,
+    "unchecked": 0
+   }
+  },
+  {
+   "file": "rows/2026-11-18/benchmarks.20261118.jsonl.gz",
+   "prefix": "benchmarks.20261118",
+   "cite": "bmn",
+   "captured": "2026-11-18",
+   "rows": 1812,
+   "sha256": "0776adda1cf3f4a432dc643f38fddafd4556fc8311c592340f88c5f243e551a1",
+   "evidence": "~/.local/share/agent-work/swarm-model-research-2026-11-18/raw/",
+   "checks": {
+    "ok": 1742,
+    "wrong": 70,
+    "unverifiable": 0,
+    "unchecked": 0
+   }
+  },
+  {
+   "file": "rows/2026-11-18/benchmarks-b.20261118.jsonl.gz",
+   "prefix": "benchmarks-b.20261118",
+   "cite": "bmbn",
+   "captured": "2026-11-18",
+   "rows": 4,
+   "sha256": "94da4a7678e7b5a7c5b93f2fb047601477b983bff6e8447138e992748aaff8db",
+   "evidence": "~/.local/share/agent-work/swarm-model-research-2026-11-18/raw/",
+   "checks": {
+    "ok": 4,
+    "wrong": 0,
+    "unverifiable": 0,
+    "unchecked": 0
+   }
+  },
+  {
+   "file": "rows/2026-11-18/vendors.20261118.jsonl.gz",
+   "prefix": "vendors.20261118",
+   "cite": "ven",
+   "captured": "2026-11-18",
+   "rows": 165,
+   "sha256": "9e1f04ce0659ad57f7f5f62b667eeb3307433de0feb51f3de88420708b993677",
+   "evidence": "~/.local/share/agent-work/swarm-model-research-2026-11-18/raw/",
+   "checks": {
+    "ok": 165,
+    "wrong": 0,
+    "unverifiable": 0,
+    "unchecked": 0
+   }
+  },
+  {
+   "file": "rows/2026-11-18/our-runs.20261118.jsonl.gz",
+   "prefix": "our-runs.20261118",
+   "cite": "orn",
+   "captured": "2026-11-18",
+   "rows": 225,
+   "sha256": "55e73878c1b8f5c00a14709efe4aedc3e6fc5332b1347f271c6aa089645bd0eb",
+   "evidence": "~/.local/share/agent-work/swarm-model-research-2026-11-18/raw/",
+   "checks": {
+    "ok": 222,
+    "wrong": 3,
+    "unverifiable": 0,
+    "unchecked": 0
+   }
+  },
+  {
+   "file": "rows/2026-11-18/our-quality.20261118.jsonl.gz",
+   "prefix": "our-quality.20261118",
+   "cite": "oqn",
+   "captured": "2026-11-18",
+   "rows": 96,
+   "sha256": "20b0ff2d11dc0a96978d34e18a7d9714286b7a3a4e8ec8b891257955209886f0",
+   "evidence": "~/.local/share/agent-work/swarm-model-research-2026-11-18/raw/",
+   "checks": {
+    "ok": 96,
+    "wrong": 0,
+    "unverifiable": 0,
+    "unchecked": 0
+   }
+  },
+  {
+   "file": "rows/2026-11-18/own-evals.20261118.jsonl.gz",
+   "prefix": "own-evals.20261118",
+   "cite": "oen",
+   "captured": "2026-11-18",
+   "rows": 679,
+   "sha256": "bafc450aadcbe643ad36e8328bc1b54b577095ea11a5c64f2e51f89fb5eaa0f0",
+   "evidence": "~/.local/share/agent-work/swarm-model-research-2026-11-18/raw/",
+   "checks": {
+    "ok": 679,
+    "wrong": 0,
+    "unverifiable": 0,
+    "unchecked": 0
+   }
+  },
+  {
+   "file": "rows/2026-11-18/r2-quota-units.20261118.jsonl.gz",
+   "prefix": "r2-quota-units.20261118",
+   "cite": "r2qn",
+   "captured": "2026-11-18",
+   "rows": 89,
+   "sha256": "61a8c7b305eef900b23077dda7726ca8416308c2454114bad4a4b96b981a4e63",
+   "evidence": "~/.local/share/agent-work/swarm-model-research-2026-11-18/raw/",
+   "checks": {
+    "ok": 89,
     "wrong": 0,
     "unverifiable": 0,
     "unchecked": 0
