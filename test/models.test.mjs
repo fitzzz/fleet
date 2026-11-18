@@ -319,9 +319,12 @@ test('refresh: one ntfy push when models were added or removed, none when nothin
 // seed's boards.json and picks.json as they are, and its measures with four boards kept whole (aa-index, bughunt,
 // theo-8pr, livebench-design). models-kind-*.txt are the plan's examples (made by its kindview.py from the seed).
 const GUIDE_DIR = join(here, 'fixtures', 'models-v2');
+// The catalog as the seed knew it: a model first seen after its data would move its picks to a newer model of the line
+// (D132), which the plan's examples predate.
+const SEED_CATALOG = join(tempDir('mk'), 'catalog.json');
+writeFileSync(SEED_CATALOG, JSON.stringify({ ...catalog, runners: Object.fromEntries(Object.entries(catalog.runners).map(([r, v]) => [r, { ...v, models: Object.fromEntries(Object.entries(v.models).filter(([, m]) => m.firstSeen <= '2026-11-12')) }])) }));
 const models = (...argv) => {
-  const env = { ...process.env, SWARM_MODELS_DIR: GUIDE_DIR };
-  delete env.SWARM_MODEL_CATALOG;
+  const env = { ...process.env, SWARM_MODELS_DIR: GUIDE_DIR, SWARM_MODEL_CATALOG: SEED_CATALOG };
   delete env.MUSE_SESSION_ID;
   return spawnSync(SWARM, ['models', ...argv], { env, encoding: 'utf8' });
 };

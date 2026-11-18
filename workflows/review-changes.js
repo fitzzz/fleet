@@ -51,7 +51,7 @@ const verifySchema = {
 };
 
 // Its result is a review a person reads, so the reviewers are the guide's final-review pair (review row, D98): Fable 5.2
-// medium and Terra 6.1 max. Each one's findings are checked by the other vendor at verify's start, medium: Sol 6.1 (the
+// medium and Terra 6.1 max. Each one's findings are checked by the other vendor at verify's start, medium: Sol 6.2 (the
 // built-in sol profile) on the Claude reviewer's, Opus 5.5 (opus) on the Codex reviewer's (D99). args.claudeProfile
 // and args.codexProfile still replace a vendor's side, as its reviewer and as the verifier it gives the other.
 const side = (profile, reviewer, verifier) => (profile ? { reviewer: { profile }, verifier: { profile } } : { reviewer, verifier });

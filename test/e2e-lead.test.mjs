@@ -25,14 +25,14 @@ test('a Fable lead that runs swarm itself gets Opus agents at medium, Sol for a 
   const launched = JSON.parse(out.stdout);
   assert.equal(launched.defaults.leadModel.model, 'claude-fable-5-1');
   assert.equal(launched.defaults.leadModel.vendor, 'claude');
-  assert.match(launched.defaults.agents, /^claude claude-opus-5-5, effort medium \(the lead runs claude-fable-5-1; agents of another vendor: codex gpt-6\.1-sol, agy gemini-4-carbon-medium, muse muse-wonder-1\.0\)$/);
+  assert.match(launched.defaults.agents, /^claude claude-opus-5-5, effort medium \(the lead runs claude-fable-5-1; agents of another vendor: codex gpt-6\.2-sol, agy gemini-4-carbon-medium, muse muse-wonder-1\.0\)$/);
   assert.match(launched.notice, /Agents default to: claude claude-opus-5-5, effort medium/);
   assert.match(out.stderr, /Agents default to: claude claude-opus-5-5/);
   assert.deepEqual(runJson(launched).leadDefault, { runner: 'claude', model: 'claude-opus-5-5' });
   const { state } = await finished(launched);
   assert.deepEqual(rowsOf(state), [
     { runner: 'claude', model: 'claude-opus-5-5', effort: 'medium', tier: null },
-    { runner: 'codex', model: 'gpt-6.1-sol', effort: 'medium', tier: null },
+    { runner: 'codex', model: 'gpt-6.2-sol', effort: 'medium', tier: null },
   ]);
   await hc(['kill', lead]);
 });
@@ -69,7 +69,8 @@ test('a lead started by a UI is found through its terminal, and its latest model
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor(returns('a')))});`, [], { env: { HC_TERMINAL_ID: lead } });
   assert.equal(launched.defaults.leadModel.model, 'claude-sonnet-5');
   const { state } = await finished(launched);
-  assert.deepEqual(rowsOf(state), [{ runner: 'claude', model: 'claude-sonnet-5', effort: 'medium', tier: null }]);
+  // Its agents run the newest model of its line (D132).
+  assert.deepEqual(rowsOf(state), [{ runner: 'claude', model: 'claude-sonnet-5-5', effort: 'medium', tier: null }]);
   await hc(['kill', lead]);
 });
 
@@ -112,9 +113,9 @@ test('an Astra lead gets Sol agents with no tier; a named model or effort still 
   }, 'the lead model to be read');
   const { state } = await finished(launched);
   assert.deepEqual(rowsOf(state), [
-    { runner: 'codex', model: 'gpt-6.1-sol', effort: 'medium', tier: null },
+    { runner: 'codex', model: 'gpt-6.2-sol', effort: 'medium', tier: null },
     { runner: 'claude', model: 'haiku', effort: 'medium', tier: null },
-    { runner: 'codex', model: 'gpt-6.1-sol', effort: 'low', tier: null },
+    { runner: 'codex', model: 'gpt-6.2-sol', effort: 'low', tier: null },
   ]);
   await hc(['kill', lead]);
 });
@@ -130,7 +131,7 @@ test('a Codex lead whose processes are out of sight (its sandbox) is found by CO
   // No lead terminal to look at, as from inside Codex's sandbox: only the thread id.
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor(returns('a')))});`, [], { env: { CODEX_THREAD_ID: thread } });
   assert.deepEqual(launched.defaults.leadModel, { vendor: 'codex', model: 'gpt-6-astra', source: rollout, reason: null });
-  assert.deepEqual(rowsOf((await finished(launched)).state), [{ runner: 'codex', model: 'gpt-6.1-sol', effort: 'medium', tier: null }]);
+  assert.deepEqual(rowsOf((await finished(launched)).state), [{ runner: 'codex', model: 'gpt-6.2-sol', effort: 'medium', tier: null }]);
   await hc(['kill', lead]);
 });
 
@@ -224,11 +225,11 @@ test('with no lead model, an unnamed agent gets Opus and a codex one Sol, at med
   const p = project({ vendors: true, config: { defaultProfile: 'sol' } });
   const launched = await launch(p, TWO);
   assert.deepEqual(launched.defaults.leadModel, { vendor: null, model: null, source: null, reason: 'no lead terminal' });
-  assert.match(launched.notice, /Agents default to: claude claude-opus-5-5, or codex gpt-6\.1-sol for a codex runner, effort medium \(lead model not detected: no lead terminal\)/);
+  assert.match(launched.notice, /Agents default to: claude claude-opus-5-5, or codex gpt-6\.2-sol for a codex runner, effort medium \(lead model not detected: no lead terminal\)/);
   const { state } = await finished(launched);
   assert.deepEqual(rowsOf(state), [
     { runner: 'claude', model: 'claude-opus-5-5', effort: 'medium', tier: null },
-    { runner: 'codex', model: 'gpt-6.1-sol', effort: 'medium', tier: null },
+    { runner: 'codex', model: 'gpt-6.2-sol', effort: 'medium', tier: null },
   ]);
 
   const q = project({ vendors: true, config: { stepDown: { 'claude-fable-5-1': 'claude-sonnet-5' } } });
@@ -239,7 +240,8 @@ test('with no lead model, an unnamed agent gets Opus and a codex one Sol, at med
     mapped = await launch(q, `${META()}return await agent(${lit(promptFor(returns('a')))});`, [], { env: { HC_TERMINAL_ID: lead } });
     return mapped.defaults.leadModel.model === 'claude-fable-5-1' || (await hc(['kill', runJson(mapped).engineTerminal]), false);
   }, 'the lead model to be read');
-  assert.equal((await finished(mapped)).state.agents[0].model, 'claude-sonnet-5');
+  // The step-down's target runs as the newest of its line (D132).
+  assert.equal((await finished(mapped)).state.agents[0].model, 'claude-sonnet-5-5');
   // A resume from a plain shell cannot read a model, so it keeps the launch's default and its cache.
   const resumed = JSON.parse((await q.run(['resume', mapped.runId], { env: { HC_TERMINAL_ID: '' } })).stdout);
   assert.match(resumed.defaults.leadModel.reason, /^kept from the earlier launch/);
@@ -285,14 +287,14 @@ test('swarm profiles shows the step-down map, the fallbacks and the medium effor
   const p = project({ config: { stepDown: { 'claude-x': 'claude-y' } } });
   const json = JSON.parse((await p.run(['profiles', '--json'])).stdout);
   assert.equal(json.defaults.effort, 'medium');
-  assert.deepEqual(json.defaults.stepDown, { 'claude-fable-5-2': 'claude-opus-5-5', 'claude-fable-5-1': 'claude-opus-5-5', 'gpt-6-astra': 'gpt-6.1-sol', 'muse-wonder-full-1.0': 'muse-wonder-1.0', 'claude-x': 'claude-y' });
-  assert.deepEqual(json.defaults.fallback, { claude: 'claude-opus-5-5', codex: 'gpt-6.1-sol', agy: 'gemini-4-carbon-medium', muse: 'muse-wonder-1.0' });
+  assert.deepEqual(json.defaults.stepDown, { 'claude-fable-5-2': 'claude-opus-5-5', 'gpt-6.2-astra': 'gpt-6.2-sol', 'muse-wonder-full-1.0': 'muse-wonder-1.0', 'claude-x': 'claude-y' });
+  assert.deepEqual(json.defaults.fallback, { claude: 'claude-opus-5-5', codex: 'gpt-6.2-sol', agy: 'gemini-4-carbon-medium', muse: 'muse-wonder-1.0' });
   assert.equal(json.profiles.opus.effort, 'medium');
   assert.ok(!('defaultProfile' in json));
   assert.ok(!('defaultProfile' in json.defaults));
   const text = (await p.run(['profiles'])).stdout;
-  assert.match(text, /lead claude-fable-5-2 -> agents claude-opus-5-5/);
-  assert.match(text, /lead claude-fable-5-1 -> agents claude-opus-5-5/);
+  assert.match(text, /lead gpt-6\.2-astra, or another version of its line -> agents gpt-6\.2-sol/);
+  assert.match(text, /lead claude-fable-5-2, or another version of its line -> agents claude-opus-5-5/);
   assert.match(text, /Any effort left unset is medium/);
   assert.match(text, /an agent that names no vendor is claude/);
   assert.deepEqual(json.defaults.noLead, { runner: 'claude', model: 'claude-opus-5-5', effort: 'medium' });

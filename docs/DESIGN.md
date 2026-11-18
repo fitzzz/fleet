@@ -42,6 +42,7 @@ src/ntfy.mjs           push notifications through ntfy, for critical alerts only
 src/lead.mjs           the lead's model and the agent default (D19)
 src/models.mjs         the model catalog: each CLI's own listing, merged into models/catalog.json (D89)
 src/models-refresh.mjs the nightly refresh: finds each CLI's models again and commits a changed catalog (D89)
+src/successors.mjs     a newer model of the same line replaces the old one wherever swarm chooses (D132)
 src/model-data.mjs     the research rows, the index and the measures (D103, D111)
 src/model-guide.mjs    renders and checks the model guide in docs/authoring/models.md (D100), and one kind's picks (D118)
 src/model-summary.mjs  the model effectiveness summary, `swarm models --summary` (D97)
@@ -293,10 +294,10 @@ slot held for the whole agent. 1000 `agent()` calls per run, cached included, co
 ```json
 {"concurrency":null,
  "ntfy":{"url":"https://ntfy.sh/<topic>"},
- "stepDown":{"claude-fable-5-2":"claude-opus-5-5","gpt-6-astra":"gpt-6.1-sol"},
+ "stepDown":{"claude-fable-5-2":"claude-opus-5-5","gpt-6.2-astra":"gpt-6.2-sol"},
  "profiles":{
    "opus":{"runner":"claude","model":"claude-opus-5-5","effort":"medium"},
-   "sol":{"runner":"codex","model":"gpt-6.1-sol","effort":"medium","tier":"ultrafast"}},
+   "sol":{"runner":"codex","model":"gpt-6.2-sol","effort":"medium","tier":"ultrafast"}},
  "runners":{
    "claude":{"command":["claude"],"args":[]},
    "codex":{"command":["codex","--no-daemon"],"args":[]},
@@ -350,9 +351,10 @@ not trust a script left to choose not to burn tokens, so the engine sets the def
    muse holds its session's `session.jsonl` open, whose latest `model_completed` names the model (D72).
 2. A call with no `profile` runs on the runner it names, else its model's vendor (`claude-*` and the
    aliases: claude; `gpt-*`: codex; `gemini-*`: agy; `muse-*`: muse), else the lead's vendor. With no `model`, it gets the lead's model
-   mapped through `stepDown` when the lead is that vendor; a lead model not in the map is used as it is.
+   mapped through `stepDown` when the lead is that vendor (a key with no exact match stands for its line, so
+   `gpt-6.2-astra` covers a `gpt-6-astra` lead; D132); a lead model not in the map is used as it is.
    An agy lead's agents get its model's family at medium (`gemini-4-carbon-high` to `gemini-4-carbon-medium`).
-   An agent of another vendor gets its vendor's fallback, `claude-opus-5-5`, `gpt-6.1-sol`,
+   An agent of another vendor gets its vendor's fallback, `claude-opus-5-5`, `gpt-6.2-sol`,
    `gemini-4-carbon-medium` or `muse-wonder-1.0`, at medium.
 3. With no lead model known: a call that names no vendor (no runner, no model) runs `claude-opus-5-5`;
    one that names a vendor gets that vendor's fallback above; all at medium.
@@ -369,6 +371,25 @@ not trust a script left to choose not to burn tokens, so the engine sets the def
    so a new one would run and pay for the whole fleet again. It still reads the lead's model and says so in
    `leadModel.reason` ("kept from the earlier launch: the lead now runs ..."). Inferred fix (review item G):
    item 1 read the model again at resume and used it whenever one could be read.
+7. The newest of the line (D132, src/successors.mjs). An id's line and version come from its form per vendor:
+   `claude-<family>-<major>[-<minor>]` (and the old `claude-<major>-<minor>-<family>`), `gpt-<version>-<family>`,
+   agy's `gemini-<version>-<family>[-<effort>]`, `muse-<family>-<major>.<minor>[-<variant>]`; an id of no such form
+   (`gpt-5.5`, `gemini-pro-orchestrator`) has no line. Its successor is the newest model of the same line, newer by
+   version, that the catalog lists (never a hidden or removed one); an agy successor keeps the effort in its id, or
+   takes its closest. Wherever swarm chooses the model, the successor is used: `leadDefault` (the step-down's target,
+   or the lead's own model), and `resolveProfile` for a profile's model and the fallback, through `run.successors`
+   (`{<runner kind>: {<old id>: {model, efforts, tiers}}}`, written at launch from the catalog, kept on resume, as
+   `leadDefault` is, so a resume runs the same models). The effort and tier are kept where the successor has them, else
+   the closest (ultra is never chosen), and the run logs the change once, with any fit. A model the `agent()` call
+   names is kept; `swarm check`, `swarm run` (stderr) and the run's log say that a newer one is listed. The picks are
+   shown through `currentPicks` (src/model-guide.mjs): a pick (not an aside, not a cell that does not pay) whose model
+   has a successor names it, unless the cell has `keep: "<reason>"`. With a cell of its own on the pick's board, it takes
+   those values (`measured`); without one it keeps the old cell's values and every form says so ("`gpt-6.2-sol` medium,
+   unmeasured successor of `gpt-6.1-sol` (its numbers: ...)", "+3.5 (`gpt-6.1-sol`'s)"), as do asides of that old
+   model in the same column. picks.json is never rewritten by this; the guide's section, `swarm --skill models <kind>`,
+   `swarm models --kind`, `swarm models --summary`, `swarm check` and the run's kind flags all read the moved picks.
+   The nightly refresh regenerates the guide's section with its catalog and says in its push which model swarm has
+   switched to, from which.
 
 Argv built:
 

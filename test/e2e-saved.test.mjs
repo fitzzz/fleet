@@ -237,7 +237,7 @@ test('the built-in review-changes runs the final-review pair, each refuted by th
   assert.deepEqual(models, {
     'review:claude': ['claude', 'claude-fable-5-2', 'medium', 'review'],
     'review:codex': ['codex', 'gpt-6.1-terra', 'max', 'review'],
-    'verify:claude': ['codex', 'gpt-6.1-sol', 'medium', 'verify'],
+    'verify:claude': ['codex', 'gpt-6.2-sol', 'medium', 'verify'],
     'verify:codex': ['claude', 'claude-opus-5-5', 'medium', 'verify'],
   });
   // Terra 6.1 max is a review start in the guide, so nothing is flagged for its effort (D114).

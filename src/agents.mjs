@@ -7,6 +7,8 @@ import { CONTROL_LIMIT_MS, HcError, hc, hcJson } from './hc.mjs';
 import { agentKey, canonicalOpts, helperKey } from './keys.mjs';
 import { TranscriptWatch, agyHome, agyTranscript, findMuseSession, museHome, readAgyLog, claudeProjectsDir, codexSqliteHome, codexThreadId, findClaudeTranscript, findCodexRollout, processesUnder, secondsSinceBoot, toolWorked } from './progress.mjs';
 import { modelFlag, readCatalog as readModelCatalog } from './models.mjs';
+import { keptNote } from './successors.mjs';
+import { currentPicks } from './model-guide.mjs';
 import { kindFlag, readPicks } from './kinds.mjs';
 import { approveKeys, claudeAmending, claudeDenyMoves, claudeExternalImports, claudeOnNo, codexDenyKeys, hookAsked, hookFits, pickHook, promptIdentity, readPermissionPrompt, sameIdentity, samePrompt, screenPrompt } from './permissions.mjs';
 import { inOwnDir, ownDir, pidAlive, readJson, writeJsonAtomic, writeOwn } from './state.mjs';
@@ -248,10 +250,16 @@ export class Fleet {
     // A model the runner's catalog does not have is flagged, never refused (D89, G48): said once per model.
     const unknown = runnerKind(resolved.runner, this.config.runners[resolved.runner]) === 'custom' ? null : modelFlag(this.modelCatalog ??= readModelCatalog(), runnerKind(resolved.runner, this.config.runners[resolved.runner]), resolved.model);
     if (unknown) this.#logOnce(`agent(): ${unknown}`);
+    // D132: a model swarm chose is the newest of its line; one the call names is kept, and said once.
+    const modelKind = runnerKind(resolved.runner, this.config.runners[resolved.runner]);
+    const kept = rawOpts.model !== undefined ? this.config.successors?.[modelKind]?.[resolved.model] : null;
+    if (resolved.successorOf) this.#logOnce(`agent(): ${resolved.model} runs where ${rawOpts.profile !== undefined ? `profile ${rawOpts.profile} names` : 'the default is'} ${resolved.successorOf}: the newer model of its line (D132)${resolved.successorNotes ? `; ${resolved.successorNotes.join('; ')}` : ''}`);
+    else if (kept) this.#logOnce(`agent(): ${keptNote({ of: resolved.model, model: kept.model })}`);
     // A model and effort models/picks.json measures as weak for the step's kind, or a browser step above medium: flagged,
     // never refused (D105, G48); said once per kind, model and effort.
     if (rawOpts.kind) {
-      this.#picks ??= { picks: readPicks() };
+      // The picks as swarm prints them, each moved to the newest model of its line (D132).
+      this.#picks ??= { picks: currentPicks(readPicks(), this.modelCatalog ??= readModelCatalog()) };
       const weak = kindFlag(this.#picks.picks, this.modelCatalog ??= readModelCatalog(), rawOpts.kind, resolved.model, resolved.effort);
       if (weak) this.#logOnce(`agent(): ${weak}`);
     }

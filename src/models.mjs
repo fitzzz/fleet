@@ -8,6 +8,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as acorn from 'acorn';
+import { compareVersions, lineOf, newest } from './successors.mjs';
 
 export const CATALOG_PATH = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'models', 'catalog.json');
 export const RUNNERS = ['claude', 'codex', 'agy', 'muse'];
@@ -17,8 +18,15 @@ const TIER_WORDS = { priority: 'fast', ultrafast: 'ultrafast' };
 // Said by Fitz on 2026-11-12, with the model each names. Everything else spoken is derived from the model's own name
 // (inferred), and a refresh keeps what the catalog already has, so a name added by hand stays.
 const SPOKEN_BY_FITZ = { 'gpt-6.1-terra': ['terra 6.1'], 'claude-fable-5-2': ['fable 5.2'], 'muse-wonder-full-1.0': ['full wonder'] };
-// Inferred: the bare family name of the model swarm runs by default for it (D19, D72).
-const SPOKEN_BARE = { 'claude-opus-5-5': ['opus'], 'claude-sonnet-5-5': ['sonnet'], 'claude-haiku-5-5': ['haiku'], 'claude-fable-5-2': ['fable'], 'gpt-6.1-sol': ['sol'], 'muse-wonder-1.0': ['wonder'] };
+// Inferred: the bare family name of a line (D19, D72), said for the newest model of that line the CLI lists (D132), and
+// for no other.
+const SPOKEN_BARE = { 'claude-opus': 'opus', 'claude-sonnet': 'sonnet', 'claude-haiku': 'haiku', 'claude-fable': 'fable', 'gpt-sol': 'sol', 'muse-wonder': 'wonder' };
+const BARE_WORDS = new Set(Object.values(SPOKEN_BARE));
+// Tiers Fitz has seen a model offer (stated, 2026-11-18: a Codex footer reading "GPT-6.2-Sol xhigh ultrafast", "so does
+// astra 6.2"). Codex's own listing names a model's tiers as the account it was fetched with has them, so one listing
+// can leave one out (D132).
+const TIERS_BY_FITZ = { 'gpt-6.2-sol': ['ultrafast'], 'gpt-6.2-astra': ['ultrafast'] };
+const TIER_ORDER = ['fast', 'ultrafast'];
 
 export const today = () => new Date().toISOString().slice(0, 10);
 
@@ -60,8 +68,23 @@ export function parseCodexModels(doc) {
     defaultEffort: m.default_reasoning_level ?? null,
     tiers: (m.service_tiers ?? []).map((t) => TIER_WORDS[t.id] ?? t.id),
     listed: m.visibility === 'list',
+    // The model Codex itself tells a person to move to, where it names one (D132's tests compare it with the rule).
+    ...(m.upgrade?.model ? { upgrade: m.upgrade.model } : {}),
   }));
 }
+
+// Codex's own cache of the listing, ~/.codex/models_cache.json, written when a session fetches it: the same server's
+// answer, fetched with another account at another time. Its tiers are added to the listing's (D132); unreadable, none.
+export function codexCacheTiers(env = process.env) {
+  try {
+    const doc = JSON.parse(readFileSync(join(env.CODEX_HOME || join(homedir(), '.codex'), 'models_cache.json'), 'utf8'));
+    return Object.fromEntries((doc.models ?? []).map((m) => [m.slug, (m.service_tiers ?? []).map((t) => TIER_WORDS[t.id] ?? t.id)]));
+  } catch {
+    return {};
+  }
+}
+
+const sortTiers = (tiers) => [...new Set(tiers)].sort((a, b) => TIER_ORDER.indexOf(a) - TIER_ORDER.indexOf(b));
 
 // --- muse: its provider catalog, the cache it keeps in its data home, {rows: [{model_id, visibility, ...}]}.
 export function parseMuseCatalog(doc) {
@@ -178,8 +201,12 @@ export const DISCOVERY = {
     },
   },
   codex: {
-    command: 'codex debug models',
-    find: (run) => ({ version: firstLine(must(run, 'codex', ['--version'])), models: parseCodexModels(JSON.parse(must(run, 'codex', ['debug', 'models']))) }),
+    command: 'codex debug models, with the tiers of ~/.codex/models_cache.json',
+    find(run, env) {
+      const cached = codexCacheTiers(env);
+      const models = parseCodexModels(JSON.parse(must(run, 'codex', ['debug', 'models']))).map((m) => ({ ...m, tiers: sortTiers([...m.tiers, ...(cached[m.id] ?? [])]) }));
+      return { version: firstLine(must(run, 'codex', ['--version'])), models };
+    },
   },
   agy: {
     command: 'agy models',
@@ -230,6 +257,8 @@ export function mergeCatalog(old, found, date = today()) {
   // Ids that came or went, per runner, for the person to be told (D89).
   const added = {};
   const removed = {};
+  // New models that are now their line's newest, with the model swarm used before them (D132).
+  const switched = {};
   for (const runner of RUNNERS) {
     const before = old?.runners?.[runner];
     const got = found[runner];
@@ -241,13 +270,22 @@ export function mergeCatalog(old, found, date = today()) {
     const models = {};
     for (const m of got.models) {
       const prev = before?.models?.[m.id];
-      const spoken = [...new Set([...(prev?.spoken ?? []), ...(m.listed ? spokenNames(m.name) : []), ...(SPOKEN_BY_FITZ[m.id] ?? []), ...(SPOKEN_BARE[m.id] ?? [])])];
+      const spoken = [...new Set([...(prev?.spoken ?? []).filter((w) => !BARE_WORDS.has(w)), ...(m.listed ? spokenNames(m.name) : []), ...(SPOKEN_BY_FITZ[m.id] ?? [])])];
       const { id, ...rest } = m;
+      // A tier once listed stays: a listing has the tiers of the account it was fetched with, and two fetches an hour
+      // apart differed (measured 2026-11-18, D132). Fitz's own sightings are added.
+      if (rest.tiers?.length || prev?.tiers?.length || TIERS_BY_FITZ[id]) rest.tiers = sortTiers([...(prev?.tiers ?? []), ...(rest.tiers ?? []), ...(TIERS_BY_FITZ[id] ?? [])]);
       models[id] = { ...rest, spoken, firstSeen: prev?.firstSeen ?? date };
       if (!rest.accepts?.length) delete models[id].accepts;
     }
     for (const [id, prev] of Object.entries(before?.models ?? {})) {
-      if (!models[id]) models[id] = { ...prev, removed: prev.removed ?? date };
+      if (!models[id]) models[id] = { ...prev, spoken: (prev.spoken ?? []).filter((w) => !BARE_WORDS.has(w)), removed: prev.removed ?? date };
+    }
+    // Each bare name goes to its line's newest listed model.
+    const lines = { runners: { [runner]: { models } } };
+    for (const [id, m] of Object.entries(models)) {
+      const word = SPOKEN_BARE[lineOf(runner, id)?.line];
+      if (word && m.listed !== false && !m.removed && newest(lines, runner, id) === id) m.spoken = [...m.spoken, word];
     }
     const changed = JSON.stringify(before?.models ?? null) !== JSON.stringify(models);
     runners[runner] = changed || !before ? { command: got.command, version: got.version, models } : before;
@@ -258,10 +296,22 @@ export function mergeCatalog(old, found, date = today()) {
       const gone = Object.keys(models).filter((id) => models[id].removed && !before.models[id]?.removed);
       if (fresh.length) added[runner] = fresh;
       if (gone.length) removed[runner] = gone;
+      const moves = fresh.flatMap((id) => {
+        const own = lineOf(runner, id);
+        if (!own || models[id].listed === false || newest(lines, runner, id) !== id) return [];
+        const older = Object.entries(before.models).filter(([, m]) => m.listed !== false && !m.removed)
+          .map(([old]) => ({ old, ...lineOf(runner, old) })).filter((x) => x.line === own.line && compareVersions(x.version, own.version) < 0)
+          .sort((a, b) => compareVersions(b.version, a.version) || a.old.localeCompare(b.old));
+        // agy's ids carry an effort: the one it replaces is the same effort of the version before.
+        const same = older.filter((x) => compareVersions(x.version, older[0]?.version ?? []) === 0);
+        const was = same.find((x) => runner !== 'agy' || x.effort === own.effort) ?? same[0];
+        return was ? [{ model: id, of: was.old }] : [];
+      });
+      if (moves.length) switched[runner] = moves;
     }
   }
   const catalog = { schema: 1, runners };
-  return { catalog, changed: JSON.stringify(old?.runners ?? null) !== JSON.stringify(runners), notes, added, removed };
+  return { catalog, changed: JSON.stringify(old?.runners ?? null) !== JSON.stringify(runners), notes, added, removed, switched };
 }
 
 function describeChange(before, after) {
@@ -331,14 +381,22 @@ export function describeModel(id, m, usableEfforts) {
 }
 
 // The push for models that came or went (D89): what each CLI gained or lost, that nothing is measured for them yet, and,
-// for new ones, how to gather that data (D108); nothing starts by itself.
-export function newsMessage(added, removed) {
+// for new ones, how to gather that data (D108); nothing starts by itself. A new model that is its line's newest says
+// that swarm has switched to it from the one before (D132).
+export function newsMessage(added, removed, switched = {}) {
   const count = (by) => Object.values(by).reduce((n, ids) => n + ids.length, 0);
   const lines = RUNNERS.flatMap((runner) => [
     added[runner] && `${runner}: new ${added[runner].join(', ')}`,
     removed[runner] && `${runner}: no longer listed ${removed[runner].join(', ')}`,
   ]).filter(Boolean);
   if (!lines.length) return null;
+  const moves = RUNNERS.flatMap((runner) => switched[runner] ?? []);
+  const said = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]);
+  if (moves.length) {
+    lines.push(`swarm has switched to ${said(moves.map((m) => `${m.model} (from ${m.of})`))} wherever it chooses a model: the default agent models, the lead step-down, profiles and the picks. A model a script names is kept.`);
+  }
   const parts = [count(added) && `${count(added)} new`, count(removed) && `${count(removed)} removed`].filter(Boolean);
-  return { title: `swarm: ${parts.join(', ')} model${count(added) + count(removed) === 1 ? '' : 's'}`, tags: 'sparkles', body: `${lines.join('\n')}\nNo performance data exists for ${count(added) ? 'the new ones yet. To gather it: /swarm-model-research in a swarm lead; nothing starts by itself.' : 'them yet.'}` };
+  const gather = moves.length ? 'the new ones yet, so the picks show their predecessors\' numbers as unmeasured. To gather it: /swarm-model-research in a swarm lead; nothing starts by itself.'
+    : count(added) ? 'the new ones yet. To gather it: /swarm-model-research in a swarm lead; nothing starts by itself.' : 'them yet.';
+  return { title: `swarm: ${parts.join(', ')} model${count(added) + count(removed) === 1 ? '' : 's'}${moves.length ? `, switched to ${moves.map((m) => m.model).join(', ')}` : ''}`, tags: 'sparkles', body: `${lines.join('\n')}\nNo performance data exists for ${gather}` };
 }

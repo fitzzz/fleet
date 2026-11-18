@@ -40,7 +40,7 @@ run.engineTerminal = engineTerminal;
 
 const startedAt = Date.now();
 // What agents that name no model get was settled at launch, from the lead's model (D19).
-const config = { ...loadConfig(run.configPath), leadDefault: run.leadDefault ?? null };
+const config = { ...loadConfig(run.configPath), leadDefault: run.leadDefault ?? null, successors: run.successors ?? null };
 const priorRows = readRows(file('journal.jsonl'));
 const journal = new Journal(file('journal.jsonl'));
 const launched = priorRows.find((r) => r.type === 'launched');

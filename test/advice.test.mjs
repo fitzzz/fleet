@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import { ADVICE_BYTES, adviseScript, literalChoices, optionOf, renderAdvice } from '../src/advice.mjs';
 import { KINDS } from '../src/kinds.mjs';
 import { agentCalls, literalText, parseScript, scanAgentModels } from '../src/meta.mjs';
-import { kindPage, kindRow } from '../src/model-guide.mjs';
+import { currentPicks, kindPage, kindRow } from '../src/model-guide.mjs';
 import { readCatalog } from '../src/models.mjs';
 import { TOPICS } from '../src/skill-pages.mjs';
 import { tempDir } from './tmp.mjs';
@@ -69,9 +69,11 @@ test('one renderer: the review row keeps "First and in loops" and the final pair
 });
 
 test('one renderer: large-repo\'s steering audit comes before its second pass, and a named exception keeps its words', () => {
-  const large = column(kindRow(PICKS, 'large-repo'), 'stepUp');
-  assert.match(large, /^The steering audit: `gpt-6\.1-sol` max .*; a second pass `gpt-6\.1-terra` max .*the lead reconciles them/);
-  const research = column(kindRow(PICKS, 'research'), 'stepUp');
+  // The picks as check prints them, each moved to the newest model of its line (D132); the data has no 6.2 cell yet.
+  const shown = currentPicks(PICKS, CATALOG);
+  const large = column(kindRow(shown, 'large-repo'), 'stepUp');
+  assert.match(large, /^The steering audit: `gpt-6\.2-sol` max \(unmeasured successor of `gpt-6\.1-sol`\) .*; a second pass `gpt-6\.1-terra` max .*the lead reconciles them/);
+  const research = column(kindRow(shown, 'research'), 'stepUp');
   assert.match(research, /Effort keeps paying here, so for the one report the person reads `claude-opus-5-5` xhigh/);
   const checked = check("await agent('a', { kind: 'large-repo' });\nawait agent('b', { kind: 'research' });");
   for (const text of [large, research]) {

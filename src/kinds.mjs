@@ -76,7 +76,8 @@ export function kindFlag(picks, catalog, kind, model, effort) {
   const rows = picks.kinds.filter((row) => row?.kind === kind);
   if (!rows.length) return null;
   const ids = catalogIds(catalog, model, effort);
-  const matches = (c) => !c.aside && ids.has(c.model) && (c.effort == null || c.effort === effort);
+  // A pick moved to a newer model of its line (D132) still names the model it was measured on: a step on either is no flag.
+  const matches = (c) => !c.aside && (ids.has(c.model) || ids.has(c.successorOf)) && (c.effort == null || c.effort === effort || (c.successorEffort != null && c.successorEffort === effort));
   const picked = rows.flatMap((row) => PICK_COLUMNS.flatMap((col) => (row[col]?.cells ?? []).filter((c) => !c.aside)));
   if (picked.some(matches)) return null;
   const avoid = rows.flatMap((row) => row.avoid?.cells ?? []).find(matches);

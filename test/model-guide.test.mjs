@@ -7,7 +7,7 @@ import { cpSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:f
 import { join } from 'node:path';
 import test from 'node:test';
 import { parse } from 'acorn';
-import { CITE_CODES, END, MAX_BYTES, MAX_LINES, START, checkInputs, citations, citedIds, effortLine, num, picksOf, renderGuide, replaceSection, sectionOf, syncPicks, validatePicks } from '../src/model-guide.mjs';
+import { CITE_CODES, END, MAX_BYTES, MAX_LINES, START, checkInputs, currentPicks, citations, citedIds, effortLine, num, picksOf, renderGuide, replaceSection, sectionOf, syncPicks, validatePicks } from '../src/model-guide.mjs';
 import { CATALOG_PATH, readCatalog } from '../src/models.mjs';
 import { joinSegments, readSegments } from '../src/skill-pages.mjs';
 import { tempDir } from './tmp.mjs';
@@ -26,8 +26,14 @@ const live = { guideMd: read(ROOT, 'models', 'guide.md'), picks: () => JSON.pars
 const rows = JSON.parse(read(FIX, 'cited-rows.json'));
 const measures = JSON.parse(read(FIX, 'measures.expected.json'));
 const catalog = readCatalog(CATALOG_PATH);
+// The catalog as the seed knew it: models first seen after its data have no place in its frozen render (D132 moves a
+// pick to a newer model of its line only when the catalog lists one).
+const asOf = (cat, date) => ({ ...cat, runners: Object.fromEntries(Object.entries(cat.runners).map(([r, v]) => [r, { ...v, models: Object.fromEntries(Object.entries(v.models).filter(([, m]) => m.firstSeen <= date)) }])) });
+const seedCatalog = asOf(catalog, '2026-11-16');
 const rowById = (id) => rows[id] ?? null;
-const opts = (more = {}) => ({ catalog, cite: CITE_CODES, rowById, measures, authoring, ...more });
+const opts = (more = {}) => ({ catalog: seedCatalog, cite: CITE_CODES, rowById, measures, authoring, ...more });
+// The live guide as --write renders it: the picks moved to the newest of their line, against the committed measures.
+const liveSection = async () => renderGuide(live.guideMd, currentPicks(live.picks(), catalog, (await checkInputs(live.picks(), live.guideMd)).measures));
 const kind = (p, name) => p.kinds.find((k) => k.kind === name);
 const EFFORT_LINE = 'The table\'s 46 picks by effort: low 3, medium 30, high 7, xhigh 2, max 4.';
 
@@ -60,8 +66,8 @@ test('the effort line counts the table\'s picks, asides and the does-not-pay col
   assert.equal(effortLine(p), 'The table\'s 47 picks by effort: low 4, medium 28, high 8, xhigh 2, max 4, minimal 1.');
 });
 
-test('docs/authoring/models.md holds exactly the section models/guide.md and models/picks.json render to', () => {
-  const section = renderGuide(live.guideMd, live.picks());
+test('docs/authoring/models.md holds exactly the section models/guide.md and models/picks.json render to', async () => {
+  const section = await liveSection();
   assert.ok(section.startsWith(`${START}\n## Choosing the model and effort for each step\n`));
   assert.equal(sectionOf(live.models), section);
   assert.equal(sectionOf(live.authoring), section);
@@ -364,7 +370,7 @@ test('the pattern examples use the defaults at medium, and xhigh or max only as 
   const blocks = [...patterns.matchAll(/```js\n([\s\S]*?)```/g)].map((m) => m[1]);
   assert.ok(blocks.length >= 8);
   for (const code of blocks) parse(`async function f() {\n${code}\n}`, { ecmaVersion: 'latest', sourceType: 'module' });
-  assert.match(patterns, /^const CODEX = \{ runner: 'codex', model: 'gpt-6.1-sol', effort: 'medium' \};$/m);
+  assert.match(patterns, /^const CODEX = \{ runner: 'codex', model: 'gpt-6.2-sol', effort: 'medium' \};$/m);
   assert.match(patterns, /^const CLAUDE = \{ model: 'claude-opus-5-5', effort: 'medium' \};$/m);
   assert.match(patterns, /^const ROUTINE = \{ runner: 'codex', model: 'gpt-6.1-terra', effort: 'medium', kind: 'general' \};$/m);
   assert.match(patterns, /^const REVIEW = \{ runner: 'codex', model: 'gpt-6.1-terra', effort: 'max', kind: 'review' \};$/m);
@@ -440,13 +446,13 @@ test('--check passes on the repository and ends with the effort line; it fails w
   assert.deepEqual(JSON.parse(read(dir, 'picks.json')), p);
 });
 
-test('--write rewrites only the section of the document it is given', () => {
+test('--write rewrites only the section of the document it is given', async () => {
   const dir = tempDir('mg-');
   const doc = join(dir, 'AUTHORING.md');
   writeFileSync(doc, `# Top\n\n${START}\nstale\n${END}\n\n## Running\n`);
   const run = spawnSync(process.execPath, [join(ROOT, 'src', 'model-guide.mjs'), '--write', '--doc', doc], { encoding: 'utf8', env: { ...process.env, SWARM_MODELS_DIR: '' } });
   assert.equal(run.status, 0, run.stdout + run.stderr);
-  assert.equal(read(doc), `# Top\n\n${renderGuide(live.guideMd, live.picks())}\n## Running\n`);
+  assert.equal(read(doc), `# Top\n\n${await liveSection()}\n## Running\n`);
   assert.ok(run.stdout.endsWith(`${effortLine(live.picks())}\n`));
 });
 
@@ -569,7 +575,7 @@ test('--write with no --doc rewrites docs/authoring/models.md and regenerates do
     symlinkSync(join(ROOT, 'node_modules'), join(dir, 'node_modules'));
     const models = join(dir, 'docs', 'authoring', 'models.md');
     writeFileSync(models, replaceSection(live.models, `${START}\nstale\n${END}\n`));
-    const env = { ...process.env, SWARM_MODELS_DIR: join(ROOT, 'models') };
+    const env = { ...process.env, SWARM_MODELS_DIR: join(ROOT, 'models'), SWARM_MODEL_CATALOG: join(ROOT, 'models', 'catalog.json') };
     const stale = spawnSync(process.execPath, [join(dir, 'src', 'model-guide.mjs'), '--check'], { encoding: 'utf8', env });
     assert.equal(stale.status, 1);
     assert.match(stale.stdout, /check 11: the section in docs\/authoring\/models\.md differs from the render; run node src\/model-guide\.mjs --write/);

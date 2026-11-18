@@ -9,13 +9,14 @@ import { AGY_REFUSED, ConfigError, EFFORTS, SWARM_BIN, swarmCommand, PKG_ROOT, c
 import { MAX_INVALID, compileSchema, helperId } from './brief.mjs';
 import { CONTROL_LIMIT_MS, HcError, coreAnswers, hc, hcJson, socketForbidden } from './hc.mjs';
 import { ScriptError, checkScript, scanAgentModels } from './meta.mjs';
+import { keptNote, successorMap, successorOf } from './successors.mjs';
 import { CATALOG_PATH, RUNNERS, describeModel, discoverAll, mergeCatalog, modelFlag, readCatalog as readModelCatalog, today, vendorOfModel, writeCatalog } from './models.mjs';
 import { buildSummary, renderSummary } from './model-summary.mjs';
 import { DataError, KINDS, boardsFile, dataState, fullId, index as modelIndex, manifest as dataManifest, measures as readMeasures, modelsDir, picksFile, rowById, shortId, vendorFactRows } from './model-data.mjs';
 import { ENGINE_LOST, endStatus, notTypable, sendToLead, sweep } from './notify.mjs';
 import { BUILTIN_STEP_DOWN, DEFAULT_EFFORT, FALLBACK_MODELS, codexLeadTerminal, detectLead, leadDefault, leadProgram, terminalVendor } from './lead.mjs';
 import { listSaved, readsAsPath, saveWorkflow } from './registry.mjs';
-import { KIND_PAGE_BYTES, kindPage, kindRow } from './model-guide.mjs';
+import { KIND_PAGE_BYTES, currentPicks, kindPage, kindRow } from './model-guide.mjs';
 import { ADVICE_BYTES, adviseScript, catalogItems, renderAdvice } from './advice.mjs';
 import { readPicks } from './kinds.mjs';
 import { PageError, TOPICS, readSegments, renderAll, renderPage } from './skill-pages.mjs';
@@ -395,23 +396,29 @@ async function leadWantsNotice(lead, wait, config) {
   return !record || !notTypable(record, config);
 }
 
-// The lead's model, from its vendor's own records, and what agents that name no model get (D19).
+// The lead's model, from its vendor's own records, and what agents that name no model get (D19), with the catalog's
+// successors as they are now (D132): kept in run.json, so a resume resolves the same models.
 async function leadDefaults(lead, config) {
   const record = lead ? await hcJson(['get', lead]).catch(() => null) : null;
   const found = detectLead({ terminalPids: record ? [record.foreground?.pid, record.pid] : [], config });
   const detected = { vendor: found.vendor, model: found.model, source: found.source ?? null, reason: found.model ? null : found.reason };
-  return { leadModel: detected, leadDefault: leadDefault(found, config) };
+  const catalog = readModelCatalog();
+  return { leadModel: detected, leadDefault: leadDefault(found, config, catalog), successors: successorMap(catalog) };
 }
+
+// A vendor's fallback model as this run has it: the newest of its line at launch (D132).
+const fallbackOf = (run, vendor) => run.successors?.[vendor]?.[FALLBACK_MODELS[vendor]]?.model ?? FALLBACK_MODELS[vendor];
 
 // One line a lead can act on: what its unnamed agents will run.
 function describeDefaults(run) {
   const { model, reason } = run.leadModel ?? {};
   const lead = model ? `the lead ${reason ? `ran ${model} at launch, ${reason}` : `runs ${model}`}` : `lead model not detected: ${reason ?? 'no lead'}`;
   if (run.leadDefault) {
-    const other = Object.entries(FALLBACK_MODELS).filter(([vendor]) => vendor !== run.leadDefault.runner).map(([vendor, m]) => `${vendor} ${m}`).join(', ');
-    return `${run.leadDefault.runner} ${run.leadDefault.model}, effort ${DEFAULT_EFFORT} (${lead}; agents of another vendor: ${other})`;
+    const other = Object.keys(FALLBACK_MODELS).filter((vendor) => vendor !== run.leadDefault.runner).map((vendor) => `${vendor} ${fallbackOf(run, vendor)}`).join(', ');
+    const newer = run.leadDefault.successorOf ? `; ${run.leadDefault.model} is the newer model of ${run.leadDefault.successorOf}'s line (D132)` : '';
+    return `${run.leadDefault.runner} ${run.leadDefault.model}, effort ${DEFAULT_EFFORT} (${lead}${newer}; agents of another vendor: ${other})`;
   }
-  return `claude ${FALLBACK_MODELS.claude}, or codex ${FALLBACK_MODELS.codex} for a codex runner, effort ${DEFAULT_EFFORT} (${lead})`;
+  return `claude ${fallbackOf(run, 'claude')}, or codex ${fallbackOf(run, 'codex')} for a codex runner, effort ${DEFAULT_EFFORT} (${lead})`;
 }
 
 const defaultsJson = (run) => ({ leadModel: run.leadModel, agents: run.agentDefaults });
@@ -448,8 +455,9 @@ async function cmdRun(argv) {
   const config = loadConfig();
   const { source } = readRunSource(o._[0], cwd);
   const meta = checkScript(source);
-  // Flagged, never refused (D89): the model may be one the catalog has not caught up with.
-  for (const line of unknownModels(source)) process.stderr.write(`${line}\n`);
+  // Flagged, never refused (D89): the model may be one the catalog has not caught up with. A model named that has a
+  // newer one of its line is kept, and said (D132).
+  for (const line of [...unknownModels(source), ...keptModels(source)]) process.stderr.write(`${line}\n`);
   // config.accounts is a plan, or the name of where accounts come from (D66). --named-accounts routes this run by the
   // accounts it names, never the pool, and records that in run.json, where a resume reads it (D119).
   const configPlan = typeof config.accounts === 'string' ? {} : config.accounts;
@@ -638,6 +646,8 @@ async function relaunch(runDir, o) {
   const now = await leadDefaults(run.lead, config);
   if (!run.leadModel) Object.assign(run, now);
   else run.leadModel = { ...run.leadModel, reason: `kept from the earlier launch: ${now.leadModel.model ? `the lead now runs ${now.leadModel.model}` : now.leadModel.reason}` };
+  // A run launched before D132 has no successor map: it takes today's.
+  run.successors ??= now.successors;
   run.agentDefaults = describeDefaults(run);
   run.engineTerminal = null;
   run.pidNamespace = pidNamespace();
@@ -1137,12 +1147,14 @@ function cmdCheck(argv) {
   const source = readFileSync(path, 'utf8');
   const meta = checkScript(source);
   const flagged = unknownModels(source);
-  // The catalog's flags, one line per message, first; then pointers to the picks and pages this script needs (D118).
+  // The catalog's flags, one line per message, first, and the models named that have a newer one of their line (D132);
+  // then pointers to the picks and pages this script needs (D118).
   // All of it is advice on stderr, after the script passed, in one bound; never a refusal. stdout keeps every flag.
-  let items = catalogItems(flagged);
+  let items = [...catalogItems(flagged), ...catalogItems(keptModels(source))];
   let failed = null;
   try {
-    items = [...items, ...adviseScript(source, { lead: leadProgram(), picks: readPicks(), catalog: readModelCatalog() })];
+    const catalog = readModelCatalog();
+    items = [...items, ...adviseScript(source, { lead: leadProgram(), picks: shownPicks(readPicks(), catalog), catalog })];
   } catch (e) {
     failed = e.message;
   }
@@ -1158,6 +1170,16 @@ export function unknownModels(source) {
   return scanAgentModels(source).flatMap(({ line, runner, model }) => {
     const flag = modelFlag(catalog, runner ?? vendorOfModel(model), model);
     return flag ? `line ${line}: ${flag}` : [];
+  });
+}
+
+// The literal agent() models that have a newer model of their line: kept as named, and said (D132).
+export function keptModels(source) {
+  const catalog = readModelCatalog();
+  if (!catalog) return [];
+  return scanAgentModels(source).flatMap(({ line, runner, model }) => {
+    const newer = successorOf(catalog, runner ?? vendorOfModel(model), model);
+    return newer ? `line ${line}: ${keptNote(newer)}` : [];
   });
 }
 
@@ -1189,6 +1211,15 @@ function needData(value, path, how) {
   return value;
 }
 const MAKE_DATA = 'node src/model-data.mjs import (or build) in the swarm checkout makes it';
+// The picks as swarm prints and uses them: each moved to the newest model of its line, with that model's own cell where
+// the data has one (D132). Without the measures, every moved pick reads unmeasured.
+function shownPicks(picks, catalog = readModelCatalog()) {
+  let doc = null;
+  try {
+    doc = readMeasures();
+  } catch {}
+  return currentPicks(picks, catalog, doc);
+}
 const measuresNeeded = () => needData(readMeasures(), join(modelsDir(), 'measures.json'), MAKE_DATA);
 const boardsNeeded = () => needData(boardsFile(), join(modelsDir(), 'boards.json'), 'it is committed with the model data (models/boards.json)');
 
@@ -1222,8 +1253,10 @@ const PICK_COLUMNS = [['start', 'Start here'], ['stepUp', 'Step up'], ['cheaper'
 const picksOf = (kindPicks, col) => (kindPicks?.[col]?.cells ?? []).filter((c) => !c.aside);
 const modelFamily = (c) => (c.effort && c.model.endsWith(`-${c.effort}`) ? c.model.slice(0, -c.effort.length - 1) : c.model);
 // A pick with its values, its delta over the cell it steps from, and its board, then its reason on the next line.
+// A pick moved to a newer model of its line (D132) says whose numbers these are while it has none of its own.
+const successorText = (c) => (!c.successorOf ? '' : c.measured ? ` (successor of ${c.successorOf})` : `, unmeasured successor of ${c.successorOf}${c.successorEffort ? ` ${c.successorEffort}` : ''}, its numbers:`);
 const pickLines = (c, indent) => [
-  `${c.model}${c.effort ? ` ${c.effort}` : ''} ${c.board ? `${values(c)}${c.delta && c.vs ? `, ${delta(c.delta, c.decimals ?? 1)} over ${c.vs.model} ${c.vs.effort}` : ''} (${c.board})` : '(no board: not measured on this kind)'}`,
+  `${c.model}${c.effort ? ` ${c.effort}` : ''}${successorText(c)} ${c.board ? `${values(c)}${c.delta && c.vs ? `, ${delta(c.delta, c.decimals ?? 1)} over ${c.vs.model} ${c.vs.effort}` : ''} (${c.board})` : '(no board: not measured on this kind)'}`,
   ...['because', 'despite'].filter((note) => c[note]).map((note) => `${indent}   ${note}: ${c[note]}`),
 ];
 const BOARD_ROLES = ['ladder', 'near', 'spot'];
@@ -1246,7 +1279,7 @@ function picksBehindData(picks, doc, rest) {
 function modelsSummary(o, catalog) {
   const doc = measuresNeeded();
   const picks = needData(picksFile(), join(modelsDir(), 'picks.json'), 'it is committed with the model data (models/picks.json)');
-  const summary = buildSummary(picks, doc, catalog, { offered: offeredModel, picksBehind: picksBehindData(picks, doc, 'the by-model table is current') });
+  const summary = buildSummary(shownPicks(picks, catalog), doc, catalog, { offered: offeredModel, picksBehind: picksBehindData(picks, doc, 'the by-model table is current') });
   if (o.json) return printJson(summary);
   process.stdout.write(renderSummary(summary));
 }
@@ -1258,17 +1291,20 @@ function modelsByKind(o, catalog) {
   const doc = measuresNeeded();
   const boardsDoc = boardsNeeded();
   const roles = boardsDoc.kinds?.[o.kind] ?? {};
-  const picks = picksFile();
+  const measured = picksFile();
+  const measuredPicks = measured?.kinds?.find((k) => k.kind === o.kind) ?? null;
+  const picks = measured && shownPicks(measured, catalog);
   const kindPicks = picks?.kinds?.find((k) => k.kind === o.kind) ?? null;
   // By default only the families the guide names (the curve's rows and every pick's) that swarm offers; --all shows the rest.
-  const named = picks ? new Set([...(picks.curve?.rows ?? []).map((r) => r.family), ...(picks.kinds ?? []).flatMap((k) => PICK_COLUMNS.flatMap(([col]) => picksOf(k, col).map(modelFamily)))]) : null;
+  const named = picks ? new Set([...(picks.curve?.rows ?? []).map((r) => r.family), ...[...picks.kinds, ...measured.kinds].flatMap((k) => PICK_COLUMNS.flatMap(([col]) => picksOf(k, col).map(modelFamily)))]) : null;
   const shown = (c) => {
     if (o.all) return true;
     const found = catalogEntry(catalog, c.model);
     return (!catalog || Boolean(found && offeredModel(found.runner, found.id, found.entry))) && (!named || named.has(c.family ?? modelFamily(c)));
   };
   const pickKey = (c) => `${c.board}|${c.model}|${c.effort}`;
-  const picked = new Set(PICK_COLUMNS.flatMap(([col]) => picksOf(kindPicks, col).filter((c) => c.board).map(pickKey)));
+  // A board cell is a pick as measured: the model the pick was measured on, and its successor's own cell (D132).
+  const picked = new Set(PICK_COLUMNS.flatMap(([col]) => [...picksOf(measuredPicks, col), ...picksOf(kindPicks, col)].filter((c) => c.board).map(pickKey)));
   const boards = BOARD_ROLES.flatMap((role) => (roles[role] ?? []).filter((id) => doc.boards[id]).map((id) => {
     const { cells: all, ...board } = doc.boards[id];
     const cells = all.filter(shown).map((c) => ({ ...c, pick: picked.has(pickKey({ ...c, board: id })) }));
@@ -1276,7 +1312,8 @@ function modelsByKind(o, catalog) {
   }));
   const fallback = roles.ladder?.length ? null : boardsDoc.fallbackLadder ?? null;
   const picksBehind = picksBehindData(picks, doc, 'the boards below are current');
-  if (o.json) return printJson({ kind: o.kind, asOf: doc.asOf, picksAsOf: picks?.asOf ?? null, picksBehind, picks: kindPicks, fallback, boards: boards.map(({ metrics, ...b }) => b) });
+  // The JSON keeps the picks as measured, picks.json's record; the text shows them as swarm uses them (D132).
+  if (o.json) return printJson({ kind: o.kind, asOf: doc.asOf, picksAsOf: picks?.asOf ?? null, picksBehind, picks: measuredPicks, fallback, boards: boards.map(({ metrics, ...b }) => b) });
   const lines = [];
   if (picksBehind) lines.push(picksBehind, '');
   if (kindPicks) {
@@ -1494,17 +1531,23 @@ function cmdProfiles(argv) {
   const config = loadConfig();
   const { profiles, runners } = config;
   const stepDown = { ...BUILTIN_STEP_DOWN, ...config.stepDown };
-  const defaults = { effort: DEFAULT_EFFORT, stepDown, fallback: FALLBACK_MODELS, noLead: { runner: 'claude', model: FALLBACK_MODELS.claude, effort: DEFAULT_EFFORT } };
-  if (o.json) return printJson({ profiles, runners, defaults });
+  // What swarm runs for each: the newest model of the line the catalog lists (D132).
+  const catalog = readModelCatalog();
+  const kindOf = (runner) => (runners[runner] ? runners[runner].kind ?? runner : runner);
+  const newer = (runner, model) => successorOf(catalog, kindOf(runner), model)?.model ?? null;
+  const fallback = Object.fromEntries(Object.entries(FALLBACK_MODELS).map(([vendor, model]) => [vendor, newer(vendor, model) ?? model]));
+  const defaults = { effort: DEFAULT_EFFORT, stepDown, fallback, noLead: { runner: 'claude', model: fallback.claude, effort: DEFAULT_EFFORT } };
+  if (o.json) return printJson({ profiles, runners, defaults, successors: successorMap(catalog) });
   for (const [name, p] of Object.entries(profiles)) {
     const fields = Object.entries(p).map(([k, v]) => `${k}=${v}`).join(' ');
-    process.stdout.write(`  ${name}  ${fields}\n`);
+    const runs = p.model && newer(p.runner, p.model);
+    process.stdout.write(`  ${name}  ${fields}${runs ? `  (runs ${runs}, the newer model of its line)` : ''}\n`);
   }
   process.stdout.write(`\nAn agent() with no profile or model runs the lead's model at effort ${DEFAULT_EFFORT}, stepped down:\n`);
-  for (const [from, to] of Object.entries(stepDown)) process.stdout.write(`  lead ${from} -> agents ${to}\n`);
+  for (const [from, to] of Object.entries(stepDown)) process.stdout.write(`  lead ${from}, or another version of its line -> agents ${to}${newer(vendorOfModel(to) ?? 'claude', to) ? ` (runs ${newer(vendorOfModel(to) ?? 'claude', to)}, the newer model of its line)` : ''}\n`);
   process.stdout.write('  an agy lead -> agents on its model at medium (gemini-4-carbon-high -> gemini-4-carbon-medium); on agy\'s Claude or GPT models, the fallback\n');
-  process.stdout.write(`With no lead model known, or for an agent of another vendor: ${Object.entries(FALLBACK_MODELS).map(([vendor, model]) => `${vendor} ${model}`).join(', ')}, effort ${DEFAULT_EFFORT} (an agy model's effort is in its name); an agent that names no vendor is claude.\n`);
-  process.stdout.write(`Any effort left unset is ${DEFAULT_EFFORT}. Change the step-down map with "stepDown" in ${configPath()}.\n`);
+  process.stdout.write(`With no lead model known, or for an agent of another vendor: ${Object.entries(fallback).map(([vendor, model]) => `${vendor} ${model}`).join(', ')}, effort ${DEFAULT_EFFORT} (an agy model's effort is in its name); an agent that names no vendor is claude.\n`);
+  process.stdout.write(`Wherever swarm chooses the model (these defaults, the step-down, a profile, the picks), a newer model of the same line the catalog lists replaces it; a model an agent() names is kept. Any effort left unset is ${DEFAULT_EFFORT}. Change the step-down map with "stepDown" in ${configPath()}.\n`);
 }
 
 // Each command on one line, its summary beside it, or under it when the line is long.
@@ -1649,7 +1692,7 @@ function cmdSkill(rest) {
     const elsewhere = `\`swarm --skill models\` has every kind's picks with their roles, and \`swarm models --kind ${kind}\` its boards.`;
     let text = null;
     try {
-      text = picks && kindPage(picks, kind);
+      text = picks && kindPage(shownPicks(picks), kind);
     } catch (e) {
       fail(`swarm --skill models ${kind}: nothing was printed: ${e.message}. ${elsewhere}`);
     }

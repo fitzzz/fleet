@@ -3,13 +3,16 @@
 import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, readdirSync, readlinkSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { hc, hcJson } from './hc.mjs';
+import { lineOf, successorOf } from './successors.mjs';
 import { claudeProjectsDir, codexSqliteHome, codexThreadId, findClaudeTranscript, findCodexRollout, agyLogModel } from './progress.mjs';
 
-// Stated by Fitz: a lead on one of these hands agent work to the model it names (muse-wonder-full-1.0, D72).
-// An agy lead's agents are stepped down by effort (leadDefault).
-export const BUILTIN_STEP_DOWN = { 'claude-fable-5-2': 'claude-opus-5-5', 'claude-fable-5-1': 'claude-opus-5-5', 'gpt-6-astra': 'gpt-6.1-sol', 'muse-wonder-full-1.0': 'muse-wonder-1.0' };
-// Stated by Fitz: what an agent of each vendor gets when no lead model is known, or the lead is another vendor's.
-export const FALLBACK_MODELS = { claude: 'claude-opus-5-5', codex: 'gpt-6.1-sol', agy: 'gemini-4-carbon-medium', muse: 'muse-wonder-1.0' };
+// Stated by Fitz: a lead on one of these hands agent work to the model it names (muse-wonder-full-1.0, D72). A key
+// stands for its whole line, older and newer versions alike, and the model it names is its line's newest (D132): a
+// gpt-6-astra lead's agents get gpt-6.2-sol too. An agy lead's agents are stepped down by effort (leadDefault).
+export const BUILTIN_STEP_DOWN = { 'claude-fable-5-2': 'claude-opus-5-5', 'gpt-6.2-astra': 'gpt-6.2-sol', 'muse-wonder-full-1.0': 'muse-wonder-1.0' };
+// Stated by Fitz: what an agent of each vendor gets when no lead model is known, or the lead is another vendor's; a
+// newer model of the same line the catalog lists replaces it (D132, through the run's successor map).
+export const FALLBACK_MODELS = { claude: 'claude-opus-5-5', codex: 'gpt-6.2-sol', agy: 'gemini-4-carbon-medium', muse: 'muse-wonder-1.0' };
 export const DEFAULT_EFFORT = 'medium';
 
 const parentOf = (pid) => {
@@ -364,13 +367,19 @@ export function terminalVendor(record, config = {}) {
 // An agy lead (D72): its model's own family at medium, since the effort is in the name (gemini-4-carbon-high ->
 // gemini-4-carbon-medium); on one of agy's Claude or GPT models, none, as swarm does not run those on agy (stated by
 // Fitz, 2026-11-11), so its agents get the fallback.
-export function leadDefault(lead, config) {
+// A step-down key matches its whole line when no key names the model itself, and the model chosen is replaced by the
+// newest of its line in the catalog (D132); `successorOf` then names the one it replaced.
+export function leadDefault(lead, config, catalog = null) {
   if (!lead?.vendor || !lead.model) return null;
   const map = { ...BUILTIN_STEP_DOWN, ...config.stepDown };
-  if (map[lead.model]) return { runner: lead.vendor, model: map[lead.model] };
-  if (lead.vendor === 'agy') {
+  const line = lineOf(lead.vendor, lead.model)?.line;
+  const key = map[lead.model] !== undefined ? lead.model : line && Object.keys(map).reverse().find((k) => lineOf(lead.vendor, k)?.line === line);
+  let model = lead.model;
+  if (key) model = map[key];
+  else if (lead.vendor === 'agy') {
     if (/^(claude|gpt)-/.test(lead.model)) return null;
-    return { runner: 'agy', model: lead.model.replace(/-(low|medium|high|xhigh|max)$/, '-medium') };
+    model = lead.model.replace(/-(low|medium|high|xhigh|max)$/, '-medium');
   }
-  return { runner: lead.vendor, model: lead.model };
+  const newer = successorOf(catalog, lead.vendor, model);
+  return newer ? { runner: lead.vendor, model: newer.model, successorOf: model } : { runner: lead.vendor, model };
 }

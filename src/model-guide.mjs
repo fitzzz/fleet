@@ -19,6 +19,7 @@ import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CATALOG_PATH, readCatalog } from './models.mjs';
+import { fitToSuccessor, successorOf } from './successors.mjs';
 import { CORPUS, HANDBOOK, PageError, readSegments, writeHandbook } from './skill-pages.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -72,7 +73,20 @@ const delta = (c) => {
 };
 const cellName = (c) => (!c.effort || c.model.endsWith(`-${c.effort}`) ? `\`${c.model}\`` : `\`${c.model}\` ${c.effort}`);
 // The forms of a placeholder, with a cell named by `name`: the guide names it by its id, the summary (D97) by its name.
-const formsNaming = (name) => ({ '': name, v: values, d: delta, p: points, q: quality, c: dollars, t: minutes, b: (c) => `${name(c)} ${values(c)}` });
+// A pick moved to a newer model of its line (currentPicks, D132) names the model it replaced, and while it has no
+// measured cell of its own every number says whose it is: never the successor's own.
+const formsNaming = (name) => {
+  const was = (c) => name({ model: c.successorOf, effort: c.successorEffort });
+  const unmeasured = (c) => c.successorOf && !c.measured;
+  // An aside measured on a model a pick beside it moved from says so too.
+  const whose = (form) => (c) => (unmeasured(c) ? `${form(c)} (${was(c)}'s)` : c.numbersOf ? `${form(c)} (${name({ model: c.numbersOf })}'s)` : form(c));
+  return {
+    '': (c) => (!c.successorOf ? name(c) : `${name(c)} (${unmeasured(c) ? 'unmeasured ' : ''}successor of ${was(c)})`),
+    v: whose(values), d: whose(delta), p: whose(points), q: whose(quality), c: whose(dollars), t: whose(minutes),
+    b: (c) => (!c.successorOf ? `${name(c)} ${values(c)}` : unmeasured(c) ? `${name(c)}, unmeasured successor of ${was(c)} (its numbers: ${values(c)})`
+      : `${name(c)} ${values(c)} (successor of ${was(c)})`),
+  };
+};
 const FORMATS = formsNaming(cellName);
 
 const PLACEHOLDER = /\{(\d+)(?::([vdpqctb]))?\}/g;
@@ -86,6 +100,52 @@ export function column(col, name = null) {
     if (!c) throw new Error(`${whole} names no cell in "${col.text}"`);
     return forms[form ?? ''](c);
   });
+}
+
+// The picks as swarm prints and uses them (D132): a pick whose model has a newer model of its line in the catalog names
+// that one, unless the pick says why it keeps the older one (`keep: "<reason>"`). The pick's effort stays, or is its
+// closest the successor has (`successorEffort` names the old one). With a measured cell of its own on the pick's board,
+// the pick takes that cell's values (and its delta against its vs, or the vs's own successor where that is measured):
+// `measured`. Without one it keeps the old cell's values, which every form then says are the old model's. Asides, the
+// cells that do not pay, the evidence, the facts and the curve are measurements, and stay as measured. picks.json
+// itself never changes: what it names is what was measured.
+export function currentPicks(picks, catalog, measures = null) {
+  if (!picks?.kinds || !catalog) return picks;
+  const runner = runnersOf(catalog);
+  const boards = measures?.boards ?? {};
+  const out = structuredClone(picks);
+  const newer = (model) => (runner.get(model) ? successorOf(catalog, runner.get(model), model) : null);
+  for (const k of out.kinds) {
+    for (const col of PICK_COLUMNS) {
+      const cells = k[col]?.cells ?? [];
+      cells.forEach((c, i) => {
+        if (c.aside || c.keep) return;
+        const s = newer(c.model);
+        if (!s) return;
+        const kind = runner.get(c.model);
+        const level = kind === 'agy' ? /-(low|medium|high|xhigh|max)$/.exec(s.model)?.[1] : null;
+        const effort = level ?? (c.effort === undefined || c.effort === null ? c.effort : fitToSuccessor(catalog.runners[kind].models[s.model] ?? {}, { effort: c.effort, allowed: EFFORTS }).effort);
+        const moved = { ...c, model: s.model, effort, successorOf: c.model, ...(effort !== c.effort ? { successorEffort: c.effort } : {}) };
+        if (c.board && measures) {
+          const vsNewer = c.vs && newer(c.vs.model);
+          for (const vs of [vsNewer ? { ...c.vs, model: vsNewer.model } : null, c.vs ?? null].filter((v, n) => v || n === 1)) {
+            const f = filled({ board: c.board, model: s.model, effort, vs: vs ?? undefined }, boards, runner);
+            if (f.missing) continue;
+            cells[i] = { ...moved, ...f, ...(vs ? { vs } : {}), measured: true };
+            if (!vs) delete cells[i].delta;
+            return;
+          }
+        }
+        cells[i] = moved;
+      });
+      // An aside on a model a pick of this column moved from: its numbers are that model's, and say so.
+      const from = new Set(cells.filter((c) => c.successorOf && !c.measured).map((c) => c.successorOf));
+      cells.forEach((c, i) => {
+        if (c.aside && from.has(c.model)) cells[i] = { ...c, numbersOf: c.model };
+      });
+    }
+  }
+  return out;
 }
 
 // Every pick of the table: a cell of start, stepUp or cheaper without `aside`, with its kind and column.
@@ -506,10 +566,11 @@ export function validatePicks(picks, guideMd, { catalog = null, cite = CITE_CODE
     }
   }
 
-  // 11. The section renders with no placeholder left, is small, and is what docs/authoring/models.md holds.
+  // 11. The section renders with no placeholder left, is small, and is what docs/authoring/models.md holds: the picks as
+  // swarm prints them, with the catalog's successors (D132).
   let section = null;
   try {
-    section = renderGuide(guideMd, picks);
+    section = renderGuide(guideMd, currentPicks(picks, catalog, measures));
   } catch (err) {
     say(11, `the guide does not render: ${err.message}`);
   }
@@ -617,7 +678,9 @@ export async function main(argv = process.argv.slice(2), { out = (s) => process.
     picks = readJson(join(dir, 'picks.json'));
   }
   if (mode === '--write' || mode === '--sync') {
-    const next = replaceSection(authoring, renderGuide(guideMd, picks));
+    // Rendered against the same measures check 11 reads, so a successor's measured cell is what both see (D132).
+    const { measures: shownWith } = await checkInputs(picks, guideMd);
+    const next = replaceSection(authoring, renderGuide(guideMd, currentPicks(picks, catalog, shownWith)));
     if (next !== authoring) writeFileSync(doc, next);
     say(next === authoring ? `${doc}: the section is already current` : `${doc}: the section is rewritten`);
     // The generated handbook moves with its models segment; a --doc file elsewhere is written alone.
@@ -632,7 +695,7 @@ export async function main(argv = process.argv.slice(2), { out = (s) => process.
   for (const p of problems) say(p);
   if (problems.length) say(`${problems.length} problem(s)`);
   else {
-    const section = renderGuide(guideMd, picks);
+    const section = renderGuide(guideMd, currentPicks(picks, catalog, measures));
     say(`ok: ${new Set(citations(picks, guideMd, cite).map((c) => c.id)).size} rows cited; the section is ${Buffer.byteLength(section)} bytes, ${section.split('\n').length - 1} lines`);
   }
   say(effortLine(picks));

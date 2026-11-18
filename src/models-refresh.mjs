@@ -1,5 +1,5 @@
-// The nightly model refresh (D89): finds each CLI's models again and, only if the catalog changed, commits just
-// models/catalog.json from its own worktree and brings main up to it. It never edits the main checkout in place
+// The nightly model refresh (D89): finds each CLI's models again and, only if the catalog changed, commits
+// models/catalog.json, and the guide's section when the catalog's successors move it (D132), from its own worktree and brings main up to it. It never edits the main checkout in place
 // (AGENTS.md): main moves only by `git merge --ff-only` of a tested commit, and not at all while it has edits.
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -14,6 +14,7 @@ import { stateHome } from './state.mjs';
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CATALOG = 'models/catalog.json';
 const BRANCH = 'models-nightly';
+const GUIDE_FILES = ['docs/authoring/models.md', 'docs/AUTHORING.md'];
 
 const defaults = () => ({
   repo: REPO,
@@ -22,6 +23,11 @@ const defaults = () => ({
   discover: () => discoverAll(),
   // The catalog's own tests; any other swarm test is the lead's to run.
   test: (cwd) => spawnSync('npm', ['test', '--', 'test/models.test.mjs'], { cwd, encoding: 'utf8' }),
+  // The guide in the skill prints each pick as the newest model of its line (D132), so a new catalog can change it:
+  // the worktree's own model-guide writes it there, when the worktree has one.
+  regen: (cwd) => (existsSync(join(cwd, 'src', 'model-guide.mjs'))
+    ? spawnSync(process.execPath, ['src/model-guide.mjs', '--write'], { cwd, encoding: 'utf8', env: Object.fromEntries(Object.entries(process.env).filter(([k]) => !['SWARM_MODELS_DIR', 'SWARM_MODEL_CATALOG'].includes(k))) })
+    : null),
   push: true,
   // Where the news of new models goes: ntfy, which carries critical alerts only (D90).
   ntfy: () => ntfyUrl(loadConfig()),
@@ -75,9 +81,13 @@ export async function refresh(options = {}) {
       log(`the catalog tests failed, so nothing was committed; the new catalog is left in ${o.worktree}:\n${(tested.stdout || '') + (tested.stderr || '')}`.trim());
       return { outcome: 'tests-failed' };
     }
-    git(o.worktree, 'add', CATALOG);
-    const news = newsMessage(merged.added, merged.removed);
-    git(o.worktree, 'commit', '-m', `models: refresh the catalog (${merged.notes.join('; ') || 'changed'})\n\nCo-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`, '--', CATALOG);
+    // The guide's render of the picks moves with the catalog (D132); what it says beyond writing is the lead's to read.
+    const regen = o.regen(o.worktree);
+    if (regen && regen.status !== 0) log(`node src/model-guide.mjs --write said:\n${((regen.stdout || '') + (regen.stderr || '')).trim()}`);
+    const files = [CATALOG, ...GUIDE_FILES.filter((f) => git(o.worktree, 'status', '--porcelain', '--', f).trim())];
+    git(o.worktree, 'add', '--', ...files);
+    const news = newsMessage(merged.added, merged.removed, merged.switched);
+    git(o.worktree, 'commit', '-m', `models: refresh the catalog (${merged.notes.join('; ') || 'changed'})\n\nCo-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`, '--', ...files);
     log(`committed ${git(o.worktree, 'rev-parse', '--short', 'HEAD').trim()}: ${merged.notes.join('; ')}`);
     // Once, and only for models that came or went, and only now that the catalog holds them: a night whose tests failed
     // leaves the news for the night they pass, so it is not told twice.

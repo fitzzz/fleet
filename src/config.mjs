@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { CONTROL_LIMIT_MS } from './hc.mjs';
 import { KINDS } from './kinds.mjs';
 import { DEFAULT_EFFORT, FALLBACK_MODELS } from './lead.mjs';
+import { fitToSuccessor } from './successors.mjs';
 import { configHome } from './state.mjs';
 
 export const PKG_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -79,7 +80,7 @@ const BUILTIN_CONFIG = {
   transcripts: {},
   profiles: {
     opus: { runner: 'claude', model: 'claude-opus-5-5', effort: 'medium' },
-    sol: { runner: 'codex', model: 'gpt-6.1-sol', effort: 'medium', tier: 'ultrafast' },
+    sol: { runner: 'codex', model: 'gpt-6.2-sol', effort: 'medium', tier: 'ultrafast' },
   },
   runners: {
     claude: { command: ['claude'], args: [] },
@@ -196,8 +197,25 @@ export function resolveProfile(opts, config) {
   }
   // Claude Code has no tier flag (D63), and agy and muse none either. The agent still runs: its row, key and argv carry no tier,
   // and the run says so.
-  if (kind !== 'codex' && resolved.tier !== undefined) return { ...resolved, tier: undefined, ignoredTier: resolved.tier };
-  return resolved;
+  if (kind !== 'codex' && resolved.tier !== undefined) return toSuccessor({ ...resolved, tier: undefined, ignoredTier: resolved.tier }, opts, config, kind);
+  return toSuccessor(resolved, opts, config, kind);
+}
+
+// A model swarm chose, a profile's, the lead's or the fallback, replaced by the newest of its line as the run's successor
+// map has it (config.successors, read from the catalog at launch, D132), with its effort and tier fitted to what that one
+// offers. A model the call names is kept. `successorOf` and `successorNotes` say what changed, for the run's log.
+function toSuccessor(resolved, opts, config, kind) {
+  const newer = opts.model === undefined ? config.successors?.[kind]?.[resolved.model] : null;
+  if (!newer) return resolved;
+  const out = { ...resolved, model: newer.model, successorOf: resolved.model };
+  const level = AGY_LEVEL.exec(newer.model)?.[1];
+  if (kind === 'agy') {
+    const notes = level && resolved.effort !== undefined && level !== resolved.effort ? [`effort ${level}, the closest it has to ${resolved.effort}`] : [];
+    return { ...out, effort: level ?? resolved.effort, ...(notes.length ? { successorNotes: notes } : {}) };
+  }
+  // Ultra is never chosen for a step (D80), so it is no closest effort either.
+  const fit = fitToSuccessor(newer, { effort: resolved.effort, tier: resolved.tier, allowed: EFFORTS[kind].filter((e) => e !== 'ultra') });
+  return { ...out, effort: fit.effort, tier: fit.tier, ...(fit.notes.length ? { successorNotes: fit.notes } : {}) };
 }
 
 // What a terminal is called in Herdr's sidebar. hc allows 1-32 of a-z 0-9 - _ and one live terminal

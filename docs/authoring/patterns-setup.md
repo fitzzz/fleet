@@ -6,7 +6,7 @@ pages (`swarm --skill patterns`); their examples use the defaults at medium, eac
 guide's review row (Terra 6.1 max on Codex, Opus 5.5 medium on Claude), and each defines its schemas. They share:
 
 ```js
-const CODEX = { runner: 'codex', model: 'gpt-6.1-sol', effort: 'medium' };
+const CODEX = { runner: 'codex', model: 'gpt-6.2-sol', effort: 'medium' };
 const CLAUDE = { model: 'claude-opus-5-5', effort: 'medium' };
 const ROUTINE = { runner: 'codex', model: 'gpt-6.1-terra', effort: 'medium', kind: 'general' };
 const REVIEW = { runner: 'codex', model: 'gpt-6.1-terra', effort: 'max', kind: 'review' };

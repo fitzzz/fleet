@@ -7,7 +7,8 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync,
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { KINDS } from '../src/model-data.mjs';
-import { END, KIND_PAGE_BYTES, START, kindPage } from '../src/model-guide.mjs';
+import { END, KIND_PAGE_BYTES, START, currentPicks, kindPage } from '../src/model-guide.mjs';
+import { CATALOG_PATH, readCatalog } from '../src/models.mjs';
 import { GENERATED_LINE, PAGES, PageError, SEGMENTS, TOPICS, corpusFiles, corpusProblems, handbookOf, joinSegments, readSegments, renderAll, renderPage, undefinedSchemas } from '../src/skill-pages.mjs';
 import { tempDir } from './tmp.mjs';
 
@@ -243,7 +244,8 @@ test('models <kind> prints each kind\'s four columns with their roles, under 3,0
     for (const kind of KINDS) {
       const out = swarm(['--skill', 'models', kind], { SWARM_MODELS_DIR: models });
       assert.equal(out.status, 0, out.stderr);
-      assert.equal(out.stdout, kindPage(picks, kind));
+      // The picks as swarm prints them: each moved to the newest model of its line (D132); no measures here, so unmeasured.
+      assert.equal(out.stdout, kindPage(currentPicks(picks, readCatalog(CATALOG_PATH)), kind));
       assert.ok(Buffer.byteLength(out.stdout) <= KIND_PAGE_BYTES, `${kind}: ${Buffer.byteLength(out.stdout)} bytes`);
       for (const title of ['Start here', 'Step up when a miss is costly', 'Cheaper, for routine or bulk', 'Does not pay']) assert.ok(out.stdout.includes(`**${title}:**`), `${kind}: ${title}`);
       assert.ok(out.stdout.includes(`\`swarm models --kind ${kind}\``));
@@ -256,7 +258,7 @@ test('models <kind> prints each kind\'s four columns with their roles, under 3,0
     assert.match(review, /Start here:\*\* First and in loops: `gpt-6\.1-terra` max .*verify a finding before fixing it/);
     assert.match(review, /Step up when a miss is costly:\*\* Final review \(merge, or for a person\): both `claude-fable-5-2` medium .* and Terra 6\.1 max\./);
     const large = swarm(['--skill', 'models', 'large-repo'], { SWARM_MODELS_DIR: models }).stdout;
-    assert.match(large, /The steering audit: `gpt-6\.1-sol` max .*a second pass `gpt-6\.1-terra` max .*the lead reconciles them\. Then design as `plan` at its step up/);
+    assert.match(large, /The steering audit: `gpt-6\.2-sol` max \(unmeasured successor of `gpt-6\.1-sol`\) .*a second pass `gpt-6\.1-terra` max .*the lead reconciles them\. Then design as `plan` at its step up/);
     // No picks: an error with the route to the boards, not an empty page.
     const none = scratch();
     const missing = swarm(['--skill', 'models', 'review'], { SWARM_MODELS_DIR: none });

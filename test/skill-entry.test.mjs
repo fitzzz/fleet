@@ -12,7 +12,8 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { KINDS } from '../src/model-data.mjs';
-import { END, MAX_BYTES, START, renderGuide, sectionOf } from '../src/model-guide.mjs';
+import { END, MAX_BYTES, START, checkInputs, currentPicks, renderGuide, sectionOf } from '../src/model-guide.mjs';
+import { CATALOG_PATH, readCatalog } from '../src/models.mjs';
 import { PAGES, TOPICS, readSegments, renderAll, renderPage } from '../src/skill-pages.mjs';
 import { tempDir } from './tmp.mjs';
 
@@ -239,13 +240,16 @@ test('nothing a lead reads names agent-accounts or shows an --accounts example (
   }
 });
 
-test('the model guide is not in the entry: it is the models page\'s generated part, rendered from models/guide.md and models/picks.json', () => {
+test('the model guide is not in the entry: it is the models page\'s generated part, rendered from models/guide.md and models/picks.json', async () => {
   assert.ok(!core.includes('model-guide:') && !skillFile.includes('model-guide:'), 'nothing generated in the entry');
   const page = renderPage(SEGS, 'models', KINDS);
   const generated = sectionOf(page);
   assert.equal(page.split(START).length, 2, 'one start marker');
   assert.equal(page.split(END).length, 2, 'one end marker');
-  assert.equal(generated, renderGuide(read('models', 'guide.md'), JSON.parse(read('models', 'picks.json'))));
+  // The picks as swarm prints them, each moved to the newest model of its line (D132).
+  const picks = JSON.parse(read('models', 'picks.json'));
+  const { measures } = await checkInputs(picks, read('models', 'guide.md'));
+  assert.equal(generated, renderGuide(read('models', 'guide.md'), currentPicks(picks, readCatalog(CATALOG_PATH), measures)));
   assert.ok(generated.startsWith(`${START}\n${FIXTURE.generated.heading}\n`));
   assert.ok(bytes(generated) <= MAX_BYTES);
   assert.equal(FIXTURE.generated.source, 'models/guide.md + models/picks.json, by node src/model-guide.mjs --write');

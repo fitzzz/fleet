@@ -48,7 +48,7 @@ test('claude argv is exact and has -- before the prompt', () => {
 test('codex argv is exact and has --add-dir for its own agent folder, not the run folder', () => {
   const resolved = resolveProfile({ profile: 'sol' }, config);
   assert.deepEqual(buildRunnerArgv(resolved, {}, config, { swarm: '/x/swarm', runDir: '/r', agentDir: '/r/agents/3', prompt: 'do it' }), [
-    'codex', '--no-daemon', '-m', 'gpt-6.1-sol',
+    'codex', '--no-daemon', '-m', 'gpt-6.2-sol',
     '-c', 'model_reasoning_effort=medium', '-c', 'service_tier=ultrafast',
     '-c', `developer_instructions=${JSON.stringify(CODEX_AGENT_INSTRUCTIONS)}`,
     '--disable', 'multi_agent', '--disable', 'multi_agent_v2', '--disable', 'memories',
@@ -148,10 +148,10 @@ test('unnamed agents: the lead default, else Opus, or Sol for codex, all at medi
   assert.deepEqual(pick({}), { runner: 'claude', model: 'claude-opus-5-5', effort: 'medium', tier: undefined });
   assert.deepEqual(pick({ effort: 'low' }), { runner: 'claude', model: 'claude-opus-5-5', effort: 'low', tier: undefined });
   assert.deepEqual(pick({ runner: 'claude' }), { runner: 'claude', model: 'claude-opus-5-5', effort: 'medium', tier: undefined });
-  assert.deepEqual(pick({ runner: 'codex' }), { runner: 'codex', model: 'gpt-6.1-sol', effort: 'medium', tier: undefined });
+  assert.deepEqual(pick({ runner: 'codex' }), { runner: 'codex', model: 'gpt-6.2-sol', effort: 'medium', tier: undefined });
   assert.deepEqual(pick({ model: 'sonnet' }), { runner: 'claude', model: 'sonnet', effort: 'medium', tier: undefined });
   assert.deepEqual(pick({ model: 'gpt-6.1-terra', effort: 'low' }), { runner: 'codex', model: 'gpt-6.1-terra', effort: 'low', tier: undefined });
-  assert.deepEqual(pick({ profile: 'sol' }), { runner: 'codex', model: 'gpt-6.1-sol', effort: 'medium', tier: 'ultrafast' });
+  assert.deepEqual(pick({ profile: 'sol' }), { runner: 'codex', model: 'gpt-6.2-sol', effort: 'medium', tier: 'ultrafast' });
   // Codex's ultra may start agents of its own (D80): refused.
   assert.throws(() => pick({ runner: 'codex', effort: 'ultra' }), /effort "ultra" is not used in swarm: Codex's ultra may start agents of its own/);
   assert.deepEqual(pick({ profile: 'opus' }), { runner: 'claude', model: 'claude-opus-5-5', effort: 'medium', tier: undefined });
@@ -160,7 +160,7 @@ test('unnamed agents: the lead default, else Opus, or Sol for codex, all at medi
   const terra = { ...none, leadDefault: { runner: 'codex', model: 'gpt-6.1-terra' } };
   assert.deepEqual(pick({}, astra), { runner: 'codex', model: 'gpt-6.1-sol', effort: 'medium', tier: undefined });
   assert.deepEqual(pick({}, fable), { runner: 'claude', model: 'claude-opus-5-5', effort: 'medium', tier: undefined });
-  assert.deepEqual(pick({ runner: 'codex' }, fable), { runner: 'codex', model: 'gpt-6.1-sol', effort: 'medium', tier: undefined });
+  assert.deepEqual(pick({ runner: 'codex' }, fable), { runner: 'codex', model: 'gpt-6.2-sol', effort: 'medium', tier: undefined });
   assert.deepEqual(pick({ runner: 'claude' }, astra), { runner: 'claude', model: 'claude-opus-5-5', effort: 'medium', tier: undefined });
   assert.deepEqual(pick({ runner: 'codex' }, terra), { runner: 'codex', model: 'gpt-6.1-terra', effort: 'medium', tier: undefined });
   assert.deepEqual(pick({ model: 'haiku' }, fable), { runner: 'claude', model: 'haiku', effort: 'medium', tier: undefined });
@@ -177,7 +177,7 @@ test('unnamed agents: the lead default, else Opus, or Sol for codex, all at medi
 
 test('leadDefault steps Fable down to Opus and Astra to Sol, keeps other models, and follows the config map', () => {
   assert.deepEqual(leadDefault({ vendor: 'claude', model: 'claude-fable-5-1' }, {}), { runner: 'claude', model: 'claude-opus-5-5' });
-  assert.deepEqual(leadDefault({ vendor: 'codex', model: 'gpt-6-astra' }, {}), { runner: 'codex', model: 'gpt-6.1-sol' });
+  assert.deepEqual(leadDefault({ vendor: 'codex', model: 'gpt-6-astra' }, {}), { runner: 'codex', model: 'gpt-6.2-sol' });
   assert.deepEqual(leadDefault({ vendor: 'codex', model: 'gpt-6.1-terra' }, {}), { runner: 'codex', model: 'gpt-6.1-terra' });
   assert.deepEqual(leadDefault({ vendor: 'claude', model: 'claude-fable-5-1' }, { stepDown: { 'claude-fable-5-1': 'claude-sonnet-5' } }), { runner: 'claude', model: 'claude-sonnet-5' });
   assert.equal(leadDefault({ vendor: null, model: null }, {}), null);
@@ -967,7 +967,7 @@ test('claude argv: a new session id, or every same flag with --resume in its pla
 test('codex argv: resume goes first, the flags stay, the thread comes before the prompt', () => {
   const resolved = resolveProfile({ profile: 'sol' }, config);
   assert.deepEqual(buildRunnerArgv(resolved, {}, config, { swarm: '/x', runDir: '/r', agentDir: '/r/agents/0', prompt: 'go on', resumeId: 'th-1' }), [
-    'codex', 'resume', '--no-daemon', '-m', 'gpt-6.1-sol',
+    'codex', 'resume', '--no-daemon', '-m', 'gpt-6.2-sol',
     '-c', 'model_reasoning_effort=medium', '-c', 'service_tier=ultrafast',
     '-c', `developer_instructions=${JSON.stringify(CODEX_AGENT_INSTRUCTIONS)}`,
     '--disable', 'multi_agent', '--disable', 'multi_agent_v2', '--disable', 'memories',
