@@ -2148,6 +2148,9 @@ A resume does not reset the count: it runs the script from the start, and every 
       rec.blockedTold = false;
       // Off a prompt swarm did not answer: Claude Code's own refusal when nobody answers, or a person at its terminal.
       if (rec.ask && !rec.answering) this.#askGone(rec);
+      // Off it while the lead's answer is out to its hook: the delivery under way counts it as the prompt leaving
+      // (the agent can move on and end, and the run stop, before that delivery looks again).
+      else if (rec.ask?.offeredAt && rec.ask.source === 'hook' && word !== 'error') rec.ask.leftAt = Date.now();
     }
     if (word === 'working') rec.deniedTurn = false;
     if (word !== 'error') {
@@ -2409,6 +2412,8 @@ ${deadline} Its stall timer is off until then.
         const path = this.#hookAnswer(rec, id);
         const behavior = op === 'approve' ? 'allow' : 'deny';
         const acked = () => {
+          // #closeAsk, when the agent's end closes the ask meanwhile, settles the answer from the .done and removes it.
+          if (ask.taken === outcome) return true;
           const ack = readJson(this.#hookDone(rec, id));
           return ack?.id === id && ack.behavior === behavior;
         };
@@ -2451,9 +2456,10 @@ ${deadline} Its stall timer is off until then.
         // Then its vendor carries it out and leaves the dialog; a request from a newer dialog says so too. A status or
         // screen that could not be read is not known to be off it.
         const leaveBy = by(10000);
+        const seenLeaving = () => rec.ask !== ask || ask.leftAt >= ask.offeredAt || [...rec.hookRequests.values()].some((e) => e.at > ask.offeredAt);
         let left = false;
         while (!left && performance.now() < leaveBy && !this.stopping) {
-          left = rec.ask !== ask || [...rec.hookRequests.values()].some((e) => e.at > ask.offeredAt);
+          left = seenLeaving();
           if (left) break;
           const status = (await hcJson(['get', terminal], { limitMs: budget(leaveBy) }).catch(() => null))?.status;
           if (status?.state && status.state !== 'blocked') left = true;
@@ -2463,6 +2469,7 @@ ${deadline} Its stall timer is off until then.
           }
           if (!left) await sleep(150);
         }
+        left ||= seenLeaving();
         if (!left) {
           // Its hook has ended with the answer and the dialog stays: from here it is answered with keys.
           Object.assign(ask, { taken: null, takenAt: null, source: 'screen', hookId: null });

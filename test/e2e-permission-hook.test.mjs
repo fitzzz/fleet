@@ -7,7 +7,7 @@ import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { FAKE, META, finished, launch, project, promptFor, readLines, readState, until } from './harness.mjs';
+import { FAKE, META, finished, hcWrapper, launch, project, promptFor, readLines, readState, until } from './harness.mjs';
 import { tempDir } from './tmp.mjs';
 
 const TIMEOUT = { timeout: 180000 };
@@ -77,6 +77,24 @@ test('claude hook: with no answer in recovery.permissionWaitMs swarm refuses it 
   assert.deepEqual([said.outcome, said.by], ['denied', 'hook'], diag(launched, log));
   assert.match(said.text, /^Nobody answered this permission prompt in 3 s, so it was refused\./);
   assert.match(state.agents[0].lastPermission.outcome, /^refused by swarm after/);
+});
+
+// A loaded machine: the engine looks at the terminal, and the agent leaves the dialog, returns and ends, and the run
+// stops, before what it saw comes back. hc's status and screen here come back 0.6 s late while they still show the
+// prompt. The status the engine itself heard while answering says the prompt went.
+test('claude hook: an answer the hook gave counts when the agent moves on and the run ends before swarm looks again', TIMEOUT, async () => {
+  const p = project({ vendors: true, permissionHook: true });
+  const stale = hcWrapper(p, `if [ "$1" = get ] || [ "$1" = read ]; then out=$(hc "$@"); code=$?; case "$out" in *'"blocked"'*|*'Do you want to proceed?'*) sleep 0.6;; esac; printf '%s\\n' "$out"; exit $code; fi`);
+  const { log, source } = claudeAsking(p);
+  const launched = await launch(p, source, [], { env: { SWARM_HC: stale } });
+  await pending(launched);
+  await joined(launched);
+  const answered = await p.run(['approve', launched.runId, '0']);
+  assert.equal(answered.code, 0, `${answered.stderr}\n${diag(launched, log)}`);
+  const { result, state } = await finished(launched);
+  assert.equal(result.value, 'carried on');
+  assert.deepEqual(outcomes(log), [['approved', 'hook']]);
+  assert.equal(state.agents[0].lastPermission.outcome, 'approved by the lead');
 });
 
 test('claude hook: a person\'s Yes in the terminal closes the hook-backed ask, retires the hook, and a late approve is refused', TIMEOUT, async () => {
