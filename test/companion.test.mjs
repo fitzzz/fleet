@@ -1417,6 +1417,44 @@ test('companion: an agent\'s flags are a ⚑ each in a right-most column, the me
   assert.deepEqual(byId(root, 'swarm-content').sizes, byId(plain, 'swarm-content').sizes, 'the same heights as with no flags');
 });
 
+// A prompt swarm has read names its command and the time left before swarm refuses it (finding (e) of muse-asks): the
+// line said "see its terminal ... nothing times it out" for every muse prompt, whose status carries no message.
+test('companion: a blocked agent at a prompt swarm read shows the command and the time left; any other block keeps its line', async () => {
+  const now = Date.now();
+  const agent = (index, label, over = {}) => ({ index, label, phase: 'Review', state: 'blocked', blockedKind: 'permission', statusMsg: null, runner: 'muse', runnerKind: 'muse', model: 'muse-ember-1.0', startedAt: 1, endedAt: null, terminal: `t${index + 5}`, ...over });
+  const status = runStatus({
+    status: 'running', endedAt: null, counts: { blocked: 3 }, phases: [{ title: 'Review', state: 'running' }],
+    agents: [
+      agent(0, 'muse', { permission: { id: 'a1', vendor: 'muse', tool: 'shell', command: '/x/dbq "SELECT 1"\nSWARM_EOF', reason: null, since: now, waitUntil: now + 250000, blocksAt: null } }),
+      agent(1, 'claude', { runner: 'claude', runnerKind: 'claude', permission: { id: 'a2', vendor: 'claude', tool: 'Bash', command: 'rm -f "$OUT"/*', reason: null, since: now, waitUntil: now + 300000, blocksAt: now + 95000 } }),
+      agent(2, 'unread'),
+    ],
+  });
+  const { pane, cx, settle } = companionFor({ exec: statusExec(() => status) });
+  await settle();
+  cx.tick(1);
+  const lines = () => texts(pane.render()).join('\n');
+  const first = lines();
+  assert.match(first, /permission: swarm refuses it in 4m 1\ds unless you answer \(swarm approve or deny\): \/x\/dbq "SELECT 1"\n/, first);
+  assert.doesNotMatch(first, /SWARM_EOF/, 'the command\'s first line only');
+  assert.match(first, /permission: Claude Code refuses it in 1m 3\ds unless you answer/, 'Claude Code\'s own sooner refusal');
+  assert.match(first, /permission: see its terminal\. It waits for you; nothing times it out\./, 'a prompt swarm could not read keeps its line');
+  assert.equal(first.match(/nothing times it out/g).length, 1, 'only that one');
+  // The time left moves with the clock, and past the wait it says swarm is refusing it.
+  const realNow = Date.now;
+  try {
+    // The panel's 1-second clock draws again the Part a prompt's line is in (it is moving).
+    Date.now = () => now + 60000;
+    cx.tick(1);
+    assert.match(lines(), /swarm refuses it in 3m 1\ds/);
+    Date.now = () => now + 400000;
+    cx.tick(1);
+    assert.match(lines(), /swarm refuses it now/);
+  } finally {
+    Date.now = realNow;
+  }
+});
+
 // A dismissed run leaves the panel at once, not at the clock's next tick.
 test('companion: Dismiss takes a finished run off the panel at once', async () => {
   let reg = { old: { tab: 't1', startedAt: 100 }, new: { tab: 't1', startedAt: 300 } };

@@ -114,7 +114,10 @@ Extra lines appear only when something needs explaining:
 - an account move, with the reason;
 - an error: a failed agent's reason; an agent in `error`, which swarm gives 30 s to clear, also has
   "Retry" to start it again now. A failed agent has no Retry: it has already given the script `null`;
-- an agent that **needs you**. Its line is red and has "Answer in t7 ▸" and "Skip".
+- an agent that **needs you**. Its line is red and has "Answer in t7 ▸" and "Skip". At a permission prompt swarm
+  has read, the line names the command and counts down to when swarm refuses it ("swarm refuses it in 4m 10s
+  unless you answer"), or to when Claude Code refuses it itself, if that comes sooner. Any other block says it waits
+  for you and that nothing times it out.
 
 The header counts the agents that need you. The pane grows to fit, up to 460 px, and keeps its height while a
 run is live; once every run in it has ended it shrinks to fit, once. It resizes at most once every 1.5 s,

@@ -171,6 +171,18 @@ const ago = (ms) => {
   if (s < 3600) return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`;
   return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}m ${String(s % 60).padStart(2, "0")}s`;
 };
+// An open permission prompt swarm has read, as its blocked line says it (D56): the time left first, so a long command
+// cut at the line's end never hides it, then the command's first line. swarm refuses it at waitUntil; a Claude prompt
+// can be refused by Claude Code itself sooner, at blocksAt.
+const askText = (ask, now) => {
+  const own = ask.blocksAt != null && ask.blocksAt < ask.waitUntil;
+  const at = own ? ask.blocksAt : ask.waitUntil;
+  const who = own ? "Claude Code refuses it" : "swarm refuses it";
+  const left = at - now;
+  const when = left > 0 ? `${who} in ${ago(left)}` : `${who} now`;
+  const command = String(ask.command ?? "").split("\n")[0].trim();
+  return `permission: ${when} unless you answer (swarm approve or deny): ${command}`;
+};
 // When a run ended, in this computer's time: "Tuesday, Nov 10th at 9:15am" (Fitz, 2026-11-10). The year only when it is
 // not this one (inferred).
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -776,7 +788,10 @@ export default class Companion extends View {
     const flags = runIndex(s).flags.get(a.label) ?? [];
     // Each with its colour's name in the theme.
     const why = [];
-    if (blocked) why.push({ color: "blocked", text: `${a.blockedKind ?? "waiting"}: ${a.statusMsg || "see its terminal"}. It waits for you; nothing times it out.` });
+    // A permission prompt swarm has read (a.permission, D56) names its command and the time left before swarm refuses it,
+    // worked out each second as drawn (askText()). Any other block has no timer: swarm leaves it to a person.
+    if (blocked && a.permission) why.push({ color: "blocked", ask: a.permission });
+    else if (blocked) why.push({ color: "blocked", text: `${a.blockedKind ?? "waiting"}: ${a.statusMsg || "see its terminal"}. It waits for you; nothing times it out.` });
     for (const m of a.moves ?? []) why.push({ color: "working", text: `⇄ moved from ${m.from} to ${m.to}: ${m.reason}` });
     if (a.state === "failed" && a.error) why.push({ color: "ansi1", text: a.error });
     // swarm waits 30 s for an error to clear; Retry starts the agent again now. A failed agent has
@@ -791,7 +806,7 @@ export default class Companion extends View {
     ].filter((w) => w.n > 0);
     const shown = this.helpersOpen[id]?.[a.index] ?? waiting.length > 0;
     out.push({ kind: "agent", a, last, under, helpers: helpers.length, waiting, shown, flags });
-    why.forEach((w, i) => out.push({ kind: "why", a, last, under, color: w.color, text: w.text, first: i === 0, end: i === why.length - 1 }));
+    why.forEach((w, i) => out.push({ kind: "why", a, last, under, color: w.color, text: w.text, ask: w.ask, first: i === 0, end: i === why.length - 1 }));
     if (shown) helpers.forEach((h, i) => this.agentLines(out, id, s, h, i === helpers.length - 1, [], last));
   }
 
@@ -865,7 +880,7 @@ export default class Companion extends View {
   }
 
   // One thing to say about an agent, under its row, with the buttons that answer it.
-  whyRow(t, id, s, { a, last, under, color, text, first, end }) {
+  whyRow(t, id, s, { a, last, under, color, text, ask, first, end }) {
     const nested = under !== null;
     const blocked = a.state === "blocked";
     const trunk = last ? "   " : "│  ";
@@ -879,7 +894,7 @@ export default class Companion extends View {
       .child(h_flex().flex_1().min_w(0).gap(MARK_GAP).items_center()
         .when(nested, (el) => el.child(div().flex_none().text_color(t.border).child(trunk)))
         .child(div().w(MARK_W).flex_none())
-        .child(div().flex_1().min_w(0).truncate().text_color(t[color]).child(text)))
+        .child(div().flex_1().min_w(0).truncate().text_color(t[color]).child(ask ? askText(ask, Date.now()) : text)))
       .when(first && blocked, (el) =>
         el.child(this.button(t, `answer-${id}-${a.index}`, `Answer in ${a.terminal} ▸`, t.blocked, () => run("terminal.peek", { terminal: this.address(id, a.terminal) })))
           .child(this.button(t, `skip-${id}-${a.index}`, "Skip", null, (cx) => this.swarm(id, ["skip", bare(id), String(a.index)], null, cx))))
@@ -1191,7 +1206,7 @@ export default class Companion extends View {
           const part = lines.slice(at, at + PART_LINES);
           plan.chunks.push({
             id, lines: part, sig: shared + JSON.stringify(part),
-            moving: part.some((l) => (l.kind === "head" ? ticking(s) : l.kind === "agent" ? l.a.startedAt && l.a.endedAt == null && ticking(s) : l.kind === "result" && s.endedAt == null)),
+            moving: part.some((l) => (l.kind === "head" ? ticking(s) : l.kind === "agent" ? l.a.startedAt && l.a.endedAt == null && ticking(s) : l.kind === "why" && l.ask ? ticking(s) : l.kind === "result" && s.endedAt == null)),
           });
         }
       }
