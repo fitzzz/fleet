@@ -12,7 +12,7 @@ Before writing the script, read `swarm --skill models <kind>` once for each kind
 
 - Start at medium on the default model: leave `model`, `effort` and `profile` out. swarm takes the model from the lead, stepped down where configured. Read the defaults the launch reports; detection can fail.
 - Leave the default only for a measured reason. Go up one effort level where a miss is costly. Before a second level, compare a stronger model at a lower effort. Use xhigh or max only where the guide names them, and write the reason beside the step. Low is for steps with nothing to work out, unless the guide says otherwise.
-- Where a test or other check in plain code can decide, use it. Otherwise give `verify` and `judge` to a different vendor than the author, and to two vendors when a miss is costly. Report a split verdict; do not average it.
+- Where a test or other check in plain code can decide, use it. Otherwise give `verify` to a different vendor than the author, except the check that gates a merge: `claude-opus-5-5` high alone. A `judge` is `claude-opus-5-5` medium alone, whoever wrote the entries. Report a split verdict; do not average it.
 - Scores have limits. Compare within one board, read small differences as noise, and say when quality is unmeasured. API dollars are not plan quota. A speed tier buys speed, not quality. A profile can set model, effort, tier and permissions: read `swarm --skill profiles` before using one.
 - Any step that drives a browser runs at medium or lower. When a higher-effort step needs browser evidence, a separate agent at medium or lower drives the browser and reports, and the other judges that report without opening one. Say so in both prompts.
 

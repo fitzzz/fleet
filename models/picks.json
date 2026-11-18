@@ -1399,38 +1399,75 @@
     ]
    },
    "stepUp": {
-    "text": "For a verdict that gates a merge {0}: {0:v} on Bug Hunt, no wrong claim in 68 on one code audit, a median 7.7 min in our verify steps (bm-1254, vi-81..82, or-485). Flagged: {1:q} on our claims, half the sound ones alarmed (oe-795593573214, oe-425635046730)",
+    "text": "The merge check: {0} alone, also on work a Claude model wrote: index {0:d} (aa-1670), {1:p} on our claims (oe-211196273440)",
     "cells": [
      {
-      "board": "bughunt",
-      "model": "gpt-6.1-terra",
-      "effort": "max",
+      "board": "aa-index",
+      "model": "claude-opus-5-5",
+      "effort": "high",
       "vs": {
-       "model": "gpt-6.1-sol",
+       "model": "claude-opus-5-5",
        "effort": "medium"
       },
-      "because": "Kept from before our eval, which now measures verifying and does not support it: on its 36 claims Terra 6.1 max gave the fewest right verdicts of the nine cells (72.2%, oe-795593573214) and raised an alarm on 9 of the 18 claims that hold (false alarm rate 50%, oe-425635046730), though it passed nothing false (oe-534666588827). The research run of 2026-11-16 proposed Opus 5.5 high in its place (c2) and this cell under does not pay (c3); the verifier did not agree to c2, so the pick stands until Fitz decides (D130). Its earlier grounds: Terra 6.1 is weak below max on every agentic board and at max costs $0.80 to $3.88 a task; our own verify steps already run on it.",
-      "quality": 40.7,
-      "cost": 3.88,
-      "minutes": 37.3,
+      "because": "Fitz (stated, 2026-11-17): \"Opus high alone\", with no second vendor, also on work a Claude model wrote; it replaces Terra 6.1 max as the gate (held item c2 of the research run of 2026-11-16, D130). One level up from Opus 5.5 medium, the start on Codex's work; on our 36 claims it gave 88.9% right verdicts against 86.1% at medium and passed fewer false ones (oe-211196273440, oe-603140850891, oe-268409608542), one claim apart.",
+      "despite": "Fable 5.2 low beats it on the index on score, dollars and minutes, but no Fable cell ran our verify claims, and Fable draws on its own weekly limit at about 2.4x the plan share per dollar (rule 7). Fitz chose Opus 5.5 high.",
+      "quality": 51.836,
+      "cost": 3.46466,
+      "minutes": 9.499,
       "decimals": 1,
       "rows": {
-       "quality": "benchmarks-1254",
-       "cost": "benchmarks-1256",
-       "time": "benchmarks-1255"
+       "quality": "artificialanalysis-1670",
+       "cost": "r2-saved-cost-time-effort-58630",
+       "time": "r2-saved-cost-time-effort-58622"
       },
-      "beatenBy": false,
+      "beatenBy": {
+       "model": "claude-fable-5-2",
+       "effort": "low"
+      },
       "delta": {
-       "points": 11.7,
-       "cost": 2.20455,
-       "time": 1.25168
+       "points": 3.6279,
+       "cost": 1.41352,
+       "time": 1.33432
       }
      },
      {
       "board": "own-verify",
+      "model": "claude-opus-5-5",
+      "effort": "high",
+      "vs": {
+       "model": "claude-opus-5-5",
+       "effort": "medium"
+      },
+      "aside": true,
+      "quality": 88.8889,
+      "cost": 0.338109,
+      "minutes": 1.451,
+      "decimals": 1,
+      "rows": {
+       "quality": "own-evals.20261116-211196273440",
+       "cost": "own-evals.20261116-918440080029",
+       "time": "own-evals.20261116-886928494768"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": 2.7778,
+       "cost": 1.25376,
+       "time": 1.67166
+      }
+     }
+    ]
+   },
+   "cheaper": {
+    "text": "A check in plain code",
+    "cells": []
+   },
+   "avoid": {
+    "text": "The author's own vendor as the only check, except the merge check. {0} as the gate: {0:q} right, the fewest of nine cells, and an alarm on 9 of the 18 claims that hold (oe-795593573214, oe-425635046730)",
+    "cells": [
+     {
+      "board": "own-verify",
       "model": "gpt-6.1-terra",
       "effort": "max",
-      "aside": true,
       "quality": 72.2222,
       "cost": 0.093832,
       "minutes": 1.564,
@@ -1446,14 +1483,6 @@
       }
      }
     ]
-   },
-   "cheaper": {
-    "text": "A check in plain code",
-    "cells": []
-   },
-   "avoid": {
-    "text": "The author's own vendor as the only check",
-    "cells": []
    },
    "evidence": {
     "strength": "weak",
@@ -1619,8 +1648,74 @@
     ]
    },
    "stepUp": {
-    "text": "Codex {0}: over its high {0:p}, index {1:d} (oe-796933829176, aa-6636); against the start {2:p}",
+    "text": "{0}: index {0:d} (aa-537), placed {1:p} (oe-390870715837). Best but slowest: {2:b} (oe-805051704315). Codex leads {3}, never below high: over its high {3:p}, index {4:d} (oe-796933829176, aa-6636); against the start {5:p}",
     "cells": [
+     {
+      "board": "aa-index",
+      "model": "claude-fable-5-2",
+      "effort": "high",
+      "vs": {
+       "model": "claude-fable-5-2",
+       "effort": "medium"
+      },
+      "because": "Fitz (stated, 2026-11-17): \"Fable high\" (held item c8 of the research run of 2026-11-16, D130). One level up from the start; the index decides effort. In our contest it placed 68.8 against 64.8, direction only (oe-390870715837, oe-55066931468).",
+      "quality": 61.8219,
+      "cost": 9.07841,
+      "minutes": 16.677,
+      "decimals": 1,
+      "rows": {
+       "quality": "artificialanalysis-537",
+       "cost": "r2-saved-cost-time-effort-57702",
+       "time": "r2-saved-cost-time-effort-57694"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": 5.4136,
+       "cost": 2.38742,
+       "time": 2.16472
+      }
+     },
+     {
+      "board": "own-contest-place",
+      "model": "claude-fable-5-2",
+      "effort": "high",
+      "vs": {
+       "model": "claude-fable-5-2",
+       "effort": "medium"
+      },
+      "aside": true,
+      "quality": 68.75,
+      "cost": 5.65268,
+      "minutes": 6.839,
+      "decimals": 1,
+      "rows": {
+       "quality": "own-evals.20261116-390870715837",
+       "cost": "own-evals.20261116-104994364503",
+       "time": "own-evals.20261116-559152671423"
+      },
+      "beatenBy": false,
+      "delta": {
+       "points": 3.9352,
+       "cost": 2.06024,
+       "time": 2.0985
+      }
+     },
+     {
+      "board": "own-contest-place",
+      "model": "gemini-4-carbon-medium",
+      "effort": "medium",
+      "because": "Fitz (stated, 2026-11-17), with the plan step up (c8): the best place of the cells that ran all three tasks, but 6.0x the minutes of Fable 5.2 medium (oe-948358602790, oe-626570063601). Not shown better than the start: the eval separates no pair of plans, agy ran 57 of its 308 items, and Carbon's API price doubles on 2026-12-01 (ve-604..607).",
+      "quality": 70.0669,
+      "cost": 2.55169,
+      "minutes": 19.53,
+      "decimals": 1,
+      "rows": {
+       "quality": "own-evals.20261116-805051704315",
+       "cost": "own-evals.20261116-212291749012",
+       "time": "own-evals.20261116-948358602790"
+      },
+      "beatenBy": false
+     },
      {
       "board": "own-contest-place",
       "model": "gpt-6-astra",
@@ -1629,7 +1724,7 @@
        "model": "gpt-6-astra",
        "effort": "high"
       },
-      "because": "Codex's top plan pick, a step up from Codex's `gpt-6-astra` high and not from the Fable 5.2 medium start, which placed higher in our contest and scores higher on the index (oe-55066931468, aa-747). At xhigh Astra placed highest of its four efforts (oe-796933829176) and won the other plan contest it entered (oq-46); on the index, which decides effort, xhigh is a small gain over high at 1.1x the dollars (aa-6636, aa-6312).",
+      "because": "Codex's top plan pick, a step up from Codex's `gpt-6-astra` high and not from the Fable 5.2 medium start, which placed higher in our contest and scores higher on the index (oe-55066931468, aa-747). At xhigh Astra placed highest of its four efforts (oe-796933829176) and won the other plan contest it entered (oq-46); on the index, which decides effort, xhigh is a small gain over high at 1.1x the dollars (aa-6636, aa-6312). Fitz (stated, 2026-11-17, with \"Fable high\"): Codex leads step up to Astra xhigh, and never below high.",
       "quality": 56.713,
       "cost": 3.10454,
       "minutes": 6.374,
@@ -1728,8 +1823,45 @@
     ]
    },
    "avoid": {
-    "text": "Opus 5.5 at high or xhigh for the plan itself: fourth of five both times (oq-24, oq-49)",
-    "cells": []
+    "text": "Astra medium: placed {0:q}; Fable 5.2 xhigh: {1:q} (oe-960042057932, oe-746947314033). Opus 5.5 at high or xhigh for the plan itself: fourth of five both times (oq-24, oq-49)",
+    "cells": [
+     {
+      "board": "own-contest-place",
+      "model": "gpt-6-astra",
+      "effort": "medium",
+      "quality": 14.3519,
+      "cost": 1.23869,
+      "minutes": 2.631,
+      "decimals": 1,
+      "rows": {
+       "quality": "own-evals.20261116-960042057932",
+       "cost": "own-evals.20261116-191633008543",
+       "time": "own-evals.20261116-354284746468"
+      },
+      "beatenBy": {
+       "model": "gpt-6-astra",
+       "effort": "low"
+      }
+     },
+     {
+      "board": "own-contest-place",
+      "model": "claude-fable-5-2",
+      "effort": "xhigh",
+      "quality": 57.8704,
+      "cost": 9.96118,
+      "minutes": 12.217,
+      "decimals": 1,
+      "rows": {
+       "quality": "own-evals.20261116-746947314033",
+       "cost": "own-evals.20261116-950901260117",
+       "time": "own-evals.20261116-916727486504"
+      },
+      "beatenBy": {
+       "model": "claude-fable-5-2",
+       "effort": "high"
+      }
+     }
+    ]
    },
    "evidence": {
     "strength": "weak",
@@ -1958,12 +2090,45 @@
    "kind": "extract",
    "label": "`extract`: pull facts out of files or pages. GDP.pdf (questions on documents)",
    "start": {
-    "text": "{0:b} (r2c-61043). Claude {1:b} (r2c-58783)",
+    "text": "{0:b} for every lead, Claude leads too: every cell of our eval was exact, and this is the cheapest (oe-450145979103). GDP.pdf {1:q}, Sol 6.1 medium {2:q} (r2c-61488, r2c-61043)",
     "cells": [
+     {
+      "board": "own-extract",
+      "model": "gpt-6.1-terra",
+      "effort": "medium",
+      "because": "Fitz (stated, 2026-11-17): \"Terra medium for all. Unless user wants things done fast/quick\". Every cell of our eval's 10 files (50 questions) was exact, and Terra 6.1 medium cost the least ($0.04 a file). On GDP.pdf, the ladder, Sol 6.1 medium is +1.6 for 2.0x the dollars, inside what one run can tell apart (rule 8).",
+      "quality": 100,
+      "cost": 0.035547,
+      "minutes": 0.307,
+      "decimals": 1,
+      "rows": {
+       "quality": "own-evals.20261116-450145979103",
+       "cost": "own-evals.20261116-562784113447",
+       "time": "own-evals.20261116-704354048199"
+      },
+      "beatenBy": false
+     },
+     {
+      "board": "gdppdf",
+      "model": "gpt-6.1-terra",
+      "effort": "medium",
+      "aside": true,
+      "quality": 28.4,
+      "cost": 0.16671,
+      "minutes": 0.27,
+      "decimals": 1,
+      "rows": {
+       "quality": "r2-saved-cost-time-effort-61488",
+       "cost": "r2-saved-cost-time-effort-61490",
+       "time": "r2-saved-cost-time-effort-61491"
+      },
+      "beatenBy": false
+     },
      {
       "board": "gdppdf",
       "model": "gpt-6.1-sol",
       "effort": "medium",
+      "aside": true,
       "quality": 30,
       "cost": 0.337478,
       "minutes": 0.463,
@@ -1974,57 +2139,51 @@
        "time": "r2-saved-cost-time-effort-61046"
       },
       "beatenBy": false
-     },
-     {
-      "board": "gdppdf",
-      "model": "claude-opus-5-5",
-      "effort": "medium",
-      "despite": "Opus 5.5 low scores the same for 5% fewer dollars; the default is kept so a step that turns out to need thought does not collapse (rule 5).",
-      "quality": 25.6,
-      "cost": 0.795318,
-      "minutes": 0.725,
-      "decimals": 1,
-      "rows": {
-       "quality": "r2-saved-cost-time-effort-58783",
-       "cost": "r2-saved-cost-time-effort-58785",
-       "time": "r2-saved-cost-time-effort-58786"
-      },
-      "beatenBy": {
-       "model": "claude-opus-5-5",
-       "effort": "low"
-      }
      }
     ]
    },
    "stepUp": {
-    "text": "No effort pays: Sol 6.1 max is {0:d} (r2c-61221). For facts from the model's own knowledge, not a file, change the model: {1} scores {1:q} on AA-Omniscience, Opus 5.5 medium {2:q} (aa-683, r2c-58779)",
+    "text": "When the person asks for speed: {0:b}, the only cell faster than the start, by about 2 s a file (oe-281841610596, oe-560113171073). No effort pays: Terra 6.1 max is {1:d} on GDP.pdf (r2c-61755). For facts from the model's own knowledge, not a file, change the model: {2} scores {2:q} on AA-Omniscience, Terra 6.1 medium {3:q} (aa-683, r2c-61484)",
     "cells": [
      {
+      "board": "own-extract",
+      "model": "claude-opus-5-5",
+      "effort": "low",
+      "because": "Fitz (stated, 2026-11-17): a faster pick \"only if the user wants things done fast/quick\". The only cell of our eval faster than the start: 0.27 min a file against 0.31, for 3.2x the dollars. The gain is small and at low, which suits extraction only where there is nothing to work out (rule 5).",
+      "quality": 100,
+      "cost": 0.115396,
+      "minutes": 0.268,
+      "decimals": 1,
+      "rows": {
+       "quality": "own-evals.20261116-281841610596",
+       "cost": "own-evals.20261116-756522364052",
+       "time": "own-evals.20261116-560113171073"
+      },
+      "beatenBy": false
+     },
+     {
       "board": "gdppdf",
-      "model": "gpt-6.1-sol",
+      "model": "gpt-6.1-terra",
       "effort": "max",
       "vs": {
-       "model": "gpt-6.1-sol",
+       "model": "gpt-6.1-terra",
        "effort": "medium"
       },
       "aside": true,
-      "quality": 31,
-      "cost": 0.419866,
-      "minutes": 3.136,
+      "quality": 28.6,
+      "cost": 0.23518,
+      "minutes": 3.46,
       "decimals": 1,
       "rows": {
-       "quality": "r2-saved-cost-time-effort-61221",
-       "cost": "r2-saved-cost-time-effort-61223",
-       "time": "r2-saved-cost-time-effort-61224"
+       "quality": "r2-saved-cost-time-effort-61755",
+       "cost": "r2-saved-cost-time-effort-61757",
+       "time": "r2-saved-cost-time-effort-61758"
       },
-      "beatenBy": {
-       "model": "gpt-6.1-sol",
-       "effort": "high"
-      },
+      "beatenBy": false,
       "delta": {
-       "points": 1,
-       "cost": 1.24413,
-       "time": 6.77322
+       "points": 0.2,
+       "cost": 1.41071,
+       "time": 12.8148
       }
      },
      {
@@ -2032,7 +2191,7 @@
       "model": "claude-fable-5-2",
       "effort": "low",
       "vs": {
-       "model": "claude-opus-5-5",
+       "model": "gpt-6.1-terra",
        "effort": "medium"
       },
       "quality": 62.9333,
@@ -2046,57 +2205,35 @@
       },
       "beatenBy": false,
       "delta": {
-       "points": 23.1666,
-       "cost": 1.66829,
-       "time": 0.868852
+       "points": 36.3333,
+       "cost": 8.47428,
+       "time": 0.697368
       }
      },
      {
       "board": "omniscience",
-      "model": "claude-opus-5-5",
+      "model": "gpt-6.1-terra",
       "effort": "medium",
       "aside": true,
-      "quality": 39.7667,
-      "cost": 0.00824208,
-      "minutes": 0.061,
+      "quality": 26.6,
+      "cost": 0.00162258,
+      "minutes": 0.076,
       "decimals": 1,
       "rows": {
-       "quality": "r2-saved-cost-time-effort-58779",
-       "cost": "r2-saved-cost-time-effort-58781",
-       "time": "r2-saved-cost-time-effort-58782"
+       "quality": "r2-saved-cost-time-effort-61484",
+       "cost": "r2-saved-cost-time-effort-61486",
+       "time": "r2-saved-cost-time-effort-61487"
       },
-      "beatenBy": false
+      "beatenBy": {
+       "model": "gpt-6.1-sol",
+       "effort": "low"
+      }
      }
     ]
    },
    "cheaper": {
-    "text": "{0:b} (r2c-61488)",
-    "cells": [
-     {
-      "board": "gdppdf",
-      "model": "gpt-6.1-terra",
-      "effort": "medium",
-      "vs": {
-       "model": "gpt-6.1-sol",
-       "effort": "medium"
-      },
-      "quality": 28.4,
-      "cost": 0.16671,
-      "minutes": 0.27,
-      "decimals": 1,
-      "rows": {
-       "quality": "r2-saved-cost-time-effort-61488",
-       "cost": "r2-saved-cost-time-effort-61490",
-       "time": "r2-saved-cost-time-effort-61491"
-      },
-      "beatenBy": false,
-      "delta": {
-       "points": -1.6,
-       "cost": 0.493988,
-       "time": 0.583153
-      }
-     }
-    ]
+    "text": "None in our eval: no cell cost less than the start",
+    "cells": []
    },
    "avoid": {
     "text": "Sonnet 5.5 and Haiku 5.5: 59.5 and 53.1 on LiveBench data analysis, Opus 5.5 80.3 (bm-1603, bm-1589, bm-1596)",
@@ -2104,7 +2241,7 @@
    },
    "evidence": {
     "strength": "medium",
-    "text": "one document board at every effort; no model passes a third of it",
+    "text": "one document board at every effort, where no model passes a third; our eval's files separate no cell",
     "cells": []
    }
   },
@@ -2112,13 +2249,13 @@
    "kind": "judge",
    "label": "`judge`: rank or score others' output",
    "start": {
-    "text": "{0:b} on the hand-on (oe-767058372503). Entries masked, in `shuffle()` order",
+    "text": "{0:b} on the hand-on (oe-767058372503), alone, whoever wrote the entries. Entries masked, in `shuffle()` order",
     "cells": [
      {
       "board": "own-judge-handon",
       "model": "claude-opus-5-5",
       "effort": "medium",
-      "because": "Fitz's pick (stated; request.md of 2026-11-16): \"go with with Opus medium i trust it more\". It replaces the start of two judges of different vendors, which is now the step up.",
+      "because": "Fitz's pick (stated): \"go with with Opus medium i trust it more\" (2026-11-16), and \"Opus alone always\" (2026-11-17), also on entries a Claude model wrote. Medium was his pick; high is no better here (the step up).",
       "quality": 71.4286,
       "cost": 0.218281,
       "minutes": 0.674,
@@ -2133,23 +2270,63 @@
     ]
    },
    "stepUp": {
-    "text": "Add another vendor's judge, also when Claude wrote an entry: {0:b} on picks (oe-163645314167)",
+    "text": "None in the data: Opus 5.5 high is {0:p} on picks and {1:p} on the hand-on (oe-177855922764, oe-975250453815)",
     "cells": [
      {
       "board": "own-judge",
-      "model": "gpt-6.1-sol",
-      "effort": "medium",
-      "because": "A check by another vendor, not more effort (rule 6). It keeps the guide's two judges of different vendors for the two cases where Fitz's one judge, Opus 5.5 medium, meets the rule it replaces: a verdict whose miss is costly, and entries a Claude model wrote, where Opus 5.5 would judge its own vendor alone. Proposed by this research run to reconcile the two (inferred, not Fitz's decision); whether Opus 5.5 medium judges alone in those cases is a question for him.",
-      "quality": 63.3333,
-      "cost": 0.090188,
-      "minutes": 0.694,
+      "model": "claude-opus-5-5",
+      "effort": "high",
+      "vs": {
+       "model": "claude-opus-5-5",
+       "effort": "medium"
+      },
+      "aside": true,
+      "quality": 60,
+      "cost": 0.229081,
+      "minutes": 0.635,
       "decimals": 1,
       "rows": {
-       "quality": "own-evals.20261116-163645314167",
-       "cost": "own-evals.20261116-48892684718",
-       "time": "own-evals.20261116-800421354190"
+       "quality": "own-evals.20261116-177855922764",
+       "cost": "own-evals.20261116-151715556326",
+       "time": "own-evals.20261116-261541597421"
       },
-      "beatenBy": false
+      "beatenBy": {
+       "model": "claude-opus-5-5",
+       "effort": "low"
+      },
+      "delta": {
+       "points": 0,
+       "cost": 0.974904,
+       "time": 0.979938
+      }
+     },
+     {
+      "board": "own-judge-handon",
+      "model": "claude-opus-5-5",
+      "effort": "high",
+      "vs": {
+       "model": "claude-opus-5-5",
+       "effort": "medium"
+      },
+      "aside": true,
+      "quality": 69.0476,
+      "cost": 0.233217,
+      "minutes": 0.822,
+      "decimals": 1,
+      "rows": {
+       "quality": "own-evals.20261116-975250453815",
+       "cost": "own-evals.20261116-44221112489",
+       "time": "own-evals.20261116-118479777575"
+      },
+      "beatenBy": {
+       "model": "claude-opus-5-5",
+       "effort": "medium"
+      },
+      "delta": {
+       "points": -2.381,
+       "cost": 1.06843,
+       "time": 1.21958
+      }
      }
     ]
    },
@@ -2183,7 +2360,7 @@
     ]
    },
    "avoid": {
-    "text": "A judge alone on its own vendor's entries. Averaging a split verdict: report it",
+    "text": "Averaging a split verdict: report it",
     "cells": []
    },
    "evidence": {
@@ -2337,150 +2514,50 @@
    "kind": "browser",
    "label": "`browser`: drives a browser; medium or lower. AutomationBench-AA (AB: SaaS workflows through tools)",
    "start": {
-    "text": "{0:b} (r2c-61027). Claude {1:b} (r2c-58767)",
+    "text": "{0:b} for every lead, Claude leads too: every cell of our eval did all 12 tasks, and this is the cheapest (oe-662014358395)",
     "cells": [
      {
-      "board": "automation-aa",
-      "model": "gpt-6.1-sol",
+      "board": "own-browser",
+      "model": "gpt-6.1-terra",
       "effort": "medium",
-      "quality": 62.5735,
-      "cost": 0.196304,
-      "minutes": 2.347,
+      "because": "Fitz (stated, 2026-11-17): \"Terra medium for all. Unless user wants things done fast/quick\". Every cell of our eval's browser tasks did all 12, and Terra 6.1 medium cost the least ($0.08 a task). On AutomationBench, the ladder, which drives no browser, the default models score higher (r2c-61027, r2c-58767).",
+      "quality": 100,
+      "cost": 0.076407,
+      "minutes": 1.16,
       "decimals": 1,
       "rows": {
-       "quality": "r2-saved-cost-time-effort-61027",
-       "cost": "r2-saved-cost-time-effort-61029",
-       "time": "r2-saved-cost-time-effort-61030"
-      },
-      "beatenBy": false
-     },
-     {
-      "board": "automation-aa",
-      "model": "claude-opus-5-5",
-      "effort": "medium",
-      "quality": 61.2174,
-      "cost": 0.638445,
-      "minutes": 2.447,
-      "decimals": 1,
-      "rows": {
-       "quality": "r2-saved-cost-time-effort-58767",
-       "cost": "r2-saved-cost-time-effort-58769",
-       "time": "r2-saved-cost-time-effort-58770"
+       "quality": "own-evals.20261116-662014358395",
+       "cost": "own-evals.20261116-271719576864",
+       "time": "own-evals.20261116-623693326787"
       },
       "beatenBy": false
      }
     ]
    },
    "stepUp": {
-    "text": "None: medium is the cap, and high would add {0:p} on Opus 5.5, {1:p} on Sol 6.1 (r2c-58589, r2c-60849)",
+    "text": "When the person asks for speed: {0:b} (oe-940051041521). Medium is the cap",
     "cells": [
      {
-      "board": "automation-aa",
-      "model": "claude-opus-5-5",
-      "effort": "high",
-      "vs": {
-       "model": "claude-opus-5-5",
-       "effort": "medium"
-      },
-      "aside": true,
-      "quality": 63.2068,
-      "cost": 0.698612,
-      "minutes": 2.615,
+      "board": "own-browser",
+      "model": "claude-sonnet-5-5",
+      "effort": "medium",
+      "because": "Fitz (stated, 2026-11-17): a faster pick \"only if the user wants things done fast/quick\". The fastest of our eval's cells at 100% at medium, 0.5 min a task against the start's 1.2, for twice the dollars. Opus 5.5 low was 0.04 min faster still (oe-441193005078) at 1.8x Sonnet's dollars, a difference no single run can tell apart, and at low (rule 5).",
+      "quality": 100,
+      "cost": 0.162875,
+      "minutes": 0.533,
       "decimals": 1,
       "rows": {
-       "quality": "r2-saved-cost-time-effort-58589",
-       "cost": "r2-saved-cost-time-effort-58591",
-       "time": "r2-saved-cost-time-effort-58592"
+       "quality": "own-evals.20261116-940051041521",
+       "cost": "own-evals.20261116-989513233488",
+       "time": "own-evals.20261116-235561933660"
       },
-      "beatenBy": {
-       "model": "claude-sonnet-5-5",
-       "effort": "xhigh"
-      },
-      "delta": {
-       "points": 1.9894,
-       "cost": 1.09424,
-       "time": 1.06866
-      }
-     },
-     {
-      "board": "automation-aa",
-      "model": "gpt-6.1-sol",
-      "effort": "high",
-      "vs": {
-       "model": "gpt-6.1-sol",
-       "effort": "medium"
-      },
-      "aside": true,
-      "quality": 64.4952,
-      "cost": 0.225781,
-      "minutes": 2.966,
-      "decimals": 1,
-      "rows": {
-       "quality": "r2-saved-cost-time-effort-60849",
-       "cost": "r2-saved-cost-time-effort-60851",
-       "time": "r2-saved-cost-time-effort-60852"
-      },
-      "beatenBy": false,
-      "delta": {
-       "points": 1.9217,
-       "cost": 1.15016,
-       "time": 1.26374
-      }
+      "beatenBy": false
      }
     ]
    },
    "cheaper": {
-    "text": "{0:b} (r2c-59377); 66.0 on OSWorld desktop tasks (r2w-11). Codex {1:b} (r2c-61472)",
-    "cells": [
-     {
-      "board": "automation-aa",
-      "model": "claude-sonnet-5-5",
-      "effort": "medium",
-      "vs": {
-       "model": "claude-opus-5-5",
-       "effort": "medium"
-      },
-      "quality": 54.9096,
-      "cost": 0.262098,
-      "minutes": 1.49,
-      "decimals": 1,
-      "rows": {
-       "quality": "r2-saved-cost-time-effort-59377",
-       "cost": "r2-saved-cost-time-effort-59379",
-       "time": "r2-saved-cost-time-effort-59380"
-      },
-      "beatenBy": false,
-      "delta": {
-       "points": -6.3078,
-       "cost": 0.410526,
-       "time": 0.608909
-      }
-     },
-     {
-      "board": "automation-aa",
-      "model": "gpt-6.1-terra",
-      "effort": "medium",
-      "vs": {
-       "model": "gpt-6.1-sol",
-       "effort": "medium"
-      },
-      "quality": 57.8017,
-      "cost": 0.0956721,
-      "minutes": 1.809,
-      "decimals": 1,
-      "rows": {
-       "quality": "r2-saved-cost-time-effort-61472",
-       "cost": "r2-saved-cost-time-effort-61474",
-       "time": "r2-saved-cost-time-effort-61475"
-      },
-      "beatenBy": false,
-      "delta": {
-       "points": -4.7718,
-       "cost": 0.487367,
-       "time": 0.770771
-      }
-     }
-    ]
+    "text": "None in our eval: no cell cost less than the start",
+    "cells": []
    },
    "avoid": {
     "text": "Haiku 5.5: {0:q} at medium (r2c-58303). Low: Opus 5.5 {1:p}, Sol 6.1 {2:p} (r2c-58678, r2c-60938)",

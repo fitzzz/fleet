@@ -499,15 +499,23 @@ test('a plan pick prints the place the data measures: a re-score moves the guide
   kind(typed, 'plan').start.cells[0].quality = 99.9;
   fails(10, validatePicks(typed, live.guideMd, o), /plan start cell 0 \(claude-fable-5-2 medium\) on own-contest-place: quality is 99\.9, measured [\d.]+/);
 
-  // The step up is over the Codex pick, not over a cell nobody starts from, and prints where it stands against the start.
-  const [up, onIndex, againstStart] = plan.stepUp.cells;
-  assert.deepEqual([up.vs, onIndex.vs, onIndex.board, onIndex.aside], [{ model: 'gpt-6-astra', effort: 'high' }, { model: 'gpt-6-astra', effort: 'high' }, 'aa-index', true]);
+  // Fitz's step up (D130): Fable 5.2 high over the start, decided on the index, with its contest place beside it;
+  // Carbon as best but slowest, a pick with a because and no vs.
+  const [fableHigh, fablePlace, carbon, up, onIndex, againstStart] = plan.stepUp.cells;
+  assert.deepEqual([fableHigh.model, fableHigh.effort, fableHigh.board, fableHigh.vs, !!fableHigh.aside], ['claude-fable-5-2', 'high', 'aa-index', { model: start.model, effort: start.effort }, false]);
+  assert.deepEqual([fablePlace.board, fablePlace.vs, fablePlace.aside], ['own-contest-place', { model: start.model, effort: start.effort }, true]);
+  assert.deepEqual([carbon.model, carbon.board, carbon.vs, !!carbon.aside, !!carbon.because], ['gemini-4-carbon-medium', 'own-contest-place', undefined, false, true]);
+  assert.ok(fableHigh.delta.points > 0 && fablePlace.delta.points > 0);
+  // Codex's step up is over the Codex pick, not over a cell nobody starts from, and prints where it stands against the start.
+  assert.deepEqual([up.model, up.effort, up.vs, onIndex.vs, onIndex.board, onIndex.aside], ['gpt-6-astra', 'xhigh', { model: 'gpt-6-astra', effort: 'high' }, { model: 'gpt-6-astra', effort: 'high' }, 'aa-index', true]);
   assert.deepEqual([againstStart.vs, againstStart.aside], [{ model: start.model, effort: start.effort }, true]);
-  assert.match(plan.stepUp.text, /^Codex \{0\}: over its high /);
+  assert.match(plan.stepUp.text, /Codex leads \{3\}, never below high: over its high /);
+  // Astra medium and Fable 5.2 xhigh do not pay, and neither is a pick (check 9).
+  assert.deepEqual(plan.avoid.cells.map((c) => [c.board, c.model, c.effort]), [['own-contest-place', 'gpt-6-astra', 'medium'], ['own-contest-place', 'claude-fable-5-2', 'xhigh']]);
   const stale = live.picks();
-  kind(stale, 'plan').stepUp.cells[0].vs = { model: 'gpt-6-astra', effort: 'medium' };
+  kind(stale, 'plan').stepUp.cells[3].vs = { model: 'gpt-6-astra', effort: 'medium' };
   syncPicks(stale, liveMeasures, { catalog });
-  fails(6, validatePicks(stale, live.guideMd, o), /plan stepUp cell 0 \(gpt-6-astra xhigh\) steps up from gpt-6-astra medium, which is no pick of plan/);
+  fails(6, validatePicks(stale, live.guideMd, o), /plan stepUp cell 3 \(gpt-6-astra xhigh\) steps up from gpt-6-astra medium, which is no pick of plan/);
 
   // On the hazards board a delta against another runner's cell is refused, and --sync fills none.
   const hazards = live.picks();
@@ -516,20 +524,40 @@ test('a plan pick prints the place the data measures: a re-score moves the guide
   assert.deepEqual(syncPicks(hazards, liveMeasures, { catalog }), []);
 });
 
-// D130: the eval measured the merge gate verify keeps, so the guide says what it found beside the pick.
-test('verify\'s kept merge gate carries the eval\'s result: its score from the cell, the false alarms cited, and no claim that nothing measures verifying', async () => {
+// D130: Fitz's merge check is Opus 5.5 high alone; Terra 6.1 max, the gate before, does not pay, with the eval's result.
+test('verify\'s merge check is Opus 5.5 high alone, and Terra 6.1 max does not pay, with the eval\'s result beside it', async () => {
   const p = live.picks();
   const { rowById: liveRow } = await checkInputs(p, live.guideMd);
-  const { stepUp, avoid } = kind(p, 'verify');
+  const { start, stepUp, avoid } = kind(p, 'verify');
   const [gate, measured] = stepUp.cells;
-  assert.deepEqual([gate.model, gate.effort, measured.board, measured.model, measured.effort, measured.aside], ['gpt-6.1-terra', 'max', 'own-verify', 'gpt-6.1-terra', 'max', true]);
-  assert.doesNotMatch(gate.because, /Nothing measures verifying/);
-  assert.match(gate.because, /oe-795593573214.*oe-425635046730.*D130/);
-  assert.match(stepUp.text, /Flagged: \{1:q\} on our claims, half the sound ones alarmed \(oe-795593573214, oe-425635046730\)/);
+  assert.deepEqual([gate.model, gate.effort, gate.vs, !!gate.aside, measured.board, measured.model, measured.effort, measured.aside], ['claude-opus-5-5', 'high', { model: 'claude-opus-5-5', effort: 'medium' }, false, 'own-verify', 'claude-opus-5-5', 'high', true]);
+  assert.match(stepUp.text, /^The merge check: \{0\} alone, also on work a Claude model wrote/);
+  assert.match(gate.because, /Opus high alone.*D130/);
+  // The start is unchanged: another vendor than the author, at medium.
+  assert.deepEqual(start.cells.map((c) => [c.model, c.effort]), [['gpt-6.1-sol', 'medium'], ['claude-opus-5-5', 'medium']]);
+  assert.deepEqual(avoid.cells.map((c) => [c.board, c.model, c.effort]), [['own-verify', 'gpt-6.1-terra', 'max']]);
+  assert.match(avoid.text, /\{0\} as the gate: \{0:q\} right, the fewest of nine cells, and an alarm on 9 of the 18 claims that hold \(oe-795593573214, oe-425635046730\)/);
   assert.equal(liveRow('own-evals.20261116-425635046730').value, 50);
   assert.equal(liveRow('own-evals.20261116-425635046730').metric, 'false alarm rate');
-  // Still a pick, so not also under does not pay (check 9); the held change is c2 with c3.
-  assert.deepEqual(avoid.cells, []);
+});
+
+// D130: Fitz's answers on judge, browser and extract.
+test('a judge is Opus 5.5 medium alone, and browser and extract start on Terra 6.1 medium with a faster pick for when the person asks for speed', () => {
+  const p = live.picks();
+  const judge = kind(p, 'judge');
+  assert.deepEqual(judge.start.cells.map((c) => [c.model, c.effort]), [['claude-opus-5-5', 'medium']]);
+  assert.ok(judge.stepUp.cells.every((c) => c.aside && c.model === 'claude-opus-5-5' && c.effort === 'high'), 'no step up: Opus 5.5 high is shown, not picked');
+  assert.equal(judge.avoid.text, 'Averaging a split verdict: report it');
+  for (const [k, fast] of [['browser', ['claude-sonnet-5-5', 'medium']], ['extract', ['claude-opus-5-5', 'low']]]) {
+    const row = kind(p, k);
+    const picks = row.start.cells.filter((c) => !c.aside);
+    assert.deepEqual(picks.map((c) => [c.board, c.model, c.effort]), [[`own-${k}`, 'gpt-6.1-terra', 'medium']], `${k}: one start, for every lead`);
+    const speed = row.stepUp.cells[0];
+    assert.deepEqual([speed.board, speed.model, speed.effort, speed.vs, !!speed.aside, !!speed.because], [`own-${k}`, ...fast, undefined, false, true]);
+    assert.match(row.stepUp.text, /^When the person asks for speed: \{0:b\}/);
+    assert.ok(speed.minutes < picks[0].minutes && speed.quality === picks[0].quality, `${k}: faster at the same score`);
+    assert.deepEqual(row.cheaper.cells, []);
+  }
 });
 
 test('--write with no --doc rewrites docs/authoring/models.md and regenerates docs/AUTHORING.md from the segments', () => {

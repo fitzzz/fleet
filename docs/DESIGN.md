@@ -674,7 +674,7 @@ of synthesize), `own-verify`, `own-extract` and `own-browser` (the kind of their
 and for plan two boards on the one contest benchmark (D130): `own-contest-place`, the head-to-head place, which the
 plan picks sit on, and `own-contest`, the hazards covered, which compares within one runner only because each runner's
 plans had other readers. All are `efforts: some`. Being spot boards, they cross-check which model and never decide effort. What the eval's
-first import changed in the picks, which of it Fitz stated, and the proposals held for him are in D130.
+first import changed in the picks, which of it Fitz stated, and his answers of 2026-11-17 to the proposals held for him are in D130.
 
 **Picks (D112).** Per kind, `picks.json` has four columns, `start`, `stepUp`, `cheaper` and `avoid`, and `evidence`. A
 cell in the first three without `aside` is a pick; it names `model`, `effort`, usually `board`, and optionally `vs`
@@ -683,6 +683,8 @@ cell in the first three without `aside` is a pick; it names `model`, `effort`, u
 so are the curve table (seven models by five efforts on the index) and the `facts` the prose quotes. A cell reads
 score · dollars · minutes for one benchmark task, and a step `+3.6 for 1.4x $, 1.3x min`; a ratio between two efforts
 of one model carries over to a lead's step better than an absolute.
+There is no column for speed: a pick for when the person asks for speed (browser, extract) is a `stepUp` pick without
+`vs`, its text and `because` saying so (D130).
 
 The values are dated: rows added move them, so picks are reviewed on each re-run (D115). Most boards are single runs
 or do not state repeats; on Bug Hunt, the one board with repeats, three runs of one cell were 12 bugs apart, so the
@@ -721,7 +723,7 @@ reads a kind's boards with `swarm models --kind <kind> --all`, as the default vi
 8. A pick that another cell of the same runner beats on every axis has `despite`.
 9. A cell in `avoid` is not also a pick of that kind.
 10. Every filled field, the curve and the facts equal `measures.json` (or the measures of the data state the picks record). A `delta` has the `vs` of its board it is measured against; one without is a leftover and fails (D116). A `vs` of another runner on a board that compares within one runner fails (D130).
-11. The section is at most 12,500 bytes and 46 lines and equals the render.
+11. The section is at most 14,000 bytes (12,500 until D130) and 46 lines and equals the render.
 
 There is no cap on how many picks may be xhigh or max: rule 5 makes each carry its reason, and the count is printed.
 

@@ -22,7 +22,7 @@ const match = async (pair, label, model, seed) => {
     { label, kind: 'judge', schema: PICK, readOnly: true, ...model });
   return v !== null ? { winner: v.winner === 'X' ? x : y } : { winner: null, why: `${label} returned nothing` };
 };
-const semi = await match([a, b], 'judge:semi', CODEX, 0);
+const semi = await match([a, b], 'judge:semi', CLAUDE, 0);
 if (semi.why) return { attempts, champion: null, why: semi.why };
 const final = await match([semi.winner, c], 'judge:final', CLAUDE, 1);
 return { attempts, champion: final.winner, why: final.why ?? null };

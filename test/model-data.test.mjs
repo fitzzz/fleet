@@ -753,10 +753,10 @@ test('a new model sets a board\'s best on the committed data: depth data leaves 
     assert.match(check.stdout, /^ok: \d+ rows cited/m);
     const drift = run(GUIDE_CLI, ['--drift', '--doc', doc]);
     assert.equal(drift.status, 0, drift.stdout + drift.stderr);
-    // Nova, on codex's runner, beats Terra 6.1 max on Bug Hunt on every axis: its beatenBy moves, in review's start
-    // (D98) and verify's step up.
+    // Nova, on codex's runner, beats Terra 6.1 max on Bug Hunt on every axis: its beatenBy moves in review's start
+    // (D98). verify's step up no longer holds that cell: its merge check is Opus 5.5 high (D130).
     assert.match(drift.stdout, /^moved: review start cell \d+ \(gpt-6\.1-terra max\) on bughunt: 40\.7 · \$3\.88 · 37m \(.*beaten by gpt-7-nova max\), was 40\.7 · \$3\.88 · 37m$/m);
-    assert.match(drift.stdout, /^moved: verify stepUp cell \d+ \(gpt-6\.1-terra max\) on bughunt: .*beaten by gpt-7-nova max/m);
+    assert.doesNotMatch(drift.stdout, /^moved: verify /m);
     assert.match(drift.stdout, /^would fail: check 8: review start .*gpt-6\.1-terra max.*: gpt-7-nova max beats it on every axis of bughunt, with no despite$/m);
     assert.match(drift.stdout, /nothing written$/m);
     assert.deepEqual(bytes(), before);
