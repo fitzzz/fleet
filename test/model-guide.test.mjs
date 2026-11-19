@@ -536,6 +536,35 @@ test('a plan pick prints the place the data measures: a re-score moves the guide
   assert.deepEqual(syncPicks(hazards, liveMeasures, { catalog }), []);
 });
 
+// The research run of 2026-11-18's review: the 8-PR scores in the review row were typed, so a re-score left them stale.
+test('the review row\'s 8-PR scores come from their cells: a re-score moves the text, and the later video\'s scores are cited, not typed', async () => {
+  const p = live.picks();
+  const { cite, rowById: liveRow, measures: liveMeasures } = await checkInputs(p, live.guideMd);
+  const { avoid } = kind(p, 'review');
+  const on8pr = avoid.cells.filter((c) => c.board === 'theo-8pr');
+  assert.deepEqual(on8pr.map((c) => [c.model, c.effort]), [['gpt-6.1-sol', 'xhigh'], ['gpt-6-astra', 'xhigh'], ['claude-fable-5-2', 'xhigh'], ['claude-sonnet-5-5', 'max']]);
+  for (const c of on8pr) assert.equal(liveRow(c.rows.quality).metric, 'score (value plus novelty)');
+  const at = on8pr.map((c) => avoid.cells.indexOf(c));
+  assert.ok(avoid.text.includes(`they scored {${at[0]}:q} and {${at[1]}:q} at xhigh on Theo's 8-PR board, Claude {${at[2]}:q} to {${at[3]}:q} (r2t-1, r2t-9, vi-195, vi-144)`), avoid.text);
+  // The later video's Review scores have no board (tasks, scale, harness and effort not stated): their rows are cited,
+  // no number of theirs is typed, and the text says they are not comparable with the 8-PR board.
+  const board = ' (r2t-1, r2t-9, vi-195, vi-144)';
+  const video = avoid.text.slice(avoid.text.indexOf(board) + board.length);
+  assert.match(video, /not comparable.* \(vin-12, vin-4\)$/);
+  assert.doesNotMatch(video.replace(/\([^)]*\)/g, '').replace(/(Sol|Astra) 6(\.\d)?/g, ''), /\d/);
+  for (const id of citedIds(video, cite)) assert.equal(liveRow(id).metric, 'Review score', id);
+
+  const row = (picks) => renderGuide(live.guideMd, picks).split('\n').find((l) => l.startsWith('| `review`'));
+  assert.ok(row(p).includes(`they scored ${num(on8pr[0].quality, 1)} and ${num(on8pr[1].quality, 1)} at xhigh on Theo's 8-PR board, Claude ${num(on8pr[2].quality, 1)} to ${num(on8pr[3].quality, 1)} (`), row(p));
+  // The board is scored again and Sol 6.1's score is 99: --sync prints 99.0, and the picks left as they were fail.
+  const rescored = structuredClone(liveMeasures);
+  rescored.boards['theo-8pr'].cells.find((c) => c.model === 'gpt-6.1-sol' && c.effort === 'xhigh').quality = 99;
+  const synced = live.picks();
+  syncPicks(synced, rescored, { catalog });
+  assert.ok(row(synced).includes(`they scored 99.0 and ${num(on8pr[1].quality, 1)} at xhigh on Theo's 8-PR board`), row(synced));
+  fails(10, validatePicks(live.picks(), live.guideMd, { catalog, cite, rowById: liveRow, measures: rescored, authoring: null }), /review avoid cell \d+ \(gpt-6\.1-sol xhigh\) on theo-8pr: quality is 14, measured 99/);
+});
+
 // D130: Fitz's merge check is Opus 5.5 high alone; Terra 6.1 max, the gate before, does not pay, with the eval's result.
 test('verify\'s merge check is Opus 5.5 high alone, and Terra 6.1 max does not pay, with the eval\'s result beside it', async () => {
   const p = live.picks();

@@ -1409,7 +1409,7 @@
     ]
    },
    "avoid": {
-    "text": "More effort on one model: Opus 5.5 high {0:d} (bm-1338); its max is {1:d} against Fable 5.2 medium (bm-1237); xhigh on 6.2: Astra {2:d} over its high (bmn-304), Sol {3:p} (bmn-360). Sol 6.1 or Astra 6 as a PR's only reviewer: each scored 14 at xhigh on Theo's 8-PR board, Claude 28.5 to 35 (r2t-1, r2t-9, vi-195, vi-144); its Review column now shows Sol 6.2 at 45 and Astra 6.2 at 52.5, effort not stated (vin-12, vin-4)",
+    "text": "More effort on one model: Opus 5.5 high {0:d} (bm-1338); its max is {1:d} against Fable 5.2 medium (bm-1237); xhigh on 6.2: Astra {2:d} over its high (bmn-304), Sol {3:p} (bmn-360). Sol 6.1 or Astra 6 as a PR's only reviewer: they scored {4:q} and {5:q} at xhigh on Theo's 8-PR board, Claude {6:q} to {7:q} (r2t-1, r2t-9, vi-195, vi-144); Sol 6.2 and Astra 6.2 have no result on that board: their only Theo review numbers are a separate video snapshot with tasks, harness, units and effort not stated, not comparable to it (vin-12, vin-4)",
     "cells": [
      {
       "board": "bughunt",
@@ -1509,6 +1509,63 @@
        "cost": 0.939614,
        "time": 0.976415
       }
+     },
+     {
+      "board": "theo-8pr",
+      "model": "gpt-6.1-sol",
+      "effort": "xhigh",
+      "quality": 14,
+      "cost": null,
+      "minutes": null,
+      "decimals": 1,
+      "rows": {
+       "quality": "r2-theo-evalboard-video-1"
+      },
+      "beatenBy": null
+     },
+     {
+      "board": "theo-8pr",
+      "model": "gpt-6-astra",
+      "effort": "xhigh",
+      "quality": 14,
+      "cost": 20.69,
+      "minutes": null,
+      "decimals": 1,
+      "rows": {
+       "quality": "r2-theo-evalboard-video-9",
+       "cost": "r2-theo-evalboard-video-16"
+      },
+      "beatenBy": null
+     },
+     {
+      "board": "theo-8pr",
+      "model": "claude-fable-5-2",
+      "effort": "xhigh",
+      "quality": 28.5,
+      "cost": 41.99,
+      "minutes": 61,
+      "decimals": 1,
+      "rows": {
+       "quality": "video-195",
+       "cost": "video-203",
+       "time": "video-202"
+      },
+      "beatenBy": false
+     },
+     {
+      "board": "theo-8pr",
+      "model": "claude-sonnet-5-5",
+      "effort": "max",
+      "quality": 35,
+      "cost": 25.85,
+      "minutes": 120,
+      "decimals": 1,
+      "rows": {
+       "quality": "video-144",
+       "cost": "video-152",
+       "time": "video-151"
+      },
+      "beatenBy": false
      }
     ]
    },
