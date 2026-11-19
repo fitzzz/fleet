@@ -26,7 +26,7 @@ const SHAPES = [...PATTERN_LEAVES, 'mixed-vendor'];
 // segment of its own, docs/authoring/core.md, with no title line. Caps from ASTRA-REVIEW section 3, and the core's
 // 8,000 bytes from its section 4, raised to 10,000 by D128 and 12,000 by D131; `running` is merge 5's (D118). D132
 // raised models to 15,500 and profiles to 6,000 for the newest-of-line text (D128: a cap is raised, never a reason to cut);
-// D138 raised api to 8,000 for the two flags every step can get.
+// D138 raised api to 8,000 for the two flags every step can get; D139 models to 16,500, for the rows that start every lead on one model.
 export const PAGES = [
   { name: 'core', role: 'core', cap: 12000, title: null, segments: ['core'] },
   { name: 'running', role: 'topic', cap: 6500, title: 'launching and following a run, the end message and the summary', segments: ['running', 'request-and-summary', 'end-message'],
@@ -35,7 +35,7 @@ export const PAGES = [
     see: ['Accounts and the proxy\'s pool: `swarm --skill accounts`', 'Helpers: `swarm --skill helpers`'] },
   { name: 'outcomes', role: 'topic', cap: 6000, title: 'what agent() gives, failed agents and failures()', segments: ['outcomes', 'failed-notice', 'failures-call'],
     see: ['Helpers: `swarm --skill helpers`'] },
-  { name: 'models', role: 'index', cap: 15500, title: 'choosing the model and effort for each step', segments: ['browser', 'models'],
+  { name: 'models', role: 'index', cap: 16500, title: 'choosing the model and effort for each step', segments: ['browser', 'models'],
     footer: (kinds) => `One kind's picks on one page: \`swarm --skill models <kind>\`, for ${kinds.map((k) => `\`${k}\``).join(', ')}.` },
   { name: 'profiles', role: 'topic', cap: 6000, title: 'profiles, tiers and how an agent\'s runner, model and effort are resolved', segments: ['default-model', 'profiles'],
     see: ['A whole script with a Claude implementer and a Codex reviewer: `swarm --skill mixed-vendor`'] },

@@ -760,16 +760,21 @@ test('the roles come from the real picks and catalog: each step\'s model, effort
     propose: 'claude claude-fable-5-2 medium (plan)',
     verify: 'codex gpt-6.2-sol medium (verify)',
     build: 'claude claude-opus-5-5 medium (implement)',
-    review: 'codex gpt-6.1-terra max (review)',
+    review: 'codex gpt-6.2-sol medium (review)',
     cleanup: 'claude claude-opus-5-5 medium (implement)',
     splice: 'codex gpt-6.1-terra low (general)',
   });
-  assert.equal(from.gather, 'research cheaper: gpt-6.2-sol medium, the newer model of gpt-6.1-sol medium (D132)');
+  // The research run of 2026-11-18 named gpt-6.2-sol in research's cheaper column itself (D139).
+  assert.equal(from.gather, 'research cheaper: gpt-6.2-sol medium');
   assert.equal(from.propose, 'plan start: claude-fable-5-2 medium');
-  assert.equal(from.review, 'review start: gpt-6.1-terra max');
-  // No muse model is measured on plan, so its council seat runs the fallback, and says so.
-  assert.match(from.council, /^fallback for wonder; astra: plan stepUp: gpt-6.2-astra xhigh, the newer model of gpt-6-astra xhigh \(D132\); .* wonder: fallback: models\/picks\.json has no plan stepUp for muse; ran muse-wonder-1\.0 medium$/);
-  assert.ok(Object.entries(from).every(([k, line]) => k === 'council' || !line.startsWith('fallback')), JSON.stringify(from));
+  assert.equal(from.review, 'review start: gpt-6.2-sol medium');
+  // No muse model is measured on plan, and Carbon left plan's step up in the research run of 2026-11-18 (D139), so
+  // those two council seats run their fallback, and say so.
+  assert.match(from.council, /^fallback for carbon, wonder; astra: plan stepUp: gpt-6\.2-astra xhigh; fable: plan stepUp: claude-fable-5-2 high; carbon: fallback: models\/picks\.json has no plan stepUp for agy; ran gemini-4-carbon-medium; wonder: fallback: models\/picks\.json has no plan stepUp for muse; ran muse-wonder-1\.0 medium$/);
+  // Since D139 implement starts every lead on gpt-6.2-sol, so it has no Claude start; the builder and the cleanup commit
+  // with a Claude co-author, so they run their fallback, and say so.
+  for (const k of ['build', 'cleanup']) assert.equal(from[k], 'fallback: models/picks.json has no implement start for claude; ran claude-opus-5-5 medium');
+  assert.ok(Object.entries(from).every(([k, line]) => ['council', 'build', 'cleanup'].includes(k) || !line.startsWith('fallback')), JSON.stringify(from));
   // Commits name the model of the step whose work they hold: the splice's, the proposers'.
   assert.equal(roles.build.coauthor, 'Claude Opus 5.5 <noreply@anthropic.com>');
   assert.equal(roles.splice.coauthor, 'Claude Fable 5.2 <noreply@anthropic.com>');
@@ -792,7 +797,7 @@ test('another vendor: a checker, the verifier and the reviewer take their kind\'
   const picks = structuredClone(PICKS);
   const review = picks.kinds.find((k) => k.kind === 'review');
   review.start.cells = [{ model: 'gemini-4-carbon-medium', effort: 'medium' }, ...review.start.cells];
-  assert.equal(resolveRoles(defaults.roles, picks, REAL_CATALOG).roles.review.model, 'gpt-6.1-terra');
+  assert.equal(resolveRoles(defaults.roles, picks, REAL_CATALOG).roles.review.model, 'gpt-6.2-sol');
 });
 
 test('keep: a pick that keeps its older model is not moved to the newer one, and the line says why (D132, D138)', () => {

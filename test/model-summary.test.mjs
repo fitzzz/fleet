@@ -68,7 +68,10 @@ test('swarm models --summary prints both tables from the committed picks and mea
   const opusMedium = board.cells.find((c) => c.model === 'claude-opus-5-5' && c.effort === 'medium');
   const opus = byModel.body.find((r) => r[0] === 'Opus 5.5');
   assert.deepEqual(opus.slice(1, 5), ['claude', num(opusMedium.quality, 1), `${num(opusMedium.minutes, 1)}m`, `$${num(opusMedium.cost, 2)}`]);
-  assert.match(opus[6], /^start: general medium, /);
+  assert.match(opus[6], /^start: review medium, /);
+  // general and implement start every lead on Sol 6.2 and step up to Astra 6.2 medium (Fitz, 2026-11-19, D139).
+  assert.match(byModel.body.find((r) => r[0] === 'GPT-6.2-Sol')[6], /^start: general medium, implement medium, /);
+  assert.match(byModel.body.find((r) => r[0] === 'GPT-6.2-Astra')[6], /^step up: general medium, implement medium, /);
   // Sorted by score, the row of models with no score last.
   const scores = byModel.body.slice(0, -1).map((r) => Number.parseFloat(r[2]));
   assert.deepEqual(scores, [...scores].sort((a, b) => b - a));

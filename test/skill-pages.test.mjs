@@ -68,7 +68,7 @@ test('a page ends with where the things it refers to are, when they are on anoth
   for (const page of ['patterns', ...PAGES.filter((p) => p.role === 'pattern' && p.name !== 'mixed-vendor').map((p) => p.name)]) {
     assert.ok(renderPage(SEGS, page).includes('Six common ones have\npages (`swarm --skill patterns`); their examples use'), page);
   }
-  assert.match(renderPage(SEGS, 'models'), /Leave `model`, `effort` and `profile` out \(`swarm --skill profiles`\)/);
+  assert.match(renderPage(SEGS, 'models'), /leave `model`, `effort` and `profile` out \(`swarm --skill profiles`\); where the row names one model for every lead, pass that `model`/);
   assert.match(renderPage(SEGS, 'profiles'), /## Which model your agents get[\s\S]*else the default above/, 'the default is above it on its own page');
   for (const page of ['agy', 'models', 'accounts', 'permissions']) assert.equal(footer(page), '', page);
   assert.equal(footer('profiles'), 'A whole script with a Claude implementer and a Codex reviewer: `swarm --skill mixed-vendor`.');

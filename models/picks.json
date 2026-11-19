@@ -682,27 +682,13 @@
    "kind": "general",
    "label": "`general`: glue, short answers, sorting, anything unnamed. The index above",
    "start": {
-    "text": "{0:b} (aa-1880). Codex {1:b} (aan-181)",
+    "text": "{0:b} for every lead, Claude leads too (aan-181). The Claude default {1:b} (aa-1880)",
     "cells": [
-     {
-      "board": "aa-index",
-      "model": "claude-opus-5-5",
-      "effort": "medium",
-      "quality": 48.2081,
-      "cost": 2.45109,
-      "minutes": 7.119,
-      "decimals": 1,
-      "rows": {
-       "quality": "artificialanalysis-1880",
-       "cost": "r2-saved-cost-time-effort-58808",
-       "time": "r2-saved-cost-time-effort-58800"
-      },
-      "beatenBy": false
-     },
      {
       "board": "aa-index",
       "model": "gpt-6.2-sol",
       "effort": "medium",
+      "because": "Fitz (stated, 2026-11-19): \"For standard/routeine work lets do Sol 6.2 for all, but for the step up lets go to Astra 6.2 medium.... so for ex if last time we had Opus 5.5 medium as the general start, and Opus 5.5 high as the step up, now it should be Sol 6.2 medium -> Astra 6.2 medium in their place.\" On the index it is above the Claude default, Opus 5.5 medium, at 0.17x the dollars and 0.46x the minutes (aan-181, aa-1880). D139.",
       "quality": 52.6777,
       "cost": 0.406056,
       "minutes": 3.244,
@@ -713,86 +699,51 @@
        "time": "benchmarks.20261118-231"
       },
       "beatenBy": false
-     }
-    ]
-   },
-   "stepUp": {
-    "text": "{0} {0:d} (aan-121), or {1} {1:d} (aa-1670). A stronger model does more: {2} {2:d} (aa-747; rule 7)",
-    "cells": [
-     {
-      "board": "aa-index",
-      "model": "gpt-6.2-sol",
-      "effort": "high",
-      "vs": {
-       "model": "gpt-6.2-sol",
-       "effort": "medium"
-      },
-      "quality": 54.8899,
-      "cost": 0.563645,
-      "minutes": 4.576,
-      "decimals": 1,
-      "rows": {
-       "quality": "artificialanalysis.20261118-121",
-       "cost": "benchmarks.20261118-140",
-       "time": "benchmarks.20261118-141"
-      },
-      "beatenBy": false,
-      "delta": {
-       "points": 2.2122,
-       "cost": 1.3881,
-       "time": 1.4106
-      }
      },
      {
       "board": "aa-index",
       "model": "claude-opus-5-5",
-      "effort": "high",
-      "vs": {
-       "model": "claude-opus-5-5",
-       "effort": "medium"
-      },
-      "despite": "Fable 5.2 low beats it on score, dollars and minutes, but draws on Fable's own weekly limit at about 2.4x the plan share per dollar (rule 7); this is the step that stays on the Opus limit.",
-      "quality": 51.836,
-      "cost": 3.46466,
-      "minutes": 9.499,
+      "effort": "medium",
+      "aside": true,
+      "quality": 48.2081,
+      "cost": 2.45109,
+      "minutes": 7.119,
       "decimals": 1,
       "rows": {
-       "quality": "artificialanalysis-1670",
-       "cost": "r2-saved-cost-time-effort-58630",
-       "time": "r2-saved-cost-time-effort-58622"
+       "quality": "artificialanalysis-1880",
+       "cost": "r2-saved-cost-time-effort-58808",
+       "time": "r2-saved-cost-time-effort-58800"
       },
-      "beatenBy": {
-       "model": "claude-fable-5-2",
-       "effort": "low"
-      },
-      "delta": {
-       "points": 3.6279,
-       "cost": 1.41352,
-       "time": 1.33432
-      }
-     },
+      "beatenBy": false
+     }
+    ]
+   },
+   "stepUp": {
+    "text": "{0} {0:d} over the start, for every lead (aan-485)",
+    "cells": [
      {
       "board": "aa-index",
-      "model": "claude-fable-5-2",
+      "model": "gpt-6.2-astra",
       "effort": "medium",
       "vs": {
-       "model": "claude-opus-5-5",
+       "model": "gpt-6.2-sol",
        "effort": "medium"
       },
-      "quality": 56.4083,
-      "cost": 3.80261,
-      "minutes": 7.704,
+      "because": "Fitz (stated, 2026-11-19): \"For standard/routeine work lets do Sol 6.2 for all, but for the step up lets go to Astra 6.2 medium.... so for ex if last time we had Opus 5.5 medium as the general start, and Opus 5.5 high as the step up, now it should be Sol 6.2 medium -> Astra 6.2 medium in their place.\" It replaces Sol 6.2 high, +2.2 for 1.4x $, 1.4x min (aan-121), Opus 5.5 high and Fable 5.2 medium as the step up. D139.",
+      "quality": 56.9986,
+      "cost": 1.61769,
+      "minutes": 4.497,
       "decimals": 1,
       "rows": {
-       "quality": "artificialanalysis-747",
-       "cost": "r2-saved-cost-time-effort-57880",
-       "time": "r2-saved-cost-time-effort-57872"
+       "quality": "artificialanalysis.20261118-485",
+       "cost": "benchmarks.20261118-92",
+       "time": "benchmarks.20261118-93"
       },
       "beatenBy": false,
       "delta": {
-       "points": 8.2002,
-       "cost": 1.5514,
-       "time": 1.08217
+       "points": 4.3209,
+       "cost": 3.98391,
+       "time": 1.38625
       }
      }
     ]
@@ -907,12 +858,43 @@
    "kind": "implement",
    "label": "`implement`: write or change code. Terminal-Bench 4.0 (TB), FrontierCode (FC)",
    "start": {
-    "text": "{0} TB {0:v} (r2c-58771). Codex {1} TB {1:v} (bmn-237)",
+    "text": "{0} TB {0:v} for every lead, Claude leads too (bmn-237); FC {1:v} (bmn-239). The Claude default {2} TB {2:v} (r2c-58771)",
     "cells": [
+     {
+      "board": "tb4-aa",
+      "model": "gpt-6.2-sol",
+      "effort": "medium",
+      "because": "Fitz (stated, 2026-11-19): \"For standard/routeine work lets do Sol 6.2 for all, but for the step up lets go to Astra 6.2 medium.... so for ex if last time we had Opus 5.5 medium as the general start, and Opus 5.5 high as the step up, now it should be Sol 6.2 medium -> Astra 6.2 medium in their place.\" On both ladder boards it is above the Claude default, Opus 5.5 medium, for a fraction of the dollars: TB +3.5 for 0.17x $, FC +8.3 for 0.27x $ (bmn-237, bmn-239, r2c-58771, r2c-58775). Both boards run Artificial Analysis's own harness, not Codex or Claude Code, and Sol 6.2 has no minutes below max. D139.",
+      "quality": 56.0606,
+      "cost": 0.677489,
+      "minutes": null,
+      "decimals": 1,
+      "rows": {
+       "quality": "benchmarks.20261118-237",
+       "cost": "benchmarks.20261118-238"
+      },
+      "beatenBy": null
+     },
+     {
+      "board": "frontiercode-aa",
+      "model": "gpt-6.2-sol",
+      "effort": "medium",
+      "aside": true,
+      "quality": 41.3985,
+      "cost": 0.45774,
+      "minutes": null,
+      "decimals": 1,
+      "rows": {
+       "quality": "benchmarks.20261118-239",
+       "cost": "benchmarks.20261118-240"
+      },
+      "beatenBy": null
+     },
      {
       "board": "tb4-aa",
       "model": "claude-opus-5-5",
       "effort": "medium",
+      "aside": true,
       "quality": 52.5253,
       "cost": 4.04298,
       "minutes": 12.292,
@@ -923,118 +905,57 @@
        "time": "r2-saved-cost-time-effort-58774"
       },
       "beatenBy": false
-     },
-     {
-      "board": "tb4-aa",
-      "model": "gpt-6.2-sol",
-      "effort": "medium",
-      "quality": 56.0606,
-      "cost": 0.677489,
-      "minutes": null,
-      "decimals": 1,
-      "rows": {
-       "quality": "benchmarks.20261118-237",
-       "cost": "benchmarks.20261118-238"
-      },
-      "beatenBy": null
      }
     ]
    },
    "stepUp": {
-    "text": "{0} {0:d} (r2c-58593); Codex {1} {1:d} (bmn-147), FC {3:p} (bmn-149). A stronger model: {2} TB {2:v} (aa-780)",
+    "text": "{0} TB {0:d} over the start, FC {1:d}, for every lead (bmn-99, bmn-101)",
     "cells": [
      {
       "board": "tb4-aa",
-      "model": "claude-opus-5-5",
-      "effort": "high",
-      "vs": {
-       "model": "claude-opus-5-5",
-       "effort": "medium"
-      },
-      "quality": 56.5657,
-      "cost": 5.11891,
-      "minutes": 15.841,
-      "decimals": 1,
-      "rows": {
-       "quality": "r2-saved-cost-time-effort-58593",
-       "cost": "r2-saved-cost-time-effort-58595",
-       "time": "r2-saved-cost-time-effort-58596"
-      },
-      "beatenBy": false,
-      "delta": {
-       "points": 4.0404,
-       "cost": 1.26612,
-       "time": 1.28872
-      }
-     },
-     {
-      "board": "tb4-aa",
-      "model": "gpt-6.2-sol",
-      "effort": "high",
+      "model": "gpt-6.2-astra",
+      "effort": "medium",
       "vs": {
        "model": "gpt-6.2-sol",
        "effort": "medium"
       },
+      "because": "Fitz (stated, 2026-11-19): \"For standard/routeine work lets do Sol 6.2 for all, but for the step up lets go to Astra 6.2 medium.... so for ex if last time we had Opus 5.5 medium as the general start, and Opus 5.5 high as the step up, now it should be Sol 6.2 medium -> Astra 6.2 medium in their place.\" It replaces Opus 5.5 high, Fable 5.2 medium and Sol 6.2 high as the step up; Sol 6.2 high gains as much on TB, +2.5 for 1.1x $ (bmn-147), and loses 1.2 on FC (bmn-149). D139.",
       "quality": 58.5859,
-      "cost": 0.770567,
+      "cost": 1.7549,
       "minutes": null,
       "decimals": 1,
       "rows": {
-       "quality": "benchmarks.20261118-147",
-       "cost": "benchmarks.20261118-148"
+       "quality": "benchmarks.20261118-99",
+       "cost": "benchmarks.20261118-100"
       },
       "beatenBy": null,
       "delta": {
        "points": 2.5253,
-       "cost": 1.13739,
+       "cost": 2.5903,
        "time": null
       }
      },
      {
-      "board": "tb4-aa",
-      "model": "claude-fable-5-2",
-      "effort": "medium",
-      "vs": {
-       "model": "claude-opus-5-5",
-       "effort": "medium"
-      },
-      "quality": 55.0505,
-      "cost": 5.25101,
-      "minutes": 11.284,
-      "decimals": 1,
-      "rows": {
-       "quality": "artificialanalysis-780",
-       "cost": "artificialanalysis-782",
-       "time": "r2-saved-cost-time-effort-57846"
-      },
-      "beatenBy": false,
-      "delta": {
-       "points": 2.5252,
-       "cost": 1.2988,
-       "time": 0.917995
-      }
-     },
-     {
       "board": "frontiercode-aa",
-      "model": "gpt-6.2-sol",
-      "effort": "high",
+      "model": "gpt-6.2-astra",
+      "effort": "medium",
       "vs": {
        "model": "gpt-6.2-sol",
        "effort": "medium"
       },
       "aside": true,
-      "quality": 40.2249,
-      "cost": 0.657918,
+      "quality": 46.5598,
+      "cost": 1.91125,
       "minutes": null,
       "decimals": 1,
       "rows": {
-       "quality": "benchmarks.20261118-149",
-       "cost": "benchmarks.20261118-150"
+       "quality": "benchmarks.20261118-101",
+       "cost": "benchmarks.20261118-102"
       },
       "beatenBy": null,
       "delta": {
-       "points": -1.1736,
-       "cost": 1.43732,
+       "points": 5.1613,
+       "cost": 4.17541,
        "time": null
       }
      }
@@ -1875,7 +1796,7 @@
        "model": "claude-fable-5-2",
        "effort": "medium"
       },
-      "because": "Fitz (stated, 2026-11-17): \"Fable high\" (held item c8 of the research run of 2026-11-16, D130). One level up from the start; the index decides effort, and its gain there stands: +5.4 for 2.4x $, 2.2x min (aa-537, aa-747). He chose it when it placed above medium in our contest; re-ranked with the 6.2 plans on 2026-11-18 it placed below medium, -23.5 for 2.1x $, 2.1x min, and medium beats it there on every axis (oen-390870715837, oen-55066931468). The contest is a spot board and shows no pair of plans as different, so it does not decide effort; whether the step stays is Fitz's to say, and he is asked.",
+      "because": "Fitz (stated, 2026-11-17): \"Fable high\" (held item c8 of the research run of 2026-11-16, D130). One level up from the start; the index decides effort, and its gain there stands: +5.4 for 2.4x $, 2.2x min (aa-537, aa-747). He chose it when it placed above medium in our contest; re-ranked with the 6.2 plans on 2026-11-18 it placed below medium, -23.5 for 2.1x $, 2.1x min, and medium beats it there on every axis (oen-390870715837, oen-55066931468). The contest is a spot board and shows no pair of plans as different, so it does not decide effort; Fitz (stated, 2026-11-19): \"for now lets keep Fable high\"; why our eval and the public boards disagree is being investigated (wf_c5f77aa89e75), and its result may change this pick (D139).",
       "quality": 61.8219,
       "cost": 9.07841,
       "minutes": 16.677,
@@ -1924,8 +1845,8 @@
       "board": "own-contest-place",
       "model": "gpt-6.2-astra",
       "effort": "xhigh",
-      "because": "Codex's top plan pick. Fitz (stated, 2026-11-17, with \"Fable high\"): Codex leads step up to Astra xhigh, and never below high; Fitz (stated, 2026-11-18, D132): the newer model of a line replaces the old one, and measurements can override. Applied by the research run of 2026-11-18 (inferred): the pick was measured on `gpt-6-astra` and now names `gpt-6.2-astra`, on its own cells, with no `keep`, which is Fitz's to write. Its price: on the index, which decides effort, xhigh is +1.5 for 1.2x $, 1.2x min over its high (aan-363, aan-424); in our contest a plan cost $7.40 and 7.7m, and placed +9.3 for 1.8x $, 1.3x min over its high (oen-892890675734, oen-294540220047, oen-477562124619, oen-520084062817). Not a step up from the Fable 5.2 medium start, which placed far higher (oen-55066931468).",
-      "despite": "`gpt-6-astra` xhigh beats it on every axis of the contest: 80.1 · $3.10 · 6.4m against 42.1 · $7.40 · 7.7m (oen-796933829176, oen-749871933464, oen-926706071088; oen-892890675734, oen-294540220047, oen-477562124619). Kept on the successor (D132) all the same: the eval shows no pair of plans as different, every earlier place moved when the contest was re-ranked, and on the index `gpt-6.2-astra` xhigh is ahead on score, dollars and minutes, 61.6 · $2.52 · 7.4m against 55.3 · $3.66 · 12m (aan-363, aa-6636). Whether plan keeps `gpt-6-astra`, as large-repo keeps Sol 6.1 (D134), is Fitz's to say; he is asked.",
+      "because": "Codex's top plan pick. Fitz (stated, 2026-11-17, with \"Fable high\"): Codex leads step up to Astra xhigh, and never below high; Fitz (stated, 2026-11-18, D132): the newer model of a line replaces the old one, and measurements can override. Applied by the research run of 2026-11-18 (inferred): the pick was measured on `gpt-6-astra` and now names `gpt-6.2-astra`, on its own cells, and Fitz (stated, 2026-11-19): \"Use Astra 6.2\". Its price: on the index, which decides effort, xhigh is +1.5 for 1.2x $, 1.2x min over its high (aan-363, aan-424); in our contest a plan cost $7.40 and 7.7m, and placed +9.3 for 1.8x $, 1.3x min over its high (oen-892890675734, oen-294540220047, oen-477562124619, oen-520084062817). Not a step up from the Fable 5.2 medium start, which placed far higher (oen-55066931468).",
+      "despite": "`gpt-6-astra` xhigh beats it on every axis of the contest: 80.1 · $3.10 · 6.4m against 42.1 · $7.40 · 7.7m (oen-796933829176, oen-749871933464, oen-926706071088; oen-892890675734, oen-294540220047, oen-477562124619). Kept on the successor (D132) all the same: the eval shows no pair of plans as different, every earlier place moved when the contest was re-ranked, and on the index `gpt-6.2-astra` xhigh is ahead on score, dollars and minutes, 61.6 · $2.52 · 7.4m against 55.3 · $3.66 · 12m (aan-363, aa-6636). Fitz (stated, 2026-11-19): \"Use Astra 6.2\"; why our eval and the public boards disagree is being investigated (wf_c5f77aa89e75), and its result may change this pick (D139).",
       "quality": 42.094,
       "cost": 7.39605,
       "minutes": 7.725,

@@ -38,7 +38,7 @@ function fake(spec) {
 
 // Ids of the real catalog that have no line, by design: no version, or no family after it.
 const NO_LINE = new Set(['gpt-5.5', 'gpt-daybreak-blue-latest', 'gpt-daybreak-red-latest', 'codex-auto-review', 'gemini-pro-orchestrator',
-  'gemini-pro-orchestrator-argon', 'claude-opus-5-5-low', 'claude-opus-5-5-medium', 'claude-opus-5-5-high', 'claude-sonnet-5-5-low',
+  'gemini-pro-orchestrator-argon', 'gemini-pro-orchestrator-neon', 'claude-opus-5-5-low', 'claude-opus-5-5-medium', 'claude-opus-5-5-high', 'claude-sonnet-5-5-low',
   'claude-sonnet-5-5-medium', 'claude-sonnet-5-5-high', 'gpt-oss-120b-medium', 'assetgen-nano-1.0', 'assetgen-pro-1.0']);
 
 test('every id of the real catalog has a line and version, or is one of the known ids without one', () => {
@@ -170,7 +170,8 @@ test('a successor without the tier or effort used gets its closest, and says so 
 // they were before, on Sol 6.1 and Astra 6, are set up here from them.
 const predecessorPicks = () => {
   const old = structuredClone(PICKS);
-  old.kinds.find((k) => k.kind === 'general').start.cells[1].model = 'gpt-6.1-sol';
+  // general's start names Sol for every lead (D139): its first cell.
+  old.kinds.find((k) => k.kind === 'general').start.cells[0].model = 'gpt-6.1-sol';
   const plan = old.kinds.find((k) => k.kind === 'plan');
   plan.stepUp.cells[2].model = 'gpt-6-astra';
   Object.assign(plan.stepUp.cells[3], { model: 'gpt-6-astra', vs: { model: 'gpt-6-astra', effort: 'high' } });
@@ -181,14 +182,14 @@ test('the guide prints a moved pick as an unmeasured successor, never with its o
   const old = predecessorPicks();
   const shown = currentPicks(old, REAL);
   const general = kindRow(shown, 'general').columns.find((c) => c.col === 'start').text;
-  assert.match(general, /Codex `gpt-6\.2-sol` medium, unmeasured successor of `gpt-6\.1-sol` \(its numbers: [\d.]+ · \$[\d.]+ · [\d.]+m\)/);
+  assert.match(general, /^`gpt-6\.2-sol` medium, unmeasured successor of `gpt-6\.1-sol` \(its numbers: [\d.]+ · \$[\d.]+ · [\d.]+m\)/);
   const plan = kindRow(shown, 'plan').columns.find((c) => c.col === 'stepUp').text;
   assert.match(plan, /`gpt-6\.2-astra` xhigh \(unmeasured successor of `gpt-6-astra`\)/);
   // An aside on the old model beside it labels its numbers too.
   assert.match(plan, /index \+[\d.]+ for [\d.]+x \$, [\d.]+x min \(`gpt-6-astra`'s\)/);
   // Not moved: the measurements (does not pay, asides of other models), and picks.json itself.
   assert.match(kindRow(shown, 'implement').columns.find((c) => c.col === 'avoid').text, /Astra 6 low to max/);
-  assert.equal(old.kinds.find((k) => k.kind === 'general').start.cells[1].model, 'gpt-6.1-sol');
+  assert.equal(old.kinds.find((k) => k.kind === 'general').start.cells[0].model, 'gpt-6.1-sol');
   // A step on either model is no flag: the pick names both.
   assert.equal(kindFlag(shown, REAL, 'plan', 'gpt-6.2-astra', 'xhigh'), null);
   assert.equal(kindFlag(shown, REAL, 'plan', 'gpt-6-astra', 'xhigh'), null);

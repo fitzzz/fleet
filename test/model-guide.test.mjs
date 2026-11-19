@@ -408,10 +408,11 @@ test('the implement-and-review example reviews at the guide\'s review start and 
 // Since merge 5 of D118 the core (bare swarm --skill) holds this advice, and the guide's (above) is a route.
 test('the core sends a lead to the default first, and the guide says where the default is', () => {
   const core = readSegments(ROOT).core;
-  assert.match(core, /- Start at medium on the default model: leave `model`, `effort` and `profile` out\./);
+  assert.match(core, /- Start at medium on the model your kind's row names\. Where the row starts on the default model, leave `model`, `effort` and `profile` out: /);
+  assert.match(core, /Where the row names one model for every lead, as `general` and `implement` do, pass that `model`, also from a lead of another vendor\./);
   assert.match(core, /- Leave the default only for a measured reason\./);
   assert.doesNotMatch(live.authoring, /take the model and effort from that table/);
-  assert.match(live.guideMd, /Leave `model`, `effort` and `profile` out \(`swarm --skill profiles`\)/);
+  assert.match(live.guideMd, /leave `model`, `effort` and `profile` out \(`swarm --skill profiles`\); where the row names one model for every lead, pass that `model`/);
   assert.doesNotMatch(live.authoring, /\(above\)/);
 });
 

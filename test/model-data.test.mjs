@@ -812,9 +812,10 @@ test('rows that end a step up\'s gain and a cheaper pick\'s saving: no written r
     const kept = ['picks.json', 'guide.md'].map((f) => join(models, f)).concat(doc);
     const before = kept.map((f) => readFileSync(f, 'utf8'));
     const was = readJson(join(models, 'picks.json'));
-    // Two picks of `general` on the index: a step up over its own medium, and a cheaper cell for another model's medium.
+    // Two picks of `general` on the index, each against another model's medium: a step up (Astra 6.2 over Sol 6.2 since
+    // D139) and a cheaper cell.
     const general = was.kinds.find((k) => k.kind === 'general');
-    const up = general.stepUp.cells.find((c) => c.vs && c.vs.model === c.model);
+    const up = general.stepUp.cells.find((c) => c.vs);
     const cheap = general.cheaper.cells.find((c) => c.vs && c.vs.model !== c.model);
     const index = readJson(join(models, 'measures.json')).boards[up.board];
     const cell = (c) => index.cells.find((x) => x.model === c.model && x.effort === c.effort);
