@@ -166,8 +166,20 @@ test('a successor without the tier or effort used gets its closest, and says so 
   assert.deepEqual(fitToSuccessor({ efforts: ['low', 'high'], tiers: [] }, { effort: 'medium', tier: 'standard' }), { effort: 'low', tier: 'standard', notes: ['effort low, the closest it has to medium'] });
 });
 
+// Since the research run of 2026-11-18 the committed picks name the 6.2 models on their own cells, so the picks as
+// they were before, on Sol 6.1 and Astra 6, are set up here from them.
+const predecessorPicks = () => {
+  const old = structuredClone(PICKS);
+  old.kinds.find((k) => k.kind === 'general').start.cells[1].model = 'gpt-6.1-sol';
+  const plan = old.kinds.find((k) => k.kind === 'plan');
+  plan.stepUp.cells[2].model = 'gpt-6-astra';
+  Object.assign(plan.stepUp.cells[3], { model: 'gpt-6-astra', vs: { model: 'gpt-6-astra', effort: 'high' } });
+  return old;
+};
+
 test('the guide prints a moved pick as an unmeasured successor, never with its own numbers', () => {
-  const shown = currentPicks(PICKS, REAL);
+  const old = predecessorPicks();
+  const shown = currentPicks(old, REAL);
   const general = kindRow(shown, 'general').columns.find((c) => c.col === 'start').text;
   assert.match(general, /Codex `gpt-6\.2-sol` medium, unmeasured successor of `gpt-6\.1-sol` \(its numbers: [\d.]+ · \$[\d.]+ · [\d.]+m\)/);
   const plan = kindRow(shown, 'plan').columns.find((c) => c.col === 'stepUp').text;
@@ -175,8 +187,8 @@ test('the guide prints a moved pick as an unmeasured successor, never with its o
   // An aside on the old model beside it labels its numbers too.
   assert.match(plan, /index \+[\d.]+ for [\d.]+x \$, [\d.]+x min \(`gpt-6-astra`'s\)/);
   // Not moved: the measurements (does not pay, asides of other models), and picks.json itself.
-  assert.match(kindRow(shown, 'implement').columns.find((c) => c.col === 'avoid').text, /Sol 6\.1/);
-  assert.equal(PICKS.kinds.find((k) => k.kind === 'general').start.cells[1].model, 'gpt-6.1-sol');
+  assert.match(kindRow(shown, 'implement').columns.find((c) => c.col === 'avoid').text, /Astra 6 low to max/);
+  assert.equal(old.kinds.find((k) => k.kind === 'general').start.cells[1].model, 'gpt-6.1-sol');
   // A step on either model is no flag: the pick names both.
   assert.equal(kindFlag(shown, REAL, 'plan', 'gpt-6.2-astra', 'xhigh'), null);
   assert.equal(kindFlag(shown, REAL, 'plan', 'gpt-6-astra', 'xhigh'), null);
@@ -214,6 +226,7 @@ test('swarm check says a newer model exists for a model a script names', () => {
     const measures = JSON.parse(readFileSync(join(models, 'measures.json'), 'utf8'));
     for (const board of Object.values(measures.boards)) board.cells = board.cells.filter((c) => !c.model.startsWith('gpt-6.2-'));
     writeFileSync(join(models, 'measures.json'), JSON.stringify(measures));
+    writeFileSync(join(models, 'picks.json'), JSON.stringify(predecessorPicks()));
     const env = { ...process.env, SWARM_MODELS_DIR: models };
     for (const name of ['SWARM_MODEL_CATALOG', 'MUSE_SESSION_ID']) delete env[name];
     const out = spawnSync(SWARM, ['check', path], { env, encoding: 'utf8' });

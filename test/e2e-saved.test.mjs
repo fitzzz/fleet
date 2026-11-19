@@ -236,11 +236,11 @@ test('the built-in review-changes runs the final-review pair, each refuted by th
   const models = Object.fromEntries(state.agents.map((a) => [a.label, [a.runner, a.model, a.effort, a.kind]]));
   assert.deepEqual(models, {
     'review:claude': ['claude', 'claude-fable-5-2', 'medium', 'review'],
-    'review:codex': ['codex', 'gpt-6.1-terra', 'max', 'review'],
+    'review:codex': ['codex', 'gpt-6.2-astra', 'high', 'review'],
     'verify:claude': ['codex', 'gpt-6.2-sol', 'medium', 'verify'],
     'verify:codex': ['claude', 'claude-opus-5-5', 'medium', 'verify'],
   });
-  // Terra 6.1 max is a review start in the guide, so nothing is flagged for its effort (D114).
+  // Astra 6.2 high is a review step up in the guide, so nothing is flagged for its effort (D114; the review row since the research run of 2026-11-18).
   assert.ok(!state.logs.some((l) => /flagged: .*(kind|xhigh|max)/.test(l.message)), JSON.stringify(state.logs));
   // They work in the person's own checkout, which holds the uncommitted changes under review.
   assert.ok(state.agents.every((a) => a.readOnly), JSON.stringify(state.agents.map((a) => [a.label, a.readOnly])));

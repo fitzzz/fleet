@@ -831,7 +831,7 @@ muse's default model at medium (D111), flagged.
 8. A pick that another cell of the same runner beats on every axis has `despite`.
 9. A cell in `avoid` is not also a pick of that kind.
 10. Every filled field, the curve and the facts equal `measures.json` (or the measures of the data state the picks record). A `delta` has the `vs` of its board it is measured against; one without is a leftover and fails (D116). A `vs` of another runner on a board that compares within one runner fails (D130).
-11. The section is at most 14,000 bytes (12,500 until D130) and 46 lines and equals the render.
+11. The section is at most 15,000 bytes (12,500 until D130; 14,000 until the research run of 2026-11-18, whose rows made it 14,416, raised under D128) and 46 lines and equals the render.
 
 There is no cap on how many picks may be xhigh or max: rule 5 makes each carry its reason, and the count is printed.
 

@@ -22,6 +22,6 @@ return { claim, verdicts, missing, survived };
 
 **Perspective-diverse verify** is the same with a different lens per verifier (correctness, security,
 performance, does it reproduce) instead of identical refuters, for a finding that can fail in more than
-one way. The built-in `review-changes` workflow is a final review: the guide's pair, Fable 5.2 medium and Terra 6.1 max,
+one way. The built-in `review-changes` workflow is a final review: the guide's pair, Fable 5.2 medium and Astra 6.2 high,
 review, and each vendor tries to refute the other's findings at medium (Sol 6.2 on Claude's, Opus 5.5 on Codex's).
 

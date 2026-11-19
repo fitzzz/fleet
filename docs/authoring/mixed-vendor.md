@@ -1,6 +1,6 @@
 **A workflow of more than one vendor.** The lead can be any vendor: the script does not care who launched it. Here a Claude lead writes a
 workflow in which the implementer is Claude, on the `opus` profile, and a Codex reviewer at the guide's review start,
-Terra 6.1 max, checks its work (D99):
+Sol 6.2 medium, checks its work (D99):
 
 ```js
 export const meta = {
@@ -28,7 +28,7 @@ if (built.result === null || !built.worktree) return { failed: 'the implementer 
 phase('Review');
 const review = await agent(
   `Review the last commit in this worktree against the task "${args.task}". List real problems only.`,
-  { label: 'codex-review', kind: 'review', model: 'gpt-6.1-terra', effort: 'max', cwd: built.worktree, schema: REVIEW },
+  { label: 'codex-review', kind: 'review', model: 'gpt-6.2-sol', effort: 'medium', cwd: built.worktree, schema: REVIEW },
 );
 
 phase('Fix');

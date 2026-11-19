@@ -48,8 +48,8 @@ const column = (row, col) => row.columns.find((c) => c.col === col).text;
 test('one renderer: the review row keeps "First and in loops" and the final pair, in order, in all three views', () => {
   const row = kindRow(PICKS, 'review');
   assert.deepEqual(row.missing, []);
-  assert.match(column(row, 'start'), /^First and in loops: `gpt-6\.1-terra` max /);
-  assert.match(column(row, 'stepUp'), /^Final review \(merge, or for a person\): both `claude-fable-5-2` medium .* and Terra 6\.1 max\./);
+  assert.match(column(row, 'start'), /^First and in loops: `gpt-6\.2-sol` medium /);
+  assert.match(column(row, 'stepUp'), /^One level: `gpt-6\.2-sol` high .*\. Final review \(merge, or for a person\): both `gpt-6\.2-astra` high, .* and `claude-fable-5-2` medium /);
   const page = kindPage(PICKS, 'review');
   const byKind = swarm(['models', '--kind', 'review']);
   assert.equal(byKind.status, 0, byKind.stderr);
@@ -65,7 +65,7 @@ test('one renderer: the review row keeps "First and in loops" and the final pair
   assert.match(lines[0], /^Picks for review \(.*picks\.json, data of \d{4}-\d\d-\d\d\):$/);
   assert.deepEqual(lines.slice(1, 6).map((l) => l.split(':')[0].trim()), ['Start here', 'Step up when a miss is costly', 'Cheaper, for routine or bulk', 'Does not pay', 'Evidence, strong']);
   assert.equal(lines[6], "Each pick's cell:");
-  assert.match(lines[7], /^ {2}Start here: gpt-6\.1-terra max .*\(bughunt\)$/);
+  assert.match(lines[7], /^ {2}Start here: gpt-6\.2-sol medium .*\(bughunt\)$/);
 });
 
 test('one renderer: large-repo\'s steering audit comes before its second pass, and a named exception keeps its words', () => {
@@ -91,7 +91,7 @@ test('one renderer: a part missing or not renderable is named in every view, nev
   const row = kindRow(p, 'review');
   assert.deepEqual(row.missing, ['evidence', 'stepUp']);
   assert.equal(row.evidence.problem, 'no evidence');
-  assert.match(row.columns[1].problem, /^stepUp does not render: \{d\} needs the cell's delta \(claude-fable-5-2 medium\)/);
+  assert.match(row.columns[1].problem, /^stepUp does not render: \{d\} needs the cell's delta \(gpt-6\.2-sol high\)/);
   assert.match(column(row, 'start'), /^First and in loops/);
   assert.throws(() => kindPage(p, 'review'), /has no evidence, stepUp \(stepUp does not render: /);
   assert.equal(kindRow(p, 'no-such-kind'), null);
@@ -161,7 +161,7 @@ test('check advice: literal options give the kind\'s picks and pages; repeated c
     "await agent('e', { kind: 'review', readOnly: false, helpers: false });",
   ].join('\n'), { lead: 'claude' });
   assert.equal(out.filter((l) => l.startsWith('kind review')).length, 1);
-  assert.match(out.find((l) => l.startsWith('kind review')), /^kind review \(lines 2, 3, 6\): Start here: First and in loops: .*Step up when a miss is costly: Final review .*both .* and Terra 6\.1 max\..* swarm --skill models review$/);
+  assert.match(out.find((l) => l.startsWith('kind review')), /^kind review \(lines 2, 3, 6\): Start here: First and in loops: .*Step up when a miss is costly: One level: .*Final review .*both `gpt-6\.2-astra` high.* and `claude-fable-5-2` medium .* swarm --skill models review$/);
   assert.match(out.find((l) => l.startsWith('kind implement')), /^kind implement \(lines 4, 5\): /);
   assert.ok(out.includes('line 3: readOnly: swarm --skill readonly'), 'readOnly: false is not a use');
   assert.ok(out.includes("lines 4, 5: isolation: 'worktree': swarm --skill worktrees"));

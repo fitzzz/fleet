@@ -29,7 +29,7 @@ export const END = '<!-- model-guide:end -->';
 // Each column's heading, in the table and on a kind's compact page (`swarm --skill models <kind>`, D118).
 export const COLUMN_TITLES = { start: 'Start here', stepUp: 'Step up when a miss is costly', cheaper: 'Cheaper, for routine or bulk', avoid: 'Does not pay' };
 const HEAD = `| Kind, and how strong the evidence is | ${Object.values(COLUMN_TITLES).join(' | ')} |\n|---|---|---|---|---|`;
-export const MAX_BYTES = 14000;
+export const MAX_BYTES = 15000;
 export const MAX_LINES = 46;
 // The table's columns after the first; a cell of the first three without `aside` is a pick.
 export const COLUMNS = ['start', 'stepUp', 'cheaper', 'avoid'];

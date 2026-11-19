@@ -373,13 +373,15 @@ test('the pattern examples use the defaults at medium, and xhigh or max only as 
   assert.match(patterns, /^const CODEX = \{ runner: 'codex', model: 'gpt-6.2-sol', effort: 'medium' \};$/m);
   assert.match(patterns, /^const CLAUDE = \{ model: 'claude-opus-5-5', effort: 'medium' \};$/m);
   assert.match(patterns, /^const ROUTINE = \{ runner: 'codex', model: 'gpt-6.1-terra', effort: 'medium', kind: 'general' \};$/m);
-  assert.match(patterns, /^const REVIEW = \{ runner: 'codex', model: 'gpt-6.1-terra', effort: 'max', kind: 'review' \};$/m);
+  assert.match(patterns, /^const REVIEW = \{ runner: 'codex', model: 'gpt-6.2-sol', effort: 'medium', kind: 'review' \};$/m);
+  // REVIEW is a review start the guide names (D99; Sol 6.2 medium since the research run of 2026-11-18).
+  assert.ok(picksOf(live.picks()).some(({ kind, column, cell }) => kind === 'review' && column === 'start' && !cell.aside && cell.model === 'gpt-6.2-sol' && cell.effort === 'medium'));
   assert.doesNotMatch(patterns, /effort: '(low|high)'/);
   // The guide's starts above medium, as "model effort kind".
   const starts = new Set(picksOf(live.picks()).filter(({ column, cell }) => column === 'start' && ['xhigh', 'max'].includes(cell.effort)).map(({ kind, cell }) => `${cell.model} ${cell.effort} ${kind}`));
-  assert.ok(starts.has('gpt-6.1-terra max review'), [...starts].join(', '));
   const top = [...patterns.matchAll(/^const (\w+) = \{[^}]*model: '([^']+)', effort: '(xhigh|max)', kind: '([^']+)' \};$/gm)];
-  assert.deepEqual(top.map((m) => m[1]), ['REVIEW']);
+  // No constant is above medium now; one that is must be such a start, for its kind.
+  assert.deepEqual(top.map((m) => m[1]), []);
   for (const [, name, model, effort, kind] of top) {
     assert.ok(starts.has(`${model} ${effort} ${kind}`), `${name}: ${model} ${effort} is no ${kind} start in the guide`);
     // It carries its kind, and nothing after the spread sets another.
@@ -396,10 +398,10 @@ test('the implement-and-review example reviews at the guide\'s review start and 
   const calls = [...example.matchAll(/agent(?:Detail)?\([\s\S]*?\{([\s\S]*?)\}\s*\)/g)].map((m) => m[1]);
   const opts = (label) => calls.find((c) => c.includes(`label: '${label}'`));
   assert.match(opts('implement'), /kind: 'implement',[\s\S]*profile: 'opus'/);
-  assert.match(opts('codex-review'), /kind: 'review', model: 'gpt-6\.1-terra', effort: 'max'/);
+  assert.match(opts('codex-review'), /kind: 'review', model: 'gpt-6\.2-sol', effort: 'medium'/);
   assert.match(opts('fix'), /kind: 'implement',[\s\S]*profile: 'opus'/);
   const starts = picksOf(live.picks()).filter(({ kind, column }) => kind === 'review' && column === 'start').map(({ cell }) => `${cell.model} ${cell.effort}`);
-  assert.ok(starts.includes('gpt-6.1-terra max'), starts.join(', '));
+  assert.ok(starts.includes('gpt-6.2-sol medium'), starts.join(', '));
   assert.doesNotMatch(example, /sonnet|profile: 'sol'/);
 });
 
@@ -482,13 +484,14 @@ test('a plan pick prints the place the data measures: a re-score moves the guide
   const start = plan.start.cells[0];
   const cheaper = plan.cheaper.cells[0];
   assert.deepEqual([start.board, start.model, start.effort], ['own-contest-place', 'claude-fable-5-2', 'medium']);
-  assert.deepEqual([cheaper.board, cheaper.model, cheaper.effort], ['own-contest-place', 'gpt-6-astra', 'high']);
+  // The research run of 2026-11-18: Codex's cheaper pick is gone; Astra 6.2 high is shown against the start, not picked.
+  assert.deepEqual([cheaper.board, cheaper.model, cheaper.effort, cheaper.aside], ['own-contest-place', 'gpt-6.2-astra', 'high', true]);
   for (const c of [start, cheaper]) assert.equal(liveRow(c.rows.quality).metric, 'head-to-head place');
   // No score is typed into the plan row: every number beside a pick comes from its cell.
   for (const col of ['start', 'stepUp', 'cheaper']) assert.doesNotMatch(plan[col].text.replace(/\([^)]*\)/g, ''), /\d\.\d/, col);
   const row = (picks) => renderGuide(live.guideMd, picks).split('\n').find((l) => l.startsWith('| `plan`'));
   assert.ok(row(p).includes(`| \`claude-fable-5-2\` medium ${num(start.quality, 1)} · `));
-  assert.ok(row(p).includes(`| Codex \`gpt-6-astra\` high ${num(cheaper.quality, 1)} · `));
+  assert.ok(row(p).includes('| No pick: Codex\'s `gpt-6.2-astra` high is '));
 
   // The contest is scored again and Fable 5.2 medium's place is 50: --sync prints 50.0, and the cheaper pick's delta moves with it.
   const rescored = structuredClone(liveMeasures);
@@ -505,28 +508,31 @@ test('a plan pick prints the place the data measures: a re-score moves the guide
   kind(typed, 'plan').start.cells[0].quality = 99.9;
   fails(10, validatePicks(typed, live.guideMd, o), /plan start cell 0 \(claude-fable-5-2 medium\) on own-contest-place: quality is 99\.9, measured [\d.]+/);
 
-  // Fitz's step up (D130): Fable 5.2 high over the start, decided on the index, with its contest place beside it;
-  // Carbon as best but slowest, a pick with a because and no vs.
-  const [fableHigh, fablePlace, carbon, up, onIndex, againstStart] = plan.stepUp.cells;
+  // Fitz's step up (D130): Fable 5.2 high over the start, decided on the index, with its contest place beside it.
+  // Carbon, best but slowest before, was taken out by the research run of 2026-11-18.
+  const [fableHigh, fablePlace, up, onIndex, prior, againstStart] = plan.stepUp.cells;
   assert.deepEqual([fableHigh.model, fableHigh.effort, fableHigh.board, fableHigh.vs, !!fableHigh.aside], ['claude-fable-5-2', 'high', 'aa-index', { model: start.model, effort: start.effort }, false]);
   assert.deepEqual([fablePlace.board, fablePlace.vs, fablePlace.aside], ['own-contest-place', { model: start.model, effort: start.effort }, true]);
-  assert.deepEqual([carbon.model, carbon.board, carbon.vs, !!carbon.aside, !!carbon.because], ['gemini-4-carbon-medium', 'own-contest-place', undefined, false, true]);
-  assert.ok(fableHigh.delta.points > 0 && fablePlace.delta.points > 0);
-  // Codex's step up is over the Codex pick, not over a cell nobody starts from, and prints where it stands against the start.
-  assert.deepEqual([up.model, up.effort, up.vs, onIndex.vs, onIndex.board, onIndex.aside], ['gpt-6-astra', 'xhigh', { model: 'gpt-6-astra', effort: 'high' }, { model: 'gpt-6-astra', effort: 'high' }, 'aa-index', true]);
+  assert.ok(!plan.stepUp.cells.some((c) => c.model === 'gemini-4-carbon-medium'));
+  assert.ok(fableHigh.delta.points > 0 && fablePlace.delta.points < 0, 'the index gains; the re-ranked contest places it below medium');
+  // Codex leads' step is Astra 6.2 xhigh (D132), decided on the index over its high, with its contest place, its
+  // predecessor's and where it stands against the start beside it; no Codex pick sits under it any more.
+  assert.deepEqual([up.board, up.model, up.effort, up.vs, !!up.aside, !!up.because, !!up.despite], ['own-contest-place', 'gpt-6.2-astra', 'xhigh', undefined, false, true, true]);
+  assert.deepEqual([onIndex.model, onIndex.vs, onIndex.board, onIndex.aside], ['gpt-6.2-astra', { model: 'gpt-6.2-astra', effort: 'high' }, 'aa-index', true]);
+  assert.deepEqual([prior.model, prior.effort, prior.aside], ['gpt-6-astra', 'xhigh', true]);
   assert.deepEqual([againstStart.vs, againstStart.aside], [{ model: start.model, effort: start.effort }, true]);
-  assert.match(plan.stepUp.text, /Codex leads \{3\}, never below high: over its high /);
-  // Astra medium and Fable 5.2 xhigh do not pay, and neither is a pick (check 9).
-  assert.deepEqual(plan.avoid.cells.map((c) => [c.board, c.model, c.effort]), [['own-contest-place', 'gpt-6-astra', 'medium'], ['own-contest-place', 'claude-fable-5-2', 'xhigh']]);
+  assert.match(plan.stepUp.text, /Codex leads \{2\}, never below high: index \{3:d\} over its high /);
+  // Astra below high and Fable 5.2 xhigh do not pay, and none is a pick (check 9).
+  assert.deepEqual(plan.avoid.cells.map((c) => [c.board, c.model, c.effort]), [['own-contest-place', 'gpt-6-astra', 'medium'], ['own-contest-place', 'claude-fable-5-2', 'xhigh'], ['own-contest-place', 'gpt-6.2-astra', 'low'], ['own-contest-place', 'gpt-6.2-astra', 'medium']]);
   const stale = live.picks();
-  kind(stale, 'plan').stepUp.cells[3].vs = { model: 'gpt-6-astra', effort: 'medium' };
+  kind(stale, 'plan').stepUp.cells[2].vs = { model: 'gpt-6.2-astra', effort: 'medium' };
   syncPicks(stale, liveMeasures, { catalog });
-  fails(6, validatePicks(stale, live.guideMd, o), /plan stepUp cell 3 \(gpt-6-astra xhigh\) steps up from gpt-6-astra medium, which is no pick of plan/);
+  fails(6, validatePicks(stale, live.guideMd, o), /plan stepUp cell 2 \(gpt-6\.2-astra xhigh\) steps up from gpt-6\.2-astra medium, which is no pick of plan/);
 
   // On the hazards board a delta against another runner's cell is refused, and --sync fills none.
   const hazards = live.picks();
   kind(hazards, 'plan').cheaper.cells[0].board = 'own-contest';
-  fails(10, validatePicks(hazards, live.guideMd, o), /plan cheaper cell 0 \(gpt-6-astra high\): its vs, claude-fable-5-2 medium, is of another runner, and own-contest compares within one runner only/);
+  fails(10, validatePicks(hazards, live.guideMd, o), /plan cheaper cell 0 \(gpt-6\.2-astra high\): its vs, claude-fable-5-2 medium, is of another runner, and own-contest compares within one runner only/);
   assert.deepEqual(syncPicks(hazards, liveMeasures, { catalog }), []);
 });
 
@@ -540,11 +546,11 @@ test('verify\'s merge check is Opus 5.5 high alone, and Terra 6.1 max does not p
   assert.match(stepUp.text, /^The merge check: \{0\} alone, also on work a Claude model wrote/);
   assert.match(gate.because, /Opus high alone.*D130/);
   // The start is unchanged: another vendor than the author, at medium.
-  assert.deepEqual(start.cells.map((c) => [c.model, c.effort]), [['gpt-6.1-sol', 'medium'], ['claude-opus-5-5', 'medium']]);
+  assert.deepEqual(start.cells.map((c) => [c.model, c.effort]), [['gpt-6.2-sol', 'medium'], ['claude-opus-5-5', 'medium']]);
   assert.deepEqual(avoid.cells.map((c) => [c.board, c.model, c.effort]), [['own-verify', 'gpt-6.1-terra', 'max']]);
-  assert.match(avoid.text, /\{0\} as the gate: \{0:q\} right, the fewest of nine cells, and an alarm on 9 of the 18 claims that hold \(oe-795593573214, oe-425635046730\)/);
-  assert.equal(liveRow('own-evals.20261116-425635046730').value, 50);
-  assert.equal(liveRow('own-evals.20261116-425635046730').metric, 'false alarm rate');
+  assert.match(avoid.text, /\{0\} as the gate: \{0:q\} right, the fewest of twelve cells, and an alarm on 9 of the 18 claims that hold \(oen-795593573214, oen-425635046730\)/);
+  assert.equal(liveRow('own-evals.20261118-425635046730').value, 50);
+  assert.equal(liveRow('own-evals.20261118-425635046730').metric, 'false alarm rate');
 });
 
 // D130: Fitz's answers on judge, browser and extract.

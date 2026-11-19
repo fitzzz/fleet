@@ -1,6 +1,6 @@
 export const meta = {
   name: 'review-changes',
-  description: 'Reviews the current git diff with a Claude reviewer (Fable 5.2 medium) and a Codex reviewer (Terra 6.1 max), then has the other vendor, at medium, try to refute each finding.',
+  description: 'Reviews the current git diff with a Claude reviewer (Fable 5.2 medium) and a Codex reviewer (Astra 6.2 high), then has the other vendor, at medium, try to refute each finding.',
   whenToUse: 'The user asks for a review of the current changes from more than one vendor.',
   phases: [
     { title: 'Review', detail: 'Each reviewer reads the diff and reports findings' },
@@ -51,12 +51,12 @@ const verifySchema = {
 };
 
 // Its result is a review a person reads, so the reviewers are the guide's final-review pair (review row, D98): Fable 5.2
-// medium and Terra 6.1 max. Each one's findings are checked by the other vendor at verify's start, medium: Sol 6.2 (the
+// medium and Astra 6.2 high (the review row since the research run of 2026-11-18). Each one's findings are checked by the other vendor at verify's start, medium: Sol 6.2 (the
 // built-in sol profile) on the Claude reviewer's, Opus 5.5 (opus) on the Codex reviewer's (D99). args.claudeProfile
 // and args.codexProfile still replace a vendor's side, as its reviewer and as the verifier it gives the other.
 const side = (profile, reviewer, verifier) => (profile ? { reviewer: { profile }, verifier: { profile } } : { reviewer, verifier });
 const claude = side(args?.claudeProfile, { model: 'claude-fable-5-2', effort: 'medium' }, { profile: 'opus' });
-const codex = side(args?.codexProfile, { model: 'gpt-6.1-terra', effort: 'max' }, { profile: 'sol' });
+const codex = side(args?.codexProfile, { model: 'gpt-6.2-astra', effort: 'high' }, { profile: 'sol' });
 const reviewers = [
   { name: 'claude', opts: claude.reviewer, verifier: 'codex', verifierOpts: codex.verifier },
   { name: 'codex', opts: codex.reviewer, verifier: 'claude', verifierOpts: claude.verifier },
