@@ -25,12 +25,13 @@ const SHAPES = [...PATTERN_LEAVES, 'mixed-vendor'];
 // warnings before it not), its title and its segments. The core is what bare `swarm --skill` prints (merge 5): one
 // segment of its own, docs/authoring/core.md, with no title line. Caps from ASTRA-REVIEW section 3, and the core's
 // 8,000 bytes from its section 4, raised to 10,000 by D128 and 12,000 by D131; `running` is merge 5's (D118). D132
-// raised models to 15,500 and profiles to 6,000 for the newest-of-line text (D128: a cap is raised, never a reason to cut).
+// raised models to 15,500 and profiles to 6,000 for the newest-of-line text (D128: a cap is raised, never a reason to cut);
+// D138 raised api to 8,000 for the two flags every step can get.
 export const PAGES = [
   { name: 'core', role: 'core', cap: 12000, title: null, segments: ['core'] },
   { name: 'running', role: 'topic', cap: 6500, title: 'launching and following a run, the end message and the summary', segments: ['running', 'request-and-summary', 'end-message'],
     see: ['A Codex lead\'s sandbox and `codex-job`: `swarm --skill codex`', 'Resuming, and the Re-run button: `swarm --skill resume`'] },
-  { name: 'api', role: 'topic', cap: 7500, title: 'the script\'s meta and names, the calls, the agent() options, what a script cannot use, limits and the final return', segments: ['script-shape', 'api', 'restrictions', 'script-limits', 'final-return'],
+  { name: 'api', role: 'topic', cap: 8000, title: 'the script\'s meta and names, the calls, the agent() options, what a script cannot use, limits and the final return', segments: ['script-shape', 'api', 'restrictions', 'script-limits', 'final-return'],
     see: ['Accounts and the proxy\'s pool: `swarm --skill accounts`', 'Helpers: `swarm --skill helpers`'] },
   { name: 'outcomes', role: 'topic', cap: 6000, title: 'what agent() gives, failed agents and failures()', segments: ['outcomes', 'failed-notice', 'failures-call'],
     see: ['Helpers: `swarm --skill helpers`'] },
