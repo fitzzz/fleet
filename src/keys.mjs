@@ -74,7 +74,9 @@ export class Lanes {
     parent.prev = sha256(start, kind, 'fork');
     const slots = [];
     for (let i = 0; i < count; i++) slots.push(newLane(sha256(start, kind, `slot:${i}`), parent));
-    const fork = { parent, slots, settled: false };
+    const fork = { kind, parent, slots, settled: false };
+    // Each slot knows its fork, so agents started at once in it can be counted (D138's fan-out flag).
+    for (const slot of slots) slot.fork = fork;
     parent.forks.push(fork);
     return fork;
   }

@@ -1,7 +1,7 @@
 // The kind of work an agent() step does (D105): one of eleven names, recorded on the agent's row, never part of its
 // cache key, and only ever a flagged: line (G48, D114): when a browser step runs above medium, when models/picks.json
 // lists the model and effort as one that does not pay for that kind, or when a step at xhigh, max or ultra names a model
-// and effort no pick of that kind names.
+// and effort no pick of that kind names. A top-effort step with no kind, and many at once, are flagged too (D138).
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +12,20 @@ const MODELS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'model
 // Browser work runs at medium effort or lower (Fitz's rule).
 const ABOVE_MEDIUM = ['high', 'xhigh', 'max', 'ultra'];
 // Efforts no kind starts at: a step there needs a pick that names it (D112).
-const TOP_EFFORTS = ['xhigh', 'max', 'ultra'];
+export const TOP_EFFORTS = ['xhigh', 'max', 'ultra'];
+// How many agents on one model at a top effort, started by one parallel() or pipeline(), are flagged (D138).
+export const FAN_OUT = 4;
+
+// A step's effort when it is a top one, also where agy's model id carries it (gemini-4-hydrogen-xhigh); else null.
+export function topEffort(model, effort) {
+  const level = effort ?? /-(xhigh|max)$/.exec(model ?? '')?.[1];
+  return TOP_EFFORTS.includes(level) ? level : null;
+}
+
+// The two flags of D138, for every workflow, worded once for the run's log and for swarm check: a step at a top effort
+// that names no kind, which no pick can be checked against; and many agents at a top effort at once (D136).
+export const noKindFlag = (model, effort) => `flagged: ${model ? `${model} at ` : ''}${effort} with no kind; the guide cannot check it (name the step's kind: swarm --skill models)`;
+export const fanOutFlag = (n, effort, model, form) => `flagged: ${n} agents at ${effort} at once on ${model ?? 'the default model'} in one ${form}(): re-pick for the smaller job (D136)`;
 // A cell in these columns without `aside` is a pick (picks.json schema 2).
 const PICK_COLUMNS = ['start', 'stepUp', 'cheaper'];
 

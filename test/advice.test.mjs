@@ -328,3 +328,25 @@ test('swarm check: advice stops at about 5,000 bytes on whole lines, counts the 
   assert.match(tailOf('-x.js'), /--all \.\/-x\.js prints/);
   assert.match(tailOf(`${'./'.repeat(500)}x.js`), /--all <the script's path> prints/);
 });
+
+test('check advice (D138): xhigh or max with no kind, and four or more agents on one model at xhigh or max in one parallel() or pipeline()', () => {
+  const out = advise([
+    "const KINDS = ['a', 'b', 'c', 'd', 'e'];",
+    "await parallel(KINDS.map((k) => () => agent(k, { model: 'claude-fable-5-2', effort: 'xhigh' })));",
+    "await pipeline(['a', 'b', 'c', 'd'], (k) => agent(k, { kind: 'plan', model: 'claude-fable-5-2', effort: 'high' }), (v, k) => agent(k, { kind: 'verify', runner: 'codex', model: 'gpt-6.1-terra', effort: 'max' }));",
+    "await parallel([() => agent('1', { kind: 'review', effort: 'max' }), () => agent('2', { kind: 'review', effort: 'max' }), () => agent('3', { kind: 'review', effort: 'max' })]);",
+    "await parallel(list.map((k) => () => agent(k, { kind: 'review', model: 'claude-opus-5-5', effort: 'max' })));",
+    "await parallel([1, 2, 3, 4].map((k) => () => agent('x', { kind: 'review', model: pick, effort: 'max' })));",
+    "await parallel([1, 2, 3, 4].map((k) => () => agent('x', { kind: 'review', model: 'claude-opus-5-5', effort: 'medium' })));",
+  ].join('\n'));
+  assert.ok(out.includes("line 3: claude-fable-5-2 at xhigh with no kind; the guide cannot check it (name the step's kind: swarm --skill models)"), out.join('\n'));
+  assert.ok(out.includes('line 3: 5 agents at xhigh at once on claude-fable-5-2 in one parallel(): re-pick for the smaller job (D136)'));
+  // A pipeline's stage runs once per item; the stage at high is not counted.
+  assert.ok(out.includes('line 4: 4 agents at max at once on gpt-6.1-terra in one pipeline(): re-pick for the smaller job (D136)'));
+  assert.ok(!out.some((l) => /at high at once/.test(l)));
+  // Three, items not written out, a model not written out, and medium: nothing.
+  assert.equal(out.filter((l) => /at once on/.test(l)).length, 2);
+  assert.ok(!out.some((l) => /^line [5-8]: .*at once/.test(l)));
+  // A step with a kind is never "with no kind".
+  assert.equal(out.filter((l) => /with no kind; the guide cannot check it/.test(l)).length, 1);
+});

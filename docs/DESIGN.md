@@ -49,7 +49,7 @@ src/model-data.mjs     the research rows, the index and the measures (D103, D111
 src/model-guide.mjs    renders and checks the model guide in docs/authoring/models.md (D100), and one kind's picks (D118)
 src/model-summary.mjs  the model effectiveness summary, `swarm models --summary` (D97)
 src/skill-pages.mjs    the skill's segments, pages and routes; --write generates docs/AUTHORING.md, --check checks it (D118)
-src/kinds.mjs          the 11 kinds of work and their flags (D105)
+src/kinds.mjs          the 11 kinds of work and their flags (D105, D138)
 src/decisions.mjs      the decision record; --write generates docs/DECISIONS.md from docs/decisions/, --check checks it
 models/                catalog.json, boards.json, measures.json, picks.json, guide.md, data/, research/
 skill/SKILL.md         thin skill pointing at `swarm --skill`
@@ -264,6 +264,16 @@ Scripts written for Claude Code's Workflow tool should run unchanged where they 
 | `budget` | `{total:null, spent(){return 0}, remaining(){return Infinity}}`, inert |
 | `workflow()` | Throws "not available in swarm v1" |
 | `setTimeout`, `clearTimeout`, `console` | Provided; console goes to `log` |
+
+**Kind flags (D105, D138).** `kind` makes the run log a `flagged:` line, once per kind, model and effort, when the step's
+model and effort do not pay for that kind, run at xhigh or max with no pick of that kind naming them, or drive a browser
+above medium. Two more lines apply to every step: a step at xhigh or max with no `kind` (`src/kinds.mjs` `noKindFlag`),
+once per model and effort, as no pick can be checked against it; and four or more agents on one model at xhigh or max in
+one `parallel()` or `pipeline()` (`fanOutFlag`): each slot's lane knows its fork (`src/keys.mjs`), the agents count per
+fork, model and effort, and at the fourth the line is logged once, after the calls of that turn, with their count.
+`swarm check` gives both from the source where it can see them: a literal top effort with no `kind`, and a `parallel()`
+or `pipeline()` whose items are written out (an array literal, or a `const` bound to one) around such calls with a
+literal or absent model. Flags only: nothing is refused or changed (G48).
 
 Absent: `process`, `require`, `fetch`, `import()`, `eval`, `new Function`, `WebAssembly`, `Temporal`.
 `Date.now()`, `Math.random()`, `new Date()`, `Date()`, and `Intl.DateTimeFormat`'s `format` and
@@ -793,6 +803,22 @@ cleanup, at once, editing only its files and not committing; `splice.mjs finish`
 handbook and the decision index, runs the checks and the tests and commits, and only a failure there brings in an
 agent (`cleanup:fix`). Every call up to the import is as before, so a run started on the earlier script resumes onto
 this one with those calls from its cache.
+
+**Each step's model comes from the picks (D138).** `DEFAULT_ROLES` in `model-research.js` names no model to run: it maps
+each step to a kind of work and a column of that kind's picks (`gather` research's cheaper pick, "for fact-gathering
+sub-steps"; `gatherDeep` research's step up; `browse` browser's start; `check` verify's start, one per runner, the script
+taking the other vendor's; `graders` one judge, judge's start, as Fitz's "Opus alone always" (D130) replaced the two
+vendors' graders; `merge` synthesize's start; `clerk` and `splice` general's pick at low "for steps with nothing to work
+out"; `propose` plan's start; `verify` verify's start for another vendor than the proposer; `review` review's start for
+another vendor than the builder; `build` and `cleanup` implement's start on Claude; `decide` and each council seat plan's
+step up for its own vendor), with a fallback. `prepare.mjs` resolves them from `currentPicks` (D132's newer models;
+`keep` holds), "another vendor" being the first Claude or Codex pick of the other vendor, and puts the options, each
+with its `kind`, into the args with `rolesFrom`, the picks line each came from; the script logs those lines and flags a
+fallback, and starts nothing when the args hold no resolved roles. A resume replays the args, so a picks change made
+during a run does not reach it. `--roles` replaces a step's options and keeps its kind. A commit's co-author is the
+model of the step whose work it holds (the splice's: the proposers'), named from the catalog for a Claude model; for
+another vendor's model `--roles` must give it. No muse model is measured on plan, so the muse seat runs its fallback,
+muse's default model at medium (D111), flagged.
 
 **The checks** (`validatePicks`, run by `npm test`; D112):
 1. Every cited row exists, is `ok` and is not superseded.

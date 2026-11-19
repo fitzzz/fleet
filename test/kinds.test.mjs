@@ -163,3 +163,22 @@ test('a run records the kind on the agent and its starting row, and flags once p
   const flags = state.logs.filter((l) => /kind '/.test(l.message));
   assert.deepEqual(flags.map((l) => l.message), expected, JSON.stringify(state.logs));
 });
+
+// D138: flags for every workflow, never refusals. A step at xhigh or max with no kind is flagged once per model and
+// effort; four agents on one model at xhigh or max started by one parallel() are flagged once, with their count.
+test('a run flags xhigh with no kind, and four agents at xhigh at once on one model, once each (D138)', { timeout: 180000 }, async () => {
+  const p = project({ vendors: true });
+  const opts = (label, more) => lit({ profile: 'cx', model: 'gpt-6.1-sol', label, stallMs: 10000, ...more });
+  const call = (label, more) => `agent(${lit(promptFor(returns(label.toUpperCase()), label))}, ${opts(label, more)})`;
+  const source = `${META()}const a = await ${call('a', { effort: 'xhigh' })};
+const b = await ${call('b', { effort: 'xhigh' })};
+const P = ${lit(Object.fromEntries([...'wxyzpqr'].map((l) => [l, promptFor(returns(l.toUpperCase()), l)])))};
+const four = await parallel(['w', 'x', 'y', 'z'].map((l) => () => agent(P[l], { profile: 'cx', model: 'gpt-6.1-sol', label: l, stallMs: 10000, effort: 'xhigh', kind: 'review' })));
+const three = await parallel(['p', 'q', 'r'].map((l) => () => agent(P[l], { profile: 'cx', model: 'gpt-6.1-sol', label: l, stallMs: 10000, effort: 'max', kind: 'review' })));
+return [a, b, ...four, ...three];`;
+  const { result, state } = await finished(await launch(p, source));
+  assert.deepEqual(result.value, ['A', 'B', 'W', 'X', 'Y', 'Z', 'P', 'Q', 'R']);
+  const said = state.logs.map((l) => l.message);
+  assert.deepEqual(said.filter((m) => /with no kind/.test(m)), ["agent(): flagged: gpt-6.1-sol at xhigh with no kind; the guide cannot check it (name the step's kind: swarm --skill models)"]);
+  assert.deepEqual(said.filter((m) => /at once on/.test(m)), ['agent(): flagged: 4 agents at xhigh at once on gpt-6.1-sol in one parallel(): re-pick for the smaller job (D136)']);
+});

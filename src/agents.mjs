@@ -9,7 +9,7 @@ import { TranscriptWatch, agyHome, agyTranscript, findMuseSession, museHome, rea
 import { modelFlag, readCatalog as readModelCatalog } from './models.mjs';
 import { keptNote } from './successors.mjs';
 import { currentPicks } from './model-guide.mjs';
-import { kindFlag, readPicks } from './kinds.mjs';
+import { FAN_OUT, fanOutFlag, kindFlag, noKindFlag, readPicks, topEffort } from './kinds.mjs';
 import { approveKeys, claudeAmending, claudeDenyMoves, claudeExternalImports, claudeOnNo, codexDenyKeys, hookAsked, hookFits, pickHook, promptIdentity, readPermissionPrompt, sameIdentity, samePrompt, screenPrompt } from './permissions.mjs';
 import { inOwnDir, ownDir, pidAlive, readJson, writeJsonAtomic, writeOwn } from './state.mjs';
 import { git, gitOk, hasChanges } from './git.mjs';
@@ -201,6 +201,19 @@ export class Fleet {
     Object.assign(this, { run, runDir, config, journal, folded, priorAttempts, priorTokens, kept, lanes, concurrency, keepAgents, engineTerminal, pool, hooks });
   }
 
+  // Counts the agents on one model at a top effort in the nearest parallel()/pipeline() fork; at FAN_OUT it flags once,
+  // after the calls the fork starts in the same turn, so the count it gives includes them.
+  #countFanOut(model, effort) {
+    let fork = null;
+    for (let lane = this.lanes.current(); lane && !fork; lane = lane.parent) fork = lane.fork ?? null;
+    if (!fork) return;
+    fork.top ??= new Map();
+    const key = `${model ?? ''} ${effort}`;
+    const n = (fork.top.get(key) ?? 0) + 1;
+    fork.top.set(key, n);
+    if (n === FAN_OUT) setImmediate(() => this.hooks.log(`agent(): ${fanOutFlag(fork.top.get(key), effort, model, fork.kind)}`));
+  }
+
   // agent() and agentDetail(). Throws synchronously on bad input, before the lane advances.
   call(prompt, rawOpts, detail) {
     checkOpts(rawOpts);
@@ -223,6 +236,13 @@ export class Fleet {
       this.#picks ??= { picks: currentPicks(readPicks(), this.modelCatalog ??= readModelCatalog()) };
       const weak = kindFlag(this.#picks.picks, this.modelCatalog ??= readModelCatalog(), rawOpts.kind, resolved.model, resolved.effort);
       if (weak) this.#logOnce(`agent(): ${weak}`);
+    }
+    // D138: a step at xhigh or max with no kind, which no pick can be checked against, and many such agents on one model
+    // started by one parallel() or pipeline(). Flags, never refusals (G48).
+    const top = topEffort(resolved.model, resolved.effort);
+    if (top) {
+      if (!rawOpts.kind) this.#logOnce(`agent(): ${noKindFlag(resolved.model, top)}`);
+      this.#countFanOut(resolved.model, top);
     }
     // Codex takes every sandbox; muse only danger-full-access, which turns its sandbox off (D129).
     const sandboxKind = runnerKind(resolved.runner, this.config.runners[resolved.runner]);

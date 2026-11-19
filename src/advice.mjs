@@ -6,7 +6,7 @@
 // A name written before a spread or computed key is not determined either, as they can overwrite it. A profile holds a
 // runner, model, effort, tier and permissions, never a kind, so a call with a profile and no kind has no kind.
 // Only known absence is ever reported as missing. A kind is never inferred from the prompt's words.
-import { KINDS, kindFlag } from './kinds.mjs';
+import { FAN_OUT, KINDS, fanOutFlag, kindFlag, noKindFlag, topEffort } from './kinds.mjs';
 import { agentCalls, literalText, parseScript } from './meta.mjs';
 import { IGNORED_OPTS, KNOWN_OPTS, shellWord } from './config.mjs';
 import { kindRow } from './model-guide.mjs';
@@ -139,6 +139,9 @@ export function adviseScript(source, { lead = null, picks = null, catalog = null
     const profile = optionOf(call, 'profile');
     const effortText = effort.state === 'present' ? literalText(effort.node) : null;
     const modelText = model.state === 'present' ? literalText(model.node) : null;
+    // D138: a top effort with no kind, which the guide cannot check.
+    const top = topEffort(modelText, effortText);
+    if (top && kind.state === 'absent') flag(noKindFlag(modelText, top).replace(/^flagged: /, ''), line, 'swarm --skill models');
     if (effortText) {
       for (const k of callKinds) {
         const said = kindFlag(picks, catalog, k, modelText ?? undefined, effortText);
@@ -163,6 +166,7 @@ export function adviseScript(source, { lead = null, picks = null, catalog = null
       if (!runners.get(vendor).includes(line)) runners.get(vendor).push(line);
     }
   }
+  for (const f of fanOuts(ast, calls)) flag(f.text, f.line, 'swarm --skill models');
   walkCalls(ast, (node) => {
     const c = node.callee;
     if (c.type === 'MemberExpression' && c.object.type === 'Identifier' && c.object.name === 'Promise' && !c.computed && TIMING.includes(c.property.name)) {
@@ -187,6 +191,71 @@ export function adviseScript(source, { lead = null, picks = null, catalog = null
   }
   for (const [topic, { lines: at, why }] of topics) out.push({ text: `${lines(at)}: ${[...why].join(', ')}: swarm --skill ${topic}`, command: `swarm --skill ${topic}` });
   return out;
+}
+
+// D138, where check can see it: a parallel() or pipeline() whose items are written out (an array literal, or a const
+// bound to one), and agent() calls inside it with a literal top effort and a literal or absent model. A literal array of
+// functions counts the functions that start one; items mapped, or a pipeline's stages, count once per item.
+function fanOuts(ast, calls) {
+  const arrays = new Map();
+  walkNodes(ast.body.slice(1), (node) => {
+    if (node.type === 'VariableDeclaration' && node.kind === 'const') {
+      for (const d of node.declarations) if (d.id.type === 'Identifier' && d.init?.type === 'ArrayExpression') arrays.set(d.id.name, arrays.has(d.id.name) ? null : d.init);
+    }
+  });
+  const known = (node) => {
+    const arr = node?.type === 'ArrayExpression' ? node : node?.type === 'Identifier' ? arrays.get(node.name) : null;
+    return arr && !arr.elements.some((e) => !e || e.type === 'SpreadElement') ? arr : null;
+  };
+  // The top-effort agent() calls inside a node, by model and effort.
+  const tops = (node) => calls.filter((c) => c.node.start >= node.start && c.node.end <= node.end).flatMap((c) => {
+    const effort = optionOf(c, 'effort');
+    const model = optionOf(c, 'model');
+    const modelText = model.state === 'present' ? literalText(model.node) : null;
+    if (effort.state !== 'present' || (model.state === 'present' && modelText === null) || model.state === 'unknown' || optionOf(c, 'profile').state !== 'absent') return [];
+    const top = topEffort(modelText, literalText(effort.node));
+    return top ? [{ model: modelText, effort: top }] : [];
+  });
+  const out = [];
+  walkCalls(ast, (node) => {
+    const form = node.callee.type === 'Identifier' && ['parallel', 'pipeline'].includes(node.callee.name) ? node.callee.name : null;
+    if (!form) return;
+    // Each group of agents that run at once: a parallel()'s slots together, or one stage of a pipeline() across its items.
+    const groups = [];
+    const [first, ...rest] = node.arguments;
+    if (form === 'parallel' && first?.type === 'ArrayExpression') {
+      groups.push(first.elements.filter((el) => el && el.type !== 'SpreadElement').map((el) => [tops(el), 1]));
+    } else if (form === 'parallel' && first?.type === 'CallExpression' && first.callee.type === 'MemberExpression' && first.callee.property.name === 'map') {
+      const items = known(first.callee.object);
+      if (items && first.arguments[0]) groups.push([[tops(first.arguments[0]), items.elements.length]]);
+    } else if (form === 'pipeline') {
+      const items = known(first);
+      if (items) for (const stage of rest) groups.push([[tops(stage), items.elements.length]]);
+    }
+    const said = new Set();
+    for (const group of groups) {
+      const counts = new Map();
+      for (const [list, by] of group) {
+        for (const t of new Map(list.map((x) => [`${x.model} ${x.effort}`, x])).values()) {
+          const key = `${t.model} ${t.effort}`;
+          counts.set(key, { ...t, n: (counts.get(key)?.n ?? 0) + by });
+        }
+      }
+      for (const [key, t] of counts) {
+        if (t.n < FAN_OUT || said.has(key)) continue;
+        said.add(key);
+        out.push({ text: fanOutFlag(t.n, t.effort, t.model, form).replace(/^flagged: /, ''), line: node.loc.start.line });
+      }
+    }
+  });
+  return out;
+}
+
+function walkNodes(node, visit) {
+  if (Array.isArray(node)) return node.forEach((n) => walkNodes(n, visit));
+  if (!node || typeof node.type !== 'string') return;
+  visit(node);
+  for (const key of Object.keys(node)) if (key !== 'loc' && node[key] && typeof node[key] === 'object') walkNodes(node[key], visit);
 }
 
 function walkCalls(ast, visit) {
