@@ -693,8 +693,64 @@
     },
     "agy": {
       "command": "agy models",
-      "version": "agy 1.5.7",
+      "version": "agy 1.5.11",
       "models": {
+        "gemini-4-neon-high": {
+          "name": "Gemini 4 Neon (High)",
+          "efforts": [
+            "high"
+          ],
+          "defaultEffort": "high",
+          "tiers": [],
+          "listed": true,
+          "spoken": [
+            "gemini 4 neon high",
+            "4 neon high"
+          ],
+          "firstSeen": "2026-11-19"
+        },
+        "gemini-4-neon-xhigh": {
+          "name": "Gemini 4 Neon (XHigh)",
+          "efforts": [
+            "xhigh"
+          ],
+          "defaultEffort": "xhigh",
+          "tiers": [],
+          "listed": true,
+          "spoken": [
+            "gemini 4 neon xhigh",
+            "4 neon xhigh"
+          ],
+          "firstSeen": "2026-11-19"
+        },
+        "gemini-4-neon-medium": {
+          "name": "Gemini 4 Neon (Medium)",
+          "efforts": [
+            "medium"
+          ],
+          "defaultEffort": "medium",
+          "tiers": [],
+          "listed": true,
+          "spoken": [
+            "gemini 4 neon medium",
+            "4 neon medium"
+          ],
+          "firstSeen": "2026-11-19"
+        },
+        "gemini-4-neon-low": {
+          "name": "Gemini 4 Neon (Low)",
+          "efforts": [
+            "low"
+          ],
+          "defaultEffort": "low",
+          "tiers": [],
+          "listed": true,
+          "spoken": [
+            "gemini 4 neon low",
+            "4 neon low"
+          ],
+          "firstSeen": "2026-11-19"
+        },
         "gemini-4-carbon-medium": {
           "name": "Gemini 4 Carbon (Medium)",
           "efforts": [
@@ -834,6 +890,17 @@
             "4 hydrogen low"
           ],
           "firstSeen": "2026-11-13"
+        },
+        "gemini-pro-orchestrator-neon": {
+          "name": "Orchestrator (Neon)",
+          "efforts": [],
+          "defaultEffort": null,
+          "tiers": [],
+          "listed": true,
+          "spoken": [
+            "orchestrator neon"
+          ],
+          "firstSeen": "2026-11-19"
         },
         "gemini-pro-orchestrator": {
           "name": "Orchestrator (Carbon)",
