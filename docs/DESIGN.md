@@ -686,7 +686,7 @@ row for that agent, never by an env var or flag the agent could set.
 Built from the research run of 2026-11-12 (work folder `~/.local/share/agent-work/swarm-model-research`, plan in its
 `final-v2/PLAN.md`, guide in `final-v2/GUIDE.md`; `final/` is the rejected first version). D100 to D110 are the first
 version's decisions, D101 and D102 retired by version 2's D111 to D115; D116 is from the review of the version 2 build;
-D125 brings in our own eval's rows.
+D140 removed our own eval (D125, D133): its rows, its boards and its research source.
 
 ```
 models/
@@ -698,8 +698,8 @@ models/
   data/
     MANIFEST.json                      one entry per batch, in data order: file, prefix, cite code, rows, sha256, check counts
     rows/2026-11-12/<prefix>.jsonl.gz  the first run: 16 batches, 94,402 rows; a batch is never rewritten (D103)
-    rows/<date>/<prefix>.jsonl.gz      a later run's batches, appended to the manifest
-    amendments.jsonl                   later corrections, append only: {id, date, by, field, was, now, why}
+    rows/<date>/<prefix>.jsonl.gz      a later run's batches, appended to the manifest (D140 took out our eval's four, the one removal)
+    amendments.jsonl                   later corrections, append only: {id, date, by, field, was, now, why}; empty since D140 took out the eval's 570
     index.json                         generated: row counts per model and effort
     notes/2026-11-12/                  the merge's CONFLICTS, COVERAGE, OURS and ROUND2 notes, as written
 ```
@@ -728,7 +728,6 @@ nothing: both rows count, and the board lists the second as a conflict.
 3. Only cells with a quality value are kept. A cell keeps its raw values: `quality` (the value times the board's `scale`, 6 significant digits), `cost`, `minutes` (3 decimals), `tokens`, and `family` (the model id without a trailing `-<effort>`, so agy's three Carbon ids are one family).
 4. `step`: the cell against the same family's medium cell on that board, `{points, cost, time}`, the score difference and the two ratios; null for the medium cell and where there is none.
 5. `dominatedBy`: `{model, effort}` of the best cell at least as good on every axis the board has and better on one, on the raw values; `false` when none; null when the cell lacks an axis.
-   On a board with `compare: "runner"` (its runners' cells were scored under other conditions; D130) only cells of the same runner, by the catalog, are set against each other, and the guide takes no `delta` there between two runners' cells (check 10).
 6. `q`, `e` and `s` (D101's 1 to 10 scores) and their `sum` stay for `swarm models --scores` only; they choose nothing.
 
 **Boards and kinds (D111).** Each board has `efforts`: `all` (every effort for most models), `some` or `top`. Each kind
@@ -738,20 +737,9 @@ board); `spot`, that kind's work at top efforts only or a few cells, which cross
 ladder board (today verify, large-repo, plan and judge) decides effort on `fallbackLadder`, the composite index. The
 mapping of a board to a kind is inferred from what each source says the board measures (`what`).
 
-**Our own eval (D125).** The eval in `~/.local/share/agent-work/swarm-model-evals/eval` writes its results as rows:
-`out/rows.jsonl` (`own-evals.<yyyymmdd>-<n>`) and `out/r2-quota-units.jsonl` (`r2-quota-units.<yyyymmdd>-<n>`, listed
-by `swarm models <id>` with the other quota rows). They come in through a research run with `--sources own-evals`, an
-opt-in source (`optIn: true` in `SOURCES`; a run without `--sources` leaves it out; `--own-evals <dir>` names another
-eval folder). Its gatherer runs the eval's `rows.mjs copy`, which restamps the ids with the run's date and sets
-`replaces` against the eval's earlier rows; its checker, of another vendor, runs `rows.mjs check`, which re-scores
-every cell from the stored returns with the eval's scorers, so the eval's answer keys must be unlocked for the run
-(locked, no verdict is written and the rows stay `unchecked`, counting toward nothing). Eight spot boards read them,
-each its benchmark matched exactly: `own-judge` and `own-judge-handon` (judge; the hand-on board is also a spot board
-of synthesize), `own-verify`, `own-extract` and `own-browser` (the kind of their name), `own-largerepo` (large-repo),
-and for plan two boards on the one contest benchmark (D130): `own-contest-place`, the head-to-head place, which the
-plan picks sit on, and `own-contest`, the hazards covered, which compares within one runner only because each runner's
-plans had other readers. All are `efforts: some`. Being spot boards, they cross-check which model and never decide effort. What the eval's
-first import changed in the picks, which of it Fitz stated, and his answers of 2026-11-17 to the proposals held for him are in D130.
+**No eval of our own (D140).** The picks rest on the public boards above, swarm's own run records (`our-runs`,
+`our-quality`) and Fitz's stated choices. A kind no board measures (verify, judge, plan) starts at the default model at
+medium and shows the index's numbers, its fallback ladder; a pick Fitz stated keeps his words in its `because`.
 
 **Picks (D112).** Per kind, `picks.json` has four columns, `start`, `stepUp`, `cheaper` and `avoid`, and `evidence`. A
 cell in the first three without `aside` is a pick; it names `model`, `effort`, usually `board`, and optionally `vs`
@@ -760,8 +748,8 @@ cell in the first three without `aside` is a pick; it names `model`, `effort`, u
 so are the curve table (seven models by five efforts on the index) and the `facts` the prose quotes. A cell reads
 score · dollars · minutes for one benchmark task, and a step `+3.6 for 1.4x $, 1.3x min`; a ratio between two efforts
 of one model carries over to a lead's step better than an absolute.
-There is no column for speed: a pick for when the person asks for speed (browser, extract) is a `stepUp` pick without
-`vs`, its text and `because` saying so (D130).
+There is no column for speed: for browser and extract, the person asking for speed gets the cheaper pick, the fastest
+cell near the start's score on the kind's ladder, and the step-up text says so (D130, D140).
 
 The values are dated: rows added move them, so picks are reviewed on each re-run (D115). Most boards are single runs
 or do not state repeats; on Bug Hunt, the one board with repeats, three runs of one cell were 12 bugs apart, so the
@@ -830,14 +818,14 @@ muse's default model at medium (D111), flagged.
 7. A cheaper pick is cheaper or faster than its `vs` (a cost or time ratio under 1).
 8. A pick that another cell of the same runner beats on every axis has `despite`.
 9. A cell in `avoid` is not also a pick of that kind.
-10. Every filled field, the curve and the facts equal `measures.json` (or the measures of the data state the picks record). A `delta` has the `vs` of its board it is measured against; one without is a leftover and fails (D116). A `vs` of another runner on a board that compares within one runner fails (D130).
+10. Every filled field, the curve and the facts equal `measures.json` (or the measures of the data state the picks record). A `delta` has the `vs` of its board it is measured against; one without is a leftover and fails (D116).
 11. The section is at most 15,000 bytes (12,500 until D130; 14,000 until the research run of 2026-11-18, whose rows made it 14,416, raised under D128) and 46 lines and equals the render.
 
 There is no cap on how many picks may be xhigh or max: rule 5 makes each carry its reason, and the count is printed.
 
 **Open questions for Fitz.** Version 2's (its plan, section 13): Fitz answered three on 2026-11-12 (stated: Terra 6.1
 max rather than Astra xhigh as the reviewer when speed is not essential, with no pick changed by that reply; Fable 5.2
-enters the next planning contest at low, medium, high and xhigh, which the `plan` row asks for until the rows exist;
+was to enter the next planning contest, which went with our eval (D140);
 his own process keeps its Astra xhigh review) and approved the guide; the others (Fable 5.2 as the stronger-model
 step, Bug Hunt as the `review` board, the flag for xhigh and max without a pick, the 12,500-byte cap) stand as
 recommended (inferred, as they were not answered one by one). Version 1's, each with its plan's recommendation

@@ -243,36 +243,6 @@
    }
   },
   {
-   "file": "rows/2026-11-16/own-evals.20261116.jsonl.gz",
-   "prefix": "own-evals.20261116",
-   "cite": "oe",
-   "captured": "2026-11-16",
-   "rows": 505,
-   "sha256": "b354bd49da9b93fdef608d4c37b88d7431504b9515fd276002d7f26847b0a723",
-   "evidence": "~/.local/share/agent-work/swarm-model-research-2026-11-16/raw/",
-   "checks": {
-    "ok": 505,
-    "wrong": 0,
-    "unverifiable": 0,
-    "unchecked": 0
-   }
-  },
-  {
-   "file": "rows/2026-11-16/r2-quota-units.20261116.jsonl.gz",
-   "prefix": "r2-quota-units.20261116",
-   "cite": "r2q2",
-   "captured": "2026-11-16",
-   "rows": 65,
-   "sha256": "b587b03962ae051a1a1da71113293edcf74dc4caf04cf1ba4657b7f77ed756da",
-   "evidence": "~/.local/share/agent-work/swarm-model-research-2026-11-16/raw/",
-   "checks": {
-    "ok": 65,
-    "wrong": 0,
-    "unverifiable": 0,
-    "unchecked": 0
-   }
-  },
-  {
    "file": "rows/2026-11-18/slopalytics.20261118.jsonl.gz",
    "prefix": "slopalytics.20261118",
    "cite": "sln",
@@ -402,36 +372,6 @@
    "evidence": "~/.local/share/agent-work/swarm-model-research-2026-11-18/raw/",
    "checks": {
     "ok": 96,
-    "wrong": 0,
-    "unverifiable": 0,
-    "unchecked": 0
-   }
-  },
-  {
-   "file": "rows/2026-11-18/own-evals.20261118.jsonl.gz",
-   "prefix": "own-evals.20261118",
-   "cite": "oen",
-   "captured": "2026-11-18",
-   "rows": 679,
-   "sha256": "bafc450aadcbe643ad36e8328bc1b54b577095ea11a5c64f2e51f89fb5eaa0f0",
-   "evidence": "~/.local/share/agent-work/swarm-model-research-2026-11-18/raw/",
-   "checks": {
-    "ok": 679,
-    "wrong": 0,
-    "unverifiable": 0,
-    "unchecked": 0
-   }
-  },
-  {
-   "file": "rows/2026-11-18/r2-quota-units.20261118.jsonl.gz",
-   "prefix": "r2-quota-units.20261118",
-   "cite": "r2qn",
-   "captured": "2026-11-18",
-   "rows": 89,
-   "sha256": "61a8c7b305eef900b23077dda7726ca8416308c2454114bad4a4b96b981a4e63",
-   "evidence": "~/.local/share/agent-work/swarm-model-research-2026-11-18/raw/",
-   "checks": {
-    "ok": 89,
     "wrong": 0,
     "unverifiable": 0,
     "unchecked": 0

@@ -355,10 +355,6 @@ function filled(c, boards, runner) {
   if (c.vs) {
     const v = findCell(boards, c.board, c.vs.model, c.vs.effort);
     if (!v) return { missing: `its vs, ${c.vs.model} ${c.vs.effort ?? '-'}, is not a measured cell of ${c.board}` };
-    // A board that compares within a runner only (D130) gives no delta between two runners' cells.
-    if (board.compare === 'runner' && runner && (runner.get(c.model) ?? c.model) !== (runner.get(c.vs.model) ?? c.vs.model)) {
-      return { missing: `its vs, ${c.vs.model} ${c.vs.effort ?? '-'}, is of another runner, and ${c.board} compares within one runner only` };
-    }
     out.delta = {
       points: r6(x.quality - v.quality),
       cost: x.cost && v.cost ? r6(x.cost / v.cost) : null,

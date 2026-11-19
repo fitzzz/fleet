@@ -16,7 +16,7 @@ merge.
 
 ```
 swarm models --gaps
-node "$S/models/research/prepare.mjs" --work <folder> [--models <id,id>|unmeasured] [--depth data|update|council] [--sources <key,key>] [--own-evals <dir>]
+node "$S/models/research/prepare.mjs" --work <folder> [--models <id,id>|unmeasured] [--depth data|update|council] [--sources <key,key>]
 ```
 
 - With no `--models`, the scope is every listed model the catalog first saw after the data's date. Exit 3 means
@@ -31,32 +31,17 @@ node "$S/models/research/prepare.mjs" --work <folder> [--models <id,id>|unmeasur
   later `update` run reviews it). `council`: four models analyse, a second research round, four designs ranked blind,
   one decision. Run `council` only when the user asks for it.
 - `--sources`: some of `slopalytics`, `video`, `artificialanalysis`, `benchmarks`, `vendors`, `our-runs`,
-  `our-quality` (default all of these), and `own-evals`, which is gathered only when named: our own eval's rows
-  (`<eval>/out/`, written by its `rows.mjs`; `--own-evals <dir>` names the eval folder, by default
-  `~/.local/share/agent-work/swarm-model-evals/eval`). Its gatherer copies the rows under this run's date, and its
-  checker, of another vendor, re-runs the eval's scorers on the raw returns, so run it only while no eval agent is
-  running, and only with the eval's answer keys unlocked (`node keys.mjs status` in the eval folder says `"keys":
-  true`; if not, ask the user to run `node keys.mjs unlock` there): locked, the checker writes no verdicts and the
-  rows count toward nothing (D125). Its rows cover the eval's own cells, so give `--models` the models they hold,
-  `jq -r 'select(.model_id) | .model_id' <eval>/out/*.jsonl | awk '!s[$0]++' | paste -sd,`; with no `--models` the
-  proposal would look at the catalog's newest models instead.
+  `our-quality` (default all of these).
 
 **Each step's model and effort come from the guide's current picks** for its kind of work (Fitz, stated, 2026-11-18;
 D138): `DEFAULT_ROLES` in `model-research.js` maps each step to a kind and a column of `models/picks.json`, and the
 preparer resolves them with D132's newer models and `keep`. It prints each step's picks line on stderr (`role
-propose: plan start: claude-fable-5-2 medium`), and `flagged: role ...: fallback ...` where the picks have no such
+propose: plan start: claude-opus-5-5 medium`), and `flagged: role ...: fallback ...` where the picks have no such
 cell; the args hold the result, so a resume replays it. Show the user those lines with the scope. To run a step on
 something else, `--roles '<json>'` replaces that step's options, in the shape the args show (`{"merge":{"model":"...",
 "effort":"..."}}`; `build`, `cleanup` and `splice` take `{"opts":{...},"coauthor":"Name <address>"}`; the council a
 list of `{"key":...,"opts":{...}}`); the step keeps its kind. Never hard-code a model in the script: change the picks,
 or override one run with `--roles`.
-
-**Our own eval runs its blocks in parallel unless an account is reserved for it** (Fitz, stated, 2026-11-18: "if were
-not reserving an account for evals run parallel"; D133). To measure a model the eval has no cell for, its driver runs
-the new cells' blocks (`drive.mjs fill --cells`). Scores, dollars and minutes come from each agent's own tokens and
-clock; only the quota-draw reading needs one block at a time, and only on an account kept for the eval alone. On the
-pool, or with no account paused, every reading is unisolated anyway: run every block at once. Never pause an account
-to get that isolation.
 
 Show the user the models, sources and depth it chose, and the steps' model lines, in one short list, then go on.
 

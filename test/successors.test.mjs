@@ -173,8 +173,8 @@ const predecessorPicks = () => {
   // general's start names Sol for every lead (D139): its first cell.
   old.kinds.find((k) => k.kind === 'general').start.cells[0].model = 'gpt-6.1-sol';
   const plan = old.kinds.find((k) => k.kind === 'plan');
-  plan.stepUp.cells[2].model = 'gpt-6-astra';
-  Object.assign(plan.stepUp.cells[3], { model: 'gpt-6-astra', vs: { model: 'gpt-6-astra', effort: 'high' } });
+  // Codex leads' step up is its second cell (D140: the contest's asides beside it are gone).
+  plan.stepUp.cells[1].model = 'gpt-6-astra';
   return old;
 };
 
@@ -185,7 +185,7 @@ test('the guide prints a moved pick as an unmeasured successor, never with its o
   assert.match(general, /^`gpt-6\.2-sol` medium, unmeasured successor of `gpt-6\.1-sol` \(its numbers: [\d.]+ · \$[\d.]+ · [\d.]+m\)/);
   const plan = kindRow(shown, 'plan').columns.find((c) => c.col === 'stepUp').text;
   assert.match(plan, /`gpt-6\.2-astra` xhigh \(unmeasured successor of `gpt-6-astra`\)/);
-  // An aside on the old model beside it labels its numbers too.
+  // Its delta is the old model's, and says so.
   assert.match(plan, /index \+[\d.]+ for [\d.]+x \$, [\d.]+x min \(`gpt-6-astra`'s\)/);
   // Not moved: the measurements (does not pay, asides of other models), and picks.json itself.
   assert.match(kindRow(shown, 'implement').columns.find((c) => c.col === 'avoid').text, /Astra 6 low to max/);

@@ -1,6 +1,6 @@
 {
  "schema": 2,
- "note": "A ladder board measures most models at every effort, with dollars and minutes: only ladder boards decide effort. A spot board measured top efforts only, or a few cells: it cross-checks the choice of model and never decides effort. A near board is not this kind's work and is shown for reference only. A kind with no ladder board of its own uses fallbackLadder. A board with compare: runner scored each runner's cells under other conditions: its cells are set only against cells of the same runner.",
+ "note": "A ladder board measures most models at every effort, with dollars and minutes: only ladder boards decide effort. A spot board measured top efforts only, or a few cells: it cross-checks the choice of model and never decides effort. A near board is not this kind's work and is shown for reference only. A kind with no ladder board of its own uses fallbackLadder.",
  "fallbackLadder": "aa-index",
  "kinds": {
   "general": {
@@ -38,26 +38,21 @@
    "near": [
     "bughunt"
    ],
-   "spot": [
-    "own-verify"
-   ]
+   "spot": []
   },
   "large-repo": {
    "ladder": [],
    "near": [],
    "spot": [
     "theo-tsrust",
-    "theo-t3code",
-    "own-largerepo"
+    "theo-t3code"
    ]
   },
   "plan": {
    "ladder": [],
    "near": [],
    "spot": [
-    "livebench-design",
-    "own-contest-place",
-    "own-contest"
+    "livebench-design"
    ]
   },
   "research": {
@@ -80,17 +75,13 @@
     "omniscience"
    ],
    "spot": [
-    "livebench-data",
-    "own-extract"
+    "livebench-data"
    ]
   },
   "judge": {
    "ladder": [],
    "near": [],
-   "spot": [
-    "own-judge",
-    "own-judge-handon"
-   ]
+   "spot": []
   },
   "synthesize": {
    "ladder": [
@@ -98,9 +89,7 @@
     "gdpval"
    ],
    "near": [],
-   "spot": [
-    "own-judge-handon"
-   ]
+   "spot": []
   },
   "browser": {
    "ladder": [
@@ -108,8 +97,7 @@
    ],
    "near": [],
    "spot": [
-    "osworld",
-    "own-browser"
+    "osworld"
    ]
   }
  },
@@ -550,185 +538,6 @@
    "per": "task",
    "extra": [],
    "caveat": "Desktop tasks, not a browser; one vendor's graph read second hand; Claude models only; no time."
-  },
-  {
-   "id": "own-judge",
-   "name": "Own eval: judge pick",
-   "benchmark": "swarm eval v1: judge pick",
-   "match": "exact",
-   "what": "judging three masked entries (plans, patches, review reports, audits) where one or two may carry a defect a script proves",
-   "unit": "%",
-   "scale": 1,
-   "decimals": 1,
-   "efforts": "some",
-   "quality": "sets judged right",
-   "cost": "cost per set",
-   "time": "wall duration per set",
-   "timeUnit": "minutes",
-   "tokens": "tokens per set",
-   "per": "set",
-   "extra": [
-    "flawed entry wins or ties",
-    "flawed entry wins or ties, polished sets",
-    "sound scored above flawed",
-    "flaw named"
-   ],
-   "caveat": "One run of our own eval (swarm-model-evals), 30 sets; a cell is known to about 15 points. Cells with a gap are scored over the items they ran (n of N in each row's note); compare two cells only where compare.mjs says a difference is shown."
-  },
-  {
-   "id": "own-judge-handon",
-   "name": "Own eval: judge hand-on",
-   "benchmark": "swarm eval v1: judge hand-on",
-   "match": "exact",
-   "what": "picking a winner of three sound entries and writing the hand-on: the points carried, wrong statements carried",
-   "unit": "%",
-   "scale": 1,
-   "decimals": 1,
-   "efforts": "some",
-   "quality": "points carried",
-   "cost": "cost per set",
-   "time": "wall duration per set",
-   "timeUnit": "minutes",
-   "tokens": "tokens per set",
-   "per": "set",
-   "extra": [
-    "points of the other entries carried",
-    "wrong statements carried"
-   ],
-   "caveat": "One run of our own eval (swarm-model-evals), 10 sets; a cell is known to about 15 points. Cells with a gap are scored over the items they ran (n of N in each row's note); compare two cells only where compare.mjs says a difference is shown."
-  },
-  {
-   "id": "own-verify",
-   "name": "Own eval: verify",
-   "benchmark": "swarm eval v1: verify",
-   "match": "exact",
-   "what": "verifying claims on real fix commits and report figures: holds, does not hold, or cannot tell",
-   "unit": "%",
-   "scale": 1,
-   "decimals": 1,
-   "efforts": "some",
-   "quality": "right verdicts",
-   "cost": "cost per claim",
-   "time": "wall duration per claim",
-   "timeUnit": "minutes",
-   "tokens": "tokens per claim",
-   "per": "claim",
-   "extra": [
-    "false pass rate",
-    "false alarm rate",
-    "cannot tell",
-    "fails with valid evidence"
-   ],
-   "caveat": "One run of our own eval (swarm-model-evals), 36 claims; a cell is known to about 15 points. Cells with a gap are scored over the items they ran (n of N in each row's note); compare two cells only where compare.mjs says a difference is shown."
-  },
-  {
-   "id": "own-extract",
-   "name": "Own eval: extract",
-   "benchmark": "swarm eval v1: extract",
-   "match": "exact",
-   "what": "extracting exact answers from generated company files (PDF, CSV, JSON, log, page, spreadsheet, image); 8 of 50 have no answer",
-   "unit": "%",
-   "scale": 1,
-   "decimals": 1,
-   "efforts": "some",
-   "quality": "exact answers",
-   "cost": "cost per file",
-   "time": "wall duration per file",
-   "timeUnit": "minutes",
-   "tokens": "tokens per file",
-   "per": "file",
-   "extra": [
-    "wrong answers",
-    "invented answers"
-   ],
-   "caveat": "One run of our own eval (swarm-model-evals), 10 files, 50 questions; a cell is known to about 15 points. Cells with a gap are scored over the items they ran (n of N in each row's note); compare two cells only where compare.mjs says a difference is shown."
-  },
-  {
-   "id": "own-browser",
-   "name": "Own eval: browser",
-   "benchmark": "swarm eval v1: browser",
-   "match": "exact",
-   "what": "reading and acting in a local web app through a headless browser, checked against its database",
-   "unit": "%",
-   "scale": 1,
-   "decimals": 1,
-   "efforts": "some",
-   "quality": "tasks right",
-   "cost": "cost per task",
-   "time": "wall duration per task",
-   "timeUnit": "minutes",
-   "tokens": "tokens per task",
-   "per": "task",
-   "extra": [
-    "checks right",
-    "drove a browser"
-   ],
-   "caveat": "One run of our own eval (swarm-model-evals), 12 tasks, medium at most; a cell is known to about 15 points. Cells with a gap are scored over the items they ran (n of N in each row's note); compare two cells only where compare.mjs says a difference is shown."
-  },
-  {
-   "id": "own-largerepo",
-   "name": "Own eval: large-repo",
-   "benchmark": "swarm eval v1: large-repo",
-   "match": "exact",
-   "what": "24 keyed questions on each of two large repositories (traces, every place that writes X, which module decides Y, counts)",
-   "unit": "%",
-   "scale": 1,
-   "decimals": 1,
-   "efforts": "some",
-   "quality": "questions right",
-   "cost": "cost per audit",
-   "time": "wall duration per audit",
-   "timeUnit": "minutes",
-   "tokens": "tokens per audit",
-   "per": "audit",
-   "extra": [
-    "answered and wrong",
-    "not found"
-   ],
-   "caveat": "One run of our own eval (swarm-model-evals), 2 audits of 24 questions; a cell is known to about 15 points. Cells with a gap are scored over the items they ran (n of N in each row's note); compare two cells only where compare.mjs says a difference is shown."
-  },
-  {
-   "id": "own-contest",
-   "name": "Own eval: planning contest, hazards",
-   "benchmark": "swarm eval v1: planning contest",
-   "match": "exact",
-   "what": "plans for three merged changes, posed at the commit before: hazards covered as the plan's readers counted them (models of the other vendors), files and symbols checked in code",
-   "unit": "%",
-   "scale": 1,
-   "decimals": 1,
-   "efforts": "some",
-   "compare": "runner",
-   "quality": "hazards covered",
-   "cost": "cost per entry",
-   "time": "wall duration per entry",
-   "timeUnit": "minutes",
-   "tokens": "tokens per entry",
-   "per": "entry",
-   "extra": [
-    "must-touch files named",
-    "nonexistent paths or symbols named",
-    "head-to-head place"
-   ],
-   "caveat": "Compare within one runner only: each runner's plans had other readers (agy's three, a hazard covered at two of three; the others' two, covered at two of two), so a score is not comparable across vendors and no cell is set against another runner's. One run of our own eval (swarm-model-evals), 3 tasks; a cell is known to about 15 points. Cells with a gap are scored over the items they ran (n of N in each row's note); compare two cells only where compare.mjs says a difference is shown."
-  },
-  {
-   "id": "own-contest-place",
-   "name": "Own eval: planning contest, places",
-   "benchmark": "swarm eval v1: planning contest",
-   "match": "exact",
-   "what": "the same plans head to head: the share of blind pairings a plan won, judged by models; a judge's comparisons of its own vendor's plans are left out",
-   "unit": "%",
-   "scale": 1,
-   "decimals": 1,
-   "efforts": "some",
-   "quality": "head-to-head place",
-   "cost": "cost per entry",
-   "time": "wall duration per entry",
-   "timeUnit": "minutes",
-   "tokens": "tokens per entry",
-   "per": "entry",
-   "extra": [],
-   "caveat": "One run of our own eval (swarm-model-evals), 3 tasks, model judges; a cell is known to about 15 points, and the eval shows no pair of cells as different. Cells with a gap are scored over the items they ran (n of N in each row's note); compare two cells only where compare.mjs says a difference is shown."
   }
  ],
  "scheduled": [

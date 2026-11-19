@@ -1,6 +1,6 @@
 # Coverage: in-scope models x efforts x metric families (run 2026-11-18)
 
-Built from `data/rows.jsonl` (4052 rows, of which 3478 carry an in-scope `model_id`). `·` means no row: a gap. Each cell is `row count (sources)`. Sources: aa = artificialanalysis, bm = benchmarks (third-party boards, owner pages, system card), sl = slopalytics, vd = vendors, vi = video (Theo's EvalBoard), or = our-runs, oq = our-quality, oe = own-evals. The efforts are the five `args.json` lists; the catalog also lists `ultra`, and the tiers `fast` and `ultrafast` (see Gaps).
+Built from `data/rows.jsonl` (3284 rows, of which 3280 carry an in-scope `model_id`). `·` means no row: a gap. Each cell is `row count (sources)`. Sources: aa = artificialanalysis, bm = benchmarks (third-party boards, owner pages, system card), sl = slopalytics, vd = vendors, vi = video (Theo's EvalBoard), or = our-runs, oq = our-quality. The efforts are the five `args.json` lists; the catalog also lists `ultra`, and the tiers `fast` and `ultrafast` (see Gaps).
 
 Effort `(none stated)` rows are those whose source names no effort (a headline or "best" setting, a vendor fact, a tier-wide fact). They feed no effort cell.
 
@@ -8,12 +8,12 @@ Effort `(none stated)` rows are those whose source names no effort (a headline o
 
 | effort | price ($/1M) | quota | dollar cost | tokens | time | quality | ops | meta |
 |---|---|---|---|---|---|---|---|---|
-| low | 7 (aa,sl) | 6 (oe) | 68 (aa,bm,oe,sl) | 45 (aa,bm,oe,or,sl) | 43 (aa,bm,oe,or,sl) | 118 (aa,bm,oe,sl) | 45 (bm,oq,or) | 4 (aa,sl,vd) |
-| medium | 7 (aa,sl) | 7 (oe) | 69 (aa,bm,oe,sl) | 45 (aa,bm,oe,or,sl) | 42 (aa,bm,oe,or,sl) | 121 (aa,bm,oe,sl) | 44 (bm,oq,or) | 4 (aa,sl,vd) |
-| high | 7 (aa,sl) | 5 (oe) | 67 (aa,bm,oe,sl) | 42 (aa,bm,oe,or,sl) | 38 (aa,bm,oe,or,sl) | 115 (aa,bm,oe,sl) | 36 (bm,oq,or) | 4 (aa,sl,vd) |
+| low | 7 (aa,sl) | · | 62 (aa,bm,sl) | 39 (aa,bm,or,sl) | 37 (aa,bm,or,sl) | 96 (aa,bm,sl) | 45 (bm,oq,or) | 4 (aa,sl,vd) |
+| medium | 7 (aa,sl) | · | 62 (aa,bm,sl) | 38 (aa,bm,or,sl) | 35 (aa,bm,or,sl) | 96 (aa,bm,sl) | 44 (bm,oq,or) | 4 (aa,sl,vd) |
+| high | 7 (aa,sl) | · | 62 (aa,bm,sl) | 37 (aa,bm,or,sl) | 33 (aa,bm,or,sl) | 96 (aa,bm,sl) | 36 (bm,oq,or) | 4 (aa,sl,vd) |
 | xhigh | 7 (aa,sl) | · | 60 (aa,bm,sl) | 34 (aa,bm,sl) | 24 (aa,bm,sl) | 92 (aa,bm,sl) | 8 (bm) | 4 (aa,sl,vd) |
-| max | 7 (aa,sl) | 1 (oe) | 73 (aa,bm,oe,sl) | 49 (aa,bm,oe,oq,or,sl) | 41 (aa,bm,oe,oq,or,sl) | 110 (aa,bm,oe,sl) | 20 (bm,or) | 5 (aa,bm,sl,vd) |
-| (none stated) | 56 (vd) | 14 (oe,vd) | 16 (bm,vi) | 13 (bm,sl) | 8 (bm,sl,vd) | 68 (bm,vi) | 7 (sl) | 10 (vd) |
+| max | 7 (aa,sl) | · | 72 (aa,bm,sl) | 48 (aa,bm,oq,or,sl) | 40 (aa,bm,oq,or,sl) | 107 (aa,bm,sl) | 20 (bm,or) | 5 (aa,bm,sl,vd) |
+| (none stated) | 56 (vd) | 13 (vd) | 16 (bm,vi) | 13 (bm,sl) | 8 (bm,sl,vd) | 68 (bm,vi) | 7 (sl) | 10 (vd) |
 
 ### gpt-6.2-sol: quality rows per task_kind and effort
 
@@ -21,14 +21,14 @@ Effort `(none stated)` rows are those whose source names no effort (a headline o
 |---|---|---|---|---|---|---|
 | plan | · | · | · | · | · | 4 (bm) |
 | implement | 17 (aa,bm,sl) | 17 (aa,bm,sl) | 17 (aa,bm,sl) | 13 (aa,bm,sl) | 15 (aa,bm,sl) | 14 (bm) |
-| large-repo | 4 (bm,oe) | 4 (bm,oe) | 4 (bm,oe) | 1 (bm) | 4 (bm,oe) | 4 (bm,vi) |
+| large-repo | 1 (bm) | 1 (bm) | 1 (bm) | 1 (bm) | 1 (bm) | 4 (bm,vi) |
 | review | 29 (bm) | 29 (bm) | 29 (bm) | 28 (bm) | 40 (bm) | 2 (bm,vi) |
-| verify | 6 (bm,oe) | 6 (bm,oe) | 6 (bm,oe) | · | · | 4 (bm,vi) |
+| verify | 1 (bm) | 1 (bm) | 1 (bm) | · | · | 4 (bm,vi) |
 | research | 10 (aa,bm) | 10 (aa,bm) | 10 (aa,bm) | 12 (aa,bm) | 10 (aa,bm) | 14 (bm) |
-| extract | 5 (bm,oe) | 8 (bm,oe) | 5 (bm,oe) | 2 (bm) | 4 (bm) | 4 (bm) |
-| judge | 8 (oe) | 8 (oe) | 8 (oe) | · | · | · |
+| extract | 2 (bm) | 2 (bm) | 2 (bm) | 2 (bm) | 4 (bm) | 4 (bm) |
+| judge | · | · | · | · | · | · |
 | synthesize | 3 (bm) | 3 (bm) | 3 (bm) | 3 (bm) | 3 (bm) | · |
-| browser | 4 (bm,oe) | 4 (bm,oe) | 1 (bm) | 1 (bm) | 1 (bm) | 6 (bm) |
+| browser | 1 (bm) | 1 (bm) | 1 (bm) | 1 (bm) | 1 (bm) | 6 (bm) |
 | general | 8 (bm) | 8 (bm) | 8 (bm) | 8 (bm) | 8 (bm) | 14 (bm) |
 | (task_kind null: composite or general boards) | 24 (aa,bm,sl) | 24 (aa,bm,sl) | 24 (aa,bm,sl) | 24 (aa,bm,sl) | 25 (aa,bm,sl) | 2 (vi) |
 
@@ -36,45 +36,34 @@ Effort `(none stated)` rows are those whose source names no effort (a headline o
 
 | effort | price ($/1M) | quota | dollar cost | tokens | time | quality | ops | meta |
 |---|---|---|---|---|---|---|---|---|
-| low | 7 (aa,sl) | · | 67 (aa,bm,oe,oq,sl) | 46 (aa,bm,oe,oq,or,sl) | 33 (aa,bm,oe,oq,or,sl) | 106 (aa,bm,oe,oq,sl) | 13 (bm,or) | 4 (aa,sl,vd) |
-| medium | 7 (aa,sl) | 3 (oe) | 71 (aa,bm,oe,oq,sl) | 52 (aa,bm,oe,oq,or,sl) | 43 (aa,bm,oe,oq,or,sl) | 123 (aa,bm,oe,oq,sl) | 32 (bm,oq,or) | 4 (aa,sl,vd) |
-| high | 7 (aa,sl) | · | 72 (aa,bm,oe,oq,sl,vi) | 46 (aa,bm,oe,oq,or,sl) | 36 (aa,bm,oe,oq,or,sl) | 126 (aa,bm,oe,oq,sl,vi) | 15 (bm,or) | 4 (aa,sl,vd) |
-| xhigh | 7 (aa,sl) | · | 71 (aa,bm,oe,oq,sl,vi) | 47 (aa,bm,oe,oq,or,sl) | 35 (aa,bm,oe,oq,or,sl) | 123 (aa,bm,oe,oq,sl,vi) | 19 (bm,oq,or) | 4 (aa,sl,vd) |
+| low | 7 (aa,sl) | · | 66 (aa,bm,oq,sl) | 45 (aa,bm,oq,or,sl) | 32 (aa,bm,oq,or,sl) | 102 (aa,bm,oq,sl) | 13 (bm,or) | 4 (aa,sl,vd) |
+| medium | 7 (aa,sl) | · | 67 (aa,bm,oq,sl) | 48 (aa,bm,oq,or,sl) | 39 (aa,bm,oq,or,sl) | 108 (aa,bm,oq,sl) | 32 (bm,oq,or) | 4 (aa,sl,vd) |
+| high | 7 (aa,sl) | · | 71 (aa,bm,oq,sl,vi) | 45 (aa,bm,oq,or,sl) | 35 (aa,bm,oq,or,sl) | 122 (aa,bm,oq,sl,vi) | 15 (bm,or) | 4 (aa,sl,vd) |
+| xhigh | 7 (aa,sl) | · | 70 (aa,bm,oq,sl,vi) | 46 (aa,bm,oq,or,sl) | 34 (aa,bm,oq,or,sl) | 119 (aa,bm,oq,sl,vi) | 19 (bm,oq,or) | 4 (aa,sl,vd) |
 | max | 7 (aa,sl) | · | 77 (aa,bm,sl,vi) | 55 (aa,bm,oq,or,sl) | 41 (aa,bm,oq,or,sl) | 112 (aa,bm,sl,vi) | 14 (bm,or) | 5 (aa,bm,sl,vd) |
-| (none stated) | 56 (vd) | 14 (oe,vd) | 16 (bm,vi) | 13 (bm,sl) | 9 (bm,sl,vd) | 69 (bm,vi) | 7 (sl) | 10 (vd) |
+| (none stated) | 56 (vd) | 13 (vd) | 16 (bm,vi) | 13 (bm,sl) | 9 (bm,sl,vd) | 69 (bm,vi) | 7 (sl) | 10 (vd) |
 
 ### gpt-6.2-astra: quality rows per task_kind and effort
 
 | task_kind | low | medium | high | xhigh | max | (none stated) |
 |---|---|---|---|---|---|---|
-| plan | 13 (oe,oq) | 13 (oe,oq) | 13 (oe,oq) | 13 (oe,oq) | · | 4 (bm) |
+| plan | 9 (oq) | 9 (oq) | 9 (oq) | 9 (oq) | · | 4 (bm) |
 | implement | 14 (aa,bm,sl) | 18 (aa,bm,sl) | 18 (aa,bm,sl) | 14 (aa,bm,sl) | 16 (aa,bm,sl) | 14 (bm) |
-| large-repo | 1 (bm) | 4 (bm,oe) | 1 (bm) | 1 (bm) | 1 (bm) | 4 (bm,vi) |
+| large-repo | 1 (bm) | 1 (bm) | 1 (bm) | 1 (bm) | 1 (bm) | 4 (bm,vi) |
 | review | 28 (bm) | 29 (bm) | 41 (bm) | 41 (bm) | 40 (bm) | 2 (bm,vi) |
 | verify | · | 1 (bm) | 1 (bm) | · | · | 4 (bm,vi) |
 | research | 10 (aa,bm) | 10 (aa,bm) | 10 (aa,bm) | 12 (aa,bm) | 10 (aa,bm) | 14 (bm) |
 | extract | 2 (bm) | 2 (bm) | 2 (bm) | 2 (bm) | 4 (bm) | 4 (bm) |
-| judge | · | 8 (oe) | · | · | · | · |
+| judge | · | · | · | · | · | · |
 | synthesize | 3 (bm) | 3 (bm) | 3 (bm) | 3 (bm) | 3 (bm) | · |
 | browser | 1 (bm) | 1 (bm) | 1 (bm) | 1 (bm) | 1 (bm) | 6 (bm) |
 | general | 9 (bm) | 9 (bm) | 11 (bm,vi) | 11 (bm,vi) | 10 (bm,vi) | 15 (bm,vi) |
 | (task_kind null: composite or general boards) | 25 (aa,bm,sl) | 25 (aa,bm,sl) | 25 (aa,bm,sl) | 25 (aa,bm,sl) | 27 (aa,bm,sl) | 2 (vi) |
 
-## Rows for other models in this run (comparators in own-evals and the image of what is not gathered)
+## Rows for other models in this run (the image of what is not gathered)
 
 | model_id | rows | sources |
 |---|---|---|
-| gpt-6.1-sol | 146 | oe |
-| claude-opus-5-5 | 132 | oe |
-| muse-wonder-1.0 | 72 | oe |
-| gpt-6-astra | 52 | oe |
-| claude-fable-5-2 | 48 | oe |
-| gpt-6.1-terra | 40 | oe |
-| gemini-4-carbon-medium | 40 | oe |
-| muse-wonder-full-1.0 | 20 | oe |
-| gemini-4-carbon-high | 8 | oe |
-| claude-sonnet-5-5 | 6 | oe |
-| gemini-4-hydrogen-medium | 6 | oe |
 | None | 4 | bm |
 
 ## Rows per source and check verdict
@@ -90,32 +79,18 @@ Source here is each row's own `source` field (the `video-b` rows carry `slopalyt
 | video | 26 | 24 | 0 | 2 | 0 |
 | our-runs | 225 | 222 | 3 | 0 | 0 |
 | our-quality | 96 | 96 | 0 | 0 | 0 |
-| own-evals | 768 | 768 | 0 | 0 | 0 |
 
 ## Gaps (derived from the matrices above)
 
 - gpt-6.2-sol, quality for `plan`: rows at no effort; none at low, medium, high, xhigh, max (rows with effort null, if any, are not counted here).
 - gpt-6.2-sol, quality for `verify`: rows at low, medium, high; none at xhigh, max (rows with effort null, if any, are not counted here).
-- gpt-6.2-sol, quality for `judge`: rows at low, medium, high; none at xhigh, max (rows with effort null, if any, are not counted here).
+- gpt-6.2-sol, quality for `judge`: rows at no effort; none at low, medium, high, xhigh, max (rows with effort null, if any, are not counted here).
 - gpt-6.2-astra, quality for `plan`: rows at low, medium, high, xhigh; none at max (rows with effort null, if any, are not counted here).
 - gpt-6.2-astra, quality for `verify`: rows at medium, high; none at low, xhigh, max (rows with effort null, if any, are not counted here).
-- gpt-6.2-astra, quality for `judge`: rows at medium; none at low, high, xhigh, max (rows with effort null, if any, are not counted here).
+- gpt-6.2-astra, quality for `judge`: rows at no effort; none at low, medium, high, xhigh, max (rows with effort null, if any, are not counted here).
 - Effort `ultra` (catalog lists it for both models): no row for either model.
-- Tiers `fast` and `ultrafast`: vendor price, quota-multiplier and speed-multiplier rows exist (source vendors, effort null, tier named in the metric). No quality, time or token row measured at `ultrafast` by any source or by our eval (the eval ran the standard tier; its only fast-tier cell for the 6.2 models is the Sol 6.2 medium extract cell). Slopalytics' saved data holds no `ultrafast` entry (video check). Fitz states both models offer the `ultrafast` tier; the vendors rows give its price and multipliers only.
-- `implement`, `review`, `research`, `synthesize` and `general`: no row from our own eval or runs at any effort (own-evals measured plan, large-repo, verify, extract, judge and browser only); the public rows for these kinds are in the matrices above, from aa, bm, sl and vi only.
-- Sol 6.2 on our planning contest: not entered (the contest entered Astra 6.2 only), so `plan` has no own-eval cell for Sol 6.2; Sol 6.2 xhigh has no eligible completed agent in our-quality's blind sample.
-- Our eval's 6.2 cells (own-evals; they follow the 6.1 Sol and 6 Astra cells), tests by efforts present:
-  - gpt-6.2-astra, judge hand-on: medium
-  - gpt-6.2-astra, judge pick: medium
-  - gpt-6.2-astra, large-repo: medium
-  - gpt-6.2-astra, planning contest: low, medium, high, xhigh
-  - gpt-6.2-sol, browser: low, medium
-  - gpt-6.2-sol, extract: low, medium, high
-  - gpt-6.2-sol, extract (fast tier): medium
-  - gpt-6.2-sol, judge hand-on: low, medium, high
-  - gpt-6.2-sol, judge pick: low, medium, high
-  - gpt-6.2-sol, large-repo: low, medium, high, max
-  - gpt-6.2-sol, verify: low, medium, high
+- Tiers `fast` and `ultrafast`: vendor price, quota-multiplier and speed-multiplier rows exist (source vendors, effort null, tier named in the metric). No quality, time or token row measured at `ultrafast` by any source. Slopalytics' saved data holds no `ultrafast` entry (video check). Fitz states both models offer the `ultrafast` tier; the vendors rows give its price and multipliers only.
+- `implement`, `review`, `research`, `synthesize` and `general`: no row from our runs at any effort; the public rows for these kinds are in the matrices above, from aa, bm, sl and vi only.
 
 ## Rows with `"family": null` (34): no family fits
 

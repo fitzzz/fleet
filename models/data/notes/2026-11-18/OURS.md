@@ -4,7 +4,7 @@ Models: gpt-6.2-sol and gpt-6.2-astra (codex). Everything below is computed from
 
 ## Our own runs in brief
 
-- **Snapshot** (raw/our-runs, taken 2026-11-18 22:25 UTC; runs started on or after 2026-11-16): 42 runs, 336 agent records: 271 gpt-6.2-sol, 65 gpt-6.2-astra; 309 are own-eval blocks, 24 lender-name classification agents, 2 restaurant-pipeline plans, 1 smoke task. 335 done, 1 failed. Task kind is inferred from the run, not stated; sizes differ, so times and tokens are not like-for-like across groups. Three medians in the Sol medium extract group mix populations (check verdict `wrong`; split values are in `corrected`).
+- **Snapshot** (raw/our-runs, taken 2026-11-18 22:25 UTC; runs started on or after 2026-11-16): 42 runs, 336 agent records: 271 gpt-6.2-sol, 65 gpt-6.2-astra; 309 are agents of evaluation runs, 24 lender-name classification agents, 2 restaurant-pipeline plans, 1 smoke task. 335 done, 1 failed. Task kind is inferred from the run, not stated; sizes differ, so times and tokens are not like-for-like across groups. Three medians in the Sol medium extract group mix populations (check verdict `wrong`; split values are in `corrected`).
 
 | model | effort | kind (inferred) | agents | median wall s | p90 wall s | median context tokens | failure % | restart or retry % |
 |---|---|---|---|---|---|---|---|---|
@@ -37,8 +37,6 @@ Models: gpt-6.2-sol and gpt-6.2-astra (codex). Everything below is computed from
 - **Planning contest places** (our-quality): 36 individual places for 12 Astra 6.2 planning entries (3 tasks x low, medium, high, xhigh), each ranked by three judges in a field of 16 or 17 (lower is better); one of the three judges is the same vendor (flagged in its 12 rows). Places are correlated across judges and the whole field was re-ranked when the 6.2 entries joined, so they are not independent trials. Sol 6.2 did not enter the contest.
 - **Audit flags**: 15 in-scope agents carry automated eval-audit flags (Sol: 7 verify, 3 judge, 3 browser; Astra: 2 plan). Operational observations, not findings of contamination; some are likely false positives (a filename `keys.mjs`, hyphen against dot paths).
 - **Reruns**: one Astra plan return was invalid and rerun (the rerun is what the c01 xhigh cost covers; the failed first attempt, 269,931 tokens, is not counted); eight voters per in-scope model in the lender run needed a third attempt after two rounds of provider-routing errors (availability, not answer quality).
-- **Own eval (own-evals, standard tier) 6.2 against 6.1 Sol and 6 Astra**: the per-item numbers and the public comparison are in `CONFLICTS.md` section 1; no 6.2 pair is shown different from its predecessor (lowest p 0.125, as the request states). In brief, Sol 6.2 is better on judge hand-on and verify points and worse on large-repo (low 43.8% against 100%), browser (91.7% against 100%) and judge pick at low and medium, at higher cost and time per item from medium up; Astra 6.2 is better on judge hand-on and pick, worse on large-repo (87.5% against 100%) and on the planning contest.
-- **Quota**: own-evals carries weekly-limit rows per good result (gauge-based, upper bounds when the login is shared); see rows with family `quota`. The Sol 6.2 quota row excludes the voided session (`runs/void-rises.json`).
 
 ## The blind grades
 
@@ -119,6 +117,6 @@ Low-scored samples:
 ## Cautions
 
 - Two graders and 20 samples: agreement figures have wide uncertainty; kappa and r are unstable when most scores are 5.
-- The sample is purposeful, one to five samples per cell, so a cell mean is an impression, not a rate. Our eval's own-evals rows (scored by the eval's own scorers over 30 items or so) are the measured quality; these grades are a second, blind, judgment of single outputs.
+- The sample is purposeful, one to five samples per cell, so a cell mean is an impression, not a rate. These grades are a blind judgment of single outputs.
 - Xhigh has one sample (Astra plan) and Sol xhigh none; Astra max planning was not usable as a self-contained sample.
 - For small synthetic tasks the graders had the full task; for planning and large-repo samples they had excerpts, so source-based correctness checks there are limited (README of our-quality).

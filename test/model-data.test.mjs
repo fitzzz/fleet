@@ -507,161 +507,19 @@ test('a later run: rows with no family get one at import and reach the index, --
   }
 });
 
-// Our own eval's boards (swarm-model-evals, BUILD item 16; the contest's place a board of its own, D130): rows as its rows.mjs writes them.
-const OWN_BOARDS = { 'own-judge': 'judge', 'own-judge-handon': 'judge', 'own-verify': 'verify', 'own-extract': 'extract', 'own-browser': 'browser', 'own-largerepo': 'large-repo', 'own-contest': 'plan', 'own-contest-place': 'plan' };
-const ownRow = (n, model, effort, benchmark, metric, value, more = {}) => withFamily({
-  id: `own-evals.20261120-${n}`, source: 'own-evals', url: null, captured: '2026-11-20', model_named: model, model_id: model, effort, metric, value,
-  unit: '%', better: 'higher', benchmark, task_kind: 'judge', evidence: '~/eval/runs/rows/t1a/x.json', how: 'computed',
-  note: '28 of 30 items; one pass; 90% interval 60 to 80', check: 'ok', ...more,
-});
-// rows.mjs sets each row's family itself, the one the rule gives (checked above for every metric of the boards).
-const withFamily = (row) => ({ ...row, family: familyOf(row) });
-
-test('our own eval\'s boards: spot boards matched exactly, their rows land as cells, families by the rule, and quota rows reach swarm models <id>', () => {
-  const committed = readJson(join(MODELS, 'boards.json'));
-  for (const [id, kind] of Object.entries(OWN_BOARDS)) {
-    const b = committed.boards.find((x) => x.id === id);
-    assert.ok(b, id);
-    assert.equal(b.match, 'exact');
-    assert.equal(b.efforts, 'some');
-    assert.equal(b.unit, '%');
-    assert.match(b.benchmark, /^swarm eval v1: /);
-    assert.match(b.caveat, /a cell is known to about 15 points/);
-    assert.ok(committed.kinds[kind].spot.includes(id), `${id} is a spot board of ${kind}`);
-    assert.ok(!committed.kinds[kind].ladder.includes(id));
-    // Every metric the board reads is in the family the import's rule gives it, so a row of the eval lands where it should.
-    const fam = (metric, unit) => familyOf({ metric, unit });
-    assert.equal(fam(b.quality, '%'), 'quality', `${id} ${b.quality}`);
-    for (const m of b.extra) assert.equal(fam(m, '%'), 'quality', `${id} ${m}`);
-    assert.equal(fam(b.cost, 'USD'), 'cost');
-    assert.equal(fam(b.time, 'minutes'), 'time');
-    assert.equal(fam(b.tokens, 'tokens'), 'tokens');
-  }
-  for (const m of ['weekly limit use per $100 of API-equivalent work', 'weekly Fable limit use per $100 of API-equivalent work', 'weekly limit points per good result, judge pick']) assert.equal(familyOf({ metric: m, unit: 'percent points' }), 'quota', m);
-  // No other board moved: past the eval's own, every kind's lists are those of the last commit (committed, the own boards
-  // are in HEAD too, so they are left out on both sides).
-  const before = JSON.parse(execFileSync('git', ['show', 'HEAD:models/boards.json'], { cwd: ROOT, encoding: 'utf8' }));
-  const others = (ids) => ids.filter((id) => !(id in OWN_BOARDS));
-  for (const [kind, lists] of Object.entries(before.kinds)) for (const [list, ids] of Object.entries(lists)) assert.deepEqual(others(committed.kinds[kind][list]), others(ids), `${kind} ${list}`);
-
-  const dir = scratch();
-  try {
-    copyFileSync(join(MODELS, 'boards.json'), join(dir, 'boards.json'));
-    const env = { SWARM_MODELS_DIR: dir, SWARM_MODEL_CATALOG: join(MODELS, 'catalog.json') };
-    const judge = 'swarm eval v1: judge pick';
-    writeFileSync(join(dir, 'own.jsonl'), [
-      ownRow(11, 'gpt-6.1-sol', 'medium', judge, 'sets judged right', 70),
-      ownRow(12, 'gpt-6.1-sol', 'medium', judge, 'cost per set', 0.42, { unit: 'USD', better: 'lower' }),
-      ownRow(13, 'gpt-6.1-sol', 'medium', judge, 'wall duration per set', 3.5, { unit: 'minutes', better: 'lower' }),
-      ownRow(14, 'gpt-6.1-sol', 'medium', judge, 'flawed entry wins or ties', 25, { better: 'lower' }),
-      ownRow(15, 'gpt-6.1-sol', 'high', judge, 'sets judged right', 80),
-      ownRow(16, 'gemini-4-carbon-medium', 'medium', judge, 'sets judged right', 60),
-      ownRow(17, 'gpt-6.1-sol', 'medium', 'swarm eval v1: extract (fast tier)', 'exact answers', 90, { task_kind: 'extract' }),
-      ownRow(18, 'gpt-6.1-sol', 'medium', 'swarm eval v1: verify', 'right verdicts', 75, { task_kind: 'verify' }),
-    ].map((r) => JSON.stringify(r)).join('\n'));
-    writeFileSync(join(dir, 'quota.jsonl'), [
-      ownRow(21, 'gpt-6.1-sol', null, 'swarm eval v1: block meter readings', 'weekly limit use per $100 of API-equivalent work', 21.5, { id: 'r2-quota-units.20261120-21', unit: 'percent points per $100', better: null, task_kind: null, note: 'account codex:fitz@relfi.co; gauge 7d' }),
-      ownRow(22, 'gpt-6.1-sol', 'medium', judge, 'weekly limit points per good result, judge pick', 0.13, { id: 'r2-quota-units.20261120-22', unit: 'percent points', better: 'lower' }),
-    ].map((r) => JSON.stringify(r)).join('\n'));
-    for (const [file, prefix, code] of [['own.jsonl', 'own-evals.20261120', 'oe'], ['quota.jsonl', 'r2-quota-units.20261120', 'r2qe']]) {
-      const cli = spawnSync(process.execPath, [DATA_CLI, 'import', '--from', join(dir, file), '--date', '2026-11-20', '--cite', `${prefix}=${code}`], { env: { ...process.env, ...env }, encoding: 'utf8' });
-      assert.equal(cli.status, 0, cli.stderr);
-      assert.doesNotMatch(cli.stdout, /flagged:/);
-    }
-    const measures = readJson(join(dir, 'measures.json')).boards;
-    const cells = (id) => measures[id].cells.map((c) => `${c.model} ${c.effort} ${c.quality}`);
-    assert.deepEqual(cells('own-judge'), ['gemini-4-carbon medium 60', 'gpt-6.1-sol medium 70', 'gpt-6.1-sol high 80'].map((s) => s.replace('gemini-4-carbon medium', 'gemini-4-carbon-medium medium')));
-    const sol = measures['own-judge'].cells.find((c) => c.model === 'gpt-6.1-sol' && c.effort === 'medium');
-    assert.deepEqual([sol.cost, sol.minutes, sol.extra['flawed entry wins or ties'].value], [0.42, 3.5, 25]);
-    assert.equal(sol.step, null);
-    assert.equal(measures['own-judge'].cells.find((c) => c.effort === 'high').step.points, 10);
-    assert.deepEqual(cells('own-verify'), ['gpt-6.1-sol medium 75']);
-    // The fast tier's row is kept but takes no cell on the extract board.
-    assert.deepEqual(cells('own-extract'), []);
-    const kind = swarm(['models', '--kind', 'judge', '--all'], env);
-    assert.equal(kind.status, 0, kind.stderr);
-    assert.match(kind.stdout, /Own eval: judge pick/);
-    const one = swarm(['models', 'gpt-6.1-sol'], env);
-    assert.equal(one.status, 0, one.stderr);
-    assert.match(one.stdout, /Own eval: judge pick \(own-judge\)/);
-    assert.match(one.stdout, /weekly limit use per \$100 of API-equivalent work: 21\.5 percent points per \$100 {2}r2qe-21/);
-    assert.match(one.stdout, /weekly limit points per good result, judge pick \(medium\): 0\.13 percent points {2}r2qe-22/);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-// D130: the contest's hazards were read by other readers for each runner, so that board compares within one runner.
-test('a board with compare: runner sets a cell only against cells of its own runner; the hazards board is one, the place board is not', () => {
-  const board = { id: 't', name: 'T', benchmark: 'T Bench', match: 'exact', what: 'w', unit: '%', scale: 1, decimals: 1, efforts: 'some', quality: 'score', cost: 'cost', time: 'time', timeUnit: 'minutes', per: 'entry', extra: [], caveat: 'c' };
-  let n = 0;
-  const made = [];
-  const cell = (model, effort, score, cost, minutes) => {
-    for (const [metric, value] of [['score', score], ['cost', cost], ['time', minutes]]) made.push({ id: `t-${++n}`, model_id: model, effort, benchmark: 'T Bench', metric, value, check: 'ok' });
-  };
-  cell('claude-fable-5-2', 'low', 53, 2.1, 2.4);
-  cell('claude-fable-5-2', 'medium', 26, 2.7, 3.3);
-  cell('gemini-4-carbon-medium', 'medium', 49, 2.6, 20);
-  cell('gemini-4-carbon-high', 'high', 48, 4, 21);
-  cell('not-in-the-catalog', 'medium', 10, 9, 30);
-  const beaten = (b) => Object.fromEntries(buildMeasures([b], made).boards.t.cells.map((c) => [`${c.model} ${c.effort}`, c.dominatedBy && `${c.dominatedBy.model} ${c.dominatedBy.effort}`]));
-  const open = buildMeasures([board], made).boards.t;
-  assert.equal('compare' in open, false);
-  assert.deepEqual(beaten(board), {
-    'claude-fable-5-2 low': false, 'claude-fable-5-2 medium': 'claude-fable-5-2 low', 'gemini-4-carbon-medium medium': 'claude-fable-5-2 low',
-    'gemini-4-carbon-high high': 'claude-fable-5-2 low', 'not-in-the-catalog medium': 'claude-fable-5-2 low',
-  });
-  const within = { ...board, compare: 'runner' };
-  assert.equal(buildMeasures([within], made).boards.t.compare, 'runner');
-  assert.deepEqual(beaten(within), {
-    'claude-fable-5-2 low': false, 'claude-fable-5-2 medium': 'claude-fable-5-2 low', 'gemini-4-carbon-medium medium': false,
-    'gemini-4-carbon-high high': 'gemini-4-carbon-medium medium', 'not-in-the-catalog medium': false,
-  });
-
-  // The committed boards: hazards covered compares within a runner and says so; the place is its own board, of every runner.
-  const boards = readJson(join(MODELS, 'boards.json')).boards;
-  const hazards = boards.find((b) => b.id === 'own-contest');
-  const place = boards.find((b) => b.id === 'own-contest-place');
-  assert.equal(hazards.compare, 'runner');
-  assert.match(hazards.caveat, /^Compare within one runner only: .*not comparable across vendors/);
-  assert.doesNotMatch(hazards.what, /three other vendors/);
-  assert.deepEqual([place.benchmark, place.quality, place.compare], [hazards.benchmark, 'head-to-head place', undefined]);
-  assert.deepEqual(boards.filter((b) => b.compare).map((b) => b.id), ['own-contest']);
-  // The two Carbon cells are no longer beaten by Fable 5.2 low, whose plans had other readers (oe-942520039972, oe-215255704281, oe-278106001140).
-  const measured = readJson(join(MODELS, 'measures.json')).boards;
-  const runner = (model) => (model.startsWith('claude-') ? 'claude' : model.startsWith('gpt-') ? 'codex' : model.startsWith('gemini-') ? 'agy' : 'muse');
-  const carbon = measured['own-contest'].cells.filter((c) => c.family === 'gemini-4-carbon');
-  assert.deepEqual(carbon.map((c) => [c.effort, c.dominatedBy]), [['medium', false], ['high', false]]);
-  for (const c of measured['own-contest'].cells) if (c.dominatedBy) assert.equal(runner(c.dominatedBy.model), runner(c.model), `${c.model} ${c.effort}`);
-  assert.equal(measured['own-contest'].compare, 'runner');
-  const plan = swarm(['models', '--kind', 'plan']);
-  assert.equal(plan.status, 0, plan.stderr);
-  const hazardsTable = plan.stdout.slice(plan.stdout.indexOf('(own-contest):'));
-  assert.match(hazardsTable, /Compare within one runner only/);
-  assert.doesNotMatch(hazardsTable, /gemini-4-carbon-\S+ .* beaten by claude-/);
-  // Each place is the contest's head-to-head place row, with the entry's own cost and time.
-  for (const c of measured['own-contest-place'].cells) {
-    assert.equal(rowById(c.rows.quality).metric, 'head-to-head place', c.model);
-    const h = measured['own-contest'].cells.find((x) => x.model === c.model && x.effort === c.effort);
-    assert.deepEqual([c.quality, c.cost, c.minutes], [h.extra['head-to-head place'].value, h.cost, h.minutes], `${c.model} ${c.effort}`);
-  }
-});
-
-test('the hand-on board is a spot board of synthesize: swarm models --kind synthesize prints its cells and caveat', () => {
+// D140: our own eval is gone from the data: no batch of its source, no own-* board or cite, no amendment, no board that
+// compares within one runner, and each kind's lists name only boards that exist.
+test('our own eval is removed: no own-evals batch, no own-* board, and no compare field (D140)', () => {
+  const m = manifest();
+  assert.ok(!m.batches.some((b) => /^(own-evals|r2-quota-units)\.2026111[68]$/.test(b.prefix) || ['oe', 'oen', 'r2q2', 'r2qn'].includes(b.cite)), 'an eval batch is listed');
+  assert.ok(![...allRows()].some((r) => r.source === 'own-evals'));
+  assert.equal(readFileSync(join(MODELS, 'data', 'amendments.jsonl'), 'utf8').trim(), '');
   const doc = readJson(join(MODELS, 'boards.json'));
-  assert.deepEqual(doc.kinds.synthesize, { ladder: ['briefcase', 'gdpval'], near: [], spot: ['own-judge-handon'] });
-  assert.deepEqual(doc.kinds.judge.spot, ['own-judge', 'own-judge-handon']);
-  const got = swarm(['models', '--kind', 'synthesize']);
-  assert.equal(got.status, 0, got.stderr);
-  const board = got.stdout.slice(got.stdout.indexOf('Own eval: judge hand-on (own-judge-handon)'));
-  assert.match(board, /^Own eval: judge hand-on \(own-judge-handon\): .* Top efforts only: cross-checks the model, says nothing about effort\./);
-  assert.match(board, /a cell is known to about 15 points/);
-  // The two cells the cheaper pick's comparison is between, with their dollars and minutes.
-  const cells = readJson(join(MODELS, 'measures.json')).boards['own-judge-handon'].cells;
-  for (const [model, effort] of [['claude-opus-5-5', 'medium'], ['gpt-6.1-sol', 'medium']]) {
-    const c = cells.find((x) => x.model === model && x.effort === effort);
-    assert.match(board, new RegExp(`${model.replace('.', '\\.')} +${effort} +${c.quality.toFixed(1)} +\\$${c.cost.toFixed(2)} `), `${model} ${effort}`);
-  }
+  const ids = new Set(doc.boards.map((b) => b.id));
+  assert.deepEqual(doc.boards.filter((b) => b.id.startsWith('own-') || 'compare' in b).map((b) => b.id), []);
+  for (const [kind, lists] of Object.entries(doc.kinds)) for (const [list, names] of Object.entries(lists)) for (const id of names) assert.ok(ids.has(id), `${kind} ${list}: ${id}`);
+  assert.deepEqual(doc.kinds.synthesize, { ladder: ['briefcase', 'gdpval'], near: [], spot: [] });
+  assert.ok(!Object.values(readJson(join(MODELS, 'measures.json')).boards).some((b) => 'compare' in b));
 });
 
 test('a verified replacement becomes the score and both rows are kept; a result under other conditions stays a conflict', () => {

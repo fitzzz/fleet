@@ -16,7 +16,6 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { readCatalog } from './models.mjs';
 
 const PKG_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -257,8 +256,7 @@ export function buildIndex() {
 
 // --- measures.json, schema 2 (version 2 of the guide, D111): every model and effort on each board of boards.json with
 // its measured values (score, dollars, minutes, tokens), each effort set against the same family's medium (`step`), the
-// best cell that beats it on the raw values (`dominatedBy`; on a board with `compare: "runner"`, of its own runner
-// only), and the 1 to 10 scores Q E S and their sum, kept for
+// best cell that beats it on the raw values (`dominatedBy`), and the 1 to 10 scores Q E S and their sum, kept for
 // `--scores` only. Ported from the reference measure2.py; the same rows give the same values.
 const EFFORT_ORDER = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 const effortRank = (e) => (EFFORT_ORDER.includes(e) ? EFFORT_ORDER.indexOf(e) : EFFORT_ORDER.length);
@@ -314,7 +312,6 @@ export function buildMeasures(boardsDoc = boardsFile(), rowSource = allRows()) {
       c.got[role] = [v, r.id];
     }
   }
-  const runnerOf = new Map(Object.entries(readCatalog()?.runners ?? {}).flatMap(([runner, r]) => Object.keys(r.models ?? {}).map((id) => [id, runner])));
   const out = {};
   for (const b of boards) {
     const unit = UNIT[b.timeUnit] ?? 1;
@@ -357,17 +354,14 @@ export function buildMeasures(boardsDoc = boardsFile(), rowSource = allRows()) {
     const lower = axes.slice(1);
     const full = list.filter((c) => axes.every((a) => c[a] !== null));
     const beats = (o, c) => o.quality >= c.quality && lower.every((a) => o[a] <= c[a]) && (o.quality > c.quality || lower.some((a) => o[a] < c[a]));
-    // A board with `compare: "runner"` scored each runner's cells under other conditions (D130): only cells of one
-    // runner are set against each other. A model the catalog does not hold is compared with its own family only.
-    const group = (c) => (b.compare === 'runner' ? runnerOf.get(c.model) ?? c.family : null);
     for (const c of full) {
-      const by = full.filter((o) => o !== c && group(o) === group(c) && beats(o, c));
+      const by = full.filter((o) => o !== c && beats(o, c));
       by.sort((x, y) => y.quality - x.quality || (x.cost ?? 0) - (y.cost ?? 0) || cmp(x.model, y.model) || effortRank(x.effort) - effortRank(y.effort));
       c.dominatedBy = by.length ? { model: by[0].model, effort: by[0].effort } : false;
     }
     list.sort((x, y) => cmp(x.family, y.family) || effortRank(x.effort) - effortRank(y.effort) || cmp(x.model, y.model));
     out[b.id] = {
-      name: b.name, what: b.what, unit: b.unit, decimals: b.decimals, per: b.per, efforts: b.efforts, caveat: b.caveat, ...(b.compare ? { compare: b.compare } : {}),
+      name: b.name, what: b.what, unit: b.unit, decimals: b.decimals, per: b.per, efforts: b.efforts, caveat: b.caveat,
       axes, best: sig6(best * scale), medianCost: sig6(mc), medianMinutes: sig6(mt), cells: list, conflicts: conflicts[b.id],
     };
   }

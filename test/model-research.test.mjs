@@ -4,7 +4,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { KNOWN_OPTS } from '../src/config.mjs';
@@ -51,7 +50,7 @@ test('prepare: nothing to do when no listed model is newer than the data, and th
   assert.deepEqual(out.args.models, [{ id: 'gpt-new', runner: 'codex', name: 'GPT-New', efforts: ['low', 'high'] }]);
   assert.deepEqual(out.args, {
     work: '/w', repo: '/repo', runs: '/runs', date: '2026-12-22', since: '2026-11-12', depth: 'update',
-    models: out.args.models, sources: defaults.sources.filter((k) => k !== 'own-evals'), roles: resolved.roles, rolesFrom: resolved.from,
+    models: out.args.models, sources: defaults.sources, roles: resolved.roles, rolesFrom: resolved.from,
   });
 });
 
@@ -88,8 +87,9 @@ test('prepare: the same inputs give the same args, and the roles are the script\
   const argv = ['--work', '/w', '--depth', 'data', '--sources', 'benchmarks'];
   assert.equal(JSON.stringify(prepare({ ...base, argv })), JSON.stringify(prepare({ ...base, argv: [...argv] })));
   assert.deepEqual(Object.keys(defaults.roles).sort(), ['browse', 'build', 'check', 'cleanup', 'clerk', 'council', 'decide', 'gather', 'gatherDeep', 'graders', 'merge', 'propose', 'review', 'splice', 'verify']);
-  assert.deepEqual(defaults.sources, ['slopalytics', 'video', 'artificialanalysis', 'benchmarks', 'vendors', 'our-runs', 'our-quality', 'own-evals']);
-  assert.deepEqual(defaults.optIn, ['own-evals']);
+  // D140: our own eval's source is gone, and with it the opt-in sources.
+  assert.deepEqual(defaults.sources, ['slopalytics', 'video', 'artificialanalysis', 'benchmarks', 'vendors', 'our-runs', 'our-quality']);
+  assert.deepEqual(Object.keys(defaults).sort(), ['roles', 'rolesRange', 'sources']);
 });
 
 test('prepare on the command line: exit 3 with nothing to do, the args JSON otherwise, exit 2 on a bad option', () => {
@@ -317,38 +317,17 @@ test('the workflow at depth data: gathers, checks by another vendor, merges, imp
   assert.deepEqual((await runScript(args)).calls.map((c) => c.prompt), run.calls.map((c) => c.prompt));
 });
 
-test('own-evals: gathered only when named; the gatherer copies the eval\'s rows under the run\'s date, and a checker of another vendor re-scores them', async () => {
-  // Opt-in: not in the default sources, and no eval folder in the args unless it is named.
-  assert.ok(!prepare({ ...base, argv: ['--work', '/w', '--models', 'gpt-new'] }).args.sources.includes('own-evals'));
-  assert.equal(prepare({ ...base, argv: ['--work', '/w', '--models', 'gpt-new'] }).args.ownEvals, undefined);
-  const named = prepare({ ...base, argv: ['--work', '/w', '--models', 'gpt-new', '--sources', 'own-evals'] }).args;
-  assert.deepEqual(named.sources, ['own-evals']);
-  assert.equal(named.ownEvals, join(homedir(), '.local', 'share', 'agent-work', 'swarm-model-evals', 'eval'));
-  const args = prepare({ ...base, argv: ['--work', '/work', '--models', 'gpt-new', '--depth', 'data', '--sources', 'own-evals,vendors', '--own-evals', '/evals'] }).args;
-  assert.equal(args.ownEvals, '/evals');
+// D140: our own eval is removed: no source, no option, and every source gets the one generic check.
+test('our own eval is no source: --sources own-evals and --own-evals are refused, every check is the generic one, and the skill names neither', async () => {
+  const refuse = (argv, pattern) => assert.throws(() => prepare({ ...base, argv }), pattern);
+  refuse(['--work', '/w', '--models', 'gpt-new', '--sources', 'own-evals'], /unknown source "own-evals"/);
+  refuse(['--work', '/w', '--models', 'gpt-new', '--own-evals', '/evals'], /Unknown option/);
+  const args = prepare({ ...base, argv: ['--work', '/work', '--models', 'gpt-new', '--depth', 'data'] }).args;
+  assert.equal('ownEvals' in args, false);
   const run = await runScript(args);
-  const call = (label) => run.calls.find((c) => c.opts.label === label);
-  const gather = call('gather:own-evals');
-  assert.match(gather.prompt, /`node \/evals\/rows\.mjs copy --stamp 20261222 --to \/work\/rows --prior \/work\/prior\/rows\.jsonl`/);
-  assert.match(gather.prompt, /\/work\/rows\/own-evals\.jsonl \(ids "own-evals\.20261222-<n>"\) and \/work\/rows\/own-evals-quota\.jsonl \(ids "r2-quota-units\.20261222-<n>"/);
-  assert.match(gather.prompt, /read nothing under \/evals\/keys/);
-  assert.equal(gather.opts.browser, undefined);
-  const check = call('check:own-evals');
-  assert.match(check.prompt, /^Read \/work\/BRIEF\.md first/);
-  assert.match(check.prompt, /`node \/evals\/rows\.mjs check --rows \/work\/rows\/own-evals\.jsonl --rows \/work\/rows\/own-evals-quota\.jsonl --out \/work\/checks\/own-evals\.jsonl`/);
-  assert.match(check.prompt, /with \/evals\/score\.mjs/);
-  assert.match(check.prompt, /Return your result in the schema given\.$/);
-  // The checker is of another vendor than the gatherer (research's cheaper pick, on Codex); the other sources keep the
-  // generic check.
-  assert.equal(gather.opts.runner, 'codex');
-  assert.equal(check.opts.runner, undefined);
-  assert.match(call('check:vendors').prompt, /You check the data gathered for source "vendors"/);
-  assert.deepEqual(run.labels.slice(-7), ['merge', 'import', 'review:data', 'review:picks', 'review:text', 'cleanup:text', 'finish']);
-  // The skill says what such a run needs: the eval's keys unlocked, as the checker re-scores with them, and the eval's
-  // own models as the scope, or the proposal would look at the catalog's newest models (D125).
-  const skill = readFileSync(join(ROOT, 'skill-model-research', 'SKILL.md'), 'utf8').replace(/\s+/g, ' ');
-  assert.ok(skill.includes('only with the eval\'s answer keys unlocked') && skill.includes('`node keys.mjs unlock`'));
-  assert.ok(skill.includes('give `--models` the models they hold'));
+  for (const src of defaults.sources) assert.match(run.calls.find((c) => c.opts.label === `check:${src}`).prompt, new RegExp(`You check the data gathered for source "${src}"`), src);
+  const skill = readFileSync(join(ROOT, 'skill-model-research', 'SKILL.md'), 'utf8');
+  assert.doesNotMatch(skill, /own-evals|swarm-model-evals|keys\.mjs/);
 });
 
 test('the workflow at depth data with rows that move the picks: nothing is applied, and what would move is flagged and reported', async () => {
@@ -463,7 +442,7 @@ test('the workflow at depth update: only the columns the verifier agrees with ar
   const run = await runScript(scope(['--sources', 'vendors']));
   const prompt = (label) => run.calls.find((c) => c.opts.label === label).prompt;
   // The splice takes review's step up and not plan's cheaper pick, and with its check and tests passing no agent applies anything.
-  assert.match(prompt('splice'), /^Run exactly this one command and return what it prints, in the schema given: `node \/repo\/models\/research\/splice\.mjs apply --tree \/repo\/\.herdr\/worktrees\/import --work \/work --take "review=stepUp" --global "" --message "model picks: the research run's agreed changes, spliced \(2026-12-22\)" --coauthor "Claude Fable 5\.2 <noreply@anthropic\.com>"`/);
+  assert.match(prompt('splice'), /^Run exactly this one command and return what it prints, in the schema given: `node \/repo\/models\/research\/splice\.mjs apply --tree \/repo\/\.herdr\/worktrees\/import --work \/work --take "review=stepUp" --global "" --message "model picks: the research run's agreed changes, spliced \(2026-12-22\)" --coauthor "Claude Opus 5\.5 <noreply@anthropic\.com>"`/);
   assert.ok(!run.labels.includes('apply'));
   assert.match(prompt('import'), /`npm test`\. A failure that is not one of the picksFailing checks is yours to fix/);
   const opts = Object.fromEntries(run.calls.map((c) => [c.opts.label, c.opts]));
@@ -757,7 +736,7 @@ test('the roles come from the real picks and catalog: each step\'s model, effort
     clerk: 'codex gpt-6.1-terra low (general)',
     council: ['codex gpt-6.2-astra xhigh (plan)', 'claude claude-fable-5-2 high (plan)', 'agy gemini-4-carbon-medium (plan)', 'muse muse-wonder-1.0 medium (plan)'],
     decide: 'claude claude-fable-5-2 high (plan)',
-    propose: 'claude claude-fable-5-2 medium (plan)',
+    propose: 'claude claude-opus-5-5 medium (plan)',
     verify: 'codex gpt-6.2-sol medium (verify)',
     build: 'claude claude-opus-5-5 medium (implement)',
     review: 'codex gpt-6.2-sol medium (review)',
@@ -766,7 +745,7 @@ test('the roles come from the real picks and catalog: each step\'s model, effort
   });
   // The research run of 2026-11-18 named gpt-6.2-sol in research's cheaper column itself (D139).
   assert.equal(from.gather, 'research cheaper: gpt-6.2-sol medium');
-  assert.equal(from.propose, 'plan start: claude-fable-5-2 medium');
+  assert.equal(from.propose, 'plan start: claude-opus-5-5 medium');
   assert.equal(from.review, 'review start: gpt-6.2-sol medium');
   // No muse model is measured on plan, and Carbon left plan's step up in the research run of 2026-11-18 (D139), so
   // those two council seats run their fallback, and say so.
@@ -777,9 +756,10 @@ test('the roles come from the real picks and catalog: each step\'s model, effort
   assert.ok(Object.entries(from).every(([k, line]) => ['council', 'build', 'cleanup'].includes(k) || !line.startsWith('fallback')), JSON.stringify(from));
   // Commits name the model of the step whose work they hold: the splice's, the proposers'.
   assert.equal(roles.build.coauthor, 'Claude Opus 5.5 <noreply@anthropic.com>');
-  assert.equal(roles.splice.coauthor, 'Claude Fable 5.2 <noreply@anthropic.com>');
-  // Fitz's proposer pick (D136) is what plan's start gives.
-  assert.deepEqual(roles.propose, { model: 'claude-fable-5-2', effort: 'medium', kind: 'plan' });
+  assert.equal(roles.splice.coauthor, 'Claude Opus 5.5 <noreply@anthropic.com>');
+  // The proposer is what plan's start gives (D138): since D140 the default at medium, no longer D136's Fable 5.2 medium,
+  // which plan's start had from our eval's contest.
+  assert.deepEqual(roles.propose, { model: 'claude-opus-5-5', effort: 'medium', kind: 'plan' });
   // Every resolved model is one the catalog has.
   for (const o of Object.values(roles).flat().map((x) => x.opts ?? x)) assert.ok(REAL_CATALOG.runners[o.runner ?? 'claude'].models[o.model], o.model);
 });
@@ -819,7 +799,7 @@ test('--roles replaces a step\'s model, keeps its kind, and the run logs where e
   assert.equal(args.rolesFrom.check, 'given with --roles');
   const run = await runScript(args);
   assert.ok(run.logs.includes('role check: given with --roles'));
-  assert.ok(run.logs.includes('role propose: plan start: claude-fable-5-2 medium'));
+  assert.ok(run.logs.includes('role propose: plan start: claude-opus-5-5 medium'));
   // vendors is gathered on Claude, so its checker is the given Codex one.
   assert.equal(run.calls.find((c) => c.opts.label === 'check:vendors').opts.model, 'gpt-6.1-terra');
 });
@@ -830,7 +810,7 @@ test('the fallback runs only where the picks have no such cell, and the run flag
   const args = prepare({ ...base, picks, argv: ['--work', '/work', '--models', 'gpt-new', '--depth', 'data', '--sources', 'vendors'] }).args;
   assert.deepEqual(args.roles.merge, { model: 'claude-opus-5-5', effort: 'medium', kind: 'synthesize' });
   assert.equal(args.rolesFrom.merge, 'fallback: models/picks.json has no synthesize start; ran claude-opus-5-5 medium');
-  assert.equal(args.rolesFrom.propose, 'plan start: claude-fable-5-2 medium');
+  assert.equal(args.rolesFrom.propose, 'plan start: claude-opus-5-5 medium');
   const run = await runScript(args);
   assert.ok(run.value.flagged.includes('role merge: fallback: models/picks.json has no synthesize start; ran claude-opus-5-5 medium'), JSON.stringify(run.value.flagged));
   // No picks at all: every step runs its fallback.
@@ -848,10 +828,10 @@ test('a resume replays the roles frozen in the args, whatever the picks say by t
   const first = await runScript(args);
   // The picks change after the run started: a fresh prepare would choose another proposer, but the run's args do not.
   const picks = structuredClone(PICKS);
-  picks.kinds.find((k) => k.kind === 'plan').start.cells[0] = { model: 'claude-opus-5-5', effort: 'high' };
-  assert.equal(prepare({ ...base, picks, argv }).args.roles.propose.model, 'claude-opus-5-5');
+  picks.kinds.find((k) => k.kind === 'plan').start.cells[0] = { model: 'claude-fable-5-2', effort: 'high' };
+  assert.equal(prepare({ ...base, picks, argv }).args.roles.propose.model, 'claude-fable-5-2');
   const again = await runScript(JSON.parse(JSON.stringify(args)));
   const shape = (run) => run.calls.map((c) => ({ prompt: c.prompt, opts: { ...c.opts, schema: JSON.stringify(c.opts.schema) } }));
   assert.deepEqual(shape(again), shape(first));
-  assert.ok(first.calls.filter((c) => c.opts.label.startsWith('propose:')).every((c) => c.opts.model === 'claude-fable-5-2' && c.opts.effort === 'medium'));
+  assert.ok(first.calls.filter((c) => c.opts.label.startsWith('propose:')).every((c) => c.opts.model === 'claude-opus-5-5' && c.opts.effort === 'medium'));
 });
