@@ -502,7 +502,7 @@ test('swarm bar: a new run that ended before the bar first saw it still gets its
   });
   const bar = Object.create(SwarmBar.prototype);
   bar.sources = new Map();
-  const cx = { notify() {} };
+  const cx = { notify() {}, sleep: never };
   const zen = bar.source('zen');
   await bar.refresh(zen, cx);
   assert.deepEqual(Object.keys(registry), [], 'history stays history');
@@ -514,6 +514,73 @@ test('swarm bar: a new run that ended before the bar first saw it still gets its
   assert.equal(notices[0].title, 'Workflow finished: quick');
   assert.ok(actions.some((a) => a.name === 'pane.split' && a.args.pane === 'zen/p1'));
   assert.deepEqual(bar.shownRuns().map((r) => r.key), ['zen/new1']);
+});
+
+// 2026-11-19: from about 18:38 on 2026-11-18 no run got a pane, in any tab, until the mod was loaded again. The app
+// never ran `swarm ls` again: one look had not answered, so busy stayed set and every later look returned at once.
+test('swarm bar: a look that never answers is given up, and the next one shows the new run', async () => {
+  let registry = {};
+  let hang = true;
+  const list = () => [{ runId: 'old1', name: 'old', status: 'completed', startedAt: 1, agents: 1 }, ...(hang ? [] : [{ runId: 'new1', name: 'review', status: 'running', startedAt: 5, agents: 1 }])];
+  let firstLs = true;
+  const actions = [];
+  stubHerdr({
+    shared: (key) => (key === 'swarm.runs' ? registry : registry[`@${key}`]),
+    setShared: (key, value) => { if (key === 'swarm.runs') registry = { ...value, ...Object.fromEntries(Object.entries(registry).filter(([k]) => k.startsWith('@'))) }; else registry[`@${key}`] = value; },
+    spaces: () => [{ name: 'proj', tabs: [{ id: 'tab1', name: 'fix' }] }],
+    panes: () => [{ pane: 'p1', tab: 'tab1', terminal: 't3' }],
+    focused: () => ({ tab: 'tab1', pane: 'p1' }),
+    run: (name, args) => actions.push({ name, args }),
+    exec: async (_cmd, args) => {
+      if (args[0] === 'paths') return { code: 0, stdout: JSON.stringify({ runs: '/runs' }) };
+      if (args[0] === 'ls' && firstLs) { firstLs = false; return { code: 0, stdout: JSON.stringify(list()) }; }
+      if (args[0] === 'ls' && hang) return new Promise(() => {});
+      return { code: 0, stdout: JSON.stringify(list()) };
+    },
+    readTextFile: async () => JSON.stringify({ status: 'running', lead: 't3', counts: {}, agents: [], phases: [] }),
+  });
+  const bar = Object.create(SwarmBar.prototype);
+  bar.sources = new Map();
+  const local = bar.source(null);
+  let wake;
+  const cx = { notify() {}, sleep: () => new Promise((r) => { wake = r; }) };
+  await bar.refresh(local, cx);
+  const stuck = bar.refresh(local, cx);
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(local.busy, true, 'the look is waiting on swarm');
+  wake();
+  await stuck;
+  assert.equal(local.busy, false, 'given up, so the next look can run');
+  assert.match(registry['@swarm.bar.error']?.message ?? '', /swarm on this computer: no answer in 90 s/);
+  hang = false;
+  await bar.refresh(local, cx);
+  assert.equal(registry.new1?.tab, 'tab1');
+  assert.ok(actions.some((a) => a.name === 'pane.split' && a.args.pane === 'p1'));
+});
+
+test('swarm bar: a run that cannot be placed does not stop the others getting their panes', async () => {
+  let registry = {};
+  const errors = [];
+  stubHerdr({
+    shared: (key) => (key === 'swarm.runs' ? registry : undefined),
+    setShared: (key, value) => { if (key === 'swarm.runs') registry = value; else errors.push(value); },
+    spaces: () => [{ name: 'proj', tabs: [{ id: 'tab1', name: 'a' }, { id: 'tab2', name: 'b' }] }],
+    panes: () => [{ pane: 'p1', tab: 'tab1', terminal: 't1' }, { pane: 'p2', tab: 'tab2', terminal: 't2' }],
+    focused: () => ({ tab: 'tab1', pane: 'p1' }),
+    run: (name, args) => { if (name === 'pane.split' && args.pane === 'p1') throw new Error('layout unavailable'); },
+  });
+  const bar = Object.create(SwarmBar.prototype);
+  bar.sources = new Map();
+  const local = bar.source(null);
+  local.before = new Set();
+  local.list = [{ runId: 'a', name: 'a', status: 'running', startedAt: 1 }, { runId: 'b', name: 'b', status: 'running', startedAt: 2 }];
+  local.states = { a: { status: 'running', lead: 't1' }, b: { status: 'running', lead: 't2' } };
+  bar.reconcile();
+  assert.equal(registry.b?.tab, 'tab2', 'the run after the failing one is registered');
+  assert.equal(registry.b?.mounted, true);
+  assert.equal(registry.a, undefined, 'the failing run is tried again on the next look');
+  assert.match(errors[0]?.message ?? '', /layout unavailable/);
+  assert.equal(errors[0]?.where, 'run a');
 });
 
 // Fitz, 2026-11-09: "started by t17" says nothing; he reads the lead's place as "<space> > <tab>".
@@ -652,7 +719,7 @@ test('swarm bar: a dismissed or seen run that is resumed gets its pill, its pane
   });
   const bar = Object.create(SwarmBar.prototype);
   bar.sources = new Map();
-  const cx = { notify() {} };
+  const cx = { notify() {}, sleep: never };
   const local = bar.source(null);
   await bar.refresh(local, cx);
   list = [row('r1', 'running', 100), row('r2', 'running', 110), row('r3', 'running', 990)];

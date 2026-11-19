@@ -183,6 +183,12 @@ lives in that machine's layout, so both show it. Tested with an isolated window 
 spaces on omarchy-threadripper, with fake agents and with a real Opus lead running Haiku low and Terra low
 agents.
 
+**When no run gets a pane:** the tab bar's watcher gives up any look at swarm that has not answered in 90 s, and
+a run it cannot place is retried on its next look without holding up the others. The last thing that went wrong
+is in shared `swarm.bar.error` (`{at, where, message}` in `shared.json`). Before this, one look that never
+answered left the watcher idle for good: from 2026-11-18 evening to 2026-11-19 no run got a pane in any tab
+until the mod was loaded again (the step that hung is not known).
+
 ## Programs it runs
 
 `swarm paths --json` (where the runs are), `swarm ls --all --json`, `swarm status <id> --json`,

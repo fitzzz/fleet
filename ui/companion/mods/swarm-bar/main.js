@@ -20,11 +20,20 @@ const REMOTE_PROGRESS_MS = 2000;
 const LOCAL_RETRY_MS = 5000;
 const REMOTE_RETRY_MS = 30000;
 
+// A look at swarm that has not answered by then is given up, so one call that never returns cannot stop
+// every later look (on 2026-11-18 one did, and no run got a pane until the app reloaded the mod).
+const LOOK_MS = 90000;
+
 const runKey = (machine, id) => (machine ? `${machine}/${id}` : id);
 // The state file's terminal ids are local to the machine that wrote it.
 const qualified = (machine, address) => (machine && address && !address.includes("/") ? `${machine}/${address}` : address);
 
 // null when the program is not there, the machine cannot be reached, or the answer is not JSON.
+// Settles with work, or rejects once ms pass with no answer.
+function bounded(cx, work, ms, what) {
+  return Promise.race([work, cx.sleep(ms).then(() => { throw new Error(`${what}: no answer in ${ms / 1000} s`); })]);
+}
+
 async function swarmJson(machine, args) {
   try {
     const r = await exec("swarm", args, { on: machine });
@@ -58,7 +67,7 @@ export default class SwarmBar extends View {
       for (const src of this.here()) this.refresh(src, cx);
     });
     cx.timer.every(REMOTE_PROGRESS_MS, (cx) => {
-      for (const src of this.here()) if (src.machine && src.list.some((r) => !FINAL.has(r.status))) this.readStates(src, cx);
+      for (const src of this.here()) if (src.machine && src.list.some((r) => !FINAL.has(r.status))) this.readStates(src, cx).catch((e) => this.failed("progress", e));
     });
     // "open": the newest run shown here, as a click on its notification would (the notification of a
     // run with no tab here uses it); "start": the start popup; "refresh": look now.
@@ -94,7 +103,7 @@ export default class SwarmBar extends View {
         const known = new Set(local.list.map((r) => r.runId));
         const big = paths.some((p) => p === local.root || !known.has(p.slice(local.root.length + 1).split("/")[0]) || /\/(result\.json|lock|run\.json)$/.test(p));
         if (big) await this.refresh(local, cx);
-        else await this.readStates(local, cx);
+        else await this.readStates(local, cx).catch((e) => this.failed("progress", e));
       }
     });
   }
@@ -119,28 +128,44 @@ export default class SwarmBar extends View {
     if (src.busy) return;
     src.busy = true;
     try {
-      if (!src.root) {
-        if (Date.now() < src.retryAt) return;
-        src.retryAt = Date.now() + (src.machine ? REMOTE_RETRY_MS : LOCAL_RETRY_MS);
-        src.root = (await swarmJson(src.machine, ["paths", "--json"]))?.runs ?? null;
-        if (!src.root) return;
-      }
-      const list = await swarmJson(src.machine, ["ls", "--all", "--json"]);
-      if (!list) return;
-      src.list = list;
-      src.before ??= new Set(list.map((r) => r.runId));
-      await this.readStates(src, cx);
-      this.reconcile();
+      await bounded(cx, this.look(src, cx), LOOK_MS, `swarm on ${src.machine ?? "this computer"}`);
+    } catch (e) {
+      this.failed("look", e);
     } finally {
       src.busy = false;
     }
+  }
+
+  // Shared "swarm.bar.error": the last thing that went wrong here, so a bar that shows nothing can be asked why.
+  failed(where, e) {
+    const message = String(e?.message ?? e).slice(0, 500);
+    if (shared("swarm.bar.error")?.message !== message) setShared("swarm.bar.error", { at: Date.now(), where, message });
+  }
+
+  async look(src, cx) {
+    if (!src.root) {
+      if (Date.now() < src.retryAt) return;
+      src.retryAt = Date.now() + (src.machine ? REMOTE_RETRY_MS : LOCAL_RETRY_MS);
+      src.root = (await swarmJson(src.machine, ["paths", "--json"]))?.runs ?? null;
+      if (!src.root) return;
+    }
+    const list = await swarmJson(src.machine, ["ls", "--all", "--json"]);
+    if (!list) return;
+    src.list = list;
+    src.before ??= new Set(list.map((r) => r.runId));
+    await this.readStates(src, cx);
+    this.reconcile();
   }
 
   async readStates(src, cx) {
     for (const r of src.list) {
       if (FINAL.has(r.status) && src.states[r.runId]?.status === r.status) continue;
       const text = await readTextFile(`${src.root}/${r.runId}/state.json`, { on: src.machine }).catch(() => null);
-      if (text) src.states[r.runId] = JSON.parse(text);
+      try {
+        if (text) src.states[r.runId] = JSON.parse(text);
+      } catch {
+        // Caught mid-write: the next look reads it again.
+      }
     }
     cx.notify();
   }
@@ -155,45 +180,58 @@ export default class SwarmBar extends View {
     // A machine that is away for now keeps its rows, so nothing opens again when it comes back.
     for (const [key, e] of Object.entries(old)) if (e.machine && !here.has(e.machine)) reg[key] = e;
     for (const r of this.runs()) {
-      let e = old[r.key] ? { ...old[r.key] } : null;
-      const st = r.src.states[r.runId];
-      if (!e) {
-        // History, or not started yet. A new run that ended between two looks is shown all the same.
-        if (FINAL.has(r.status) ? r.src.before.has(r.runId) : r.status !== "running" || !st) continue;
-        const home = homePane(qualified(r.src.machine, st?.lead));
-        e = { machine: r.src.machine, tab: home?.tab ?? null, pane: home?.pane ?? null, name: r.name, startedAt: r.startedAt, launch: r.startedAt, by: st?.lead ? "lead" : "unknown" };
-        this.announce(r, e, st, f);
-        changed = true;
-      } else if (r.startedAt != null && e.launch !== r.startedAt) {
-        // launch: the engine's startedAt this entry was made for. A resume keeps the run's id, so it is the
-        // same key with a later launch: shown, mounted and announced again, even when it was dismissed, closed
-        // or seen. An entry with no launch yet (made by swarm-start, or before this field) takes the first one.
-        if (e.launch != null) {
-          const home = (!e.tab || !tabs.has(e.tab)) && homePane(qualified(r.src.machine, st?.lead));
-          if (home) Object.assign(e, { tab: home.tab, pane: home.pane });
-          Object.assign(e, { startedAt: r.startedAt, dismissed: false, closed: false, seen: false, mounted: false });
-          this.announce(r, e, st, f);
-        }
-        e.launch = r.startedAt;
-        changed = true;
+      try {
+        changed = this.reconcileRun(r, old, reg, f, tabs) || changed;
+      } catch (err) {
+        // One run that cannot be placed keeps its entry as it was and does not hold up the others.
+        if (old[r.key]) reg[r.key] = old[r.key];
+        this.failed(`run ${r.key}`, err);
       }
-      if (e.tab && !tabs.has(e.tab)) Object.assign(e, { tab: null, pane: null, mounted: false });
-      const panel = e.tab && panes().some((p) => p.mod === "swarm" && p.tab === e.tab);
-      if (e.tab && !e.mounted && !e.closed) {
-        if (!panel) this.mount(e, f);
-        Object.assign(e, { mounted: true, mountedAt: Date.now() });
-        changed = true;
-      } else if (e.mounted && !panel && Date.now() - (e.mountedAt ?? 0) > 3000) {
-        Object.assign(e, { mounted: false, closed: true }); // the person closed it: stay closed
-        changed = true;
-      }
-      if (FINAL.has(r.status) && !e.seen && f?.tab === e.tab && panel) {
-        e.seen = true;
-        changed = true;
-      }
-      reg[r.key] = e;
     }
     if (changed || Object.keys(old).length !== Object.keys(reg).length) setShared("swarm.runs", reg);
+  }
+
+  // One run's entry in the registry: made, moved to a resume, mounted, or marked closed or seen. True when it changed.
+  reconcileRun(r, old, reg, f, tabs) {
+    let changed = false;
+    let e = old[r.key] ? { ...old[r.key] } : null;
+    const st = r.src.states[r.runId];
+    if (!e) {
+      // History, or not started yet. A new run that ended between two looks is shown all the same.
+      if (FINAL.has(r.status) ? r.src.before.has(r.runId) : r.status !== "running" || !st) return false;
+      const home = homePane(qualified(r.src.machine, st?.lead));
+      e = { machine: r.src.machine, tab: home?.tab ?? null, pane: home?.pane ?? null, name: r.name, startedAt: r.startedAt, launch: r.startedAt, by: st?.lead ? "lead" : "unknown" };
+      this.announce(r, e, st, f);
+      changed = true;
+    } else if (r.startedAt != null && e.launch !== r.startedAt) {
+      // launch: the engine's startedAt this entry was made for. A resume keeps the run's id, so it is the
+      // same key with a later launch: shown, mounted and announced again, even when it was dismissed, closed
+      // or seen. An entry with no launch yet (made by swarm-start, or before this field) takes the first one.
+      if (e.launch != null) {
+        const home = (!e.tab || !tabs.has(e.tab)) && homePane(qualified(r.src.machine, st?.lead));
+        if (home) Object.assign(e, { tab: home.tab, pane: home.pane });
+        Object.assign(e, { startedAt: r.startedAt, dismissed: false, closed: false, seen: false, mounted: false });
+        this.announce(r, e, st, f);
+      }
+      e.launch = r.startedAt;
+      changed = true;
+    }
+    if (e.tab && !tabs.has(e.tab)) Object.assign(e, { tab: null, pane: null, mounted: false });
+    const panel = e.tab && panes().some((p) => p.mod === "swarm" && p.tab === e.tab);
+    if (e.tab && !e.mounted && !e.closed) {
+      if (!panel) this.mount(e, f);
+      Object.assign(e, { mounted: true, mountedAt: Date.now() });
+      changed = true;
+    } else if (e.mounted && !panel && Date.now() - (e.mountedAt ?? 0) > 3000) {
+      Object.assign(e, { mounted: false, closed: true }); // the person closed it: stay closed
+      changed = true;
+    }
+    if (FINAL.has(r.status) && !e.seen && f?.tab === e.tab && panel) {
+      e.seen = true;
+      changed = true;
+    }
+    reg[r.key] = e;
+    return changed;
   }
 
   // Split under the run's home pane, then put the keyboard back. pane.split focuses the new
