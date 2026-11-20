@@ -330,7 +330,8 @@ export class Fleet {
     }
     // On the pool a tier is asked for, not guaranteed (Fitz, 2026-11-10, D68): the proxy picks the account per request with no
     // regard to its plan, and a pro account serves ultrafast as default. Codex's rollout then still names the tier asked.
-    if (resolved.tier && provider === 'codex' && this.run.accountSource === 'pool' && !this.#loggedOnce.has('pool tier')) {
+    // Standard is what every account serves, so asking for it is never flagged (Fitz, 2026-11-20: "thats supposed to be for ultrafast mode").
+    if (resolved.tier && resolved.tier !== 'standard' && provider === 'codex' && this.run.accountSource === 'pool' && !this.#loggedOnce.has('pool tier')) {
       this.#loggedOnce.add('pool tier');
       this.hooks.log(`${label}: flagged: tier ${resolved.tier} asked, not guaranteed: on the pool the proxy picks the account for each request, and only a promax account serves ultrafast. Said once per run`);
     }

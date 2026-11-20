@@ -1174,6 +1174,22 @@ test('companion: on the pool an asked tier reads "not guaranteed" unless the rol
   }
 });
 
+// Fitz, 2026-11-20, of a pool run's rows reading "⚑ standard, not guaranteed": "thats supposed to be for ultrafast mode".
+test('companion: standard asked reads nothing on the pool or off it; standard asked and ultrafast served is still flagged', async () => {
+  const row = (over) => ({ phase: 'Build', state: 'done', runner: 'codex', runnerKind: 'codex', model: 'gpt-6.2-sol', effort: 'high', depth: 1, tier: 'standard', ...over });
+  const agents = [row({ index: 0, label: 'a', tierApplied: 'standard' }), row({ index: 1, label: 'b', tierApplied: null }), row({ index: 2, label: 'c', tierApplied: 'ultrafast' })];
+  for (const over of [{ accountSource: 'pool' }, {}]) {
+    const status = runStatus({ counts: { done: 3 }, phases: [{ title: 'Build', state: 'done' }], agents, ...over });
+    const { pane, cx, settle } = companionFor({ exec: statusExec(() => status) });
+    await settle();
+    click(pane.render(), 'head-r1', cx);
+    click(pane.render(), 'head-r1', cx);
+    const all = texts(pane.render());
+    assert.ok(!all.some((t) => /not guaranteed/.test(t)), `${JSON.stringify(over)}: ${JSON.stringify(all.filter((t) => /standard/.test(t)))}`);
+    assert.ok(all.includes('⚑ standard → ultrafast'), `${JSON.stringify(over)}: a tier other than the one asked is still flagged`);
+  }
+});
+
 // Fitz, 2026-11-11, of a "flagged: asked for tier ultrafast ..." line under a row: "it already says the ultrafast -> stadnard on
 // the line above it thats enough". A tier flag gets no ⚑ of its own; any other flag does. agy's and muse's
 // models read short, as Claude's and GPT's do.

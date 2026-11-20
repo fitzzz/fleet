@@ -119,7 +119,9 @@ const accountText = (a, s) => (a.account ? a.account : a.startedAt && s.accountS
 // On the pool (D68) a tier asked for is not guaranteed, and Codex's rollout names the tier asked whatever was served, so a
 // matching rollout proves nothing: the row says so. A rollout naming another tier is still a mismatch.
 const tierText = (a, s) => {
-  if (s?.accountSource === "pool" && a.tier && (!a.tierApplied || a.tierApplied === a.tier)) return `⚑ ${a.tier}, not guaranteed`;
+  // Standard asked and served is the default: nothing to say (Fitz, 2026-11-20). Only a faster tier is not guaranteed.
+  if (a.tier === "standard" && (!a.tierApplied || a.tierApplied === "standard")) return null;
+  if (s?.accountSource === "pool" && a.tier && a.tier !== "standard" && (!a.tierApplied || a.tierApplied === a.tier)) return `⚑ ${a.tier}, not guaranteed`;
   if (!(a.tier || (a.tierApplied && a.tierApplied !== "standard"))) return null;
   const text = !a.tier ? `– → ${a.tierApplied}` : !a.tierApplied ? `${a.tier} → ?` : a.tier === a.tierApplied ? a.tier : `${a.tier} → ${a.tierApplied}`;
   return a.tier && a.tierApplied && a.tier !== a.tierApplied ? `⚑ ${text}` : text;

@@ -87,6 +87,15 @@ test('pool: a Codex tier is flagged once as asked, not guaranteed, and its agent
   assert.deepEqual(state.agents.map((a) => a.tier), ['ultrafast', 'ultrafast']);
 });
 
+// Fitz, 2026-11-20: "thats supposed to be for ultrafast mode". Standard is what every account serves: never flagged.
+test('pool: a Codex agent that asks for the standard tier is not flagged', TIMEOUT, async () => {
+  const { p, env } = poolProject();
+  const script = `${META()}return await agent(${lit(promptFor(returns('std')))}, { label: 'cx', profile: 'cx', model: 'gpt-6.1-terra', effort: 'low', tier: 'standard', stallMs: 10000 });`;
+  const { result, state } = await finished(await launch(p, script, [], env));
+  assert.equal(result.value, 'std');
+  assert.ok(!state.logs.some((l) => /not guaranteed/.test(l.message)), JSON.stringify(state.logs));
+});
+
 test('pool: a Claude limit waits for the pool\'s earliest reset, then the same conversation carries on', TIMEOUT, async () => {
   const { p, env, setStatus, statusCalls } = poolProject();
   setStatus(statusDoc({ claude: usedUp(3000) }));
