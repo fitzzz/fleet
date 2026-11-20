@@ -24,6 +24,10 @@ const REMOTE_RETRY_MS = 30000;
 // every later look (on 2026-11-18 one did, and no run got a pane until the app reloaded the mod).
 const LOOK_MS = 90000;
 
+// A lead that starts many runs of one workflow gets one notice per tab and name in this time, and the next says
+// how many it stood for (2026-11-20: a portal-v2 lead's bursts of r8-unit runs filled the screen with notices).
+const NOTICE_QUIET_MS = 120000;
+
 const runKey = (machine, id) => (machine ? `${machine}/${id}` : id);
 // The state file's terminal ids are local to the machine that wrote it.
 const qualified = (machine, address) => (machine && address && !address.includes("/") ? `${machine}/${address}` : address);
@@ -253,11 +257,21 @@ export default class SwarmBar extends View {
 
   announce(r, e, st, f) {
     if (e.tab && f?.tab === e.tab) return; // the pane appears right there, notice and all
+    this.notices ??= new Map();
+    const group = `${r.src.machine ?? ""}|${e.tab ?? ""}|${r.name}`;
+    const last = this.notices.get(group);
+    // A resume of the same run is its own launch, asked for, so it is always told.
+    if (last && last.run !== r.key && Date.now() - last.at < NOTICE_QUIET_MS) {
+      last.held++;
+      return;
+    }
+    const more = last?.held ? ` (and ${last.held} more since the last notice)` : "";
+    this.notices.set(group, { at: Date.now(), held: 0, run: r.key });
     const space = spaces().find((s) => s.tabs.some((x) => x.id === e.tab));
     const where = space ? `${space.name} › ${space.tabs.find((x) => x.id === e.tab).name}` : "no tab here";
     const ended = { completed: "finished", failed: "failed", killed: "stopped" }[r.status];
     notify({
-      title: `Workflow ${ended ?? "started"}: ${r.name}`,
+      title: `Workflow ${ended ?? "started"}: ${r.name}${more}`,
       body: `${st?.lead ? `${qualified(r.src.machine, st.lead)} started it` : "Started outside Herdr"} in ${where}. Click to see ${ended ? "its result" : "it and stop it"}.`,
       level: "info",
       timeout: 15000,

@@ -558,6 +558,41 @@ test('swarm bar: a look that never answers is given up, and the next one shows t
   assert.ok(actions.some((a) => a.name === 'pane.split' && a.args.pane === 'p1'));
 });
 
+// Fitz, 2026-11-20: "why am i getting spammed constantly", a screen of "Workflow finished: r8-unit" notices from a
+// portal-v2 lead that starts runs of one workflow in bursts.
+test('swarm bar: many runs of one workflow in one tab give one notice, and the next one says how many it stood for', async () => {
+  let registry = {};
+  const notices = [];
+  stubHerdr({
+    shared: (key) => (key === 'swarm.runs' ? registry : undefined),
+    setShared: (key, value) => { if (key === 'swarm.runs') registry = value; },
+    spaces: () => [{ name: 'portal-v2', tabs: [{ id: 'tab1', name: 'lead' }, { id: 'tab9', name: 'me' }] }],
+    panes: () => [{ pane: 'p1', tab: 'tab1', terminal: 't91v' }],
+    focused: () => ({ tab: 'tab9', pane: 'p9' }),
+    notify: (n) => notices.push(n),
+  });
+  const bar = Object.create(SwarmBar.prototype);
+  bar.sources = new Map();
+  const local = bar.source(null);
+  local.before = new Set();
+  const unit = (i) => ({ runId: `u${i}`, name: 'r8-unit', status: 'completed', startedAt: i });
+  local.list = [unit(1), unit(2), unit(3), { runId: 'other', name: 'review', status: 'completed', startedAt: 4 }];
+  local.states = Object.fromEntries(local.list.map((r) => [r.runId, { status: 'completed', lead: 't91v' }]));
+  bar.reconcile();
+  assert.deepEqual(notices.map((n) => n.title), ['Workflow finished: r8-unit', 'Workflow finished: review']);
+  assert.ok(['u1', 'u2', 'u3'].every((id) => registry[id]?.tab === 'tab1'), 'every run still gets its row and pane');
+  const now = Date.now;
+  try {
+    Date.now = () => now() + 121000;
+    local.list = [...local.list, unit(5)];
+    local.states.u5 = { status: 'completed', lead: 't91v' };
+    bar.reconcile();
+  } finally {
+    Date.now = now;
+  }
+  assert.equal(notices.at(-1).title, 'Workflow finished: r8-unit (and 2 more since the last notice)');
+});
+
 test('swarm bar: a run that cannot be placed does not stop the others getting their panes', async () => {
   let registry = {};
   const errors = [];
