@@ -26,7 +26,8 @@ export function compute(mod = SRC) {
   const resolve = (opts, lead) => resolveProfile(opts, { ...config, leadDefault: lead });
   const out = {
     argv: Object.fromEntries(ARGV_CASES.map((c) => [c.name, buildRunnerArgv(c.resolved, c.opts, config, c.context)])),
-    hcRun: Object.fromEntries(HC_CASES.map(([name, input]) => [name, buildHcRunArgv(input)])),
+    // The agent's PATH is the engine's (2026-11-30), so it is machine-dependent: pinned as <PATH>.
+    hcRun: Object.fromEntries(HC_CASES.map(([name, input]) => [name, buildHcRunArgv(input).map((w) => (w === `PATH=${process.env.PATH}` ? 'PATH=<PATH>' : w))])),
     profiles: Object.fromEntries(PROFILE_CASES.map((c) => [c.name, attempt(() => resolve(c.opts, c.lead))])),
     keys: Object.fromEntries(KEY_CASES.map((c) => {
       const resolved = resolve(c.opts, null);

@@ -49,7 +49,9 @@ export function buildHcRunArgv({ runId, index, attempt, engineTerminal, cwd, run
     '--label', `swarm.engine=${engineTerminal}`,
     '--cwd', cwd,
     '--',
-    'env', `SWARM_RUN_DIR=${runDir}`, `SWARM_CALL=${index}`, `SWARM_ATTEMPT=${attempt}`, ...env,
+    // herdr-core's own PATH can be the bare one systemd gave it at boot (/usr/local/bin:/usr/bin), with none of mise's
+    // shims: agy and muse were then not found (2026-11-29). The agent gets the engine's PATH, which is its lead's.
+    'env', ...(process.env.PATH ? [`PATH=${process.env.PATH}`] : []), `SWARM_RUN_DIR=${runDir}`, `SWARM_CALL=${index}`, `SWARM_ATTEMPT=${attempt}`, ...env,
     ...runnerArgv,
   ];
 }

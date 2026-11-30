@@ -2771,6 +2771,14 @@ ${deadline} Its stall timer is off until then.
       const carryOn = rec.conversation && !resumeFailed;
       const again = carryOn ? 'resuming its conversation' : 'starting it again';
       if (!exitCode) this.hooks.log(`${rec.row.label}: terminal ended without a return; ${again}`);
+      // `env` could not find the runner's program (it exits 127): starting it again cannot help, so it fails now, saying so.
+      if (!rec.grew && !rec.seenWorking) {
+        const code = refusable ? exitCode : (await hcJson(['get', rec.terminal], { limitMs: CONTROL_LIMIT_MS }).catch(() => null))?.exit_code;
+        if (code === 127) {
+          const named = /^env: ['‘]?([^'’:\n]+)['’]?: No such file or directory/m.exec(this.#screenText(rec))?.[1] ?? this.config.runners[rec.resolved.runner]?.command?.[0];
+          return this.#endFailed(rec, `the program ${named} was not found on the agent's PATH (${process.env.PATH}); install it there or give the runner's command as an absolute path in swarm's config`);
+        }
+      }
       if (await this.#endForRestart(rec)) return;
       // On named accounts only the launcher's own refusal is one: any other early exit is the program's, which starts
       // again on the same account (D119).

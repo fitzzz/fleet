@@ -321,6 +321,21 @@ test('a custom runner that declares a transcript keeps its own program under a p
   assert.ok(logged(state, /runner mine is custom.*own login/), JSON.stringify(state.logs));
 });
 
+// 2026-11-29: after a reboot herdr-core had PATH=/usr/local/bin:/usr/bin, `env` could not find agy, and each agent burnt
+// its six attempts in a second as "exited without returning". A program env cannot find now fails at once, saying so.
+test('a runner whose program cannot be found fails at once, naming it', TIMEOUT, async () => {
+  const { p, env } = setup([{ id: A }]);
+  const cfgPath = join(p.env.XDG_CONFIG_HOME, 'swarm', 'config.json');
+  const cfg = JSON.parse(readFileSync(cfgPath, 'utf8'));
+  cfg.runners.gone = { kind: 'custom', command: ['swarm-no-such-program'] };
+  writeFileSync(cfgPath, JSON.stringify(cfg));
+  const { state } = await finished(await launch(p, `${META()}return await agent('p', { label: 'g', runner: 'gone', stallMs: 10000 });`, [], env), QUICK);
+  const row = state.agents[0];
+  assert.equal(row.state, 'failed', JSON.stringify(state.logs));
+  assert.match(row.error ?? '', /the program swarm-no-such-program was not found on the agent's PATH/);
+  assert.equal(row.attempt, 1, 'no restarts');
+});
+
 // agent-accounts misbehaving
 test('a list that hangs at launch is refused with a clear message', TIMEOUT, async () => {
   const { p, fake, env } = setup([{ id: A }], { listLimitMs: 300 });

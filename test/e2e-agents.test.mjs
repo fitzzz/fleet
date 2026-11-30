@@ -159,7 +159,12 @@ const next = await agent(${lit(promptFor(returns('still running')))}, { label: '
 return { dead, deadSchema, missing, next };`);
   const done = await finished(launched);
   const reason = 'agent exited without returning on all 6 attempts';
-  assert.deepEqual(done.result.value, { dead: `dead: ${reason}`, deadSchema: `dead-schema: ${reason}`, missing: `no-program: ${reason}`, next: 'still running' });
+  // A program env cannot find fails at once, naming it (2026-11-30), not after six restarts: the agent gives null, as a
+  // failed agent does, and its row and failures() say why.
+  assert.deepEqual(done.result.value, { dead: `dead: ${reason}`, deadSchema: `dead-schema: ${reason}`, missing: null, next: 'still running' });
+  const missing = done.state.agents.find((a) => a.label === 'no-program');
+  assert.match(missing.error, /^the program \/nonexistent\/program was not found on the agent's PATH/);
+  assert.equal(missing.attempt, 1);
   assert.equal(done.result.status, 'completed');
   assert.deepEqual(done.state.agents.map((a) => a.state), ['failed', 'failed', 'failed', 'done']);
   assert.equal(done.journal.filter((r) => r.type === 'failed').length, 3);

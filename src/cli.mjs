@@ -350,7 +350,8 @@ async function launchEngine(runDir, run, undo = null) {
       '--label', `swarm.run=${run.id}`,
       '--label', 'swarm.role=engine',
       '--cwd', run.cwd,
-      '--', process.execPath, engine, runDir,
+      // The engine gets this shell's PATH, not herdr-core's, and gives it to its agents (see buildHcRunArgv).
+      '--', ...(process.env.PATH ? ['env', `PATH=${process.env.PATH}`] : []), process.execPath, engine, runDir,
     ];
     try {
       address = (await hcJson(argv)).address;
