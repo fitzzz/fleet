@@ -284,6 +284,8 @@
    "default_permissions=\"swarm-read-only\"",
    "-c",
    "permissions.swarm-read-only.filesystem={\":root\"=\"read\",\"/runs/wf_0123456789ab/agents/0\"=\"write\"}",
+   "-c",
+   "permissions.swarm-read-only.network={enabled=true}",
    "Do the thing.\nThen say what you did."
   ],
   "codex readOnly resume": [
@@ -320,6 +322,8 @@
    "default_permissions=\"swarm-read-only\"",
    "-c",
    "permissions.swarm-read-only.filesystem={\":root\"=\"read\",\"/runs/wf_0123456789ab/agents/0\"=\"write\"}",
+   "-c",
+   "permissions.swarm-read-only.network={enabled=true}",
    "thread-2",
    "Do the thing.\nThen say what you did."
   ],

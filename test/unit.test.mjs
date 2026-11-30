@@ -2073,6 +2073,7 @@ test('readOnly: what each vendor is given, and existing keys do not change', () 
   const cx = buildRunnerArgv(codex, { readOnly: true }, config, { runDir: '/r', agentDir: '/r/agents/3', cwd: '/w', prompt: 'p' });
   assert.ok(cx.includes('default_permissions="swarm-read-only"'));
   assert.ok(cx.includes('permissions.swarm-read-only.filesystem={":root"="read","/r/agents/3"="write"}'));
+  assert.ok(cx.includes('permissions.swarm-read-only.network={enabled=true}'), 'its shell reaches the network (2026-11-30)');
   const servers = [{ name: 'rea', transport: 'stdio' }, { name: 'docs.web', transport: 'streamable_http' }];
   assert.ok(buildRunnerArgv(codex, { readOnly: true }, config, { runDir: '/r', agentDir: '/a', cwd: '/w', mcpServers: servers, prompt: 'p' })
     .includes('mcp_servers={"rea"={command="true",enabled=false},"docs.web"={url="http://127.0.0.1:9",enabled=false}}'));

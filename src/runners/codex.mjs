@@ -41,6 +41,9 @@ const codexReadOnlyArgs = (agentDir) => [
   ...CODEX_READ_ONLY_OFF,
   '-c', `default_permissions="${CODEX_READ_ONLY_PROFILE}"`,
   '-c', `permissions.${CODEX_READ_ONLY_PROFILE}.filesystem={":root"="read",${JSON.stringify(agentDir)}="write"}`,
+  // Read-only is about writes: its shell reaches the network (Fitz, 2026-11-30: "why is swarm running codex in sandboxed /
+  // no internet"). Measured: curl from a read-only Codex agent's shell got HTTP 200 (wf_d36b5c404941).
+  '-c', `permissions.${CODEX_READ_ONLY_PROFILE}.network={enabled=true}`,
 ];
 
 // Nobody is watching an agent, so it must never stop at "Trust this folder?". This trusts its working
