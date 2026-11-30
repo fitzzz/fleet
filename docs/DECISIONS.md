@@ -149,3 +149,4 @@ whole text. How swarm works now is `docs/DESIGN.md`.
 | D141 | [Asking for the standard tier is never flagged as not guaranteed](decisions/D141.md) | stated (Fitz, 2026-11-20) | 2026-11-20 |
 | D142 | [Agents get their lead's PATH, and a runner program that cannot be found fails at once](decisions/D142.md) | measured (2026-11-29/30; reported by the portal-v2 Antigravity lead, t16qr, at Fitz's request) | 2026-11-30 |
 | D143 | [A read-only Codex agent's shell reaches the network](decisions/D143.md) | stated (Fitz, 2026-11-30), measured | 2026-11-30 |
+| D144 | [A read-only Codex agent keeps Codex Apps, for its web search](decisions/D144.md) | stated (Fitz, 2026-11-30), measured | 2026-11-30; replaces part of D143 |

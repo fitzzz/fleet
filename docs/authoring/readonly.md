@@ -8,15 +8,15 @@ did when told to write (Claude Code 2.1.318, Codex 0.166.0):
 | An edit tool | no such tool: only Bash, Read, WebFetch, WebSearch | `apply_patch` refused |
 | A shell redirect, in the working folder, `/tmp` or elsewhere | `Read-only file system` | `Read-only file system` |
 | A script it runs | `Read-only file system` | `Read-only file system` |
-| An MCP tool (these run outside any sandbox) | no MCP servers | no MCP servers (the folder's own included), plugins or apps, except its built-in `codex_worktrees` |
+| An MCP tool (these run outside any sandbox) | no MCP servers | no MCP servers (the folder's own included) or plugins, except its built-in `codex_worktrees`; Codex Apps stay on for its web search (Fitz, 2026-11-30), and an app acts on its own service, never on local files |
 | A hook (these run outside any sandbox) | the folder's own `.claude` settings are not loaded, so its hooks do not run; your own user hooks do | hooks off |
-| The network from the shell (`curl`) | blocked; its WebFetch and WebSearch tools work | reaches the network (Fitz, 2026-11-30; HTTP 200 measured), and `curl -o` still cannot write; its web search, which comes through Codex Apps, is off with the apps |
+| The network from the shell (`curl`) | blocked; its WebFetch and WebSearch tools work | reaches the network (Fitz, 2026-11-30; HTTP 200 measured), and `curl -o` still cannot write; its web search comes through Codex Apps and works (measured, wf_b2ebbef8186e) |
 | `swarm return` | works: only its own agent folder is writable | works: only its own agent folder is writable |
 
 What it does not cover, measured: a Claude agent can still write in its own temp folder (`$TMPDIR`,
 `/tmp/claude-<uid>`), and Claude Code itself creates an empty `.claude/.cc-writes` in the working folder. A
 Codex agent keeps its built-in `codex_worktrees` tools, which have no off switch and which we did not test, so
-do not treat Codex as unable to make a worktree. These limits are the same on every run, so they are written here and not logged. A Claude agent keeps its web tools, and each vendor's own session
+do not treat Codex as unable to make a worktree. These limits are the same on every run, so they are written here and not logged. Both vendors keep their web tools, and each vendor's own session
 files are still written, as for any agent. A custom runner gets nothing: it logs `flagged: readOnly has no
 effect`. Only a Claude, Codex or agy runner is read-only; a muse agent is only told it is (see muse below). An agy agent gets a deny on writes to its working folder
 for this session and an allow on its own agent folder: measured with a real agy (gemini-3.8-flash-low), `write_file` was

@@ -21,7 +21,9 @@ import { CONTROL_LIMIT_MS } from '../hc.mjs';
 //   enough for a server from the folder's own .codex/config.toml: Codex then refuses to start, so each
 //   gets a whole stand-in entry of its own transport. Hooks are off too: they run outside the sandbox.
 const CODEX_READ_ONLY_PROFILE = 'swarm-read-only';
-export const CODEX_READ_ONLY_OFF = ['apps', 'plugins', 'computer_use', 'browser_use', 'hooks'].flatMap((feature) => ['--disable', feature]);
+// Apps stay on (Fitz, 2026-11-30: web search for read-only Codex agents): Codex's web search is an app tool, and an app acts
+// on its own service, never on local files.
+export const CODEX_READ_ONLY_OFF = ['plugins', 'computer_use', 'browser_use', 'hooks'].flatMap((feature) => ['--disable', feature]);
 // Codex's own subagents, for every Codex agent: an agent's helpers are swarm agents in terminals of their own (D51).
 // multi_agent is on by default in Codex 0.167; multi_agent_v2 is off by default and a person's config can turn it on.
 const CODEX_NO_SUBAGENTS = ['multi_agent', 'multi_agent_v2'].flatMap((feature) => ['--disable', feature]);

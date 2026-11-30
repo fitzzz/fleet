@@ -2082,7 +2082,8 @@ test('readOnly: what each vendor is given, and existing keys do not change', () 
   assert.ok(folderOwn.includes('mcp_servers={"rea"={command="true",enabled=false}}'));
   assert.equal(folderOwn[folderOwn.indexOf('--sandbox') + 1], 'workspace-write');
   assert.ok(!buildRunnerArgv(codex, {}, config, { runDir: '/r', cwd: '/w', prompt: 'p' }).some((a) => a.startsWith('mcp_servers=')));
-  for (const feature of ['apps', 'plugins', 'computer_use', 'browser_use', 'hooks']) assert.ok(cx.includes(feature), feature);
+  for (const feature of ['plugins', 'computer_use', 'browser_use', 'hooks']) assert.ok(cx.includes(feature), feature);
+  assert.ok(!cx.join(' ').includes('--disable apps'), 'apps stay on: its web search is an app (Fitz, 2026-11-30)');
   assert.equal(cx[cx.indexOf('--ask-for-approval') + 1], 'never');
   assert.ok(!cx.includes('--add-dir'));
   assert.ok(!cx.includes('--sandbox'));
