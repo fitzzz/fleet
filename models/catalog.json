@@ -693,7 +693,7 @@
     },
     "agy": {
       "command": "agy models",
-      "version": "agy 1.5.11",
+      "version": "agy 1.5.20",
       "models": {
         "gemini-4-neon-high": {
           "name": "Gemini 4 Neon (High)",
@@ -793,48 +793,6 @@
           ],
           "firstSeen": "2026-11-12"
         },
-        "gemini-4-argon-medium": {
-          "name": "Gemini 4 Argon (Medium)",
-          "efforts": [
-            "medium"
-          ],
-          "defaultEffort": "medium",
-          "tiers": [],
-          "listed": true,
-          "spoken": [
-            "gemini 4 argon medium",
-            "4 argon medium"
-          ],
-          "firstSeen": "2026-11-12"
-        },
-        "gemini-4-argon-high": {
-          "name": "Gemini 4 Argon (High)",
-          "efforts": [
-            "high"
-          ],
-          "defaultEffort": "high",
-          "tiers": [],
-          "listed": true,
-          "spoken": [
-            "gemini 4 argon high",
-            "4 argon high"
-          ],
-          "firstSeen": "2026-11-12"
-        },
-        "gemini-4-argon-low": {
-          "name": "Gemini 4 Argon (Low)",
-          "efforts": [
-            "low"
-          ],
-          "defaultEffort": "low",
-          "tiers": [],
-          "listed": true,
-          "spoken": [
-            "gemini 4 argon low",
-            "4 argon low"
-          ],
-          "firstSeen": "2026-11-12"
-        },
         "gemini-4-hydrogen-high": {
           "name": "Gemini 4 Hydrogen (High)",
           "efforts": [
@@ -924,48 +882,6 @@
           ],
           "firstSeen": "2026-11-13"
         },
-        "gemini-3.8-flash-high": {
-          "name": "Gemini 3.8 Flash (High)",
-          "efforts": [
-            "high"
-          ],
-          "defaultEffort": "high",
-          "tiers": [],
-          "listed": true,
-          "spoken": [
-            "gemini 3.8 flash high",
-            "3.8 flash high"
-          ],
-          "firstSeen": "2026-11-12"
-        },
-        "gemini-3.8-flash-medium": {
-          "name": "Gemini 3.8 Flash (Medium)",
-          "efforts": [
-            "medium"
-          ],
-          "defaultEffort": "medium",
-          "tiers": [],
-          "listed": true,
-          "spoken": [
-            "gemini 3.8 flash medium",
-            "3.8 flash medium"
-          ],
-          "firstSeen": "2026-11-12"
-        },
-        "gemini-3.8-flash-low": {
-          "name": "Gemini 3.8 Flash (Low)",
-          "efforts": [
-            "low"
-          ],
-          "defaultEffort": "low",
-          "tiers": [],
-          "listed": true,
-          "spoken": [
-            "gemini 3.8 flash low",
-            "3.8 flash low"
-          ],
-          "firstSeen": "2026-11-12"
-        },
         "claude-opus-5-5-low": {
           "name": "Claude Opus 5.5 (Low)",
           "efforts": [
@@ -1050,6 +966,96 @@
           ],
           "firstSeen": "2026-11-12"
         },
+        "gemini-4-argon-medium": {
+          "name": "Gemini 4 Argon (Medium)",
+          "efforts": [
+            "medium"
+          ],
+          "defaultEffort": "medium",
+          "tiers": [],
+          "listed": true,
+          "spoken": [
+            "gemini 4 argon medium",
+            "4 argon medium"
+          ],
+          "firstSeen": "2026-11-12",
+          "removed": "2026-12-01"
+        },
+        "gemini-4-argon-high": {
+          "name": "Gemini 4 Argon (High)",
+          "efforts": [
+            "high"
+          ],
+          "defaultEffort": "high",
+          "tiers": [],
+          "listed": true,
+          "spoken": [
+            "gemini 4 argon high",
+            "4 argon high"
+          ],
+          "firstSeen": "2026-11-12",
+          "removed": "2026-12-01"
+        },
+        "gemini-4-argon-low": {
+          "name": "Gemini 4 Argon (Low)",
+          "efforts": [
+            "low"
+          ],
+          "defaultEffort": "low",
+          "tiers": [],
+          "listed": true,
+          "spoken": [
+            "gemini 4 argon low",
+            "4 argon low"
+          ],
+          "firstSeen": "2026-11-12",
+          "removed": "2026-12-01"
+        },
+        "gemini-3.8-flash-high": {
+          "name": "Gemini 3.8 Flash (High)",
+          "efforts": [
+            "high"
+          ],
+          "defaultEffort": "high",
+          "tiers": [],
+          "listed": true,
+          "spoken": [
+            "gemini 3.8 flash high",
+            "3.8 flash high"
+          ],
+          "firstSeen": "2026-11-12",
+          "removed": "2026-12-01"
+        },
+        "gemini-3.8-flash-medium": {
+          "name": "Gemini 3.8 Flash (Medium)",
+          "efforts": [
+            "medium"
+          ],
+          "defaultEffort": "medium",
+          "tiers": [],
+          "listed": true,
+          "spoken": [
+            "gemini 3.8 flash medium",
+            "3.8 flash medium"
+          ],
+          "firstSeen": "2026-11-12",
+          "removed": "2026-12-01"
+        },
+        "gemini-3.8-flash-low": {
+          "name": "Gemini 3.8 Flash (Low)",
+          "efforts": [
+            "low"
+          ],
+          "defaultEffort": "low",
+          "tiers": [],
+          "listed": true,
+          "spoken": [
+            "gemini 3.8 flash low",
+            "3.8 flash low"
+          ],
+          "firstSeen": "2026-11-12",
+          "removed": "2026-12-01"
+        },
         "gpt-oss-120b-medium": {
           "name": "GPT-OSS 120B (Medium)",
           "efforts": [
@@ -1062,7 +1068,8 @@
             "gpt oss 120b medium",
             "oss 120b medium"
           ],
-          "firstSeen": "2026-11-12"
+          "firstSeen": "2026-11-12",
+          "removed": "2026-12-01"
         }
       }
     },
