@@ -401,6 +401,9 @@ return [first, ...await parallel([
   // readOnly takes no MCP servers at all, with the flag it always had.
   assert.deepEqual(declined(startOf('TAG-ro')), []);
   assert.ok(startOf('TAG-ro').argv.includes('--strict-mcp-config'));
-  assert.ok(!startOf('TAG-none').argv.includes('--settings'));
+  // Its only settings leave out the person's own CLAUDE.md (D145): no servers to decline.
+  assert.deepEqual(declined(startOf('TAG-none')), []);
+  const none = startOf('TAG-none').argv;
+  assert.deepEqual(Object.keys(JSON.parse(none[none.indexOf('--settings') + 1])), ['claudeMdExcludes']);
   assert.ok(!startOf('TAG-second').argv.includes('--strict-mcp-config'));
 });

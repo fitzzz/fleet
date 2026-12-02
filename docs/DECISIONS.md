@@ -150,3 +150,4 @@ whole text. How swarm works now is `docs/DESIGN.md`.
 | D142 | [Agents get their lead's PATH, and a runner program that cannot be found fails at once](decisions/D142.md) | measured (2026-11-29/30; reported by the portal-v2 Antigravity lead, t16qr, at Fitz's request) | 2026-11-30 |
 | D143 | [A read-only Codex agent's shell reaches the network](decisions/D143.md) | stated (Fitz, 2026-11-30), measured | 2026-11-30 |
 | D144 | [A read-only Codex agent keeps Codex Apps, for its web search](decisions/D144.md) | stated (Fitz, 2026-11-30), measured | 2026-11-30; replaces part of D143 |
+| D145 | [Workers do not load the person's personal rules](decisions/D145.md) | stated (Fitz, 2026-12-02), measured | 2026-12-02 |

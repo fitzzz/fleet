@@ -16,7 +16,7 @@ import { git, gitOk, hasChanges } from './git.mjs';
 import { Sweep, keptLine, removedLine } from './sweep.mjs';
 import { ACCOUNT_VENDORS, EFFORTS, HELPER, IGNORED_OPTS, MAX_CALLS, MAX_HELPERS, TIERS, checkOpts, helperSettings, nameWithSuffix, resolveProfile, runnerKind, runnerProvider, swarmCommand, terminalName } from './config.mjs';
 import { MAX_DEPTH, MAX_INVALID, compileSchema, framePrompt, helperId } from './brief.mjs';
-import { claudeFolderServers, outerClaudeMd } from './runners/claude.mjs';
+import { claudeFolderServers, outerClaudeMd, personalClaudeMd } from './runners/claude.mjs';
 import { CODEX_READ_ONLY_OFF, atHookReview, codexPermissionsChosen, codexTrustArgs, codexWorktreeGrant, folderHooks, onlyHerdrHooks, serverName, serverShape } from './runners/codex.mjs';
 import { AGY_AGENT, AGY_AGENT_DEFINITION } from './runners/agy.mjs';
 import { buildHcRunArgv, buildRunnerArgv, permissionHookFor } from './runners/index.mjs';
@@ -1588,7 +1588,7 @@ export class Fleet {
     // agy: a log of its own for each start, which names its conversation (see #locate), and the agent it runs as.
     rec.agyLog = kind === 'agy' ? join(dir, `agy-${rec.attempt}-${Date.now()}.log`) : null;
     if (kind === 'agy') writeOwn(ownDir(join(ownDir(join(dir, '.agents')), 'agents')), `${AGY_AGENT}.md`, AGY_AGENT_DEFINITION);
-    const claudeMdExcludes = kind === 'claude' && rec.row.worktree && rec.top ? outerClaudeMd(rec.row.worktree, rec.top) : [];
+    const claudeMdExcludes = kind !== 'claude' ? [] : [personalClaudeMd(), ...(rec.row.worktree && rec.top ? outerClaudeMd(rec.row.worktree, rec.top) : [])];
     // A launch given the permission hook (D127) is the only kind whose permission files swarm reads; their state is this
     // launch's own. Helpers are readOnly, so never given it.
     rec.hookWired = permissionHookFor(rec.resolved, rec.opts, this.config) !== null;

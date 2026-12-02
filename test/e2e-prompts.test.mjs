@@ -76,5 +76,10 @@ test('prompts: a Claude worktree agent does not load the CLAUDE.md files of the 
   for (const dir of [top, join(top, '.herdr'), join(top, '.herdr', 'worktrees')]) assert.ok(excluded.includes(join(dir, 'CLAUDE.md')), `${dir}: ${excluded}`);
   assert.ok(excluded.includes(`${join(top, '.claude', 'rules')}/**`));
   assert.ok(!excluded.some((e) => e.startsWith(`${wt.cwd}/`)), 'its own CLAUDE.md is loaded');
-  assert.equal(settingsOf(here).claudeMdExcludes, undefined, 'an agent in the folder itself loads its CLAUDE.md as ever');
+  // Every Claude worker leaves out the person's own CLAUDE.md (D145), and an agent in the folder itself loads the folder's.
+  const personal = settingsOf(here).claudeMdExcludes;
+  assert.equal(personal.length, 1, String(personal));
+  assert.match(personal[0], /\.claude\/CLAUDE\.md$|\/CLAUDE\.md$/);
+  assert.ok(!personal[0].startsWith(p.work), 'not the folder\'s own');
+  assert.ok(excluded.includes(personal[0]), 'a worktree agent leaves it out too');
 });

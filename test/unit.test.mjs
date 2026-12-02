@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { appendFileSync, chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { homedir } from 'node:os';
 import { execFileSync, spawn } from 'node:child_process';
 import { after, test } from 'node:test';
 import * as accounts from '../src/accounts.mjs';
@@ -89,6 +90,24 @@ test('terminal names: a label made fit for hc, with a suffix when it is taken', 
   assert.equal(nameWithSuffix('propose-opus', 2), 'propose-opus-2');
   assert.equal(nameWithSuffix('x'.repeat(32), 12), `${'x'.repeat(29)}-12`);
   assert.equal(nameWithSuffix('a', 1), 'a');
+});
+
+test('a Claude worker leaves out the person\'s own CLAUDE.md, read-only ones too (D145)', async () => {
+  const { personalClaudeMd } = await import('../src/runners/claude.mjs');
+  const saved = process.env.CLAUDE_CONFIG_DIR;
+  try {
+    process.env.CLAUDE_CONFIG_DIR = '/cfg';
+    assert.equal(personalClaudeMd(), '/cfg/CLAUDE.md');
+    delete process.env.CLAUDE_CONFIG_DIR;
+    assert.equal(personalClaudeMd(), join(homedir(), '.claude', 'CLAUDE.md'));
+    const resolved = resolveProfile({ runner: 'claude', model: 'claude-sonnet-5-5', effort: 'low' }, config);
+    const argv = buildRunnerArgv(resolved, { readOnly: true }, config, { runDir: '/r', agentDir: '/a', cwd: '/w', mcpServers: [], claudeMdExcludes: [], prompt: 'p' });
+    const settings = JSON.parse(argv[argv.indexOf('--settings') + 1]);
+    assert.deepEqual(settings.claudeMdExcludes, [join(homedir(), '.claude', 'CLAUDE.md')]);
+  } finally {
+    if (saved === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = saved;
+  }
 });
 
 test('hc run argv wraps the runner in env and labels it', () => {

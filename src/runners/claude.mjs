@@ -1,6 +1,7 @@
 // Claude Code's launch: its settings for a readOnly agent, the MCP servers and outer CLAUDE.md files a folder brings,
 // and its argv. Moved verbatim from agents.mjs (Astra council plan, step 1.4).
 import { readFileSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { shellWord } from '../config.mjs';
 
@@ -16,7 +17,15 @@ import { shellWord } from '../config.mjs';
 //   enough for a server from the folder's own .codex/config.toml: Codex then refuses to start, so each
 //   gets a whole stand-in entry of its own transport. Hooks are off too: they run outside the sandbox.
 const CLAUDE_READ_ONLY_TOOLS = 'Bash,Read,WebFetch,WebSearch';
+const globLiteral = (path) => path.replace(/[\\*?[\]{}()!+@]/g, '\\$&');
+
+// The person's own CLAUDE.md (~/.claude/CLAUDE.md, or under CLAUDE_CONFIG_DIR) and what it imports: their rules for their own
+// sessions, not a worker's. A worker gets the repository's instructions and its lead's brief only (Fitz, 2026-12-02,
+// D145). Measured: with it in claudeMdExcludes a worker no longer had the person's rules; login, settings and hooks stay.
+export const personalClaudeMd = () => globLiteral(join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'CLAUDE.md'));
+
 const claudeReadOnlySettings = (cwd, agentDir) => JSON.stringify({
+  claudeMdExcludes: [personalClaudeMd()],
   sandbox: {
     enabled: true,
     failIfUnavailable: true,
@@ -58,7 +67,6 @@ export function claudeFolderServers(cwd) {
 // nested in a linked worktree asks, one nested in the main checkout does not). The agent's worktree has its own copy, so
 // Claude Code is told not to load the outer ones: the folders from the worktree's parent up to <top>, as claudeMdExcludes,
 // whose entries are picomatch patterns (measured: no dialog then).
-const globLiteral = (path) => path.replace(/[\\*?[\]{}()!+@]/g, '\\$&');
 export function outerClaudeMd(worktree, top) {
   const dirs = [];
   for (let dir = dirname(worktree); ; dir = dirname(dir)) {

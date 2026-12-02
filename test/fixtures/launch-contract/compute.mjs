@@ -13,6 +13,18 @@ const PKG_ROOT = join(import.meta.dirname, '..', '..', '..');
 const SRC = { ...config, ...brief, ...runners };
 
 export function compute(mod = SRC) {
+  // A Claude worker's settings name the person's CLAUDE.md (D145): pinned under a fixed config folder.
+  const configDir = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = '/claude-config';
+  try {
+    return computeAll(mod);
+  } finally {
+    if (configDir === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = configDir;
+  }
+}
+
+function computeAll(mod) {
   const { HELPER, buildHcRunArgv, buildRunnerArgv, framePrompt, loadConfig, nameWithSuffix, resolveProfile, shellWord, swarmCommand, terminalName } = mod;
   const config = loadConfig(join(PKG_ROOT, 'test', 'fixtures', 'launch-contract', 'no-config.json'));
   config.runners = { ...config.runners, ...CUSTOM_RUNNERS };

@@ -27,7 +27,7 @@ An agent that reviews, judges or investigates works on everything the person ask
 - Quote the person's request for the work in its prompt, in their words. Areas they named are more places to look, never the limit: say so.
 - Keep your own findings, theories and priorities out of its prompt and out of any file you tell it to read. Tell it where things are, not what to find.
 - Add no cap, ranking or exclusion the person did not ask for. The only limits you add are what it must not change or run.
-- Give it the access the work needs, data as well as code, as far as the person allows. On Claude and Codex a `readOnly: true` agent has no network in its shell and no MCP tools, so it cannot query a database or call a service: leave `readOnly` off for such a step and say in its prompt what must not change.
+- Give it the access the work needs, data as well as code, as far as the person allows. A `readOnly: true` agent has no MCP tools, and on Claude no network in its shell (a Codex one has both network and web search, D143, D144), so it cannot query a database through a tool: leave `readOnly` off for such a step and say in its prompt what must not change.
 - A judge gets the person's request, the person's own rules for judging if they gave any, and all the results, unedited. Nothing of yours tells it which results matter.
 
 ## Write the script
@@ -48,7 +48,7 @@ const answers = await parallel([
 return { answers: answers.filter((value) => value !== null), failures: failures() };
 ```
 
-`agent(prompt, options)` gives text, or a value checked against `options.schema`. Workers are told how to deliver their result; you do not say it. Read `swarm --skill api` before adding an option you do not know, and `swarm --skill outcomes` before adding a schema: its `format` is not checked.
+`agent(prompt, options)` gives text, or a value checked against `options.schema`. Workers are told how to deliver their result; you do not say it. They load the repository's own instructions but not the person's personal rules (D145): a rule they must keep, such as production being read-only, goes in their prompt. Read `swarm --skill api` before adding an option you do not know, and `swarm --skill outcomes` before adding a schema: its `format` is not checked.
 
 Use `pipeline(items, ...stages)` for several independent items with several stages: no item waits for another. A stage receives `(previous, originalItem, index)`. Use `parallel([() => ...])` when the next step needs every answer. Do not chain concurrent agents with `Promise.all` or other native combinators: only swarm's keep a resume working.
 
