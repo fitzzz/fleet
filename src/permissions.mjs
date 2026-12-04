@@ -206,7 +206,7 @@ function readMuse(lines) {
 
 const READERS = { claude: readClaude, codex: readCodex, agy: readAgy, muse: readMuse };
 
-// The prompt on this screen, or null when it is not one swarm knows. vendor: 'claude', 'codex', 'agy' or 'muse'.
+// The prompt on this screen, or null when it is not one fleet knows. vendor: 'claude', 'codex', 'agy' or 'muse'.
 // key is what tells it apart (D117): a hash of its vendor, question, whole command and muse stage. command and reason are
 // what the lead reads, cut at 2,000 characters, a muse stage after the command so that it is never cut off.
 export function readPermissionPrompt(screen, vendor, statusMsg = '') {
@@ -321,7 +321,7 @@ export const claudeExternalImports = (screen) => {
   return /^\s*Allow external CLAUDE\.md file imports\?\s*$/m.test(text) && /^\s*❯\s*No, disable external imports\s*$/m.test(text);
 };
 
-// A screen that sits on a choice nobody told swarm about (D95): two or more option lines next to each other near the end of
+// A screen that sits on a choice nobody told fleet about (D95): two or more option lines next to each other near the end of
 // the screen, one of them marked as selected (❯ › ⟩ >), the others starting where its text does, and either numbered or
 // followed by a hint to confirm or cancel. An input box is neither: Codex's `› Ask Codex to do anything` has its status
 // lines right under it, starting where its text does (seen in real screens). Its question is the nearest line above the

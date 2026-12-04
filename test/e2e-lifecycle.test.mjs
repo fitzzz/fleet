@@ -14,7 +14,7 @@ const fleetScript = `${META()}
 return await parallel(Array.from({ length: 6 }, (_, i) => () => agent(${lit(promptFor(turn({ sleep: 600000 })))} + i, { label: 'h' + i })));`;
 
 // Case 9
-test('swarm stop ends all children, status killed, no failed rows', TIMEOUT, async () => {
+test('fleet stop ends all children, status killed, no failed rows', TIMEOUT, async () => {
   const p = project();
   const launched = await launch(p, fleetScript, ['--concurrency', '3']);
   await until(() => readState(launched.runDir)?.counts?.running === 3 && readState(launched.runDir).agents.filter((a) => a.state === 'working').length === 3, 'three working');
@@ -94,7 +94,7 @@ test('nothing is typed into a lead that has quit back to its shell: agent text c
   const { end } = JSON.parse((await p.run(['status', launched.runId, '--json'])).stdout);
   assert.equal(end.state, 'undelivered');
   assert.match(end.reason, /back at a shell \(bash\)/);
-  assert.doesNotMatch((await hc(['read', shell])).stdout, /swarm:end/);
+  assert.doesNotMatch((await hc(['read', shell])).stdout, /fleet:end/);
   await hc(['kill', shell]);
 });
 
@@ -151,7 +151,7 @@ test('nothing is typed into a lead that has quit to another program, such as a R
 });
 
 // A wedged hc call is given up on after CONTROL_LIMIT_MS (30 s), so stop tries the kill again.
-test('swarm stop ends a spinning script when its first hc kill hangs', TIMEOUT, async () => {
+test('fleet stop ends a spinning script when its first hc kill hangs', TIMEOUT, async () => {
   const p = project();
   const once = p.scratch('kill-hung');
   const launched = await launch(p, `${META()}while (true) {}`);
@@ -167,7 +167,7 @@ test('the end message still goes when the watcher\'s sweep listing hangs', TIMEO
   const p = project();
   const input = p.scratch('lead.log');
   const lead = await startLead(p, [{ logInput: input }, { status: 'idle' }]);
-  const env = { HC_TERMINAL_ID: lead, SWARM_HC: hcWrapper(p, 'if [ "$1" = ls ]; then case "$*" in *swarm.engine=*) exec sleep 600;; esac; fi') };
+  const env = { HC_TERMINAL_ID: lead, SWARM_HC: hcWrapper(p, 'if [ "$1" = ls ]; then case "$*" in *fleet.engine=*) exec sleep 600;; esac; fi') };
   const launched = await launch(p, fleetScript, ['--concurrency', '2'], { env });
   await until(() => readState(launched.runDir)?.agents.filter((a) => a.state === 'working').length === 2, 'working');
   await hc(['kill', engineOf(launched)]);
@@ -250,7 +250,7 @@ test('a stop while the end message is still on its way types it into the lead on
   const p = project();
   const input = p.scratch('lead.log');
   const lead = await startLead(p, [{ logInput: input }, { status: 'idle' }]);
-  // The end message is typed, and its sender is still busy past the 5 s after which swarm stop used to
+  // The end message is typed, and its sender is still busy past the 5 s after which fleet stop used to
   // kill the engine. The watcher then saw a send in flight and typed it again (seen in herdr-app).
   const env = { HC_TERMINAL_ID: lead, SWARM_HC: hcWrapper(p, 'if [ "$1" = send ]; then hc "$@"; code=$?; sleep 7; exit $code; fi') };
   const launched = await launch(p, fleetScript, ['--concurrency', '2'], { env });
@@ -384,7 +384,7 @@ test('--keep-agents leaves the terminal live after the run; a stop right after l
 });
 
 // A command that delivers for its agent marks the result final, so the agent's own later return cannot replace it (D67).
-test('swarm return --final stands for its attempt; without it a later return still replaces the earlier one', TIMEOUT, async () => {
+test('fleet return --final stands for its attempt; without it a later return still replaces the earlier one', TIMEOUT, async () => {
   const p = project();
   const runDir = p.scratch('run');
   const call = (n) => join(runDir, 'agents', String(n));
@@ -406,7 +406,7 @@ test('swarm return --final stands for its attempt; without it a later return sti
   assert.equal(stored(1).value, 'second');
 });
 
-test('swarm return outside a worker explains itself', TIMEOUT, async () => {
+test('fleet return outside a worker explains itself', TIMEOUT, async () => {
   const p = project();
   const out = await p.run(['return'], { input: 'x' });
   assert.equal(out.code, 1);

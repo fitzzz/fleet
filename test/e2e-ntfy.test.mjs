@@ -45,10 +45,10 @@ test('the alert route: ntfyUrl reads SWARM_NTFY before ntfy.url, and push sends 
   assert.equal(ntfyUrl({}, {}), null);
   const stub = await ntfyStub();
   t.after(stub.close);
-  assert.equal(await push(stub.url, { title: 'swarm: 1 new model · gpt-7', tags: 'new', priority: 'high', body: 'codex: new gpt-7' }), null);
+  assert.equal(await push(stub.url, { title: 'fleet: 1 new model · gpt-7', tags: 'new', priority: 'high', body: 'codex: new gpt-7' }), null);
   assert.equal(stub.requests.length, 1);
   const [sent] = stub.requests;
-  assert.deepEqual({ method: sent.method, title: sent.title, tags: sent.tags, priority: sent.priority, body: sent.body }, { method: 'POST', title: 'swarm: 1 new model · gpt-7', tags: 'new', priority: 'high', body: 'codex: new gpt-7' });
+  assert.deepEqual({ method: sent.method, title: sent.title, tags: sent.tags, priority: sent.priority, body: sent.body }, { method: 'POST', title: 'fleet: 1 new model · gpt-7', tags: 'new', priority: 'high', body: 'codex: new gpt-7' });
   assert.match(sent.rawTitle, /^=\?UTF-8\?B\?/);
   assert.equal(typeof (await push(await deadUrl(), { title: 'x', tags: 'x', body: 'x' })), 'string');
 });

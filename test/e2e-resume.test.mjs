@@ -108,7 +108,7 @@ test('resume is refused while a live engine holds the run', TIMEOUT, async () =>
   assert.equal((await p.run(['stop', launched.runId])).code, 0);
 });
 
-// The panel's Resume and a lead's swarm resume, both prompted by the same stop message.
+// The panel's Resume and a lead's fleet resume, both prompted by the same stop message.
 test('two resumes at once: one starts the run, the other is refused and leaves the live run alone', TIMEOUT, async () => {
   const p = project();
   const gate = p.scratch('gate');
@@ -351,7 +351,7 @@ return { saw: failures(), got: typeof text };`;
   const first = await finished(launched);
   assert.equal(first.result.status, 'completed', first.result.error);
   assert.equal(first.result.value.saw.length, 1);
-  assert.match(first.result.value.saw[0].reason, /^flagged: no swarm return after the nudge/);
+  assert.match(first.result.value.saw[0].reason, /^flagged: no fleet return after the nudge/);
   const second = await finished(await resume(p, launched));
   assert.deepEqual(startedSinceResume(second.journal), []);
   assert.deepEqual(second.result.value, first.result.value);
@@ -381,7 +381,7 @@ test('a resume that cannot start leaves the run as it was: outcome, summary and 
   };
 
   // Refused by a check: nothing is written, the new script included.
-  const config = join(p.env.XDG_CONFIG_HOME, 'swarm', 'config.json');
+  const config = join(p.env.XDG_CONFIG_HOME, 'fleet', 'config.json');
   const good = readFileSync(config, 'utf8');
   writeFileSync(config, '{not json');
   let out = await p.run(['resume', launched.runId, '--script', other]);
@@ -417,8 +417,8 @@ test('a resume that cannot start leaves the run as it was: outcome, summary and 
 });
 
 // A resume keeps what it resets on disk until its engine holds the run. Killed in between, before, it lost the
-// outcome, summary and script, and run.json named no engine: status said running and swarm stop waited for good.
-test('a resume killed before its engine starts leaves the run as it was, and swarm stop does not wait on it', TIMEOUT, async () => {
+// outcome, summary and script, and run.json named no engine: status said running and fleet stop waited for good.
+test('a resume killed before its engine starts leaves the run as it was, and fleet stop does not wait on it', TIMEOUT, async () => {
   const p = project();
   const launched = await launch(p, `${META('first')}return 'value';`);
   await finished(launched);
@@ -445,7 +445,7 @@ test('a resume killed before its engine starts leaves the run as it was, and swa
   assert.equal(existsSync(join(launched.runDir, 'resume.undo')), false);
   assert.equal((await p.run(['result', launched.runId])).stdout.trim(), 'value');
   const stopped = await Promise.race([p.run(['stop', launched.runId, '--json']), new Promise((done) => setTimeout(done, 20000, null))]);
-  assert.ok(stopped, 'swarm stop waited on a resume that died');
+  assert.ok(stopped, 'fleet stop waited on a resume that died');
   assert.deepEqual(JSON.parse(stopped.stdout), { runId: launched.runId, status: 'completed' });
 
   // Killed again, and found this time by the next resume, which starts from the run as it was.
@@ -471,7 +471,7 @@ test('a summary of an earlier launch, written after a resume, is not taken for t
   await finished(launched);
   const first = engineOf(launched);
   await launchClosed(first);
-  const line = /swarm summary (\S+) --launch (\S+) "/.exec(readFileSync(join(launched.runDir, 'end.txt'), 'utf8'));
+  const line = /fleet summary (\S+) --launch (\S+) "/.exec(readFileSync(join(launched.runDir, 'end.txt'), 'utf8'));
   assert.deepEqual(line.slice(1), [launched.runId, first]);
   rmSync(gate);
   // The resumed run's agent re-runs (a new prompt) and waits.
@@ -487,7 +487,7 @@ test('a summary of an earlier launch, written after a resume, is not taken for t
   writeFileSync(gate, 'go');
   await finished(launched);
   const second = engineOf(launched);
-  assert.match(readFileSync(join(launched.runDir, 'end.txt'), 'utf8'), new RegExp(`swarm summary ${launched.runId} --launch ${second} "`));
+  assert.match(readFileSync(join(launched.runDir, 'end.txt'), 'utf8'), new RegExp(`fleet summary ${launched.runId} --launch ${second} "`));
   assert.equal((await p.run(['summary', launched.runId, '--launch', second, 'The second answer.'])).code, 0);
   assert.equal(JSON.parse((await p.run(['status', launched.runId, '--json'])).stdout).summary, 'The second answer.');
   // Typed by hand, with no launch: this launch's.

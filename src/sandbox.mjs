@@ -171,7 +171,7 @@ const BOOTSTRAP = `(function (host, argsJson) {
     args: parse(argsJson),
     budget: { total: null, spent() { return 0; }, remaining() { return Infinity; } },
     workflow() {
-      throw new Error('workflow() is not available in swarm v1');
+      throw new Error('workflow() is not available in fleet v1');
     },
     setTimeout(fn, ms, ...rest) {
       if (typeof fn !== 'function') throw new TypeError('setTimeout() takes a function');

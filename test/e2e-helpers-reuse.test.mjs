@@ -13,7 +13,7 @@ const TIMEOUT = { timeout: 180000 };
 const lit = (value) => JSON.stringify(value);
 const ask = (...questions) => ({ askHelpers: questions, returnAnswers: true });
 const question = (answer, tag, ...before) => ({ steps: returns(answer, ...before), tag });
-// The question as the fake asker sends it to swarm helper.
+// The question as the fake asker sends it to fleet helper.
 const questionText = ({ steps, tag }) => `SCENARIO<<${JSON.stringify(steps)}>>${tag ? ` ${tag}` : ''}`;
 const helperRows = (state) => state.agents.filter((a) => a.parent !== undefined);
 // Askers run on the plain fake runner; their helpers on the fake standing in for the claude runner.
@@ -69,7 +69,7 @@ return { asked, more, fourth };`);
   const { result, state } = await finished(launched);
   assert.equal(result.status, 'completed', result.error);
   const lines = result.value.asked.split('\n');
-  assert.equal(lines.filter((l) => /^ERR swarm: no helper started: this run has started 2 helpers, the most one run may, so no helper can start\. Do the work yourself\.$/.test(l)).length, 1, lines.join('\n'));
+  assert.equal(lines.filter((l) => /^ERR fleet: no helper started: this run has started 2 helpers, the most one run may, so no helper can start\. Do the work yourself\.$/.test(l)).length, 1, lines.join('\n'));
   assert.deepEqual(result.value.more, ['two', 'three']);
   assert.equal(result.value.fourth, 'more than 3 agent() calls in one run');
   assert.equal(state.agents.length, 5);

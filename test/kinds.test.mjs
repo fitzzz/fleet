@@ -18,8 +18,8 @@ const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'kinds
 const picks = readPicks(FIXTURE);
 const catalog = readCatalog();
 const lit = (value) => JSON.stringify(value);
-const TAIL = (kind) => `; swarm models --kind ${kind} shows what each effort buys`;
-const TOP = (kind) => `; swarm models --kind ${kind} shows what the step up buys and costs`;
+const TAIL = (kind) => `; fleet models --kind ${kind} shows what each effort buys`;
+const TOP = (kind) => `; fleet models --kind ${kind} shows what the step up buys and costs`;
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
 test('KINDS is the eleven names, and agent() takes only those', () => {
@@ -136,7 +136,7 @@ test('readPicks: null when picks.json is missing, broken or not schema 2, and th
 });
 
 test('kind is not part of the cache key', () => {
-  const resolved = resolveProfile({ runner: 'codex', model: 'gpt-6.1-terra', effort: 'xhigh' }, loadConfig(join(tmpdir(), 'no-such-swarm-config.json')));
+  const resolved = resolveProfile({ runner: 'codex', model: 'gpt-6.1-terra', effort: 'xhigh' }, loadConfig(join(tmpdir(), 'no-such-fleet-config.json')));
   assert.equal(canonicalOpts({ kind: 'implement' }, resolved), canonicalOpts({}, resolved));
 });
 
@@ -179,6 +179,6 @@ return [a, b, ...four, ...three];`;
   const { result, state } = await finished(await launch(p, source));
   assert.deepEqual(result.value, ['A', 'B', 'W', 'X', 'Y', 'Z', 'P', 'Q', 'R']);
   const said = state.logs.map((l) => l.message);
-  assert.deepEqual(said.filter((m) => /with no kind/.test(m)), ["agent(): flagged: gpt-6.1-sol at xhigh with no kind; the guide cannot check it (name the step's kind: swarm --skill models)"]);
+  assert.deepEqual(said.filter((m) => /with no kind/.test(m)), ["agent(): flagged: gpt-6.1-sol at xhigh with no kind; the guide cannot check it (name the step's kind: fleet --skill models)"]);
   assert.deepEqual(said.filter((m) => /at once on/.test(m)), ['agent(): flagged: 4 agents at xhigh at once on gpt-6.1-sol in one parallel(): re-pick for the smaller job (D136)']);
 });

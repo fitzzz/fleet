@@ -182,7 +182,7 @@ const state = new StateWriter(file('state.json'), () => ({
   cwd: run.cwd,
   lead: run.lead ?? null,
   engineTerminal,
-  // On the proxy's pool an agent's account is not known to swarm, so the panel leaves it blank (D66).
+  // On the proxy's pool an agent's account is not known to fleet, so the panel leaves it blank (D66).
   ...(run.accountSource === 'pool' ? { accountSource: 'pool' } : {}),
   scriptPath: file('script.js'),
   error: scriptError,
@@ -235,7 +235,7 @@ const fleet = new Fleet({
   },
 });
 
-const events = followEvents(`swarm.run=${run.id}`, {
+const events = followEvents(`fleet.run=${run.id}`, {
   onEvent: (e) => fleet.onEvent(e),
   onSnapshot: (terminals) => fleet.onSnapshot(terminals),
 });
@@ -367,7 +367,7 @@ function readControl() {
     }
     if (op.op === 'stop') finish('killed', null, 'stopped', 'stopped');
     else if (op.op === 'skip' || op.op === 'retry') fleet.control(op);
-    // The lead's swarm approve or deny (D56); the command waits for its reply in answers/.
+    // The lead's fleet approve or deny (D56); the command waits for its reply in answers/.
     else if (op.op === 'approve' || op.op === 'deny') fleet.answer(op);
     // fleet amend and its cancel (D147).
     else if (op.op === 'amend') requestAmend(op);
@@ -482,7 +482,7 @@ function handOver(prefix) {
   const logPath = join(amendDir, `${id}.log`);
   const out = openSync(logPath, 'a', 0o600);
   const { HC_SCOPE, HC_TERMINAL_ID, HC_TERMINAL_SOCKET, CODEX_THREAD_ID, FLEET_CALL, SWARM_CALL, ...env } = process.env;
-  // The run's own state folder, whatever the core's environment says: <state>/<swarm|fleet>/runs/<id>.
+  // The run's own state folder, whatever the core's environment says: <state>/<fleet|swarm>/runs/<id>.
   env.XDG_STATE_HOME = resolve(runDir, '..', '..', '..');
   const cli = join(dirname(fileURLToPath(import.meta.url)), 'cli.mjs');
   dropLock();
@@ -598,7 +598,7 @@ const host = {
 
 // hc tags a message with its sender only when both ends have reported a status. Without this
 // the lead would get the end message as bare text, as if a person had typed it.
-const reportStatus = (word) => process.stdout.write(`\x1b]7501;state=${word}:app=swarm\x1b\\`);
+const reportStatus = (word) => process.stdout.write(`\x1b]7501;state=${word}:app=fleet\x1b\\`);
 reportStatus('working');
 
 if (run.accountsNote) log(run.accountsNote);

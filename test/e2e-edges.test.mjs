@@ -258,7 +258,7 @@ test('the transcript path of an attempt is kept even when its terminal can no lo
   assert.match(path, /\.jsonl$/);
 });
 
-test('swarm resume goes on counting attempts, so an earlier launch keeps its evidence', TIMEOUT, async () => {
+test('fleet resume goes on counting attempts, so an earlier launch keeps its evidence', TIMEOUT, async () => {
   const p = project({ vendors: true });
   const scenario = { attempts: { 1: frozen, 2: [...start, { say: 'x' }, { sleep: 600000 }], 3: returns('third') } };
   const launched = await launch(p, one(scenario, { stallMs: 500 }));
@@ -279,13 +279,13 @@ test('swarm resume goes on counting attempts, so an earlier launch keeps its evi
   assert.equal(readFileSync(join(attempt1, 'transcript-path.txt'), 'utf8'), pathBefore);
 });
 
-test('SWARM_STALL_MS on swarm resume replaces the window', TIMEOUT, async () => {
+test('SWARM_STALL_MS on fleet resume replaces the window', TIMEOUT, async () => {
   const p = project({ vendors: true });
   const scenario = { attempts: { 1: frozen, 2: frozen, 3: returns('third') } };
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor(scenario))}, { label: 'x' });`);
   await rowWhen(launched, 0, 'working');
   assert.equal((await p.run(['stop', launched.runId])).code, 0);
-  // Attempt 3 starts and calls `swarm return` under this window, which takes 100 to 260 ms on a loaded machine (measured);
+  // Attempt 3 starts and calls `fleet return` under this window, which takes 100 to 260 ms on a loaded machine (measured);
   // the run's own window is the default 600000.
   const out = await p.run(['resume', launched.runId], { env: { SWARM_STALL_MS: '1000' } });
   assert.equal(out.code, 0, out.stderr);
@@ -310,7 +310,7 @@ test('a limit row with no reset does not throw away a reset another agent is wai
 // A custom runner under a plan
 test('a custom runner that declares a transcript keeps its own program under a plan, and the log says so', TIMEOUT, async () => {
   const { p, fake, env } = setup([{ id: A }]);
-  const cfgPath = join(p.env.XDG_CONFIG_HOME, 'swarm', 'config.json');
+  const cfgPath = join(p.env.XDG_CONFIG_HOME, 'fleet', 'config.json');
   const cfg = JSON.parse(readFileSync(cfgPath, 'utf8'));
   cfg.runners.mine = { kind: 'custom', transcript: 'claude', command: [FAKE, '--as', 'claude', '--fake-root', p.dir] };
   writeFileSync(cfgPath, JSON.stringify(cfg));
@@ -325,14 +325,14 @@ test('a custom runner that declares a transcript keeps its own program under a p
 // its six attempts in a second as "exited without returning". A program env cannot find now fails at once, saying so.
 test('a runner whose program cannot be found fails at once, naming it', TIMEOUT, async () => {
   const { p, env } = setup([{ id: A }]);
-  const cfgPath = join(p.env.XDG_CONFIG_HOME, 'swarm', 'config.json');
+  const cfgPath = join(p.env.XDG_CONFIG_HOME, 'fleet', 'config.json');
   const cfg = JSON.parse(readFileSync(cfgPath, 'utf8'));
-  cfg.runners.gone = { kind: 'custom', command: ['swarm-no-such-program'] };
+  cfg.runners.gone = { kind: 'custom', command: ['fleet-no-such-program'] };
   writeFileSync(cfgPath, JSON.stringify(cfg));
   const { state } = await finished(await launch(p, `${META()}return await agent('p', { label: 'g', runner: 'gone', stallMs: 10000 });`, [], env), QUICK);
   const row = state.agents[0];
   assert.equal(row.state, 'failed', JSON.stringify(state.logs));
-  assert.match(row.error ?? '', /the program swarm-no-such-program was not found on the agent's PATH/);
+  assert.match(row.error ?? '', /the program fleet-no-such-program was not found on the agent's PATH/);
   assert.equal(row.attempt, 1, 'no restarts');
 });
 
@@ -558,7 +558,7 @@ test('a null row in one agent\'s transcript does not end the run', TIMEOUT, asyn
 // ends cannot be called back, and would land once the lead frees up.
 const attentionCount = (launched) => {
   const path = join(launched.runDir, 'attention.txt');
-  return existsSync(path) ? readFileSync(path, 'utf8').split('<swarm:attention ').length - 1 : 0;
+  return existsSync(path) ? readFileSync(path, 'utf8').split('<fleet:attention ').length - 1 : 0;
 };
 const blockedLead = async (p, input, gate) => {
   const lead = await startLead(p, [{ logInput: input }, { status: 'blocked', kind: 'permission' }, { waitFile: gate }, { status: 'idle' }]);
@@ -585,13 +585,13 @@ test('attention messages that no longer hold are dropped: a lead that frees up a
   writeFileSync(gate, 'go');
   const engine = JSON.parse(readFileSync(join(launched.runDir, 'run.json'), 'utf8')).engineTerminal;
   await finished(launched, QUICK);
-  await until(() => existsSync(input) && readFileSync(input, 'utf8').includes('swarm:end'), 'the end end message');
+  await until(() => existsSync(input) && readFileSync(input, 'utf8').includes('fleet:end'), 'the end end message');
   await launchClosed(engine);
   await typedSoFar(lead, input);
   const typed = readFileSync(input, 'utf8');
-  assert.equal(typed.split('<swarm:attention ').length - 1, 0, typed);
-  assert.equal(typed.split('<swarm:end ').length - 1, 1, typed);
-  assert.equal(readFileSync(join(launched.runDir, 'attention.txt'), 'utf8').split('<swarm:attention ').length - 1, 2, 'attention.txt is the full record');
+  assert.equal(typed.split('<fleet:attention ').length - 1, 0, typed);
+  assert.equal(typed.split('<fleet:end ').length - 1, 1, typed);
+  assert.equal(readFileSync(join(launched.runDir, 'attention.txt'), 'utf8').split('<fleet:attention ').length - 1, 2, 'attention.txt is the full record');
   await hc(['kill', lead]);
 });
 
@@ -608,8 +608,8 @@ test('attention messages that still hold when the lead frees up arrive as one me
   ]);`, [], { env: { HC_TERMINAL_ID: lead } });
   await until(() => attentionCount(launched) === 2, 'both attention messages');
   writeFileSync(gate, 'go');
-  await until(() => existsSync(input) && readFileSync(input, 'utf8').split('<swarm:attention ').length === 3, 'the attention messages');
-  assert.match(readFileSync(input, 'utf8'), /<\/swarm:attention>\n<swarm:attention /);
+  await until(() => existsSync(input) && readFileSync(input, 'utf8').split('<fleet:attention ').length === 3, 'the attention messages');
+  assert.match(readFileSync(input, 'utf8'), /<\/fleet:attention>\n<fleet:attention /);
   writeFileSync(answered, 'go');
   await finished(launched, QUICK);
   await hc(['kill', lead]);

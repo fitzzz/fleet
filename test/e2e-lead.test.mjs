@@ -15,11 +15,11 @@ const runJson = (launched) => JSON.parse(readFileSync(join(launched.runDir, 'run
 const rowsOf = (state) => state.agents.map(({ runner, model, effort, tier }) => ({ runner, model, effort, tier }));
 const TWO = `${META()}return [await agent(${lit(promptFor(returns('a')))}), await agent(${lit(promptFor(returns('b')))}, { runner: 'codex' })];`;
 
-test('a Fable lead that runs swarm itself gets Opus agents at medium, Sol for a codex runner, and is told so', TIMEOUT, async () => {
+test('a Fable lead that runs fleet itself gets Opus agents at medium, Sol for a codex runner, and is told so', TIMEOUT, async () => {
   const p = project({ vendors: true });
   const log = p.scratch('lead.log');
   const lead = await startVendorLead(p, 'claude', [{ status: 'idle' }, { status: 'working' }, { model: 'claude-fable-5-1' }, { swarmRun: p.script('two.js', TWO), logTo: log }, { status: 'done' }]);
-  await until(() => existsSync(log), 'the lead to run swarm');
+  await until(() => existsSync(log), 'the lead to run fleet');
   const out = JSON.parse(readFileSync(log, 'utf8'));
   assert.equal(out.code, 0, out.stderr);
   const launched = JSON.parse(out.stdout);
@@ -40,13 +40,13 @@ test('a Fable lead that runs swarm itself gets Opus agents at medium, Sol for a 
 // D72: agy and muse leads. agy's model is in the log it holds open, a /model switch logged as its label; muse's in the
 // session it holds open. An agy lead's agents get its model's family at medium; muse's full model steps down.
 for (const [as, switched, agents] of [['agy', { model: 'x', label: 'Gemini 4 Carbon (High)' }, 'gemini-4-carbon-medium'], ['muse', { model: 'muse-wonder-full-1.0' }, 'muse-wonder-1.0']]) {
-  test(`an ${as} lead that runs swarm itself is found, its agents step down, and <swarm:end> is typed into it`, TIMEOUT, async () => {
+  test(`an ${as} lead that runs fleet itself is found, its agents step down, and <fleet:end> is typed into it`, TIMEOUT, async () => {
     const p = project({ vendors: true });
     const log = p.scratch('lead.log');
     const input = p.scratch('input.log');
     const one = `${META()}return await agent(${lit(promptFor(returns('a')))});`;
     const lead = await startVendorLead(p, as, [{ logInput: input }, { status: 'idle' }, { status: 'working' }, switched, { swarmRun: p.script('one.js', one), logTo: log }, { status: 'done' }]);
-    await until(() => existsSync(log), 'the lead to run swarm');
+    await until(() => existsSync(log), 'the lead to run fleet');
     const out = JSON.parse(readFileSync(log, 'utf8'));
     assert.equal(out.code, 0, out.stderr);
     const launched = JSON.parse(out.stdout);
@@ -55,7 +55,7 @@ for (const [as, switched, agents] of [['agy', { model: 'x', label: 'Gemini 4 Car
     assert.equal(launched.notify, true);
     const { state } = await finished(launched);
     assert.deepEqual(rowsOf(state), [{ runner: as, model: agents, effort: 'medium', tier: null }]);
-    await until(() => existsSync(input) && readFileSync(input, 'utf8').includes(`<swarm:end run="${launched.runId}"`), 'the end message in the lead');
+    await until(() => existsSync(input) && readFileSync(input, 'utf8').includes(`<fleet:end run="${launched.runId}"`), 'the end message in the lead');
     await hc(['kill', lead]);
   });
 }
@@ -158,12 +158,12 @@ const codexThread = (p, prompt) => {
 };
 
 const ONE = `${META()}return await agent(${lit(promptFor(returns('a')))});`;
-const LONG_PROMPT = '$swarm Tournament: have one Claude and two Codex agents each write a one-paragraph description of this project for someone who has never seen it';
+const LONG_PROMPT = '$fleet Tournament: have one Claude and two Codex agents each write a one-paragraph description of this project for someone who has never seen it';
 
 test('a lead under the Codex daemon has no HC_TERMINAL_ID of its own, and is found by what its pane shows', TIMEOUT, async () => {
   const p = project({ vendors: true });
   const lead = await codexPane(p, `> ${LONG_PROMPT}`);
-  const other = await codexPane(p, '> $swarm Something else entirely, from another session');
+  const other = await codexPane(p, '> $fleet Something else entirely, from another session');
   const launched = await launch(p, ONE, [], { env: { CODEX_THREAD_ID: codexThread(p, LONG_PROMPT) } });
   const run = runJson(launched);
   assert.equal(run.lead, lead);
@@ -178,7 +178,7 @@ test('a lead under the Codex daemon has no HC_TERMINAL_ID of its own, and is fou
 test('the HC_TERMINAL_ID a Codex daemon inherited from the pane that started it is not taken for the lead', TIMEOUT, async () => {
   const p = project({ vendors: true });
   const lead = await codexPane(p, `> ${LONG_PROMPT}`);
-  const starter = await codexPane(p, '> $swarm The pane that happened to start the daemon');
+  const starter = await codexPane(p, '> $fleet The pane that happened to start the daemon');
   const launched = await launch(p, ONE, [], { env: { CODEX_THREAD_ID: codexThread(p, LONG_PROMPT), HC_TERMINAL_ID: starter } });
   assert.equal(runJson(launched).lead, lead);
   await hc(['kill', starter]);
@@ -283,7 +283,7 @@ test('a resume from a lead that now runs another model keeps the launch default,
   await hc(['kill', sonnet]);
 });
 
-test('swarm profiles shows the step-down map, the fallbacks and the medium effort', TIMEOUT, async () => {
+test('fleet profiles shows the step-down map, the fallbacks and the medium effort', TIMEOUT, async () => {
   const p = project({ config: { stepDown: { 'claude-x': 'claude-y' } } });
   const json = JSON.parse((await p.run(['profiles', '--json'])).stdout);
   assert.equal(json.defaults.effort, 'medium');
@@ -312,7 +312,7 @@ return parallel([() => codex(1), () => codex(2), () => codex(3), () => claude(1)
   const line = 'Models: 3 gpt-6.1-terra low, 1 claude-haiku-5-5 low';
   const end = readFileSync(join(launched.runDir, 'end.txt'), 'utf8');
   assert.ok(end.split('\n').includes(line), end);
-  assert.ok(end.indexOf(line) < end.indexOf('</swarm:end>'));
+  assert.ok(end.indexOf(line) < end.indexOf('</fleet:end>'));
   assert.equal(first.state.agents.find((a) => a.label === 'c1').ranModel, 'claude-haiku-5-5');
 
   // Cached agents still say what they ran on, and a model the vendor switched to wins over the one asked for.

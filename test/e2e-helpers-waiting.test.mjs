@@ -1,5 +1,5 @@
 // Helpers (D51, D54): what happens around an asker that waits on them. A helper with no account left fails at
-// once; an asker's timers pause only while its `swarm helper` waits; a retry forgets what its old conversation
+// once; an asker's timers pause only while its `fleet helper` waits; a retry forgets what its old conversation
 // asked; a helper in its asker's slot moves to the first free one; an asker whose end is decided starts no
 // helper; and the paths a helper can fail, restart or move by. Driven through the fake agent.
 import assert from 'node:assert/strict';
@@ -32,14 +32,14 @@ test('a helper that finds no Claude account left fails at once: its asker hears 
 const answer = await agent(${lit(promptFor(turn(ask(asking([...start, { limit: 'model' }])))))}, { profile: 'fake', label: 'asker', helpers: true });
 return { answer, failures: failures() };`, ['--accounts', `claude=${A}`], { env: fake.env });
   const { result, state } = await finished(launched);
-  assert.match(result.value.answer, /^ERR swarm: no answer, because the helper failed: usage limit: no claude account is left in this run \(the earliest reset is \d{4}-\d\d-\d\dT[\d:.]+Z\), and a helper does not wait\. Do that part yourself\.$/);
+  assert.match(result.value.answer, /^ERR fleet: no answer, because the helper failed: usage limit: no claude account is left in this run \(the earliest reset is \d{4}-\d\d-\d\dT[\d:.]+Z\), and a helper does not wait\. Do that part yourself\.$/);
   assert.deepEqual(result.value.failures, []);
   const [helper] = helperRows(state);
   assert.equal(helper.state, 'failed');
   assert.ok(!state.agents.some((a) => a.state === 'limit'));
 });
 
-test('an asker whose swarm helper was cut off, and which then hung, is stall-restarted while its helper still runs', TIMEOUT, async () => {
+test('an asker whose fleet helper was cut off, and which then hung, is stall-restarted while its helper still runs', TIMEOUT, async () => {
   const p = project({ vendors: true, recovery: { helperWaitMs: 2000 } });
   const attempts = { 1: [...start, { say: 'asking' }, { askHelpers: [{ ...stuck(), killAfter: 500 }] }, { freeze: true }], 2: returns('second') };
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor({ attempts }))}, { profile: 'cl', label: 'asker', helpers: true, stallMs: 1500 });`);
@@ -125,7 +125,7 @@ test('a retry reads the transcript once more: tokens written since the last poll
   assert.equal(state.agents[0].tokens, 5003 + 13);
 });
 
-test('swarm helper cut off and run again while its helper still runs gets that helper\'s answer', TIMEOUT, async () => {
+test('fleet helper cut off and run again while its helper still runs gets that helper\'s answer', TIMEOUT, async () => {
   const p = project({ vendors: true });
   const q = asking(returns('late', { sleep: 1500 }));
   const { result, state } = await finished(await launch(p, `${META()}return await agent(${lit(promptFor(turn({ askHelpers: [{ ...q, killAfter: 300 }] }, ask(q))))}, { label: 'asker', helpers: true });`));

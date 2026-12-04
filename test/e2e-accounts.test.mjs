@@ -203,7 +203,7 @@ test('plan exhausted: agents wait in state limit for the earliest reset, then ca
     assert.ok(wait, JSON.stringify(state.logs));
     assert.ok(Date.parse(wait.message.split('waiting until ')[1]) >= Date.parse(resetsAt), wait.message);
   }
-  await until(() => existsSync(input) && readFileSync(input, 'utf8').includes('swarm:end'), 'the end end message');
+  await until(() => existsSync(input) && readFileSync(input, 'utf8').includes('fleet:end'), 'the end end message');
   const typed = readFileSync(input, 'utf8');
   assert.equal(typed.split('state="limit"').length - 1, 0, typed);
   assert.equal(existsSync(join(launched.runDir, 'attention.txt')), false);
@@ -493,7 +493,7 @@ test('an agent running below the tier it asked for is flagged, and its row says 
   const { state } = await finished(launched);
   assert.equal(state.agents[0].tier, 'ultrafast');
   assert.equal(state.agents[0].tierApplied, 'standard');
-  // Only what the transcript says, not a cause swarm never checked (D64).
+  // Only what the transcript says, not a cause fleet never checked (D64).
   assert.ok(logged(state, /flagged: asked for tier ultrafast on codex:native; its transcript \S+\/rollout-\S+\.jsonl reports service_tier=default$/), JSON.stringify(state.logs));
   assert.ok(!logged(state, /plan may not offer/));
 });

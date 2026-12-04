@@ -1762,11 +1762,13 @@ export class Fleet {
       } else {
         // A resume can hand this index to a different call, with a kept worktree under its old name.
         // A person may also have removed a kept worktree's folder and kept its branch.
-        const taken = async (name) => existsSync(join(top, '.herdr', 'worktrees', name)) || (await gitOk(top, 'show-ref', '--verify', '--quiet', `refs/heads/swarm/${name}`));
+        const taken = async (name) => existsSync(join(top, '.herdr', 'worktrees', name))
+          || (await gitOk(top, 'show-ref', '--verify', '--quiet', `refs/heads/fleet/${name}`))
+          || (await gitOk(top, 'show-ref', '--verify', '--quiet', `refs/heads/swarm/${name}`));
         let name = `${this.run.id}-${rec.index}`;
         for (let n = 2; await taken(name); n++) name = `${this.run.id}-${rec.index}-${n}`;
         path = join(top, '.herdr', 'worktrees', name);
-        branch = `swarm/${name}`;
+        branch = `fleet/${name}`;
         rec.baseCommit = await git(top, 'rev-parse', 'HEAD');
         await git(top, 'worktree', 'add', '-q', '-b', branch, path, rec.baseCommit);
         // Relative from a main checkout, absolute from a linked worktree.

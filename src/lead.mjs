@@ -44,7 +44,7 @@ const childrenOf = (pid) => {
   return kids;
 };
 
-// swarm's own ancestors first (a lead that ran `swarm run` itself), then the lead terminal's
+// fleet's own ancestors first (a lead that ran `fleet run` itself), then the lead terminal's
 // processes, breadth first (a launch from a UI on the lead's behalf).
 export function candidatePids(selfPid, terminalPids) {
   const out = [];
@@ -146,7 +146,7 @@ export function claudeModel(pid, claudeHome) {
 }
 
 // Codex holds its rollout open, and its latest settings or turn context names the model. A lead
-// that ran swarm itself passed CODEX_THREAD_ID down, which picks its own thread out of several.
+// that ran fleet itself passed CODEX_THREAD_ID down, which picks its own thread out of several.
 export function codexModel(pid, threadId) {
   let rollout = null;
   if (threadId) {
@@ -172,7 +172,7 @@ function rolloutModel(rollout) {
   return lastMatch(rollout, ['"thread_settings_applied"', '"turn_context"'], (row) => fromSettings(row) ?? fromTurn(row));
 }
 
-// Codex runs a lead's shell commands in a sandbox with its own pid namespace, so `swarm run` from a Codex
+// Codex runs a lead's shell commands in a sandbox with its own pid namespace, so `fleet run` from a Codex
 // lead sees none of its processes. CODEX_THREAD_ID, which that shell has, names the rollout instead:
 // <codex home>/sessions/YYYY/MM/DD/rollout-...-<thread>.jsonl, newest days first.
 export function codexRolloutById(threadId, codexHome) {
@@ -296,7 +296,7 @@ const isCodexDaemon = (pid) => {
   }
 };
 
-// The terminal a `swarm` run by a Codex lead belongs to. Codex normally runs a lead's commands under its shared app-server
+// The terminal a `fleet` run by a Codex lead belongs to. Codex normally runs a lead's commands under its shared app-server
 // daemon, not under the pane, so they get the daemon's environment: no HC_TERMINAL_ID, or the one of the pane
 // that happened to start the daemon (both measured, Codex 0.166). With CODEX_THREAD_ID set, HC_TERMINAL_ID
 // therefore counts only if that terminal's program is an ancestor, as with `codex --no-daemon`. Nothing links a
@@ -336,7 +336,7 @@ function vendorProgram(pid) {
 }
 
 // The vendor program among this process's ancestors, by name only ('claude', 'codex', 'agy' or 'muse'), or null: a
-// cheap guess at the lead's runner for `swarm check`'s advice, which reads no transcript and asks no core.
+// cheap guess at the lead's runner for `fleet check`'s advice, which reads no transcript and asks no core.
 export function leadProgram(selfPid = process.pid) {
   for (const pid of candidatePids(selfPid, [])) {
     const name = vendorProgram(pid);
@@ -345,8 +345,8 @@ export function leadProgram(selfPid = process.pid) {
   return null;
 }
 
-// Which CLI runs in a terminal now, 'claude', 'codex', 'agy' or 'muse', or null: what `swarm rerun` types depends on it.
-// Only the foreground program and its children count: what is typed goes to it, and swarm's own ancestors
+// Which CLI runs in a terminal now, 'claude', 'codex', 'agy' or 'muse', or null: what `fleet rerun` types depends on it.
+// Only the foreground program and its children count: what is typed goes to it, and fleet's own ancestors
 // may be another agent. Per process: the vendor's own record of it, as detectLead reads them, then its name,
 // which is all there is for a Claude Code whose home is not the one configured.
 export function terminalVendor(record, config = {}) {
@@ -365,7 +365,7 @@ export function terminalVendor(record, config = {}) {
 // What an agent() with no profile, runner or model gets: the lead's model, stepped down when the map
 // says so, at medium effort. Null when the lead's model is not known.
 // An agy lead (D72): its model's own family at medium, since the effort is in the name (gemini-4-carbon-high ->
-// gemini-4-carbon-medium); on one of agy's Claude or GPT models, none, as swarm does not run those on agy (stated by
+// gemini-4-carbon-medium); on one of agy's Claude or GPT models, none, as fleet does not run those on agy (stated by
 // Fitz, 2026-11-11), so its agents get the fallback.
 // A step-down key matches its whole line when no key names the model itself, and the model chosen is replaced by the
 // newest of its line in the catalog (D132); `successorOf` then names the one it replaced.

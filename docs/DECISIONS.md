@@ -2,7 +2,7 @@
 # Decisions
 
 Each decision is its own file, `docs/decisions/D<n>.md`; the title here is for finding it, and the file holds its
-whole text. How swarm works now is `docs/DESIGN.md`.
+whole text. How fleet works now is `docs/DESIGN.md`.
 
 | # | Decision | Source | Notes |
 |---|---|---|---|

@@ -5,11 +5,12 @@ import { dirname, join } from 'node:path';
 
 export const stateHome = () => process.env.XDG_STATE_HOME || join(homedir(), '.local', 'state');
 export const configHome = () => process.env.XDG_CONFIG_HOME || join(homedir(), '.config');
-// swarm is being renamed fleet (D146). Its folders keep the old name until a host is migrated, which moves
-// <home>/swarm to <home>/fleet and leaves <home>/swarm as a link to it, so every path an older run.json holds still
-// resolves. Until then the old folder is used. The new one is used only once it holds what it is for (runs/, or
-// config.json), so a stray empty fleet folder never hides a host's 1,895 runs or its config.
-export const appDir = (home, marker) => (existsSync(join(home, 'fleet', marker)) ? join(home, 'fleet') : join(home, 'swarm'));
+// Prefer the Fleet data, but keep using the legacy location until its data is migrated.
+export function appDir(home, marker) {
+  const current = join(home, 'fleet');
+  const legacy = join(home, 'swarm');
+  return !existsSync(join(current, marker)) && existsSync(join(legacy, marker)) ? legacy : current;
+}
 export const stateDir = () => appDir(stateHome(), 'runs');
 export const runsRoot = () => join(stateDir(), 'runs');
 
@@ -95,7 +96,7 @@ const liveOwner = (path) => {
   return lock && pidAlive(lock.pid, lock.start) ? lock : null;
 };
 
-// `lock` is held by the run's engine; `resume.lock` by a swarm resume from its check to its engine's start.
+// `lock` is held by the run's engine; `resume.lock` by a fleet resume from its check to its engine's start.
 export const lockOwner = (runDir, name = 'lock') => liveOwner(join(runDir, name));
 
 export const pidNamespace = () => readlinkSync('/proc/self/ns/pid');

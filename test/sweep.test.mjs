@@ -36,9 +36,9 @@ async function setup() {
   writeFileSync(join(runDir, 'run.json'), JSON.stringify({ id: runId, cwd: repo }));
   const agents = [];
   // A worktree as swarm makes one for agent i, with its row in the run's state.json.
-  const worktree = (i) => {
+  const worktree = (i, prefix = 'fleet') => {
     const path = join(repo, '.herdr', 'worktrees', `${runId}-${i}`);
-    const branch = `swarm/${runId}-${i}`;
+    const branch = `${prefix}/${runId}-${i}`;
     git(repo, 'worktree', 'add', '-q', '-b', branch, path, 'HEAD');
     agents.push({ index: i, label: `agent${i}`, state: 'done', worktree: path, branch });
     writeFileSync(join(runDir, 'state.json'), JSON.stringify({ v: 1, runId, status: 'completed', phases: [], agents, logs: [] }));
@@ -47,7 +47,7 @@ async function setup() {
   const state = () => JSON.parse(readFileSync(join(runDir, 'state.json'), 'utf8'));
   const events = () => (existsSync(join(runDir, 'events.jsonl')) ? readFileSync(join(runDir, 'events.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : []);
   const run = (opts = {}) => sweep.sweepRun(runDir, new sweep.Sweep(opts), { logKept: true });
-  const branches = () => git(repo, 'branch', '--list', 'swarm/*').split('\n').map((b) => b.replace(/^[*+ ]+/, '')).filter(Boolean);
+  const branches = () => git(repo, 'branch', '--list', 'fleet/*', 'swarm/*').split('\n').map((b) => b.replace(/^[*+ ]+/, '')).filter(Boolean);
   return { root, repo, runId, runDir, worktree, state, events, run, branches, sweep };
 }
 
@@ -75,9 +75,9 @@ test('merged by ancestry: removed with its branch, node_modules does not keep it
   assert.equal(s.events().filter((e) => e.type === 'log').length, 1);
 });
 
-test('merged by a rebase with the same patches: removed', async () => {
+test('a legacy worktree branch merged by a rebase with the same patches is removed', async () => {
   const s = await setup();
-  const w = s.worktree(0);
+  const w = s.worktree(0, 'swarm');
   write(join(w.path, 'a.txt'));
   git(w.path, 'add', 'a.txt');
   commit(w.path, 'a');

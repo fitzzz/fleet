@@ -16,7 +16,7 @@ const put = (dir, file, source) => {
 // Case 11
 test('precedence: built-in < user < .claude/.herdr walked up from cwd, nearest wins', TIMEOUT, async () => {
   const p = project();
-  const user = join(p.env.XDG_CONFIG_HOME, 'swarm', 'workflows');
+  const user = join(p.env.XDG_CONFIG_HOME, 'fleet', 'workflows');
   const nested = join(p.work, 'a', 'b');
   mkdirSync(nested, { recursive: true });
   const listing = async () => JSON.parse((await p.run(['saved', '--json'], { cwd: nested })).stdout);
@@ -36,7 +36,7 @@ test('precedence: built-in < user < .claude/.herdr walked up from cwd, nearest w
 
 test('a broken override is listed with its error and does not shadow; running by name uses the good copy', TIMEOUT, async () => {
   const p = project();
-  const user = join(p.env.XDG_CONFIG_HOME, 'swarm', 'workflows');
+  const user = join(p.env.XDG_CONFIG_HOME, 'fleet', 'workflows');
   put(user, 'tool.js', saved('tool', 'good one', 'from user'));
   put(join(p.work, '.herdr', 'workflows'), 'tool.js', 'export const meta = { name: nope, description: "x" };');
   const { workflows, broken } = JSON.parse((await p.run(['saved', '--json'])).stdout);
@@ -54,7 +54,7 @@ test('a broken override is listed with its error and does not shadow; running by
 
 test('a saved file that fails the determinism scan is broken and does not shadow a good lower copy', TIMEOUT, async () => {
   const p = project();
-  const user = join(p.env.XDG_CONFIG_HOME, 'swarm', 'workflows');
+  const user = join(p.env.XDG_CONFIG_HOME, 'fleet', 'workflows');
   put(user, 'w.js', saved('w', 'good one', 'from user'));
   put(join(p.work, '.herdr', 'workflows'), 'w.js', `${META('w')}return Date.now();\n`);
   const { workflows, broken } = JSON.parse((await p.run(['saved', '--json'])).stdout);
@@ -83,7 +83,7 @@ test('save writes the script, renames meta.name, refuses to overwrite without --
   const user = await p.run(['save', launched.runId]);
   assert.equal(user.code, 0, user.stderr);
   const userPath = JSON.parse(user.stdout).path;
-  assert.equal(userPath, join(p.env.XDG_CONFIG_HOME, 'swarm', 'workflows', 'original.js'));
+  assert.equal(userPath, join(p.env.XDG_CONFIG_HOME, 'fleet', 'workflows', 'original.js'));
 
   const renamed = await p.run(['save', launched.runId, '--name', 'better', '--project']);
   assert.equal(renamed.code, 0, renamed.stderr);
@@ -99,13 +99,13 @@ test('save writes the script, renames meta.name, refuses to overwrite without --
 
   const bad = await p.run(['save', launched.runId, '--name', '../evil']);
   assert.equal(bad.code, 1);
-  assert.equal(existsSync(join(p.env.XDG_CONFIG_HOME, 'swarm', 'evil.js')), false);
+  assert.equal(existsSync(join(p.env.XDG_CONFIG_HOME, 'fleet', 'evil.js')), false);
 
   const byName = await p.run(['run', 'better', '--wait']);
   assert.equal(byName.stdout.trim(), 'saved run');
 });
 
-// `swarm run audit.js` reads a path, so a workflow named audit.js could never run by name: save wrote
+// `fleet run audit.js` reads a path, so a workflow named audit.js could never run by name: save wrote
 // audit.js.js, and the Companion's start panel, which runs saved workflows by name, ran a local file instead.
 test('a name ending in .js is no saved name: save refuses it, and a hand-made one is listed broken', TIMEOUT, async () => {
   const p = project();
@@ -114,9 +114,9 @@ test('a name ending in .js is no saved name: save refuses it, and a hand-made on
   for (const flags of [[], ['--name', 'audit.js'], ['--name', 'audit.js', '--project']]) {
     const out = await p.run(['save', launched.runId, ...flags]);
     assert.equal(out.code, 1, flags.join(' '));
-    assert.match(out.stderr, /"audit\.js" cannot be a saved workflow name: swarm run reads it as a file path or stdin/);
+    assert.match(out.stderr, /"audit\.js" cannot be a saved workflow name: fleet run reads it as a file path or stdin/);
   }
-  assert.equal(existsSync(join(p.env.XDG_CONFIG_HOME, 'swarm', 'workflows', 'audit.js.js')), false);
+  assert.equal(existsSync(join(p.env.XDG_CONFIG_HOME, 'fleet', 'workflows', 'audit.js.js')), false);
   assert.equal(existsSync(join(p.work, '.herdr', 'workflows', 'audit.js.js')), false);
   assert.equal((await p.run(['save', launched.runId, '--name', 'audit'])).code, 0);
 
@@ -126,7 +126,7 @@ test('a name ending in .js is no saved name: save refuses it, and a hand-made on
   assert.equal(workflows.find((w) => w.name === 'audit').description, 'a test workflow');
   assert.equal(broken.length, 1);
   assert.equal(broken[0].name, 'hand');
-  assert.match(broken[0].error, /meta\.name "hand\.js": swarm run reads it as a file path or stdin, so it cannot run by name; rename it/);
+  assert.match(broken[0].error, /meta\.name "hand\.js": fleet run reads it as a file path or stdin, so it cannot run by name; rename it/);
   assert.equal((await p.run(['run', 'audit', '--wait'])).stdout.trim(), 'from the run');
 });
 
@@ -191,7 +191,7 @@ test('--skill prints the reference and profiles lists the merged config', TIMEOU
   assert.equal(runners.codex.command[1], '--no-daemon');
 });
 
-test('--skill starts with a muse lead\'s warning until swarm run and swarm summary are always allowed in its folder (D82)', TIMEOUT, async () => {
+test('--skill starts with a muse lead\'s warning until fleet run and fleet summary are always allowed in its folder (D82)', TIMEOUT, async () => {
   const p = project();
   const WARN = /^⚠️ {2}muse lead: .*"Always allow outside the sandbox in this workspace"/;
   const skill = async (env) => (await p.run(['--skill'], { env })).stdout;
@@ -199,7 +199,7 @@ test('--skill starts with a muse lead\'s warning until swarm run and swarm summa
   assert.match(await skill({ MUSE_SESSION_ID: 's1' }), WARN, 'no approval-policy.json yet');
   const policy = join(p.env.XDG_CONFIG_HOME, 'muse', 'approval-policy.json');
   mkdirSync(join(p.env.XDG_CONFIG_HOME, 'muse'), { recursive: true });
-  const allow = (...subs) => writeFileSync(policy, JSON.stringify({ sandbox_escalation_prefixes: subs.map((sub) => ({ argv_prefix: ['/x/bin/swarm', sub], workspace_root: p.work })) }));
+  const allow = (...subs) => writeFileSync(policy, JSON.stringify({ sandbox_escalation_prefixes: subs.map((sub) => ({ argv_prefix: ['/x/bin/fleet', sub], workspace_root: p.work })) }));
   allow('run');
   assert.match(await skill({ MUSE_SESSION_ID: 's1' }), WARN, 'summary still asks');
   allow('run', 'summary');
@@ -208,7 +208,7 @@ test('--skill starts with a muse lead\'s warning until swarm run and swarm summa
   assert.match(quiet, /agentDetail/);
 });
 
-// The fake agent stands in for the codex runner as it does for claude, so the agents keep the models swarm gives them.
+// The fake agent stands in for the codex runner as it does for claude, so the agents keep the models fleet gives them.
 const fakeCodex = (runnerArgs) => ({ codex: { kind: 'custom', command: [process.execPath, FAKE], args: runnerArgs } });
 
 test('the built-in review-changes runs the final-review pair, each refuted by the other vendor at medium, read-only (D99)', TIMEOUT, async () => {

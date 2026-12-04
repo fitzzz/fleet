@@ -1,11 +1,11 @@
-// A newer model of the same line replaces the old one wherever swarm itself chooses a model (D131): the default agent
+// A newer model of the same line replaces the old one wherever fleet itself chooses a model (D131): the default agent
 // model of each runner, the lead step-down, profiles, and the picks the guide prints. "Line" and "newer" are read from
 // the id's form, per vendor, and only the models the installed CLI lists (the catalog, D89) count. A model a script or a
-// lead names in an agent() call is kept as named; swarm says that a newer one exists. Imports nothing of the engine.
+// lead names in an agent() call is kept as named; fleet says that a newer one exists. Imports nothing of the engine.
 
 // The efforts in order, for the closest one a successor has.
 const EFFORT_ORDER = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
-// Codex's tiers in swarm's words, slowest first; standard is always there.
+// Codex's tiers in fleet's words, slowest first; standard is always there.
 const TIER_ORDER = ['standard', 'fast', 'ultrafast'];
 const AGY_EFFORT = /-(low|medium|high|xhigh|max)$/;
 const version = (...parts) => parts.map((p) => Number(p ?? 0));
@@ -76,7 +76,7 @@ export function successorOf(catalog, runner, id) {
   return { model: `${family}-${effort}`, of: id, ...(effort !== own.effort ? { effort: own.effort } : {}) };
 }
 
-// The model swarm uses where it chooses: the id's successor, or the id itself.
+// The model fleet uses where it chooses: the id's successor, or the id itself.
 export const newest = (catalog, runner, id) => successorOf(catalog, runner, id)?.model ?? id;
 
 // Every listed or once-listed id of the catalog that has a successor, with what a run needs to fit its effort and tier
@@ -114,4 +114,4 @@ export function fitToSuccessor(entry, { effort, tier, allowed = null } = {}) {
 }
 
 // The advice for a model a script or lead names that has a successor: kept as named, never changed (D131).
-export const keptNote = (s) => `model ${s.of} is kept as named; a newer model of its line is listed: ${s.model} (swarm uses ${s.model} wherever it chooses the model)`;
+export const keptNote = (s) => `model ${s.of} is kept as named; a newer model of its line is listed: ${s.model} (fleet uses ${s.model} wherever it chooses the model)`;

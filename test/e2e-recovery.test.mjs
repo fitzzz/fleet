@@ -100,7 +100,7 @@ test('nothing is typed into a lead that does not report status: agent text canno
   const out = await p.run(['run', path], { env: { HC_TERMINAL_ID: lead } });
   assert.equal(out.code, 0, out.stderr);
   assert.match(out.stderr, /does not report status/);
-  assert.match(out.stderr, /swarm status/);
+  assert.match(out.stderr, /fleet status/);
   const launched = JSON.parse(out.stdout);
   assert.equal(launched.notify, false);
   await finished(launched);
@@ -111,7 +111,7 @@ test('nothing is typed into a lead that does not report status: agent text canno
   await until(() => existsSync(mark), 'the shell to run a later command');
   assert.equal(existsSync(pwned), false);
   assert.equal((await statusOf(p, launched)).end.state, 'not_requested');
-  assert.doesNotMatch((await hc(['read', lead])).stdout, /swarm:end/);
+  assert.doesNotMatch((await hc(['read', lead])).stdout, /fleet:end/);
   await hc(['kill', lead]);
 });
 
@@ -191,7 +191,7 @@ return kept;`, ['--keep-agents']);
   await hc(['kill', kept]);
 });
 
-test('swarm stop after SIGKILL under --keep-agents leaves no worker running', TIMEOUT, async () => {
+test('fleet stop after SIGKILL under --keep-agents leaves no worker running', TIMEOUT, async () => {
   const p = project();
   const gate = p.scratch('gate');
   const marker = p.scratch('m');
@@ -285,7 +285,7 @@ test('a spawn that keeps failing is tried 6 times, then rejects with a journal r
 test('a spawn that fails once starts on the next try', TIMEOUT, async () => {
   const p = project();
   const once = p.scratch('failed-once');
-  const wrapper = hcWrapper(p, `if [ "$1" = run ] && [ ! -e ${JSON.stringify(once)} ]; then for a in "$@"; do case "$a" in swarm.call=*) touch ${JSON.stringify(once)}; echo '{"error":{"kind":"unavailable","message":"not now"}}' >&2; exit 3;; esac; done; fi`);
+  const wrapper = hcWrapper(p, `if [ "$1" = run ] && [ ! -e ${JSON.stringify(once)} ]; then for a in "$@"; do case "$a" in fleet.call=*) touch ${JSON.stringify(once)}; echo '{"error":{"kind":"unavailable","message":"not now"}}' >&2; exit 3;; esac; done; fi`);
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor(returns('started')))});`, [], { env: { SWARM_HC: wrapper } });
   const { result, state } = await finished(launched);
   assert.equal(result.value, 'started');
@@ -317,7 +317,7 @@ test('SIGKILL of the engine: the lead still hears, with the resume command', TIM
   const typed = readFileSync(input, 'utf8');
   assert.match(typed, /status="killed"/);
   assert.match(typed, /engine died/);
-  assert.match(typed, new RegExp(`swarm resume ${launched.runId}`));
+  assert.match(typed, new RegExp(`fleet resume ${launched.runId}`));
   await until(async () => (await statusOf(p, launched)).end.state === 'delivered', 'delivered state');
   const status = await statusOf(p, launched);
   assert.equal(status.status, 'killed');
@@ -428,11 +428,11 @@ test('an engine that exits before it records its terminal leaves a failed run: s
     assert.equal((await p.run(['stop', row.runId])).code, 0);
     assert.equal((await p.run(['watch', row.runId])).code, 0);
     assert.match((await p.run(['result', row.runId])).stderr, /exited before it started/);
-    assert.deepEqual((await hcJson(['ls', '--all', '--label', `swarm.run=${row.runId}`])).terminals, [], 'the engine record is removed');
+    assert.deepEqual((await hcJson(['ls', '--all', '--label', `fleet.run=${row.runId}`])).terminals, [], 'the engine record is removed');
   }
 });
 
-// From another pid namespace (a Codex lead's sandbox) the lock file is all swarm can read.
+// From another pid namespace (a Codex lead's sandbox) the lock file is all fleet can read.
 test('a SIGKILLed engine leaves no lock behind, so from another pid namespace the run shows killed', TIMEOUT, async () => {
   const p = project();
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor(forever))});`);
@@ -489,11 +489,11 @@ test('a clean run leaves no terminal record behind, the engine included', TIMEOU
   const p = project();
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor(returns('x')))});`);
   await finished(launched);
-  await until(async () => (await hcJson(['ls', '--all', '--label', `swarm.run=${launched.runId}`])).terminals.length === 0, 'the records to go', 20000);
+  await until(async () => (await hcJson(['ls', '--all', '--label', `fleet.run=${launched.runId}`])).terminals.length === 0, 'the records to go', 20000);
 });
 
 // Resume after a plain stop
-test('a run stopped with swarm stop resumes, with no old control line replayed', TIMEOUT, async () => {
+test('a run stopped with fleet stop resumes, with no old control line replayed', TIMEOUT, async () => {
   const p = project();
   const gate = p.scratch('gate');
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor(turn({ waitFile: gate }, { return: 'back' })))}, { label: 'a' });`);
@@ -518,7 +518,7 @@ test('the promise of a stopped agent never settles', TIMEOUT, async () => {
 
 test('skip during starting takes effect once the terminal is known', TIMEOUT, async () => {
   const p = project();
-  const wrapper = hcWrapper(p, 'if [ "$1" = run ]; then for a in "$@"; do case "$a" in swarm.call=*) sleep 1.5; break;; esac; done; fi');
+  const wrapper = hcWrapper(p, 'if [ "$1" = run ]; then for a in "$@"; do case "$a" in fleet.call=*) sleep 1.5; break;; esac; done; fi');
   const launched = await launch(p, `${META()}return { v: await agent(${lit(promptFor(forever))}) };`, [], { env: { SWARM_HC: wrapper } });
   await rowWhen(launched, 0, 'starting');
   assert.equal((await p.run(['skip', launched.runId, '0'])).code, 0);
@@ -539,7 +539,7 @@ test('a second engine on a live run refuses', TIMEOUT, async () => {
   assert.equal((await p.run(['stop', launched.runId])).code, 0);
 });
 
-test('swarm stop ends a script spinning in a loop', TIMEOUT, async () => {
+test('fleet stop ends a script spinning in a loop', TIMEOUT, async () => {
   const p = project();
   const launched = await launch(p, `${META()}while (true) {}`);
   await until(() => existsSync(join(launched.runDir, 'lock')), 'the engine');
