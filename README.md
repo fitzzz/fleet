@@ -65,9 +65,24 @@ between the working folder and the repository root (checked with its app server'
 Claude Code reads `~/.claude/skills` and a project's `.claude/skills`. The Companion's own notes are in
 [ui/companion/README.md](ui/companion/README.md).
 
-To migrate an existing installation, run `./install.sh --dry-run --migrate` to preview the changes.
-Run `./install.sh --migrate` when no workflow is running to move state and leave a compatibility symlink.
-Configuration stays in place. Fleet reads legacy config and saved workflows. On Threadripper the migration also switches the model refresh timer.
+For an existing installation, coordinate the checkout and GitHub renames with the merge. Keep a
+`swarm` symlink to the renamed checkout, then migrate in this order.
+
+1. Pause launches and resumes. On every machine with a space in the window (including Office),
+   preview with `./install.sh --dry-run --migrate`, then run `./install.sh --migrate`. The bar calls
+   `fleet` on each machine. Migration moves state, leaves a compatibility link, and switches the
+   Threadripper refresh timer. Bahamut owns config and saved workflows. Stow `~/.config/fleet/`
+   and keep `~/.config/swarm/config.json` or a link to the new file while old runs can resume.
+2. Update existing command permissions for the same commands and folders. Add `command(fleet)`
+   alongside `command(swarm)` in agy's `~/.gemini/antigravity-cli/settings.json`, and add matching
+   `fleet` rules for any Codex rules naming `swarm`. In muse, choose “Always allow” again for
+   `fleet run` and `fleet summary` in each folder where you previously allowed them.
+3. Reload the skills in lead sessions opened before cutover, or restart those sessions. Before
+   using `fleet rerun`, confirm the recorded lead recognizes `$fleet` (Codex) or `/fleet` (other leads).
+4. After all machines have Fleet, the console changes the Bahamut layout block id and `content.mod`
+   to `fleet-bar`, updates the shortcut in `keys.json` to `mod.open:fleet-start`, and loads the layout.
+   Verify one panel and the Fleet icon on a test run. Then run `ui/companion/install.sh --retire-legacy`
+   per updated app home. The saved-pane alias stays available.
 
 To restore on another machine: clone this repository and run `./install.sh` again; it is idempotent.
 To update the UI after a pull, run it again. To remove everything it made:

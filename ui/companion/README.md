@@ -49,7 +49,8 @@ To start workflows with ctrl-shift-s, set `global["ctrl-shift-s"]` to `"mod.open
 `keys.json`. The `--key` flag prints this binding.
 
 On upgrade, the installer keeps `swarm-bar` and `swarm-start` available while the old layout and key
-use them. For a shared Bahamut layout, the console updates both the block id and its `content.mod` to
+use them. Installer-owned copies run the Fleet bar and popup code, so both names share new runs and
+dismissals in `fleet.runs`. For a shared Bahamut layout, the console updates both the block id and its `content.mod` to
 `fleet-bar`, then updates the shortcut and loads the edited layout. Verify the Workflows slot and a
 test run, then run `--retire-legacy` to remove the old, installer-owned bar, popup and generated layout.
 

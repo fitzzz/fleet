@@ -158,6 +158,19 @@ if [ ! -L "$ALIAS" ] && { [ ! -e "$ALIAS" ] || { [ -d "$ALIAS" ] && ours "$ALIAS
   ALIAS_OWNED=1
   TARGETS+=("$ALIAS")
 fi
+LEGACY_TARGETS=("$H/mods/swarm-bar" "$H/mods/swarm-start" "$H/layouts/swarm.json")
+BRIDGES=()
+for t in "${LEGACY_TARGETS[@]}"; do
+  if [ -L "$t" ] || { [ -e "$t" ] && ! ours "$t"; }; then
+    echo "leaving $t: it is a link or has files this installer did not write, or changed since"
+  elif [ -e "$t" ]; then
+    if [ $UNINSTALL = 1 ]; then TARGETS+=("$t")
+    elif [ -d "$t" ] && [[ "$t" == "$H/mods/"* ]]; then
+      BRIDGES+=("${t##*/}")
+      TARGETS+=("$t")
+    fi
+  fi
+done
 OWN=()
 for t in "${TARGETS[@]}"; do
   if [ ! -e "$t" ] || ours "$t"; then OWN+=("$t"); continue; fi
@@ -188,7 +201,7 @@ if (hasOldBar(layout) || Object.values(keys).some((section) => Object.values(sec
   process.exit(1);
 }
 JS
-  for t in "$H/mods/swarm-bar" "$H/mods/swarm-start" "$H/layouts/swarm.json"; do
+  for t in "${LEGACY_TARGETS[@]}"; do
     if [ -L "$t" ] || { [ -e "$t" ] && ! ours "$t"; }; then
       echo "leaving $t: it has files this installer did not write, or changed since"
     elif [ -e "$t" ]; then
@@ -217,7 +230,7 @@ const fleet = entry('fleet');
 const bridged = entry('swarm');
 let changed = false;
 if (uninstall === '1') {
-  for (const expected of [fleet, bridged]) {
+  for (const expected of [fleet, bridged, entry('swarm', 'swarm')]) {
     if (!matches(programs[expected.name], expected)) continue;
     delete programs[expected.name];
     changed = true;
@@ -244,19 +257,21 @@ JS
 if [ $UNINSTALL = 1 ]; then
   [ $DRY = 1 ] || programs
   # Switch back only from the fleet layout this run deletes, and only to a base that is there.
-  if [ "$SHOWN" = fleet ] && [ -e "$H/layouts/fleet.json" ] && [[ " ${OWN[*]} " == *" $H/layouts/fleet.json "* ]]; then
+  if [[ "$SHOWN" = fleet || "$SHOWN" = swarm ]] && [ -e "$H/layouts/$SHOWN.json" ] && [[ " ${OWN[*]} " == *" $H/layouts/$SHOWN.json "* ]]; then
     if [ -f "$H/layouts/$BASE.json" ]; then say "switch the window to $BASE"; [ $DRY = 1 ] || app do layout.switch "{\"name\":\"$BASE\"}" >/dev/null
     else echo "the window shows fleet and its base $BASE is gone: pick a layout with ctrl-shift-l"; fi
   fi
   for t in "${OWN[@]}"; do [ -e "$t" ] && { say "remove $t"; [ $DRY = 1 ] || rm -rf "$t"; }; done
-  [ -e "$RECORD" ] && { say "remove $RECORD"; [ $DRY = 1 ] || rm -f "$RECORD"; }
-  [ -e "$BASE_RECORD" ] && { say "remove $BASE_RECORD"; [ $DRY = 1 ] || rm -f "$BASE_RECORD"; }
+  for t in "$RECORD" "$BASE_RECORD" "$OLD_RECORD" "$OLD_BASE_RECORD"; do
+    if [ -f "$t" ] && [ ! -L "$t" ]; then say "remove $t"; [ $DRY = 1 ] || rm -f -- "$t"; fi
+  done
   exit 0
 fi
 
 for m in "${MODS[@]}"; do say "copy mods/$m to $H/mods/$m"; done
 if [ $ALIAS_OWNED = 1 ]; then say "install the saved-pane alias at $ALIAS"
 else echo "leaving $ALIAS: it is a link or has files this installer did not write, or changed since"; fi
+for m in "${BRIDGES[@]}"; do say "update mods/$m from mods/fleet${m#swarm}"; done
 NEW_RECORD=
 if [ $ARG_BASE = 1 ]; then
   NEW_RECORD="$BASE $([ $HAS_SLOT = 1 ] && echo slot || echo wrap)"
@@ -300,6 +315,10 @@ mkdir -p "$H/mods"
 for m in "${MODS[@]}"; do rm -rf "$H/mods/$m"; cp -r "$SRC/mods/$m" "$H/mods/$m"; done
 # Herdr loads saved mod names from their own directories and disallows sibling imports.
 if [ $ALIAS_OWNED = 1 ]; then rm -rf "$ALIAS"; cp -r "$SRC/mods/fleet" "$ALIAS"; fi
+for m in "${BRIDGES[@]}"; do
+  rm -rf -- "$H/mods/$m"
+  cp -r "$SRC/mods/fleet${m#swarm}" "$H/mods/$m"
+done
 [ $WRITE_LAYOUT = 0 ] || cat "$NEW_LAYOUT" > "$H/layouts/fleet.json"
 if [ -n "${RETIRE-}" ]; then
   mkdir -p "$BACKUP"; RETIRE=$(mktemp -d "$BACKUP/$RETIRE.XXXXXX") # a new folder each time, so no backup is overwritten
@@ -310,7 +329,10 @@ T=$(mktemp "$RECORD.XXXXXX")
   PREVIOUS=$RECORD
   if [ ! -f "$PREVIOUS" ]; then PREVIOUS=$OLD_RECORD; fi
   if [ -f "$PREVIOUS" ]; then
-    awk '$2 ~ /^(mods\/(swarm-bar|swarm-start)\/|layouts\/swarm\.json$)/' "$PREVIOUS"
+    awk '$2 == "layouts/swarm.json"' "$PREVIOUS"
+    for m in swarm-bar swarm-start; do
+      if [[ " ${BRIDGES[*]} " != *" $m "* ]]; then awk -v path="mods/$m/" 'index($2, path) == 1' "$PREVIOUS"; fi
+    done
     if [ $ALIAS_OWNED = 0 ]; then awk '$2 ~ /^mods\/swarm\//' "$PREVIOUS"; fi
   fi
   cd "$H"
@@ -319,7 +341,7 @@ T=$(mktemp "$RECORD.XXXXXX")
 mv -T "$T" "$RECORD"
 if [ -n "$NEW_RECORD" ]; then T=$(mktemp "$BASE_RECORD.XXXXXX"); echo "$NEW_RECORD" > "$T"; mv -T "$T" "$BASE_RECORD"; fi
 programs
-for m in "${MODS[@]}"; do app check "$H/mods/$m"; done
+for m in "${MODS[@]}" "${BRIDGES[@]}"; do app check "$H/mods/$m"; done
 if [ $ALIAS_OWNED = 1 ]; then app check "$ALIAS"; fi
 # Only --activate switches the window, and only once.
 TO=; [ $WRITE_LAYOUT = 1 ] && TO=fleet

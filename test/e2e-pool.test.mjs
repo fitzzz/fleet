@@ -221,10 +221,14 @@ test('pool: a resume keeps where its run\'s accounts came from, whatever the con
   const old = await launch(p, `${META()}return await agent(${lit(promptFor(returns('once')))}, { label: 'a', model: 'haiku', effort: 'low', stallMs: 10000 });`, [], env);
   await finished(old);
   assert.equal(runJson(old).accountSource, undefined);
+  const legacyFile = join(p.env.XDG_CONFIG_HOME, 'swarm', 'config.json');
+  writeFileSync(join(old.runDir, 'run.json'), JSON.stringify({ ...runJson(old), configPath: legacyFile }));
   setSource('pool');
   const stayed = await carryOn(old);
   assert.equal(runJson(old).accountSource, undefined);
   assert.equal(stayed.state.accountSource, undefined);
+  assert.equal(runJson(old).configPath, file);
+  assert.ok(stayed.state.logs.some(({ message }) => message.includes(legacyFile) && message.includes(file)));
   assert.match(runJson(old).notice, /Accounts: claude native login; codex native login/);
   // Begun on the pool: stays on it once the config goes back.
   const fresh = await launch(p, `${META()}return await agent(${lit(promptFor(returns('twice')))}, { label: 'b', model: 'haiku', effort: 'low', stallMs: 10000 });`, [], env);

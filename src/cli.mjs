@@ -675,7 +675,12 @@ async function relaunch(runDir, o) {
   } else {
     checkScript(readFileSync(scriptPath, 'utf8'));
   }
-  const config = loadConfig(run.configPath);
+  delete run.configNote;
+  const config = loadConfig(run.configPath, (message, path) => {
+    // hc starts the engine in its own environment. Carry the CLI's resolved XDG path into it.
+    run.configPath = path;
+    run.configNote = message;
+  });
   // A resume keeps the route its run began on, whatever the config says now: runs begun on agent-accounts stay on
   // it and only new runs take the pool (Fitz, 2026-11-10, D66). A run.json from before the pool has no source. A run on
   // named accounts stays on them, each still one that can start (D119).
@@ -936,7 +941,7 @@ async function cmdRerun(argv) {
     throw e;
   });
   if (record.state !== 'live') refuse(`its lead terminal ${run.lead} has finished`);
-  const config = loadConfig(run.configPath);
+  const config = loadConfig(run.configPath, (message) => console.error(message));
   const why = notTypable(record, config);
   if (why) refuse(why);
   const vendor = terminalVendor(record, config);
@@ -1674,7 +1679,7 @@ function cmdModels(argv) {
     const out = {};
     for (const r of runners) {
       const { models, ...rest } = catalog.runners[r];
-      out[r] = { ...rest, fleetEfforts: EFFORTS[r], models: Object.fromEntries(Object.entries(models).filter(([id, m]) => offered(r, id, m)).map(([id, m]) => [id, unmeasured(id) ? { ...m, unmeasured: true } : m])) };
+      out[r] = { ...rest, fleetEfforts: EFFORTS[r], swarmEfforts: EFFORTS[r], models: Object.fromEntries(Object.entries(models).filter(([id, m]) => offered(r, id, m)).map(([id, m]) => [id, unmeasured(id) ? { ...m, unmeasured: true } : m])) };
     }
     return printJson({ schema: catalog.schema, runners: out });
   }

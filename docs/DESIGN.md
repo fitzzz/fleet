@@ -38,7 +38,7 @@ src/permissions.mjs    a permission prompt an agent stops at: what it asks, and 
 src/progress.mjs       what a running agent writes about itself: transcript growth, tools in flight, tokens, limits, errors
 src/hc.mjs             hc wrapper and events stream
 src/meta.mjs           meta parser, determinism scan, the agent() call scan and fleet amend's prefix guard (acorn, D147)
-src/env.mjs            each setting's two names, FLEET_ and SWARM_, and the name the command was run by (D146)
+src/env.mjs            each setting's two names, FLEET_ and SWARM_ (D146)
 src/advice.mjs         fleet check's advice: each kind's picks and the pages a script needs, read from its source (D118)
 src/registry.mjs       saved workflows
 src/state.mjs          state.json batcher

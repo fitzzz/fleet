@@ -5,10 +5,13 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { register } from 'node:module';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { tempDir } from './tmp.mjs';
+
+register('./companion-hooks.mjs', import.meta.url);
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = join(repo, 'ui/companion/install.sh');
@@ -442,7 +445,7 @@ test('a retirement never overwrites an existing backup, even in the same second'
 });
 
 
-test('a legacy install carries its base and ownership forward and keeps old entry points until cutover', () => {
+function legacyInstall() {
   const t = setup({ shown: 'bahamut', linkedNexus: false });
   writeJson(join(t.home, 'layouts/bahamut.json'), LEGACY_SLOT);
   writeFileSync(join(t.home, '.swarm-companion.base'), 'bahamut slot\n');
@@ -457,14 +460,49 @@ test('a legacy install carries its base and ownership forward and keeps old entr
   writeJson(join(t.home, 'programs.json'), { programs: { swarm: { name: 'swarm', tint: false, icon: 'mods/swarm/icon.svg' }, custom: { icon: 'custom.svg' } } });
   writeJson(join(t.home, 'keys.json'), { global: { 'ctrl-shift-s': 'mod.open:swarm-start' } });
 
+  return { t, tracked, checksums };
+}
+
+test('uninstall removes owned files from both generations and preserves a customized legacy mod', () => {
+  const { t, tracked } = legacyInstall();
+  assert.equal(t.run([]).code, 0);
+  writeFileSync(join(t.home, 'mods/swarm-start/local.js'), 'custom');
+  const result = t.run(['--uninstall']);
+  assert.equal(result.code, 0, result.out);
+  for (const file of [...tracked.filter((f) => !f.includes('swarm-start')), '.swarm-companion.base', '.swarm-companion.sha256']) {
+    assert.equal(t.has(file), false, file);
+  }
+  assert.equal(t.read('mods/swarm-start/local.js'), 'custom');
+  t.done();
+});
+
+test('a legacy install carries its base and ownership forward and keeps old entry points until cutover', async () => {
+  const { t, tracked, checksums } = legacyInstall();
   const first = t.run(['--activate']);
   assert.equal(first.code, 0, first.out);
   assert.equal(t.read('.fleet-companion.base'), 'bahamut slot\n');
   assert.ok(!t.has('layouts/fleet.json'));
   assert.deepEqual(t.switches(), []);
   const record = t.read('.fleet-companion.sha256');
-  for (const line of checksums.slice(1)) assert.ok(record.includes(line), line);
-  for (const file of tracked.slice(1)) assert.equal(t.read(file), 'old installer ' + file);
+  assert.ok(record.includes(checksums.at(-1)));
+  for (const mod of ['bar', 'start']) {
+    assert.equal(t.read(`mods/swarm-${mod}/main.js`), t.read(`mods/fleet-${mod}/main.js`));
+  }
+  const registry = { 'swarm.runs': {} };
+  globalThis.herdrStub = {
+    shared: (key) => registry[key], setShared: (key, value) => { registry[key] = value; },
+    focused: () => null, spaces: () => [], panes: () => [], terminals: () => [], notify: () => {},
+  };
+  const { default: Bar } = await import(join(t.home, 'mods/swarm-bar/main.js'));
+  const bar = new Bar();
+  bar.sources = new Map();
+  const local = bar.source(null);
+  local.before = new Set();
+  bar.reconcile();
+  local.list = [{ runId: 'new', name: 'after install', status: 'completed', startedAt: 2 }];
+  bar.reconcile();
+  assert.equal(registry['fleet.runs'].new.name, 'after install');
+  assert.deepEqual(registry['swarm.runs'], {});
   assert.equal(t.read('mods/swarm/main.js'), t.read('mods/fleet/main.js'));
   assert.ok(t.has('mods/swarm/icon.svg'));
   assert.deepEqual(JSON.parse(t.read('programs.json')).programs, {

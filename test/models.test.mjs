@@ -164,6 +164,8 @@ test('fleet models prints the catalog and --json; unlisted ones and agy\'s Claud
   assert.match(all, /claude-opus-5-5-low/);
   const json = JSON.parse(execFileSync(FLEET, ['models', '--json', '--runner', 'codex'], { encoding: 'utf8' }));
   assert.deepEqual(Object.keys(json.runners), ['codex']);
+  assert.ok(json.runners.codex.fleetEfforts.includes('medium'));
+  assert.deepEqual(json.runners.codex.swarmEfforts, json.runners.codex.fleetEfforts);
   assert.ok(json.runners.codex.models['gpt-6.1-sol'].efforts.includes('ultra'));
   assert.ok(!json.runners.codex.models['codex-auto-review']);
 });

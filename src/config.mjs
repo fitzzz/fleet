@@ -95,7 +95,15 @@ export const configPath = () => join(appDir(configHome(), 'config.json'), 'confi
 
 export class ConfigError extends Error {}
 
-export function loadConfig(path = configPath()) {
+export function loadConfig(path = configPath(), onFallback = () => {}) {
+  if (!existsSync(path)) {
+    const current = configPath();
+    if (current !== path) {
+      const source = existsSync(current) ? current : `built-in defaults (no ${current})`;
+      onFallback(`Recorded config ${path} is missing. Using ${source}.`, current);
+      path = current;
+    }
+  }
   let user = {};
   if (existsSync(path)) {
     try {

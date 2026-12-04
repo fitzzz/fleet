@@ -112,6 +112,13 @@ if [ $UNINSTALL = 1 ]; then
   done
   if [ $TIMER = 1 ]; then
     outside_bahamut "$UNIT_DIR"
+    if managed_unit "$UNIT_DIR/${OLD_UNITS[1]}" swarm; then
+      say "disable ${OLD_UNITS[1]}"
+      [ $DRY = 1 ] || systemctl --user disable --now "${OLD_UNITS[1]}"
+    fi
+    for unit in "${OLD_UNITS[@]}"; do
+      if managed_unit "$UNIT_DIR/$unit" swarm; then remove "$UNIT_DIR/$unit"; fi
+    done
     if same_unit "${UNITS[1]}"; then
       say "disable ${UNITS[1]}"
       [ $DRY = 1 ] || systemctl --user disable --now "${UNITS[1]}"
@@ -154,6 +161,7 @@ fi
 command -v hc >/dev/null || echo "note: Fleet needs hc (herdr-core) on PATH to run workflows"
 node -e 'process.exit(+process.versions.node.split(".")[0] >= 22 ? 0 : 1)' || die "Fleet needs Node 22 or later"
 
+shopt -s dotglob nullglob
 check_dirs() {
   local home=$1 old=$1/swarm new=$1/fleet
   outside_bahamut "$home"
@@ -165,7 +173,13 @@ check_dirs() {
       die "refusing: $old must be a local directory or a link to $new"
   elif present "$old"; then
     [ -d "$old" ] || die "refusing: $old must be a local directory"
-    [ ! -e "$new" ] || die "refusing: both $old and $new exist"
+    if [ -d "$new" ]; then
+      ! present "$old/runs" || die "refusing: both $old and $new exist and $old contains runs"
+      local item
+      for item in "$old"/*; do
+        ! present "$new/${item##*/}" || die "refusing: $new/${item##*/} already exists"
+      done
+    fi
   fi
 }
 
@@ -205,7 +219,15 @@ JS
 migrate_dir() {
   local old=$1/swarm new=$1/fleet
   [ ! -L "$old" ] || return 0
-  if [ -d "$old" ]; then
+  if [ -d "$old" ] && [ -d "$new" ]; then
+    check_dirs "$1"
+    local item
+    for item in "$old"/*; do
+      say "move $item to $new/"
+      [ $DRY = 1 ] || mv -nT -- "$item" "$new/${item##*/}"
+    done
+    [ $DRY = 1 ] || rmdir -- "$old"
+  elif [ -d "$old" ]; then
     say "move $old to $new"
     [ $DRY = 1 ] || { mv -nT -- "$old" "$new"; [ ! -d "$old" ] || die "could not move $old to $new"; }
   elif [ ! -d "$new" ]; then

@@ -1284,7 +1284,7 @@ test('companion: a started agent with no account says "native", and nothing when
   }
 });
 
-// Fitz, 2026-11-11: "the entire herdr-app gets slow when i open the portal-v2 pane thats running the large fleet". herdr-app
+// Fitz, 2026-11-11: "the entire herdr-app gets slow when i open the portal-v2 pane thats running the large swarm". herdr-app
 // lays out and paints every element in the window on every frame, and a spinner makes frames all the time (measured: a
 // full core with portal-v2's 1,644 agents mounted). The rows now go to a lazy list a Part (4 lines) at a time, so the
 // app mounts the Parts on screen; a Part is drawn again only when the text of its lines changes or one shows a running time.

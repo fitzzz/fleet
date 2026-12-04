@@ -158,6 +158,39 @@ test('destination conflicts stop migration and a retry repairs an interrupted re
   assert.equal(existsSync(f.log), false);
 });
 
+test('legacy state without runs merges into an existing Fleet directory without overwriting files', (t) => {
+  const f = fixture(t, 'omarchy-office');
+  const old = join(f.state, 'swarm');
+  const current = join(f.state, 'fleet');
+  f.file(join(old, '.history'), 'legacy');
+  f.file(join(old, 'models-refresh.log'), 'saved log');
+  f.file(join(current, 'runs/wf_new/run.json'), '{}');
+  f.file(join(current, '.history'), 'current');
+  assert.equal(f.setup('--migrate', '--no-app').status, 1);
+  assert.equal(readFileSync(join(current, '.history'), 'utf8'), 'current');
+  assert.equal(existsSync(join(current, 'models-refresh.log')), false);
+  rmSync(join(current, '.history'));
+  f.install('--migrate', '--no-app');
+  assert.equal(readlinkSync(old), 'fleet');
+  assert.equal(readFileSync(join(current, '.history'), 'utf8'), 'legacy');
+  assert.equal(readFileSync(join(current, 'models-refresh.log'), 'utf8'), 'saved log');
+  assert.equal(readFileSync(join(old, 'runs/wf_new/run.json'), 'utf8'), '{}');
+});
+
+test('uninstall disables the legacy timer and removes owned units before migration', (t) => {
+  const f = fixture(t);
+  const service = join(f.unitDir, 'swarm-models-refresh.service');
+  f.file(join(f.unitDir, oldTimer), '# swarm-managed: old install');
+  f.file(service, '# swarm-managed');
+  f.install('--uninstall', '--no-app');
+  assert.match(readFileSync(f.log, 'utf8'), /--user disable --now swarm-models-refresh.timer/);
+  assert.equal(existsSync(service), false);
+  assert.equal(existsSync(join(f.unitDir, oldTimer)), false);
+  f.file(service, '# personal service');
+  f.install('--uninstall', '--no-app');
+  assert.equal(readFileSync(service, 'utf8'), '# personal service');
+});
+
 test('ordinary install leaves the existing schedule active until migration', (t) => {
   const f = fixture(t);
   f.file(join(f.unitDir, oldTimer), '# swarm-managed: old install\n');

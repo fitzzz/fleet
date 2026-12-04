@@ -43,7 +43,8 @@ run.engineTerminal = engineTerminal;
 
 const startedAt = Date.now();
 // What agents that name no model get was settled at launch, from the lead's model (D19).
-const config = { ...loadConfig(run.configPath), leadDefault: run.leadDefault ?? null, successors: run.successors ?? null };
+let configNote = run.configNote;
+const config = { ...loadConfig(run.configPath, (message) => { configNote = message; }), leadDefault: run.leadDefault ?? null, successors: run.successors ?? null };
 const priorRows = readRows(file('journal.jsonl'));
 const journal = new Journal(file('journal.jsonl'));
 const launched = priorRows.find((r) => r.type === 'launched');
@@ -602,6 +603,7 @@ const host = {
 const reportStatus = (word) => process.stdout.write(`\x1b]7501;state=${word}:app=fleet\x1b\\`);
 reportStatus('working');
 
+if (configNote) log(configNote);
 if (run.accountsNote) log(run.accountsNote);
 state.flush();
 try {
