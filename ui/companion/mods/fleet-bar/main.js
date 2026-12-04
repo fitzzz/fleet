@@ -156,38 +156,54 @@ export default class FleetBar extends View {
     if (src.busy) return;
     src.busy = true;
     try {
+      src.step = "start";
+      src.stepAt = Date.now();
       await bounded(cx, this.look(src, cx), LOOK_MS, `fleet on ${src.machine ?? "this computer"}`);
     } catch (e) {
-      this.failed("look", e);
+      // Which step the look was waiting on when it was given up, and for how long, so the hang's cause shows.
+      this.failed("look", e, `waiting on ${src.step} for ${Math.round((Date.now() - (src.stepAt ?? Date.now())) / 1000)} s`);
     } finally {
       src.busy = false;
     }
   }
 
   // Shared "fleet.bar.error": the last thing that went wrong here, so a bar that shows nothing can be asked why.
-  failed(where, e) {
+  // A repeat keeps its first time and counts up, so a hang that comes back every look shows as one ongoing fault.
+  failed(where, e, step = null) {
     const message = String(e?.message ?? e).slice(0, 500);
-    if (shared("fleet.bar.error")?.message !== message) setShared("fleet.bar.error", { at: Date.now(), where, message });
+    const last = shared("fleet.bar.error");
+    const again = last?.message === message && last?.where === where;
+    setShared("fleet.bar.error", { at: Date.now(), first: again ? last.first ?? last.at : Date.now(), count: again ? (last.count ?? 1) + 1 : 1, where, message, step });
+  }
+
+  // Marks where a look is, for failed() above.
+  stepTo(src, step) {
+    src.step = step;
+    src.stepAt = Date.now();
   }
 
   async look(src, cx) {
     if (!src.root) {
       if (Date.now() < src.retryAt) return;
       src.retryAt = Date.now() + (src.machine ? REMOTE_RETRY_MS : LOCAL_RETRY_MS);
+      this.stepTo(src, "fleet paths");
       src.root = (await fleetJson(src.machine, ["paths", "--json"]))?.runs ?? null;
       if (!src.root) return;
     }
+    this.stepTo(src, "fleet ls");
     const list = await fleetJson(src.machine, ["ls", "--all", "--json"]);
     if (!list) return;
     src.list = list;
     src.before ??= new Set(list.map((r) => r.runId));
     await this.readStates(src, cx);
+    this.stepTo(src, "placing runs");
     this.reconcile();
   }
 
   async readStates(src, cx) {
     for (const r of src.list) {
       if (FINAL.has(r.status) && src.states[r.runId]?.status === r.status) continue;
+      this.stepTo(src, `reading ${r.runId}'s state`);
       const text = await readTextFile(`${src.root}/${r.runId}/state.json`, { on: src.machine }).catch(() => null);
       try {
         if (text) src.states[r.runId] = JSON.parse(text);

@@ -554,6 +554,8 @@ test('fleet bar: a look that never answers is given up, and the next one shows t
   await stuck;
   assert.equal(local.busy, false, 'given up, so the next look can run');
   assert.match(registry['@fleet.bar.error']?.message ?? '', /fleet on this computer: no answer in 90 s/);
+  assert.match(registry['@fleet.bar.error']?.step ?? '', /^waiting on fleet ls for \d+ s$/, 'the step it was waiting on is kept');
+  assert.equal(registry['@fleet.bar.error']?.count, 1);
   hang = false;
   await bar.refresh(local, cx);
   assert.equal(registry.new1?.tab, 'tab1');

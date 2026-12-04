@@ -188,7 +188,7 @@ agents.
 
 **When no run gets a pane:** the tab bar's watcher gives up any look at fleet that has not answered in 90 s, and
 a run it cannot place is retried on its next look without holding up the others. The last thing that went wrong
-is in shared `fleet.bar.error` (`{at, where, message}` in `shared.json`). Before this, one look that never
+is in shared `fleet.bar.error` in `shared.json`: `{at, first, count, where, message, step}`, where `step` says what a given-up look was waiting on and for how long (`waiting on fleet ls for 90 s`, `waiting on reading <run>'s state ...`), and a fault that repeats keeps its `first` time and counts up. Before this, one look that never
 answered left the watcher idle for good: from 2026-11-18 evening to 2026-11-19 no run got a pane in any tab
 until the mod was loaded again (the step that hung is not known).
 
