@@ -1156,8 +1156,8 @@ function cmdReturn(argv) {
   if (failures >= MAX_INVALID) fail(`${MAX_INVALID} invalid returns: this agent has been failed. Stop.`);
   const reject = (why) => {
     appendFileSync(invalidPath, `${JSON.stringify(why)}\n`);
-    // Called as `<node> bin/fleet` (an agy agent, D83), argv0 is node's path: the fix is told in the form that worked.
-    fail(`${why}\nInvalid return ${failures + 1} of ${MAX_INVALID}. Fix it and call: ${swarmCommand(process.argv0.includes('/') ? 'agy' : '')} return --json`);
+    // Keep the executable the worker was allowed to call, including Node's path for agy (D83).
+    fail(`${why}\nInvalid return ${failures + 1} of ${MAX_INVALID}. Fix it and call: ${swarmCommand(process.argv0.includes('/') ? 'agy' : '', process.argv[1])} return --json`);
   };
   if (!o.json) reject('this agent must return JSON: call with --json and the object on stdin');
   let value;
@@ -1781,7 +1781,7 @@ function museAlert(cwd) {
     const home = process.env.XDG_CONFIG_HOME || join(process.env.HOME ?? '', '.config');
     rules = JSON.parse(readFileSync(join(home, 'muse', 'approval-policy.json'), 'utf8')).sandbox_escalation_prefixes ?? [];
   } catch {}
-  const allowed = (sub) => rules.some(({ argv_prefix: argv = [], workspace_root: root = '' }) => ['fleet', 'swarm'].includes(basename(String(argv[0] ?? '')))
+  const allowed = (sub) => rules.some(({ argv_prefix: argv = [], workspace_root: root = '' }) => basename(String(argv[0] ?? '')) === PROG
     && (argv.length === 1 || argv[1] === sub) && (cwd === root || cwd.startsWith(`${root}/`)));
   if (allowed('run') && allowed('summary')) return '';
   const text = '⚠️  muse lead: each fleet command runs outside muse\'s sandbox, so muse asks you to approve it every time. When it asks, choose "Always allow outside the sandbox in this workspace" (p), once for fleet run and once for fleet summary, and it stops asking in this folder.';

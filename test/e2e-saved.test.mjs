@@ -199,10 +199,12 @@ test('--skill starts with a muse lead\'s warning until fleet run and fleet summa
   assert.match(await skill({ MUSE_SESSION_ID: 's1' }), WARN, 'no approval-policy.json yet');
   const policy = join(p.env.XDG_CONFIG_HOME, 'muse', 'approval-policy.json');
   mkdirSync(join(p.env.XDG_CONFIG_HOME, 'muse'), { recursive: true });
-  const allow = (...subs) => writeFileSync(policy, JSON.stringify({ sandbox_escalation_prefixes: subs.map((sub) => ({ argv_prefix: ['/x/bin/fleet', sub], workspace_root: p.work })) }));
-  allow('run');
+  const allow = (bin, ...subs) => writeFileSync(policy, JSON.stringify({ sandbox_escalation_prefixes: subs.map((sub) => ({ argv_prefix: [`/x/bin/${bin}`, sub], workspace_root: p.work })) }));
+  allow('swarm', 'run', 'summary');
+  assert.match(await skill({ MUSE_SESSION_ID: 's1' }), WARN, 'old approvals apply to the old command');
+  allow('fleet', 'run');
   assert.match(await skill({ MUSE_SESSION_ID: 's1' }), WARN, 'summary still asks');
-  allow('run', 'summary');
+  allow('fleet', 'run', 'summary');
   const quiet = await skill({ MUSE_SESSION_ID: 's1' });
   assert.doesNotMatch(quiet, /⚠️/);
   assert.match(quiet, /agentDetail/);

@@ -43,6 +43,11 @@ test('return reads FLEET_ settings, SWARM_ ones, and FLEET_ first when both are 
   const outside = await ret(FLEET, {}, 'x');
   assert.equal(outside.code, 1);
   assert.match(outside.stderr, /^fleet: fleet return works only from inside a workflow agent/);
+
+  writeFileSync(join(runDir, 'agents', '1', 'schema.json'), '{"type":"object"}');
+  const rejected = await ret(SWARM, { SWARM_RUN_DIR: runDir, SWARM_CALL: '1', SWARM_ATTEMPT: '1' }, 'bad');
+  assert.equal(rejected.code, 1);
+  assert.match(rejected.stderr, /Fix it and call: .*\/bin\/swarm return --json/);
 });
 
 test('state and config prefer Fleet data and recognize legacy directories and migration symlinks', async () => {
