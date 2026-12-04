@@ -1,7 +1,3 @@
 #!/usr/bin/env node
-// The nightly model refresh; see src/models-refresh.mjs and the "Model catalog" part of README.md.
-import { refresh } from '../src/models-refresh.mjs';
-
-const { outcome, error } = await refresh();
-if (error) console.error(`swarm-models-refresh: ${error}`);
-process.exit(outcome === 'failed' || outcome === 'tests-failed' ? 1 : 0);
+// Compatibility entry point for an installed timer that still calls this path.
+import './fleet-models-refresh';

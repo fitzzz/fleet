@@ -1,4 +1,4 @@
-// D132: a newer model of the same line replaces the old one wherever swarm chooses a model. The line and version read
+// D132: a newer model of the same line replaces the old one wherever fleet chooses a model. The line and version read
 // over every id of the real catalog; the defaults, the step-down and profiles with and without a successor; a model a
 // call names kept; the effort and tier fit on a fake catalog; the picks as the guide prints them; the nightly message.
 import assert from 'node:assert/strict';
@@ -16,11 +16,11 @@ import { compareVersions, fitToSuccessor, lineOf, newest, successorMap, successo
 import { tempDir } from './tmp.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
-const SWARM = join(ROOT, 'bin', 'swarm');
+const FLEET = join(ROOT, 'bin', 'fleet');
 const REAL = readCatalog(join(ROOT, 'models', 'catalog.json'));
 const PICKS = JSON.parse(readFileSync(join(ROOT, 'models', 'picks.json'), 'utf8'));
-process.env.GIT_AUTHOR_NAME = process.env.GIT_COMMITTER_NAME = 'swarm test';
-process.env.GIT_AUTHOR_EMAIL = process.env.GIT_COMMITTER_EMAIL = 'swarm-test@example.invalid';
+process.env.GIT_AUTHOR_NAME = process.env.GIT_COMMITTER_NAME = 'fleet test';
+process.env.GIT_AUTHOR_EMAIL = process.env.GIT_COMMITTER_EMAIL = 'fleet-test@example.invalid';
 
 // A catalog of the given ids per runner; an id ending in "!" is hidden.
 const entry = (over = {}) => ({ name: 'x', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], defaultEffort: null, tiers: [], listed: true, spoken: [], firstSeen: '2026-01-01', ...over });
@@ -215,7 +215,7 @@ test('a pick with its successor measured on its board takes those numbers; keep 
   assert.equal(column(currentPicks(picks, cat).kinds[0].stepUp), '`gpt-6.2-sol` high (unmeasured successor of `gpt-6.1-sol`) +2.0 for 2.0x $, 1.5x min (`gpt-6.1-sol`\'s)');
 });
 
-test('swarm check says a newer model exists for a model a script names', () => {
+test('fleet check says a newer model exists for a model a script names', () => {
   const dir = tempDir('succ');
   try {
     const path = join(dir, 'w.js');
@@ -228,9 +228,9 @@ test('swarm check says a newer model exists for a model a script names', () => {
     for (const board of Object.values(measures.boards)) board.cells = board.cells.filter((c) => !c.model.startsWith('gpt-6.2-'));
     writeFileSync(join(models, 'measures.json'), JSON.stringify(measures));
     writeFileSync(join(models, 'picks.json'), JSON.stringify(predecessorPicks()));
-    const env = { ...process.env, SWARM_MODELS_DIR: models };
-    for (const name of ['SWARM_MODEL_CATALOG', 'MUSE_SESSION_ID']) delete env[name];
-    const out = spawnSync(SWARM, ['check', path], { env, encoding: 'utf8' });
+    const env = { ...process.env, FLEET_MODELS_DIR: models };
+    for (const name of ['FLEET_MODEL_CATALOG', 'MUSE_SESSION_ID']) delete env[name];
+    const out = spawnSync(FLEET, ['check', path], { env, encoding: 'utf8' });
     assert.equal(out.status, 0, out.stderr);
     assert.match(out.stderr, /line 2: model gpt-6\.1-sol is kept as named; a newer model of its line is listed: gpt-6\.2-sol/);
     assert.match(out.stderr, /unmeasured successor of `gpt-6\.1-sol`/);
@@ -239,7 +239,7 @@ test('swarm check says a newer model exists for a model a script names', () => {
   }
 });
 
-test('the nightly refresh says swarm switched to the new model, from which, and commits the guide it moves', async () => {
+test('the nightly refresh says fleet switched to the new model, from which, and commits the guide it moves', async () => {
   const before = mergeCatalog(null, { codex: { command: 'c', version: 'v', models: [{ id: 'gpt-6.1-sol', name: 'GPT-6.1-Sol', efforts: ['low'], defaultEffort: 'low', tiers: ['fast'], listed: true }, { id: 'gpt-6-astra', name: 'GPT-6-Astra', efforts: ['low'], defaultEffort: 'low', tiers: [], listed: true }] } }, '2026-01-01').catalog;
   const listing = { command: 'c', version: 'v2', models: ['gpt-6.1-sol', 'gpt-6-astra', 'gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.1-terra'].map((id) => ({ id, name: id, efforts: ['low'], defaultEffort: 'low', tiers: [], listed: true })) };
   const merged = mergeCatalog(before, { codex: listing }, '2026-11-18');
@@ -247,11 +247,11 @@ test('the nightly refresh says swarm switched to the new model, from which, and 
   // A tier once listed stays when a later listing leaves it out.
   assert.deepEqual(merged.catalog.runners.codex.models['gpt-6.1-sol'].tiers, ['fast']);
   const news = newsMessage(merged.added, merged.removed, merged.switched);
-  assert.equal(news.title, 'swarm: 3 new models, switched to gpt-6.2-sol, gpt-6.2-astra');
+  assert.equal(news.title, 'fleet: 3 new models, switched to gpt-6.2-sol, gpt-6.2-astra');
   assert.equal(news.body, [
     'codex: new gpt-6.2-sol, gpt-6.2-astra, gpt-6.1-terra',
-    'swarm has switched to gpt-6.2-sol (from gpt-6.1-sol) and gpt-6.2-astra (from gpt-6-astra) wherever it chooses a model: the default agent models, the lead step-down, profiles and the picks. A model a script names is kept.',
-    "No performance data exists for the new ones yet, so the picks show their predecessors' numbers as unmeasured. To gather it: /swarm-model-research in a swarm lead; nothing starts by itself.",
+    'fleet has switched to gpt-6.2-sol (from gpt-6.1-sol) and gpt-6.2-astra (from gpt-6-astra) wherever it chooses a model: the default agent models, the lead step-down, profiles and the picks. A model a script names is kept.',
+    "No performance data exists for the new ones yet, so the picks show their predecessors' numbers as unmeasured. To gather it: /fleet-model-research in a fleet lead; nothing starts by itself.",
   ].join('\n'));
 
   const root = tempDir('succ');
@@ -278,7 +278,7 @@ test('the nightly refresh says swarm switched to the new model, from which, and 
     assert.deepEqual(git(repo, 'show', '--name-only', '--format=', 'HEAD').trim().split('\n').sort(), ['docs/AUTHORING.md', 'docs/authoring/models.md', 'models/catalog.json']);
     assert.equal(readFileSync(join(repo, 'docs', 'authoring', 'models.md'), 'utf8'), 'new guide\n');
     assert.equal(sent.length, 1);
-    assert.match(sent[0].body, /swarm has switched to gpt-6\.2-sol \(from gpt-6\.1-sol\)/);
+    assert.match(sent[0].body, /fleet has switched to gpt-6\.2-sol \(from gpt-6\.1-sol\)/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

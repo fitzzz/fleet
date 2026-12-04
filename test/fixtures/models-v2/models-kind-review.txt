@@ -54,7 +54,7 @@ Bug Hunt (bughunt): finding and fixing planted bugs in two production repositori
   gpt-6.1-terra           high    9.7    $0.56    13m      +2.4 for 1.8x $, 1.3x min     bm-1527 bm-1529 bm-1528
   gpt-6.1-terra           xhigh   11.3   $0.75    16m      +4.0 for 2.4x $, 1.7x min     bm-1521 bm-1523 bm-1522
   gpt-6.1-terra           max     40.7   $3.88    37m      +33.4 for 12.5x $, 3.9x min   bm-1254 bm-1256 bm-1255  pick
-  51 more cell(s), of models the guide does not name or swarm does not offer: --all shows them.
+  51 more cell(s), of models the guide does not name or fleet does not offer: --all shows them.
   conflict: gemini-4-argon-high high planted bugs fixed: bm-1257 used, r2b-4936 differs
   conflict: gemini-4-argon-high high wall time per run: bm-1258 used, r2b-4938 differs
   conflict: gemini-4-argon-high high estimated or billed cost per run: bm-1259 used, r2b-4939 differs
@@ -71,6 +71,6 @@ Theo: 8-PR code review (theo-8pr): isolated reviews of 8 real pull requests. Top
   gpt-6-astra        xhigh   14.0   $20.69   -        r2t-9 r2t-16 -
   gpt-6.1-sol        xhigh   14.0   -        -        r2t-1 - -
   gpt-6.1-terra      xhigh   20.5   -        -        vi-205 - -
-  2 more cell(s), of models the guide does not name or swarm does not offer: --all shows them.
+  2 more cell(s), of models the guide does not name or fleet does not offer: --all shows them.
 
 score · dollars · minutes are for one benchmark task or run: compare within a board. 'against its medium' is the score gained and the multiple of dollars and minutes. beaten by: that cell is at least as good on every axis and better on one. --scores adds the 1 to 10 Q E S columns.

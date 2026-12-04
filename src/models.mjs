@@ -1,5 +1,5 @@
 // The model catalog (D89): every model id each of the four CLIs accepts, found from the CLI itself and kept in
-// models/catalog.json, so a lead takes ids from `swarm models` instead of guessing them. This file reads each CLI's
+// models/catalog.json, so a lead takes ids from `fleet models` instead of guessing them. This file reads each CLI's
 // own listing, merges it into the catalog, and says which agent() model is not in it. It imports nothing of the
 // engine: agents.mjs, cli.mjs and the nightly refresh all use it.
 import { spawnSync } from 'node:child_process';
@@ -14,7 +14,7 @@ import { env as fleetEnv } from './env.mjs';
 export const CATALOG_PATH = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'models', 'catalog.json');
 export const RUNNERS = ['claude', 'codex', 'agy', 'muse'];
 const EFFORT_ORDER = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
-// Codex's service tier ids in swarm's words (config.mjs TIERS, D63).
+// Codex's service tier ids in fleet's words (config.mjs TIERS, D63).
 const TIER_WORDS = { priority: 'fast', ultrafast: 'ultrafast' };
 // Said by Fitz on 2026-11-12, with the model each names. Everything else spoken is derived from the model's own name
 // (inferred), and a refresh keeps what the catalog already has, so a name added by hand stays.
@@ -183,7 +183,8 @@ function must(run, command, args) {
 
 const firstLine = (text) => text.trim().split('\n')[0].trim();
 
-// Where Claude Code's own program is: the `claude` on PATH is a launcher, so it is the mise install, or FLEET_CLAUDE_BINARY (SWARM_CLAUDE_BINARY).
+// The claude on PATH is a launcher. Read the binary from the mise install or from FLEET_CLAUDE_BINARY
+// (legacy SWARM_CLAUDE_BINARY).
 export function claudeBinary(run = sh, env = process.env) {
   const asked = [fleetEnv('CLAUDE_BINARY', env)];
   const which = run('mise', ['which', 'claude']);
@@ -197,7 +198,7 @@ export const DISCOVERY = {
     command: 'the model table inside the claude program (claude --help for the efforts)',
     find(run, env) {
       const binary = claudeBinary(run, env);
-      if (!binary) throw new Error('the claude program was not found (mise which claude; SWARM_CLAUDE_BINARY)');
+      if (!binary) throw new Error('the claude program was not found (mise which claude; FLEET_CLAUDE_BINARY)');
       return { version: firstLine(must(run, binary, ['--version'])), models: parseClaudeBinary(binary, must(run, binary, ['--help'])) };
     },
   },
@@ -258,7 +259,7 @@ export function mergeCatalog(old, found, date = today()) {
   // Ids that came or went, per runner, for the person to be told (D89).
   const added = {};
   const removed = {};
-  // New models that are now their line's newest, with the model swarm used before them (D132).
+  // New models that are now their line's newest, with the model fleet used before them (D132).
   const switched = {};
   for (const runner of RUNNERS) {
     const before = old?.runners?.[runner];
@@ -359,7 +360,7 @@ export function closestModels(catalog, runner, model, count = 3) {
 export function modelFlag(catalog, runner, model) {
   if (typeof model !== 'string' || !catalog?.runners?.[runner] || knownModel(catalog, runner, model)) return null;
   const near = closestModels(catalog, runner, model);
-  return `flagged: model "${model}" is not in the ${runner} model catalog (swarm models); closest: ${near.join(', ')}. It may fail when its agent starts`;
+  return `flagged: model "${model}" is not in the ${runner} model catalog (fleet models); closest: ${near.join(', ')}. It may fail when its agent starts`;
 }
 
 // The runner a model name belongs to by its form, as config.mjs reads an agent() that names a model and no runner.
@@ -383,7 +384,7 @@ export function describeModel(id, m, usableEfforts) {
 
 // The push for models that came or went (D89): what each CLI gained or lost, that nothing is measured for them yet, and,
 // for new ones, how to gather that data (D108); nothing starts by itself. A new model that is its line's newest says
-// that swarm has switched to it from the one before (D132).
+// that fleet has switched to it from the one before (D132).
 export function newsMessage(added, removed, switched = {}) {
   const count = (by) => Object.values(by).reduce((n, ids) => n + ids.length, 0);
   const lines = RUNNERS.flatMap((runner) => [
@@ -394,10 +395,10 @@ export function newsMessage(added, removed, switched = {}) {
   const moves = RUNNERS.flatMap((runner) => switched[runner] ?? []);
   const said = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]);
   if (moves.length) {
-    lines.push(`swarm has switched to ${said(moves.map((m) => `${m.model} (from ${m.of})`))} wherever it chooses a model: the default agent models, the lead step-down, profiles and the picks. A model a script names is kept.`);
+    lines.push(`fleet has switched to ${said(moves.map((m) => `${m.model} (from ${m.of})`))} wherever it chooses a model: the default agent models, the lead step-down, profiles and the picks. A model a script names is kept.`);
   }
   const parts = [count(added) && `${count(added)} new`, count(removed) && `${count(removed)} removed`].filter(Boolean);
-  const gather = moves.length ? 'the new ones yet, so the picks show their predecessors\' numbers as unmeasured. To gather it: /swarm-model-research in a swarm lead; nothing starts by itself.'
-    : count(added) ? 'the new ones yet. To gather it: /swarm-model-research in a swarm lead; nothing starts by itself.' : 'them yet.';
-  return { title: `swarm: ${parts.join(', ')} model${count(added) + count(removed) === 1 ? '' : 's'}${moves.length ? `, switched to ${moves.map((m) => m.model).join(', ')}` : ''}`, tags: 'sparkles', body: `${lines.join('\n')}\nNo performance data exists for ${gather}` };
+  const gather = moves.length ? 'the new ones yet, so the picks show their predecessors\' numbers as unmeasured. To gather it: /fleet-model-research in a fleet lead; nothing starts by itself.'
+    : count(added) ? 'the new ones yet. To gather it: /fleet-model-research in a fleet lead; nothing starts by itself.' : 'them yet.';
+  return { title: `fleet: ${parts.join(', ')} model${count(added) + count(removed) === 1 ? '' : 's'}${moves.length ? `, switched to ${moves.map((m) => m.model).join(', ')}` : ''}`, tags: 'sparkles', body: `${lines.join('\n')}\nNo performance data exists for ${gather}` };
 }

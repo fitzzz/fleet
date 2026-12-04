@@ -1,6 +1,6 @@
 // The model research data (D103, D104, D110, D111): the committed batches and their manifest, whatever a later run
 // appended; the first run's 16 batches and the measures the reference measure2.py gave them, as a frozen reference;
-// import, export, families, replacements and amendments on a small fixture; the swarm models lookups; and a new
+// import, export, families, replacements and amendments on a small fixture; the fleet models lookups; and a new
 // model's rows landing on a copy of the committed data, at depth data and through a pick update.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -16,7 +16,7 @@ const here = import.meta.dirname;
 const ROOT = join(here, '..');
 const MODELS = join(ROOT, 'models');
 const FIXTURE = join(here, 'fixtures', 'model-data');
-const SWARM = join(ROOT, 'bin', 'swarm');
+const FLEET = join(ROOT, 'bin', 'fleet');
 const DATA_CLI = join(ROOT, 'src', 'model-data.mjs');
 const GUIDE_CLI = join(ROOT, 'src', 'model-guide.mjs');
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
@@ -29,15 +29,15 @@ const COUNTS = {
 };
 const CITES = { artificialanalysis: 'aa', benchmarks: 'bm', 'our-quality': 'oq', 'our-runs': 'or', 'r2-browser-low-medium': 'r2w', 'r2-bughunt-merge-fix': 'r2b', 'r2-judge-verify-extract-public': 'r2j', 'r2-native-boards-and-zero-coverage': 'r2n', 'r2-own-runs-matched-quality': 'r2o', 'r2-quota-units': 'r2q', 'r2-saved-cost-time-effort': 'r2c', 'r2-theo-evalboard-video': 'r2t', slopalytics: 'sl', vendors: 've', 'video-b': 'vb', video: 'vi' };
 
-// Runs fn with SWARM_MODELS_DIR (and optionally SWARM_MODEL_CATALOG) set, putting both back after.
+// Runs fn with FLEET_MODELS_DIR (and optionally FLEET_MODEL_CATALOG) set, putting both back after.
 function withDir(dir, fn) {
-  const before = process.env.SWARM_MODELS_DIR;
-  process.env.SWARM_MODELS_DIR = dir;
+  const before = process.env.FLEET_MODELS_DIR;
+  process.env.FLEET_MODELS_DIR = dir;
   try {
     return fn();
   } finally {
-    if (before === undefined) delete process.env.SWARM_MODELS_DIR;
-    else process.env.SWARM_MODELS_DIR = before;
+    if (before === undefined) delete process.env.FLEET_MODELS_DIR;
+    else process.env.FLEET_MODELS_DIR = before;
   }
 }
 
@@ -47,7 +47,7 @@ const scratch = () => tempDir('md');
 function fixtureFolder({ seed = false } = {}) {
   const dir = scratch();
   copyFileSync(join(FIXTURE, 'boards.json'), join(dir, 'boards.json'));
-  execFileSync(process.execPath, [DATA_CLI, 'import', '--from', join(FIXTURE, 'rows.jsonl'), '--date', '2026-11-12', '--evidence', '/nowhere/raw/'], { env: { ...process.env, SWARM_MODELS_DIR: dir }, encoding: 'utf8' });
+  execFileSync(process.execPath, [DATA_CLI, 'import', '--from', join(FIXTURE, 'rows.jsonl'), '--date', '2026-11-12', '--evidence', '/nowhere/raw/'], { env: { ...process.env, FLEET_MODELS_DIR: dir }, encoding: 'utf8' });
   if (seed) {
     copyFileSync(join(FIXTURE, 'measures.expected.json'), join(dir, 'measures.json'));
     copyFileSync(join(FIXTURE, 'picks.json'), join(dir, 'picks.json'));
@@ -55,10 +55,10 @@ function fixtureFolder({ seed = false } = {}) {
   return dir;
 }
 
-const swarm = (args, env = {}) => {
+const fleet = (args, env = {}) => {
   const childEnv = { ...process.env, ...env };
   delete childEnv.MUSE_SESSION_ID;
-  return spawnSync(SWARM, args, { env: childEnv, encoding: 'utf8' });
+  return spawnSync(FLEET, args, { env: childEnv, encoding: 'utf8' });
 };
 
 // --- The committed data, as it is now: the first run's batches, then whatever later runs appended.
@@ -336,7 +336,7 @@ test('import refuses an id twice in the input, an id whose prefix already has a 
       assert.equal(rowById('bmb-2').id, 'benchmarks.20261113-2');
       assert.equal(rowById('benchmarks.20261113-1').metric, 'x');
     });
-    const cli = spawnSync(process.execPath, [DATA_CLI, 'import', '--from', join(FIXTURE, 'rows.jsonl'), '--date', '2026-11-12'], { env: { ...process.env, SWARM_MODELS_DIR: dir }, encoding: 'utf8' });
+    const cli = spawnSync(process.execPath, [DATA_CLI, 'import', '--from', join(FIXTURE, 'rows.jsonl'), '--date', '2026-11-12'], { env: { ...process.env, FLEET_MODELS_DIR: dir }, encoding: 'utf8' });
     assert.equal(cli.status, 1);
     assert.match(cli.stderr, /^model-data: .*benchmarks-1186 belongs to/);
   } finally {
@@ -346,21 +346,21 @@ test('import refuses an id twice in the input, an id whose prefix already has a 
 
 // --- The lookups, on a fixture folder.
 
-test('swarm models --row prints one row by short or full id; an unknown id fails', () => {
+test('fleet models --row prints one row by short or full id; an unknown id fails', () => {
   const dir = fixtureFolder();
   try {
-    const env = { SWARM_MODELS_DIR: dir };
-    const short = swarm(['models', '--row', 'bm-1272'], env);
-    const full = swarm(['models', '--row', 'benchmarks-1272'], env);
+    const env = { FLEET_MODELS_DIR: dir };
+    const short = fleet(['models', '--row', 'bm-1272'], env);
+    const full = fleet(['models', '--row', 'benchmarks-1272'], env);
     assert.equal(short.status, 0, short.stderr);
     assert.equal(short.stdout, full.stdout);
     assert.equal(JSON.parse(short.stdout).value, 36.5);
     assert.match(short.stdout, /^\{\n {2}"id": "benchmarks-1272",/);
-    assert.equal(JSON.parse(swarm(['models', '--row', 'bm-1272', '--json'], env).stdout).id, 'benchmarks-1272');
-    const unknown = swarm(['models', '--row', 'bm-1'], env);
+    assert.equal(JSON.parse(fleet(['models', '--row', 'bm-1272', '--json'], env).stdout).id, 'benchmarks-1272');
+    const unknown = fleet(['models', '--row', 'bm-1'], env);
     assert.equal(unknown.status, 1);
     assert.match(unknown.stderr, /no row "bm-1"/);
-    const missing = swarm(['models', '--row', 'bm-1272'], { SWARM_MODELS_DIR: join(dir, 'nothing') });
+    const missing = fleet(['models', '--row', 'bm-1272'], { FLEET_MODELS_DIR: join(dir, 'nothing') });
     assert.equal(missing.status, 1);
     assert.match(missing.stderr, /MANIFEST\.json is missing; node src\/model-data\.mjs import/);
   } finally {
@@ -368,27 +368,27 @@ test('swarm models --row prints one row by short or full id; an unknown id fails
   }
 });
 
-test('swarm models <id> shows score · $ · min per board and effort, prices, a scheduled change, and picks; aliases resolve', () => {
+test('fleet models <id> shows score · $ · min per board and effort, prices, a scheduled change, and picks; aliases resolve', () => {
   const dir = fixtureFolder({ seed: true });
   try {
-    const env = { SWARM_MODELS_DIR: dir };
-    const carbon = swarm(['models', 'gemini-4-carbon-high'], env);
+    const env = { FLEET_MODELS_DIR: dir };
+    const carbon = fleet(['models', 'gemini-4-carbon-high'], env);
     assert.equal(carbon.status, 0, carbon.stderr);
     assert.match(carbon.stdout, /\n {2}Bug Hunt \(bughunt\) .* 57\.3 · \$31\.32 · 114m\n/);
     assert.match(carbon.stdout, /API standard input price, scheduled: 4 USD\/1M tokens {2}ve-605/);
     assert.match(carbon.stdout, /scheduled 2026-12-01: Gemini 4 Carbon API input and output prices double .* \(ve-605, ve-607\)/);
-    const opus = swarm(['models', 'opus'], env);
+    const opus = fleet(['models', 'opus'], env);
     assert.match(opus.stdout, /^claude-opus-5-5 {2}\(claude\), asked as opus/);
     assert.match(opus.stdout, /API input price: 4 USD\/1M tokens {2}ve-159/);
     assert.match(opus.stdout, /\nStart pick for:/);
-    const json = JSON.parse(swarm(['models', 'claude-sonnet-5-5', '--json'], env).stdout);
+    const json = JSON.parse(fleet(['models', 'claude-sonnet-5-5', '--json'], env).stdout);
     assert.equal(json.runner, 'claude');
     assert.deepEqual(json.boards.find((b) => b.id === 'theo-8pr').efforts.max.q, 10);
     assert.deepEqual(Object.keys(json.picks), ['start', 'stepUp', 'cheaper', 'avoid']);
-    const unknown = swarm(['models', 'gpt-99'], env);
+    const unknown = fleet(['models', 'gpt-99'], env);
     assert.equal(unknown.status, 1);
     assert.match(unknown.stderr, /unknown model "gpt-99"/);
-    const two = swarm(['models', 'opus', '--gaps'], env);
+    const two = fleet(['models', 'opus', '--gaps'], env);
     assert.equal(two.status, 1);
     assert.match(two.stderr, /give one of --summary, --kind, --row, --gaps or a model id/);
   } finally {
@@ -396,29 +396,29 @@ test('swarm models <id> shows score · $ · min per board and effort, prices, a 
   }
 });
 
-test('swarm models --gaps lists a model with no quality row, and plain swarm models marks it unmeasured', () => {
+test('fleet models --gaps lists a model with no quality row, and plain fleet models marks it unmeasured', () => {
   const dir = fixtureFolder();
   try {
-    const env = { SWARM_MODELS_DIR: dir };
-    const gaps = swarm(['models', '--gaps'], env);
+    const env = { FLEET_MODELS_DIR: dir };
+    const gaps = fleet(['models', '--gaps'], env);
     assert.equal(gaps.status, 0, gaps.stderr);
     const [none, rest] = gaps.stdout.split('Efforts with no quality row:');
     assert.match(none, /No quality row at any effort.*\n(.*\n)* {2}claude {2}claude-opus-5-5\n/);
     assert.doesNotMatch(none, /gpt-6\.1-sol\n/);
     assert.match(rest, /codex {2}gpt-6\.1-sol: low, medium, xhigh\n/);
-    const json = JSON.parse(swarm(['models', '--gaps', '--json', '--runner', 'claude'], env).stdout);
+    const json = JSON.parse(fleet(['models', '--gaps', '--json', '--runner', 'claude'], env).stdout);
     assert.ok(json.unmeasured.some((m) => m.model === 'claude-opus-5-5'));
     assert.ok(json.unmeasured.every((m) => m.runner === 'claude'));
-    const plain = swarm(['models'], env).stdout;
+    const plain = fleet(['models'], env).stdout;
     assert.match(plain, /claude-opus-5-5 .* {2}unmeasured\n/);
     assert.doesNotMatch(plain, /gpt-6\.1-sol .*unmeasured/);
-    assert.equal(JSON.parse(swarm(['models', '--json', '--runner', 'claude'], env).stdout).runners.claude.models['claude-opus-5-5'].unmeasured, true);
+    assert.equal(JSON.parse(fleet(['models', '--json', '--runner', 'claude'], env).stdout).runners.claude.models['claude-opus-5-5'].unmeasured, true);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('swarm --skill opens with a line for a model newer than the data and one for data over 45 days old, and with neither otherwise', () => {
+test('fleet --skill opens with a line for a model newer than the data and one for data over 45 days old, and with neither otherwise', () => {
   const dir = scratch();
   try {
     const day = (offset) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
@@ -428,20 +428,20 @@ test('swarm --skill opens with a line for a model newer than the data and one fo
     catalog.runners.codex.models['gpt-6.1-sol'].firstSeen = day(-10);
     for (const runner of Object.values(catalog.runners)) for (const [id, m] of Object.entries(runner.models)) if (id !== 'gpt-6.1-sol') m.firstSeen = day(-90);
     writeFileSync(join(dir, 'catalog.json'), JSON.stringify(catalog));
-    const env = { SWARM_MODELS_DIR: dir, SWARM_MODEL_CATALOG: join(dir, 'catalog.json') };
+    const env = { FLEET_MODELS_DIR: dir, FLEET_MODEL_CATALOG: join(dir, 'catalog.json') };
 
     writeManifest(day(-60));
-    const stale = swarm(['--skill'], env).stdout;
-    assert.ok(stale.startsWith(`Model data of ${day(-60)} has nothing on: gpt-6.1-sol. They are unmeasured, not better; see swarm models --gaps.\nModel data is 60 days old (${day(-60)}); the picks below may be stale. /swarm-model-research refreshes it.\n\n# `), stale.slice(0, 400));
+    const stale = fleet(['--skill'], env).stdout;
+    assert.ok(stale.startsWith(`Model data of ${day(-60)} has nothing on: gpt-6.1-sol. They are unmeasured, not better; see fleet models --gaps.\nModel data is 60 days old (${day(-60)}); the picks below may be stale. /fleet-model-research refreshes it.\n\n# `), stale.slice(0, 400));
 
     writeManifest(day(-15));
-    const fresh = swarm(['--skill'], env).stdout;
-    assert.ok(fresh.startsWith(`Model data of ${day(-15)} has nothing on: gpt-6.1-sol. They are unmeasured, not better; see swarm models --gaps.\n\n# `), fresh.slice(0, 400));
+    const fresh = fleet(['--skill'], env).stdout;
+    assert.ok(fresh.startsWith(`Model data of ${day(-15)} has nothing on: gpt-6.1-sol. They are unmeasured, not better; see fleet models --gaps.\n\n# `), fresh.slice(0, 400));
     assert.doesNotMatch(fresh.slice(0, 400), /days old/);
 
     writeManifest(day(-9));
-    assert.ok(swarm(['--skill'], env).stdout.startsWith('# '));
-    assert.ok(swarm(['--skill'], { ...env, SWARM_MODELS_DIR: join(dir, 'nothing') }).stdout.startsWith('# '));
+    assert.ok(fleet(['--skill'], env).stdout.startsWith('# '));
+    assert.ok(fleet(['--skill'], { ...env, FLEET_MODELS_DIR: join(dir, 'nothing') }).stdout.startsWith('# '));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -462,8 +462,8 @@ const novaRow = (id, more) => JSON.stringify({ id, source: id.split('.')[0], cap
 test('a later run: rows with no family get one at import and reach the index, --gaps and the price lookup from dated batches', () => {
   const dir = fixtureFolder({ seed: true });
   try {
-    const env = { SWARM_MODELS_DIR: dir, SWARM_MODEL_CATALOG: novaCatalog(dir) };
-    const gaps = () => JSON.parse(swarm(['models', '--gaps', '--json'], env).stdout);
+    const env = { FLEET_MODELS_DIR: dir, FLEET_MODEL_CATALOG: novaCatalog(dir) };
+    const gaps = () => JSON.parse(fleet(['models', '--gaps', '--json'], env).stdout);
     assert.ok(gaps().unmeasured.some((m) => m.model === 'gpt-7-nova'));
     const boards = readJson(join(dir, 'boards.json'));
     boards.scheduled.push({ rows: ['vendors.20261201-1'], date: '2027-01-01', what: 'Nova input price rises' });
@@ -490,12 +490,12 @@ test('a later run: rows with no family get one at import and reach the index, --
     const after = gaps();
     assert.ok(!after.unmeasured.some((m) => m.model === 'gpt-7-nova'));
     assert.deepEqual(after.effortsUnmeasured.find((m) => m.model === 'gpt-7-nova').efforts, ['low', 'medium', 'xhigh', 'max']);
-    assert.doesNotMatch(swarm(['models'], env).stdout, /gpt-7-nova .*unmeasured/);
+    assert.doesNotMatch(fleet(['models'], env).stdout, /gpt-7-nova .*unmeasured/);
     // The lookup reads the dated vendors batch whole, and a vendors-sourced row of another batch; not that batch's other rows.
-    const nova = JSON.parse(swarm(['models', 'gpt-7-nova', '--json'], env).stdout);
+    const nova = JSON.parse(fleet(['models', 'gpt-7-nova', '--json'], env).stdout);
     assert.deepEqual(nova.prices.map((p) => [p.short, p.family]), [['ved-1', 'price'], ['ved-2', 'quota'], ['pl-1', 'quota']]);
     assert.deepEqual(nova.scheduled.map((s) => s.what), ['Nova input price rises']);
-    const text = swarm(['models', 'gpt-7-nova'], env).stdout;
+    const text = fleet(['models', 'gpt-7-nova'], env).stdout;
     assert.match(text, /API input price: 3 USD\/1M tokens {2}ved-1/);
     assert.match(text, /scheduled 2027-01-01: Nova input price rises \(ved-1\)/);
     assert.match(text, /\n {2}Bug Hunt \(bughunt\) /);
@@ -585,7 +585,7 @@ test('a new model sets a board\'s best on the committed data: depth data leaves 
     cpSync(MODELS, models, { recursive: true });
     const doc = join(dir, 'models.md');
     copyFileSync(join(ROOT, 'docs', 'authoring', 'models.md'), doc);
-    const env = { ...process.env, SWARM_MODELS_DIR: models, SWARM_MODEL_CATALOG: novaCatalog(dir) };
+    const env = { ...process.env, FLEET_MODELS_DIR: models, FLEET_MODEL_CATALOG: novaCatalog(dir) };
     const kept = ['picks.json', 'guide.md'].map((f) => join(models, f)).concat(doc);
     const bytes = () => kept.map((f) => readFileSync(f, 'utf8'));
     const before = bytes();
@@ -618,14 +618,14 @@ test('a new model sets a board\'s best on the committed data: depth data leaves 
     assert.match(drift.stdout, /^would fail: check 8: review start .*gpt-6\.2-sol medium.*: gpt-7-nova max beats it on every axis of bughunt, with no despite$/m);
     assert.match(drift.stdout, /nothing written$/m);
     assert.deepEqual(bytes(), before);
-    const childEnv = { SWARM_MODELS_DIR: models, SWARM_MODEL_CATALOG: env.SWARM_MODEL_CATALOG };
-    const shown = swarm(['models', '--kind', 'implement'], childEnv);
+    const childEnv = { FLEET_MODELS_DIR: models, FLEET_MODEL_CATALOG: env.FLEET_MODEL_CATALOG };
+    const shown = fleet(['models', '--kind', 'implement'], childEnv);
     assert.match(shown.stdout, /^The picks are of \d{4}-\d\d-\d\d, before the newest rows \(data of 2026-12-01\)/);
-    assert.match(swarm(['models', 'gpt-7-nova'], childEnv).stdout, /\n {2}Bug Hunt \(bughunt\) .* 70\.0 · \$1\.50 · 20m\n/);
-    assert.equal(JSON.parse(swarm(['models', '--kind', 'review', '--json'], childEnv).stdout).picksBehind.slice(0, 13), 'The picks are');
+    assert.match(fleet(['models', 'gpt-7-nova'], childEnv).stdout, /\n {2}Bug Hunt \(bughunt\) .* 70\.0 · \$1\.50 · 20m\n/);
+    assert.equal(JSON.parse(fleet(['models', '--kind', 'review', '--json'], childEnv).stdout).picksBehind.slice(0, 13), 'The picks are');
     // No pick names the new model yet, so a lead's view of the kind leaves it out; --all, which the re-run's proposer
     // and verifier read, has its cell.
-    const novaIn = (...more) => JSON.parse(swarm(['models', '--kind', 'review', ...more, '--json'], childEnv).stdout).boards.flatMap((b) => b.cells).filter((c) => c.model === 'gpt-7-nova').map((c) => c.quality);
+    const novaIn = (...more) => JSON.parse(fleet(['models', '--kind', 'review', ...more, '--json'], childEnv).stdout).boards.flatMap((b) => b.cells).filter((c) => c.model === 'gpt-7-nova').map((c) => c.quality);
     assert.deepEqual(novaIn(), []);
     assert.deepEqual(novaIn('--all'), [70]);
 
@@ -666,7 +666,7 @@ test('rows that end a step up\'s gain and a cheaper pick\'s saving: no written r
     cpSync(MODELS, models, { recursive: true });
     const doc = join(dir, 'models.md');
     copyFileSync(join(ROOT, 'docs', 'authoring', 'models.md'), doc);
-    const env = { ...process.env, SWARM_MODELS_DIR: models };
+    const env = { ...process.env, FLEET_MODELS_DIR: models };
     const kept = ['picks.json', 'guide.md'].map((f) => join(models, f)).concat(doc);
     const before = kept.map((f) => readFileSync(f, 'utf8'));
     const was = readJson(join(models, 'picks.json'));
@@ -740,7 +740,7 @@ test('rows that end a step up\'s gain and a cheaper pick\'s saving: no written r
     assert.match(check.stdout, new RegExp(`^the picks are of the data's first ${was.data.batches} batch\\(es\\) and ${was.data.amendments} amendment\\(s\\), and it now has ${was.data.batches + batches} and ${was.data.amendments + superseded}:`, 'm'));
     assert.match(check.stdout, /^ok: \d+ rows cited/m);
     assert.deepEqual(readJson(join(models, 'measures.json')).boards[up.board], moved, 'the new readings stay in the measures');
-    const view = JSON.parse(swarm(['models', '--kind', 'general', '--json'], { SWARM_MODELS_DIR: models }).stdout);
+    const view = JSON.parse(fleet(['models', '--kind', 'general', '--json'], { FLEET_MODELS_DIR: models }).stdout);
     assert.equal(view.picksBehind.slice(0, 13), 'The picks are');
     assert.deepEqual(view.picks.stepUp.cells.find((c) => c.model === up.model && c.effort === up.effort).delta, up.delta, 'the pick keeps the gain it was made with');
   } finally {

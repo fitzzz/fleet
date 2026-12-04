@@ -1,6 +1,6 @@
 ## Choosing the model and effort for each step
 
-Data of {{asOf}}. An id such as `aa-1880` is an evidence row; `swarm models --row aa-1880` prints it. A cell reads **score · API dollars · minutes** for one benchmark task, and `+3.6 for 1.4x $, 1.3x min` is the score gained for that multiple of the dollars and minutes. Compare within one board, never with your own step. `swarm models --kind review` prints every model and effort measured for a kind, each against the same model's medium; `swarm models gpt-6.1-sol` one model's ladder, price and quota; `swarm models --gaps` what has no data. A model newer than this data is unmeasured: unknown, not better.
+Data of {{asOf}}. An id such as `aa-1880` is an evidence row; `fleet models --row aa-1880` prints it. A cell reads **score · API dollars · minutes** for one benchmark task, and `+3.6 for 1.4x $, 1.3x min` is the score gained for that multiple of the dollars and minutes. Compare within one board, never with your own step. `fleet models --kind review` prints every model and effort measured for a kind, each against the same model's medium; `fleet models gpt-6.1-sol` one model's ladder, price and quota; `fleet models --gaps` what has no data. A model newer than this data is unmeasured: unknown, not better.
 
 What effort buys on general work (an index over nine benchmarks):
 
@@ -15,7 +15,7 @@ What effort buys on general work (an index over nine benchmarks):
 7. **Dollars are not quota.** On the one Claude plan measured, Fable 5.2 drew about 2.4x the weekly share per API dollar that Opus 5.5 did, from its own limit of up to half the week (r2q-12, r2q-9, ve-814); what one run draws from a plan is not measured (r2q-370). On Codex a `tier` buys speed with quota, never quality: `fast` draws 2.5x and `ultrafast` 8x the included quota (ve-546, ve-548).
 8. **Read small differences as noise.** Three runs of one cell on Bug Hunt were 12 bugs apart (bm-1254); most boards are single runs or do not state repeats. Cheap and fast with no quality row is unknown quality, never good: make such a step's output checkable and say so in your result.
 
-{{efforts}} `swarm models --kind <kind>` prints the reason for each xhigh and max pick.
+{{efforts}} `fleet models --kind <kind>` prints the reason for each xhigh and max pick.
 
 {{table}}
 

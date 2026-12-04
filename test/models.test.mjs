@@ -1,11 +1,11 @@
 // The model catalog (D89): what it holds, each CLI's listing parsed from saved real output, the flag on an unknown
 // model, and the nightly refresh writing only when something changed. Then the model guide's lookups, version 2
-// (swarm models --kind and swarm models <id>, PLAN section 7), on the seed's boards and picks.
+// (fleet models --kind and fleet models <id>, PLAN section 7), on the seed's boards and picks.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { loadConfig } from '../src/config.mjs';
 import { BUILTIN_STEP_DOWN, FALLBACK_MODELS } from '../src/lead.mjs';
@@ -19,7 +19,7 @@ const fixture = (name) => join(here, 'fixtures', 'models', name);
 const read = (name) => readFileSync(fixture(name), 'utf8');
 const catalog = readCatalog(join(here, '..', 'models', 'catalog.json'));
 const byId = (list) => Object.fromEntries(list.map((m) => [m.id, m]));
-const SWARM = join(here, '..', 'bin', 'swarm');
+const FLEET = join(here, '..', 'bin', 'fleet');
 
 test('the committed catalog has every runner, keyed by exact id, with where it was found', () => {
   assert.ok(catalog);
@@ -33,7 +33,7 @@ test('the committed catalog has every runner, keyed by exact id, with where it w
   }
 });
 
-test('the catalog holds every model swarm names by default, live and listed', () => {
+test('the catalog holds every model fleet names by default, live and listed', () => {
   const named = [];
   for (const [from, to] of Object.entries(BUILTIN_STEP_DOWN)) {
     named.push([from.startsWith('claude') ? 'claude' : from.startsWith('gpt') ? 'codex' : 'muse', from], [to.startsWith('claude') ? 'claude' : to.startsWith('gpt') ? 'codex' : 'muse', to]);
@@ -143,7 +143,7 @@ test('the script scan sees only literal models, and a run flags them without ref
   try {
     const path = join(dir, 's.js');
     writeFileSync(path, script);
-    const out = execFileSync(SWARM, ['check', path], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const out = execFileSync(FLEET, ['check', path], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     const result = JSON.parse(out);
     assert.equal(result.ok, true);
     assert.equal(result.flagged.length, 2);
@@ -154,15 +154,15 @@ test('the script scan sees only literal models, and a run flags them without ref
   }
 });
 
-test('swarm models prints the catalog and --json; unlisted ones and agy\'s Claude and GPT models only with --all', () => {
-  const text = execFileSync(SWARM, ['models'], { encoding: 'utf8' });
+test('fleet models prints the catalog and --json; unlisted ones and agy\'s Claude and GPT models only with --all', () => {
+  const text = execFileSync(FLEET, ['models'], { encoding: 'utf8' });
   assert.match(text, /gpt-6\.1-terra .*say: .*terra 6\.1/);
   assert.doesNotMatch(text, /claude-opus-5-5-low/);
   assert.doesNotMatch(text, /muse-image-1\.0/);
   assert.doesNotMatch(text, /\bultra\b/);
-  const all = execFileSync(SWARM, ['models', '--all', '--runner', 'agy'], { encoding: 'utf8' });
+  const all = execFileSync(FLEET, ['models', '--all', '--runner', 'agy'], { encoding: 'utf8' });
   assert.match(all, /claude-opus-5-5-low/);
-  const json = JSON.parse(execFileSync(SWARM, ['models', '--json', '--runner', 'codex'], { encoding: 'utf8' }));
+  const json = JSON.parse(execFileSync(FLEET, ['models', '--json', '--runner', 'codex'], { encoding: 'utf8' }));
   assert.deepEqual(Object.keys(json.runners), ['codex']);
   assert.ok(json.runners.codex.models['gpt-6.1-sol'].efforts.includes('ultra'));
   assert.ok(!json.runners.codex.models['codex-auto-review']);
@@ -205,8 +205,55 @@ function repoWith(catalogDoc) {
 }
 const listing = (...ids) => ({ command: 'c', version: 'v1', models: ids.map((id) => ({ id, name: id, efforts: ['low'], defaultEffort: 'low', tiers: [], listed: true })) });
 const seed = (...ids) => mergeCatalog(null, { codex: listing(...ids) }, '2026-01-01').catalog;
-process.env.GIT_AUTHOR_NAME = process.env.GIT_COMMITTER_NAME = 'swarm test';
-process.env.GIT_AUTHOR_EMAIL = process.env.GIT_COMMITTER_EMAIL = 'swarm-test@example.invalid';
+process.env.GIT_AUTHOR_NAME = process.env.GIT_COMMITTER_NAME = 'fleet test';
+process.env.GIT_AUTHOR_EMAIL = process.env.GIT_COMMITTER_EMAIL = 'fleet-test@example.invalid';
+
+test('both nightly refresh entry points use Fleet diagnostics and preserve the exit status', () => {
+  const dir = tempDir('mr');
+  try {
+    mkdirSync(join(dir, 'bin'));
+    mkdirSync(join(dir, 'src'));
+    writeFileSync(join(dir, 'package.json'), '{"type":"module"}');
+    writeFileSync(join(dir, 'src', 'models-refresh.mjs'), 'export const refresh = async () => ({ outcome: "failed", error: "fixture failure" });');
+    for (const name of ['fleet-models-refresh', 'swarm-models-refresh']) {
+      copyFileSync(join(dirname(FLEET), name), join(dir, 'bin', name));
+    }
+    for (const name of ['fleet-models-refresh', 'swarm-models-refresh']) {
+      const result = spawnSync(process.execPath, [join(dir, 'bin', name)], { encoding: 'utf8' });
+      assert.equal(result.status, 1, name);
+      assert.equal(result.stderr, 'fleet-models-refresh: fixture failure\n', name);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('nightly refresh uses the Fleet worktree on a fresh install and can reuse a legacy checkout of its branch', () => {
+  for (const namespace of ['fleet', 'swarm']) {
+    const { root, repo, git, options } = repoWith(seed('gpt-1'));
+    try {
+      const worktree = join(root, '.herdr', 'worktrees', namespace, 'models-nightly');
+      if (namespace === 'swarm') {
+        mkdirSync(dirname(worktree), { recursive: true });
+        git(repo, 'worktree', 'add', '-b', 'models-nightly', worktree, 'main');
+      }
+      const result = spawnSync(process.execPath, ['--input-type=module', '--eval', [
+        "import { refresh } from './src/models-refresh.mjs';",
+        'const { repo, logFile, found } = JSON.parse(process.argv[1]);',
+        "console.log(JSON.stringify(await refresh({ repo, logFile, push: false, ntfy: () => null, test: () => ({ status: 0 }), discover: () => found })));",
+      ].join('\n'), JSON.stringify({ repo, logFile: options.logFile, found: { codex: listing('gpt-1', 'gpt-2') } })], {
+        cwd: join(here, '..'),
+        env: { ...process.env, HOME: root },
+        encoding: 'utf8',
+      });
+      assert.equal(result.status, 0, result.stderr);
+      assert.deepEqual(JSON.parse(result.stdout), { outcome: 'applied' }, readFileSync(options.logFile, 'utf8'));
+      assert.ok(existsSync(join(worktree, 'models', 'catalog.json')));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
 
 test('refresh: nothing changed means no worktree, no commit and no write', async () => {
   const { root, repo, git, options } = repoWith(seed('gpt-1'));
@@ -279,8 +326,8 @@ async function ntfyStand() {
 test('the news names each new and removed model per runner, says nothing is measured for them, and how to gather it for new ones', () => {
   assert.equal(newsMessage({}, {}), null);
   const news = newsMessage({ codex: ['gpt-9'], muse: ['muse-a', 'muse-b'] }, { agy: ['gemini-1'] });
-  assert.equal(news.title, 'swarm: 3 new, 1 removed models');
-  assert.equal(news.body, 'codex: new gpt-9\nagy: no longer listed gemini-1\nmuse: new muse-a, muse-b\nNo performance data exists for the new ones yet. To gather it: /swarm-model-research in a swarm lead; nothing starts by itself.');
+  assert.equal(news.title, 'fleet: 3 new, 1 removed models');
+  assert.equal(news.body, 'codex: new gpt-9\nagy: no longer listed gemini-1\nmuse: new muse-a, muse-b\nNo performance data exists for the new ones yet. To gather it: /fleet-model-research in a fleet lead; nothing starts by itself.');
   assert.equal(newsMessage({}, { agy: ['gemini-1'] }).body, 'agy: no longer listed gemini-1\nNo performance data exists for them yet.');
   assert.equal(mergeCatalog(null, { codex: listing('gpt-1') }, '2026-01-01').added.codex, undefined);
 });
@@ -294,9 +341,9 @@ test('refresh: one ntfy push when models were added or removed, none when nothin
     assert.equal(stand.posts.length, 0);
     assert.equal((await refresh({ ...config, discover: () => ({ codex: listing('gpt-1', 'gpt-3') }) })).outcome, 'applied');
     assert.equal(stand.posts.length, 1);
-    assert.equal(stand.posts[0].title, 'swarm: 1 new, 1 removed models');
-    assert.equal(stand.posts[0].body, 'codex: new gpt-3\ncodex: no longer listed gpt-2\nNo performance data exists for the new ones yet. To gather it: /swarm-model-research in a swarm lead; nothing starts by itself.');
-    assert.match(readFileSync(options.logFile, 'utf8'), /ntfy push sent: swarm: 1 new, 1 removed models: codex: new gpt-3 \| codex: no longer listed gpt-2/);
+    assert.equal(stand.posts[0].title, 'fleet: 1 new, 1 removed models');
+    assert.equal(stand.posts[0].body, 'codex: new gpt-3\ncodex: no longer listed gpt-2\nNo performance data exists for the new ones yet. To gather it: /fleet-model-research in a fleet lead; nothing starts by itself.');
+    assert.match(readFileSync(options.logFile, 'utf8'), /ntfy push sent: fleet: 1 new, 1 removed models: codex: new gpt-3 \| codex: no longer listed gpt-2/);
     // Only effort changes: a change, but no model came or went, so no push.
     const changed = listing('gpt-1', 'gpt-3');
     changed.models[0].efforts = ['low', 'high'];
@@ -307,7 +354,7 @@ test('refresh: one ntfy push when models were added or removed, none when nothin
     assert.match(readFileSync(options.logFile, 'utf8'), /ntfy push not sent: no ntfy url/);
     stand.close();
     assert.equal((await refresh({ ...config, discover: () => ({ codex: listing('gpt-1', 'gpt-3', 'gpt-4', 'gpt-5') }) })).outcome, 'applied');
-    assert.match(readFileSync(options.logFile, 'utf8'), /ntfy push not sent: .*: swarm: 1 new model\b/);
+    assert.match(readFileSync(options.logFile, 'utf8'), /ntfy push not sent: .*: fleet: 1 new model\b/);
     assert.ok(JSON.parse(readFileSync(join(repo, 'models', 'catalog.json'), 'utf8')).runners.codex.models['gpt-5']);
   } finally {
     stand.close();
@@ -315,7 +362,7 @@ test('refresh: one ntfy push when models were added or removed, none when nothin
   }
 });
 
-// --- swarm models --kind and swarm models <id> (model guide version 2, PLAN section 7). The fixture folder holds the
+// --- fleet models --kind and fleet models <id> (model guide version 2, PLAN section 7). The fixture folder holds the
 // seed's boards.json and picks.json as they are, and its measures with four boards kept whole (aa-index, bughunt,
 // theo-8pr, livebench-design). models-kind-*.txt are the plan's examples (made by its kindview.py from the seed).
 const GUIDE_DIR = join(here, 'fixtures', 'models-v2');
@@ -324,9 +371,9 @@ const GUIDE_DIR = join(here, 'fixtures', 'models-v2');
 const SEED_CATALOG = join(tempDir('mk'), 'catalog.json');
 writeFileSync(SEED_CATALOG, JSON.stringify({ ...catalog, runners: Object.fromEntries(Object.entries(catalog.runners).map(([r, v]) => [r, { ...v, models: Object.fromEntries(Object.entries(v.models).filter(([, m]) => m.firstSeen <= '2026-11-12')) }])) }));
 const models = (...argv) => {
-  const env = { ...process.env, SWARM_MODELS_DIR: GUIDE_DIR, SWARM_MODEL_CATALOG: SEED_CATALOG };
+  const env = { ...process.env, FLEET_MODELS_DIR: GUIDE_DIR, FLEET_MODEL_CATALOG: SEED_CATALOG };
   delete env.MUSE_SESSION_ID;
-  return spawnSync(SWARM, ['models', ...argv], { env, encoding: 'utf8' });
+  return spawnSync(FLEET, ['models', ...argv], { env, encoding: 'utf8' });
 };
 const ok = (got) => {
   assert.equal(got.status, 0, got.stderr);
@@ -334,7 +381,7 @@ const ok = (got) => {
 };
 const byKind = (kind, ...more) => ok(models('--kind', kind, ...more)).replaceAll(join(GUIDE_DIR, 'picks.json'), 'models/picks.json');
 
-test('swarm models --kind prints the plan\'s three examples: picks with their deltas and reasons, then ladder, near and spot boards', () => {
+test('fleet models --kind prints the plan\'s three examples: picks with their deltas and reasons, then ladder, near and spot boards', () => {
   for (const kind of ['general', 'review', 'verify']) assert.equal(byKind(kind), read(join('..', 'models-v2', `models-kind-${kind}.txt`)), kind);
   const review = byKind('review');
   // A ladder board sets each effort against the same model's medium; a spot board has no such column.
@@ -344,11 +391,11 @@ test('swarm models --kind prints the plan\'s three examples: picks with their de
   assert.match(spot, /\n {2}model +effort +score +dollars +minutes +rows \(score cost time\)\n/);
   assert.match(review, /^ {13}because: Terra 6\.1 fixes 7\.3 bugs/m);
   const verify = byKind('verify');
-  assert.match(verify, /\n\nNo board measures verify at every effort\. Effort is decided on the composite index: swarm models --kind general\.\n/);
+  assert.match(verify, /\n\nNo board measures verify at every effort\. Effort is decided on the composite index: fleet models --kind general\.\n/);
   assert.match(verify, /Not this kind of work: shown for reference, decides nothing\./);
   // A kind with no board at all: its picks, the fallback line and the closing note.
   const judge = byKind('judge');
-  // The row in the guide's words (the renderer `swarm --skill models <kind>` uses, D118), then each pick's cell.
+  // The row in the guide's words (the renderer `fleet --skill models <kind>` uses, D118), then each pick's cell.
   assert.match(judge, /^Picks for judge \(models\/picks\.json, data of 2026-11-12\):\n {2}Start here: Two judges of different vendors, .*\n {2}Step up when a miss is costly: .*\n {2}Cheaper, for routine or bulk: .*\n {2}Does not pay: .*\n {2}Evidence, weak: .*\nEach pick's cell:\n {2}Start here: gpt-6\.1-sol medium \(no board: not measured on this kind\)\n/);
   assert.match(judge, /\n {2}Step up: none\n {2}Cheaper: gpt-6\.1-terra low \(no board: not measured on this kind\)\n {2}Does not pay: none listed\n\n/);
   assert.match(judge, /\n\nNo board measures judge at every effort\. .*\n\nscore · dollars · minutes are for one benchmark task/);
@@ -361,11 +408,11 @@ test('swarm models --kind prints the plan\'s three examples: picks with their de
   assert.match(bad.stderr, /unknown kind "coding"\. Known: plan, implement, large-repo/);
 });
 
-test('swarm models --kind shows only the families the guide names that swarm offers; --all shows every cell', () => {
+test('fleet models --kind shows only the families the guide names that fleet offers; --all shows every cell', () => {
   const review = byKind('review');
-  assert.match(review, /\n {2}51 more cell\(s\), of models the guide does not name or swarm does not offer: --all shows them\.\n/);
+  assert.match(review, /\n {2}51 more cell\(s\), of models the guide does not name or fleet does not offer: --all shows them\.\n/);
   assert.doesNotMatch(review, /\n {2}claude-fable-5 /, 'an older Fable the guide does not name');
-  assert.doesNotMatch(review, /\n {2}gemini-4-argon-high /, 'a model swarm does not list');
+  assert.doesNotMatch(review, /\n {2}gemini-4-argon-high /, 'a model fleet does not list');
   const all = byKind('review', '--all');
   assert.doesNotMatch(all, /more cell\(s\)/);
   assert.match(all, /\n {2}claude-fable-5 +high +24\.0 +\$74\.52 +31m .* +beaten by claude-fable-5-2 medium\n/);
@@ -378,7 +425,7 @@ test('swarm models --kind shows only the families the guide names that swarm off
   assert.deepEqual([every.hidden, every.cells.length], [0, 88]);
 });
 
-test('swarm models --kind --json carries each board with its role, each cell with step, dominatedBy and Q E S, and the picks filled', () => {
+test('fleet models --kind --json carries each board with its role, each cell with step, dominatedBy and Q E S, and the picks filled', () => {
   const review = JSON.parse(ok(models('--kind', 'review', '--json')));
   assert.equal(review.kind, 'review');
   assert.equal(review.asOf, '2026-11-12');
@@ -406,7 +453,7 @@ test('swarm models --kind --json carries each board with its role, each cell wit
   assert.deepEqual(JSON.parse(ok(models('--kind', 'judge', '--json'))).boards, []);
 });
 
-test('swarm models --kind --scores adds the Q E S column and each board\'s anchors, and says they choose nothing', () => {
+test('fleet models --kind --scores adds the Q E S column and each board\'s anchors, and says they choose nothing', () => {
   const plain = byKind('review');
   assert.doesNotMatch(plain, /Q E S {2}/);
   assert.match(plain, /--scores adds the 1 to 10 Q E S columns\.\n$/);
@@ -421,7 +468,7 @@ test('swarm models --kind --scores adds the Q E S column and each board\'s ancho
   assert.equal(scored.split('\n').length, plain.split('\n').length + 2);
 });
 
-test('swarm models <id> shows score · $ · min per board and effort with each board\'s roles, and the kinds whose picks name it', () => {
+test('fleet models <id> shows score · $ · min per board and effort with each board\'s roles, and the kinds whose picks name it', () => {
   const terra = ok(models('gpt-6.1-terra'));
   assert.match(terra, /^gpt-6\.1-terra {2}\(codex\)\n/);
   assert.match(terra, /\n {2}board +kinds +low +medium +high +xhigh +max +no effort\n/);

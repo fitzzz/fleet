@@ -1,5 +1,5 @@
 // The model research's re-run (D106): the preparer that works out the scope and freezes the args, the workflow
-// script (checked by swarm check, and driven in-process with stand-in agents at each depth), the brief, the blind
+// script (checked by fleet check, and driven in-process with stand-in agents at each depth), the brief, the blind
 // step, the skill and its install links.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -17,7 +17,7 @@ import { KINDS, readPicks } from '../src/kinds.mjs';
 
 const here = import.meta.dirname;
 const ROOT = join(here, '..');
-const SWARM = join(ROOT, 'bin', 'swarm');
+const FLEET = join(ROOT, 'bin', 'fleet');
 const PREPARE = join(ROOT, 'models', 'research', 'prepare.mjs');
 const source = readFileSync(SCRIPT, 'utf8');
 const defaults = scriptDefaults(source);
@@ -98,7 +98,13 @@ test('prepare on the command line: exit 3 with nothing to do, the args JSON othe
     mkdirSync(join(dir, 'models', 'data'), { recursive: true });
     writeFileSync(join(dir, 'catalog.json'), JSON.stringify(catalog));
     writeFileSync(join(dir, 'models', 'data', 'MANIFEST.json'), JSON.stringify({ ...manifest, asOf: '2027-01-01' }));
-    const env = { ...process.env, SWARM_MODEL_CATALOG: join(dir, 'catalog.json'), SWARM_MODELS_DIR: join(dir, 'models') };
+    const env = {
+      ...process.env,
+      FLEET_MODEL_CATALOG: join(dir, 'catalog.json'),
+      FLEET_MODELS_DIR: join(dir, 'models'),
+      SWARM_MODEL_CATALOG: join(dir, 'missing-catalog.json'),
+      SWARM_MODELS_DIR: join(dir, 'missing-models'),
+    };
     const none = spawnSync(process.execPath, [PREPARE, '--work', join(dir, 'w')], { env, encoding: 'utf8' });
     assert.equal(none.status, 3, none.stderr);
     assert.equal(none.stdout, '');
@@ -107,6 +113,11 @@ test('prepare on the command line: exit 3 with nothing to do, the args JSON othe
     const args = JSON.parse(out);
     assert.equal(args.repo, ROOT);
     assert.deepEqual(args.models.map((m) => m.id), ['gpt-new']);
+    const { FLEET_MODEL_CATALOG, FLEET_MODELS_DIR, ...legacyEnv } = env;
+    legacyEnv.SWARM_MODEL_CATALOG = FLEET_MODEL_CATALOG;
+    legacyEnv.SWARM_MODELS_DIR = FLEET_MODELS_DIR;
+    const legacy = execFileSync(process.execPath, [PREPARE, '--work', join(dir, 'w'), '--models', 'gpt-new', '--date', '2027-01-05'], { env: legacyEnv, encoding: 'utf8' });
+    assert.equal(legacy, out);
     const bad = spawnSync(process.execPath, [PREPARE, '--work', join(dir, 'w'), '--depth', 'deep'], { env, encoding: 'utf8' });
     assert.equal(bad.status, 2);
     assert.match(bad.stderr, /prepare: unknown depth/);
@@ -115,7 +126,7 @@ test('prepare on the command line: exit 3 with nothing to do, the args JSON othe
     const brief = readFileSync(join(dir, 'w', 'BRIEF.md'), 'utf8');
     assert.doesNotMatch(brief, /\{\{/);
     assert.match(brief, /"id":"artificialanalysis\.20270105-17"/);
-    assert.ok(brief.includes(`never write to the swarm checkout \`${ROOT}\``));
+    assert.ok(brief.includes(`never write to the fleet checkout \`${ROOT}\``));
     assert.ok(brief.includes(`\`node ${ROOT}/src/model-data.mjs family --rows <file>\``));
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -127,7 +138,7 @@ test('the brief template keeps the rules and the row format, and every placehold
   // The contract the lookups depend on: every family by name, and how a number is replaced.
   for (const family of FAMILIES) assert.ok(template.includes(`- \`${family}\`: `), family);
   assert.ok(template.includes('`"replaces":"<earlier id>"`') && template.includes('`"family": null`') && template.includes('`"source":"vendors"`'));
-  for (const rule of ['**Never guess**', '**Flag, never drop.**', 'browser work runs at medium effort or lower', '**Read only** outside the work folder', '**Do not start other AI agents', '## What swarm computes', '`<source>.<yyyymmdd>-<n>`']) {
+  for (const rule of ['**Never guess**', '**Flag, never drop.**', 'browser work runs at medium effort or lower', '**Read only** outside the work folder', '**Do not start other AI agents', '## What fleet computes', '`<source>.<yyyymmdd>-<n>`']) {
     assert.ok(template.includes(rule), rule);
   }
   for (const kind of ['plan', 'implement', 'large-repo', 'review', 'verify', 'research', 'extract', 'judge', 'synthesize', 'browser', 'general']) assert.ok(template.includes(`\`${kind}\``), kind);
@@ -159,8 +170,8 @@ test('blind: each member\'s design moves under its letter, the key is written, a
   }
 });
 
-test('swarm check passes the workflow, and it names no /home/ path and no model outside DEFAULT_ROLES', () => {
-  const check = JSON.parse(execFileSync(SWARM, ['check', SCRIPT], { encoding: 'utf8' }));
+test('fleet check passes the workflow, and it names no /home/ path and no model outside DEFAULT_ROLES', () => {
+  const check = JSON.parse(execFileSync(FLEET, ['check', SCRIPT], { encoding: 'utf8' }));
   assert.equal(check.ok, true);
   assert.equal(check.name, 'model-research');
   assert.doesNotMatch(source, /\/home\//);
@@ -229,7 +240,7 @@ async function runScript(args, more = {}) {
   const answer = (prompt, opts) => {
     for (const key of Object.keys(opts)) assert.ok(KNOWN_OPTS.includes(key), `${opts.label}: unknown option ${key}`);
     assert.ok(opts.model, `${opts.label}: no model`);
-    // Every research step names its kind of work, so swarm's own flags compare it with the guide (D138).
+    // Every research step names its kind of work, so fleet's own flags compare it with the guide (D138).
     assert.ok(KINDS.includes(opts.kind), `${opts.label}: kind ${opts.kind}`);
     calls.push({ prompt, opts });
     const found = ANSWERS.find(([pattern]) => pattern.test(opts.label));
@@ -242,7 +253,7 @@ async function runScript(args, more = {}) {
   const globals = {
     args,
     agent: async (prompt, opts) => answer(prompt, opts),
-    agentDetail: async (prompt, opts) => ({ result: answer(prompt, opts), worktree: '/repo/.herdr/worktrees/import', branch: 'swarm/import', terminal: null, attempt: 1 }),
+    agentDetail: async (prompt, opts) => ({ result: answer(prompt, opts), worktree: '/repo/.herdr/worktrees/import', branch: 'fleet/import', terminal: null, attempt: 1 }),
     parallel: (thunks) => Promise.all(thunks.map((t) => Promise.resolve().then(t).catch(() => null))),
     pipeline: (items, ...stages) => Promise.all(items.map(async (item, i) => {
       let value = item;
@@ -310,8 +321,8 @@ test('the workflow at depth data: gathers, checks by another vendor, merges, imp
   assert.match(merge, /set "family": null, say why in note/);
   assert.match(merge, /Keep "replaces" on a row only when its check is ok and the checker found it the same measurement/);
   assert.deepEqual({ ...run.value, sources: undefined, imported: undefined, review: undefined, cleanup: undefined, merged: undefined, flagged: undefined },
-    { branch: 'swarm/import', worktree: '/repo/.herdr/worktrees/import', rowsAdded: 9, picksChanged: [], questions: ['review finding not fixed: p (disagree)'], efforts: { before: LINE, after: LINE }, council1: [], round2: null, built: null, sources: undefined, imported: undefined, review: undefined, cleanup: undefined, merged: undefined, flagged: undefined });
-  assert.match(run.reported, /9 rows imported on branch swarm\/import/);
+    { branch: 'fleet/import', worktree: '/repo/.herdr/worktrees/import', rowsAdded: 9, picksChanged: [], questions: ['review finding not fixed: p (disagree)'], efforts: { before: LINE, after: LINE }, council1: [], round2: null, built: null, sources: undefined, imported: undefined, review: undefined, cleanup: undefined, merged: undefined, flagged: undefined });
+  assert.match(run.reported, /9 rows imported on branch fleet\/import/);
   assert.match(run.reported, /Nothing is merged/);
   // The same args give the same prompts, so a resume hits the cache.
   assert.deepEqual((await runScript(args)).calls.map((c) => c.prompt), run.calls.map((c) => c.prompt));
@@ -327,7 +338,7 @@ test('our own eval is no source: --sources own-evals and --own-evals are refused
   const run = await runScript(args);
   for (const src of defaults.sources) assert.match(run.calls.find((c) => c.opts.label === `check:${src}`).prompt, new RegExp(`You check the data gathered for source "${src}"`), src);
   const skill = readFileSync(join(ROOT, 'skill-model-research', 'SKILL.md'), 'utf8');
-  assert.doesNotMatch(skill, /own-evals|swarm-model-evals|keys\.mjs/);
+  assert.doesNotMatch(skill, /own-evals|fleet-model-evals|keys\.mjs/);
 });
 
 test('the workflow at depth data with rows that move the picks: nothing is applied, and what would move is flagged and reported', async () => {
@@ -414,19 +425,19 @@ test('the research reads a kind\'s boards with --all, so a measured model the gu
   const prompt = (label) => run.calls.find((c) => c.opts.label === label).prompt;
   // The seed's boards and picks: muse-ember-1.0 is measured on the index at xhigh and max, and no pick or curve row names it.
   const emberCells = (argv) => {
-    const env = { ...process.env, SWARM_MODELS_DIR: join(here, 'fixtures', 'models-v2') };
-    delete env.SWARM_MODEL_CATALOG;
+    const env = { ...process.env, FLEET_MODELS_DIR: join(here, 'fixtures', 'models-v2') };
+    delete env.FLEET_MODEL_CATALOG;
     delete env.MUSE_SESSION_ID;
-    const view = JSON.parse(execFileSync(SWARM, argv, { env, encoding: 'utf8' }));
+    const view = JSON.parse(execFileSync(FLEET, argv, { env, encoding: 'utf8' }));
     return view.boards.flatMap((b) => b.cells).filter((c) => c.model === 'muse-ember-1.0').map((c) => c.effort);
   };
   for (const label of ['propose:general', 'propose:global', 'verify:review', 'apply']) {
     // The command each is told to take its values from, run as written for one kind.
-    const told = /`\/repo\/\.herdr\/worktrees\/import\/bin\/swarm (models --kind <kind> [^`]*--json)`/.exec(prompt(label));
+    const told = /`\/repo\/\.herdr\/worktrees\/import\/bin\/fleet (models --kind <kind> [^`]*--json)`/.exec(prompt(label));
     assert.ok(told, `${label} names the command its values come from`);
     assert.deepEqual(emberCells(told[1].replace('<kind>', 'general').split(' ')), ['xhigh', 'max'], label);
   }
-  for (const label of ['propose:general', 'verify:review']) assert.match(prompt(label), /`--all` matters: without it the view holds only the models the guide already names, so a new model is missing\. With it there are also cells of models swarm does not offer, which no pick may name/, label);
+  for (const label of ['propose:general', 'verify:review']) assert.match(prompt(label), /`--all` matters: without it the view holds only the models the guide already names, so a new model is missing\. With it there are also cells of models fleet does not offer, which no pick may name/, label);
   // A lead's view of the kind leaves that model out: it is no pick yet.
   assert.deepEqual(emberCells(['models', '--kind', 'general', '--json']), []);
   // The council and the decider read the same view.
@@ -472,7 +483,7 @@ test('depth update fans out: one proposer per kind and one for the global part, 
   assert.match(prompt('propose:review'), /write the whole proposed entry, in models\/picks\.json's shape, to \/work\/propose\/kinds\/review\.json/);
   assert.match(prompt('propose:review'), /A cell with `keep` stays as it is: its reason is Fitz's \(D132\)/);
   assert.match(prompt('propose:global'), /Yours: the guide's prose .*and in \/repo\/\.herdr\/worktrees\/import\/models\/picks\.json the curve and the facts the prose quotes/);
-  assert.match(prompt('verify:review'), /the entry of the kind of work "review" in swarm's model picks: \/work\/propose\/kinds\/review\.json/);
+  assert.match(prompt('verify:review'), /the entry of the kind of work "review" in fleet's model picks: \/work\/propose\/kinds\/review\.json/);
   assert.match(prompt('verify:review'), /one that drops a cell with `keep` \(D132\)/);
   const opts = Object.fromEntries(run.calls.map((c) => [c.opts.label, c.opts]));
   assert.deepEqual(opts['propose:review'].schema.properties.changes.items.properties.column.enum, ['label', 'start', 'stepUp', 'cheaper', 'avoid', 'evidence']);
@@ -581,7 +592,7 @@ test('the run reports the picks per effort before and after, and flags a rise in
   const more = "The table's 48 picks by effort: low 3, medium 29, high 7, xhigh 3, max 6.";
   const run = await runScript(scope(['--sources', 'vendors']), { efforts: { cleanup: more } });
   assert.deepEqual(afterImport(run).slice(-6), ['splice', 'review:data', 'review:picks', 'review:text', 'cleanup:text', 'finish']);
-  assert.ok(run.value.flagged.includes('picks rose at xhigh from 2 to 3 and at max from 4 to 6; each needs its "because" (swarm models --kind <kind> prints it)'));
+  assert.ok(run.value.flagged.includes('picks rose at xhigh from 2 to 3 and at max from 4 to 6; each needs its "because" (fleet models --kind <kind> prints it)'));
   assert.ok(run.reported.includes(`after: ${more}`));
   assert.deepEqual(run.value.picksChanged, ['review stepUp: b']);
   // With no cleanup line the reviewer's is the after; with neither, it is not reported and nothing is flagged.
@@ -603,12 +614,12 @@ test('the skill\'s work-folder setup runs as written in a new folder: the brief,
   const skill = readFileSync(join(ROOT, 'skill-model-research', 'SKILL.md'), 'utf8');
   const setup = /## 2\. The work folder\n\n```\n([\s\S]*?)```/.exec(skill)[1];
   assert.match(setup, /prepare\.mjs" brief --args "\$ARGS"/);
-  assert.match(setup, /cp "\$S\/models\/catalog\.json" <folder>\/catalog\.json/);
+  assert.match(setup, /cp "\$[A-Z_]+\/models\/catalog\.json" <folder>\/catalog\.json/);
   assert.match(setup, /model-data\.mjs" export --to <folder>\/prior\/rows\.jsonl/);
   const dir = tempDir('mr');
   try {
     const models = join(dir, 'models');
-    const env = { ...process.env, SWARM_MODELS_DIR: models };
+    const env = { ...process.env, FLEET_MODELS_DIR: models };
     const fixture = join(here, 'fixtures', 'model-data', 'rows.jsonl');
     execFileSync(process.execPath, [join(ROOT, 'src', 'model-data.mjs'), 'import', '--from', fixture, '--date', '2026-11-12'], { env, encoding: 'utf8' });
     // The folder as `agent-work own` leaves it: there, and empty. Then the skill's commands, in its order.
@@ -629,16 +640,17 @@ test('the skill\'s work-folder setup runs as written in a new folder: the brief,
 test('the skill has a name and a description, and install.sh links it for each CLI', () => {
   const skill = readFileSync(join(ROOT, 'skill-model-research', 'SKILL.md'), 'utf8');
   const front = /^---\n([\s\S]*?)\n---\n/.exec(skill)?.[1] ?? '';
-  assert.match(front, /^name: swarm-model-research$/m);
+  assert.match(front, /^name: fleet-model-research$/m);
   assert.match(front, /^description: \S.{40,}$/m);
   assert.ok(skill.includes('models/research/prepare.mjs') && skill.includes('models/research/model-research.js'));
   const home = tempDir('mr');
   try {
-    const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', SWARM_BIN_DIR: join(home, 'bin'), XDG_CONFIG_HOME: join(home, 'c'), BAHAMUT: join(home, 'Bahamut') };
+    const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', FLEET_BIN_DIR: join(home, 'bin'), XDG_CONFIG_HOME: join(home, 'c'), BAHAMUT: join(home, 'Bahamut') };
     const out = execFileSync('bash', [join(ROOT, 'install.sh'), '--dry-run', '--no-app'], { env, encoding: 'utf8' });
-    for (const link of [join(home, '.claude', 'skills', 'swarm-model-research'), join(home, '.codex', 'skills', 'swarm-model-research'), join(home, '.gemini', 'config', 'skills', 'swarm-model-research')]) {
+    for (const link of [join(home, '.claude', 'skills', 'fleet-model-research'), join(home, '.codex', 'skills', 'fleet-model-research'), join(home, '.gemini', 'config', 'skills', 'fleet-model-research')]) {
       assert.ok(out.includes(`would link ${link} -> ${join(ROOT, 'skill-model-research')}`), link);
     }
+    assert.ok(!out.includes(`would link ${join(home, '.gemini', 'config', 'skills', 'swarm-model-research')}`));
     assert.equal(existsSync(join(home, '.claude')), false);
   } finally {
     rmSync(home, { recursive: true, force: true });
@@ -711,7 +723,7 @@ test('splice on the command line: usage without its options; apply on a worktree
   }
 });
 
-test('the workflow\'s kinds are swarm\'s kinds, as models/picks.json lists them (D135)', () => {
+test('the workflow\'s kinds are fleet\'s kinds, as models/picks.json lists them (D135)', () => {
   const declared = /const KINDS_DEFAULT = (\[[^\]]*\]);/.exec(source)[1];
   const kinds = JSON.parse(declared.replaceAll("'", '"'));
   assert.deepEqual(kinds, KINDS);

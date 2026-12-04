@@ -56,6 +56,6 @@ Composite index (aa-index): general work: the weighted composite of the parts be
   gpt-6.1-terra           high    42.4   $0.26    4.2m     +4.3 for 1.5x $, 1.5x min    aa-5690 r2c-61335 r2c-61327
   gpt-6.1-terra           xhigh   45.3   $0.40    6.3m     +7.1 for 2.4x $, 2.3x min    aa-6102 r2c-61691 r2c-61683  beaten by gpt-6.1-sol medium
   gpt-6.1-terra           max     51.3   $0.96    14m      +13.2 for 5.7x $, 5.1x min   aa-6205 r2c-61780 r2c-61772  beaten by gpt-6.1-sol xhigh
-  24 more cell(s), of models the guide does not name or swarm does not offer: --all shows them.
+  24 more cell(s), of models the guide does not name or fleet does not offer: --all shows them.
 
 score · dollars · minutes are for one benchmark task or run: compare within a board. 'against its medium' is the score gained and the multiple of dollars and minutes. beaten by: that cell is at least as good on every axis and better on one. --scores adds the 1 to 10 Q E S columns.

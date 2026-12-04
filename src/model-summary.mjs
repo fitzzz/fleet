@@ -1,7 +1,7 @@
-// The model effectiveness summary (D97): `swarm models --summary` prints two tables from the current data, never from
+// The model effectiveness summary (D97): `fleet models --summary` prints two tables from the current data, never from
 // numbers typed by hand. By area: each kind of work's four columns of models/picks.json (start, step up, cheaper, does
 // not pay) in the guide's own words, its values filled from the measures and its citations left out. By model: each
-// model family swarm offers that has a cell on the composite index (the guide's curve board), with its score, dollars
+// model family fleet offers that has a cell on the composite index (the guide's curve board), with its score, dollars
 // and minutes there at medium, or at its lowest measured effort, labelled; its score at every effort; and the kinds
 // whose picks name it. Families with no index cell are one last row: unknown, not good. The skill
 // skill-model-effectiveness-summary/ prints these tables and adds a verdict per model written from them.
@@ -18,7 +18,7 @@ const EFFORT_ORDER = ['none', 'minimal', ...INDEX_EFFORTS, 'ultra'];
 const COLUMN_LABEL = { start: 'start', stepUp: 'step up', cheaper: 'cheaper', avoid: "doesn't pay" };
 
 // A citation in parentheses, `(aa-1880)`, `(r2c-58682, r2c-60942)`, `(vi-81..82)`, `(aa-747; rule 7)`, and the space
-// before it. The summary leaves them out: `swarm models --kind <kind>` and the guide keep them.
+// before it. The summary leaves them out: `fleet models --kind <kind>` and the guide keep them.
 const CITE = String.raw`(?:[a-z][a-z0-9]*-\d+(?:\.\.\d+)?|rule \d+)`;
 const CITATION = new RegExp(String.raw`\s*\(${CITE}(?:[,;]\s*${CITE})*\)`, 'g');
 export const withoutCitations = (text) => text.replace(CITATION, '');
@@ -36,7 +36,7 @@ function catalogModels(catalog) {
 const familyName = (entry, id) => (entry?.name ?? id).replace(/\s*\((minimal|low|medium|high|xhigh|max)\)$/i, '');
 
 /**
- * The summary's data. `offered(runner, id, entry)` says whether swarm offers a catalog model (swarm models without
+ * The summary's data. `offered(runner, id, entry)` says whether fleet offers a catalog model (fleet models without
  * --all); `picksBehind` is the line saying the picks are older than the data, or null.
  */
 export function buildSummary(picks, measures, catalog, { offered = () => true, picksBehind = null } = {}) {
