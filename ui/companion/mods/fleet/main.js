@@ -1,19 +1,28 @@
 // The companion: a pane under the terminal that started a workflow, in that tab.
-// Props: { tab }. It shows every run whose home is that tab (shared "swarm.runs",
-// kept by the swarm-bar mod), newest first, as a tree of phases and agents.
+// Props: { tab }. It shows every run whose home is that tab (shared "fleet.runs",
+// kept by the fleet-bar mod), newest first, as a tree of phases and agents.
 // Click a run's header row to show or hide what is under it. Click an agent to peek at its live
-// terminal. Data: `swarm status <id> --json`, on the run's own machine, refreshed when the run's
+// terminal. Data: `fleet status <id> --json`, on the run's own machine, refreshed when the run's
 // folder changes, plus result.json once a run ends. A finished run is looked at again only when it can
 // have changed (sync()). The rows are drawn a Part (a few lines) at a time, in a lazy list that mounts only the Parts
 // on screen, and a Part is drawn again only when what it shows changes (D61).
 // A run's key in the registry is its id here, <machine>/<id> for another machine's run.
-// Key commands (keys.json "swarm.<command>", or `herdr-app do swarm.<command>`):
+// Key commands (keys.json "fleet.<command>", or `herdr-app do fleet.<command>`):
 // stop, resume, rerun (send the run's request to its lead again), close, notice, agents (fold or unfold a finished
 // run's agents), view (the full result), peek:<label>, skip:<label>, retry:<label>, dismiss.
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, v_virtual_list, Scrollbar } from "gpui-base";
 import { exec, readTextFile, watchFolder, panes, spaces, props, run, theme, settings, shared, setShared, nextCommand, notify } from "herdr";
+
+// An empty Fleet registry still counts as migrated: deleted rows must stay deleted.
+function readRuns() {
+  const runs = shared("fleet.runs");
+  if (runs != null) return runs;
+  const legacy = shared("swarm.runs") ?? {};
+  setShared("fleet.runs", legacy);
+  return legacy;
+}
 
 const FINAL = new Set(["completed", "failed", "killed"]);
 // A tad smaller than the text, to sit beside the text ✓ (Fitz, 2026-11-09).
@@ -45,7 +54,7 @@ const UNLIT = "38"; // 0.22 opacity, as a hex alpha
 // OpenAI mark (Fitz, 2026-11-07), openai.svg here, from Simple Icons 15.22.0 (npm simple-icons,
 // icons/openai.svg, CC0-1.0; 16.0.0 removed it). It is one colour, so svg(), in the
 // theme's foreground: white on dark, as OpenAI draws it (Fitz, 2026-11-09), not the model's grey.
-const VENDOR_ICON = { claude: { image: "icons/claude.svg" }, codex: { mark: "mods/swarm/openai.svg" }, agy: { image: "icons/antigravity.svg" }, muse: { image: "icons/muse.svg" } };
+const VENDOR_ICON = { claude: { image: "icons/claude.svg" }, codex: { mark: "mods/fleet/openai.svg" }, agy: { image: "icons/antigravity.svg" }, muse: { image: "icons/muse.svg" } };
 const ICON_PX = 13;
 // A glyph drawn only to take up its width, so a helper's row lines up with its agent's.
 const CLEAR = "#00000000";
@@ -112,7 +121,7 @@ const columns = (s, fontPx) => {
   return widths;
 };
 // What an agent's state, account and tier columns say. An account not known yet is left blank (Fitz, 2026-11-10),
-// and so is one on the proxy's pool, which picks the account for each request out of swarm's sight (D66).
+// and so is one on the proxy's pool, which picks the account for each request out of fleet's sight (D66).
 const stateWord = (a) => (a.state === "blocked" ? "needs you" : a.state === "returned" || a.state === "cached" ? "done" : a.state);
 const accountText = (a, s) => (a.account ? a.account : a.startedAt && s.accountSource !== "pool" ? "native" : "");
 // Shown only when a tier was asked for, or Codex applied one other than its standard; null otherwise.
@@ -147,7 +156,7 @@ const HEADER_H = 32;
 // cost a frame less (measured on portal-v2's tab: 48 lines 30% of a core, 16 18%, 6 15%, 4 15%, 2 and 1 13%), and
 // more views: 4 is where the gain ends.
 const PART_LINES = 4;
-// The full result shows this many lines in the pane; swarm result has the rest.
+// The full result shows this many lines in the pane; fleet result has the rest.
 const FULL_LINES = 400;
 const SUMMARY_WAIT_MS = 30 * 60000;
 const SUMMARY_AGAIN_MS = 5 * 60000;
@@ -164,7 +173,7 @@ for (const [chars, items] of [[2000, 400], [500, 100], [300, 20], [100, 5], [40,
   if (Buffer.byteLength(fits) <= ${RESULT_FIT}) { out = fits; break; }
 }
 process.stdout.write(out);`;
-// As swarm status says it of a run whose engine died without writing an outcome.
+// As fleet status says it of a run whose engine died without writing an outcome.
 const ENGINE_LOST = "the engine died without writing an outcome";
 
 const ago = (ms) => {
@@ -173,17 +182,17 @@ const ago = (ms) => {
   if (s < 3600) return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`;
   return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}m ${String(s % 60).padStart(2, "0")}s`;
 };
-// An open permission prompt swarm has read, as its blocked line says it (D56): the time left first, so a long command
-// cut at the line's end never hides it, then the command's first line. swarm refuses it at waitUntil; a Claude prompt
+// An open permission prompt fleet has read, as its blocked line says it (D56): the time left first, so a long command
+// cut at the line's end never hides it, then the command's first line. fleet refuses it at waitUntil; a Claude prompt
 // can be refused by Claude Code itself sooner, at blocksAt.
 const askText = (ask, now) => {
   const own = ask.blocksAt != null && ask.blocksAt < ask.waitUntil;
   const at = own ? ask.blocksAt : ask.waitUntil;
-  const who = own ? "Claude Code refuses it" : "swarm refuses it";
+  const who = own ? "Claude Code refuses it" : "fleet refuses it";
   const left = at - now;
   const when = left > 0 ? `${who} in ${ago(left)}` : `${who} now`;
   const command = String(ask.command ?? "").split("\n")[0].trim();
-  return `permission: ${when} unless you answer (swarm approve or deny): ${command}`;
+  return `permission: ${when} unless you answer (fleet approve or deny): ${command}`;
 };
 // When a run ended, in this computer's time: "Tuesday, Nov 10th at 9:15am" (Fitz, 2026-11-10). The year only when it is
 // not this one (inferred).
@@ -346,7 +355,7 @@ export default class Companion extends View {
     this.drawn = {};
     // The heights of the lines whose text wraps (a notice, a result), as laid out. See height().
     this.measured = {};
-    // The registry's launch (swarm-bar's copy of the engine's startedAt) as each run's latest look began.
+    // The registry's launch (fleet-bar's copy of the engine's startedAt) as each run's latest look began.
     this.launchRead = {};
     // Finished runs whose result.json could not be read (not one that is missing): read again on the next look.
     this.unread = new Set();
@@ -401,7 +410,7 @@ export default class Companion extends View {
   // and never per run or in a render: shared() and props() are host calls, each handing back its whole value. machine(),
   // look() and a Part's render use this one.
   ids() {
-    const reg = (this.reg = shared("swarm.runs") ?? {});
+    const reg = (this.reg = readRuns());
     const tab = bare(props()?.tab);
     return Object.keys(reg)
       .filter((id) => bare(reg[id].tab) === tab && !reg[id].dismissed)
@@ -435,7 +444,7 @@ export default class Companion extends View {
   // A run not read yet is looked at every second. Every third second (all), so is a live run, and a finished
   // run only while it can still change (Fitz, 2026-11-10: "it shouldnt check them constantly"): one that the
   // registry shows on a launch its last look did not begin on, since a resume from anywhere is a new launch
-  // whose startedAt swarm-bar puts there (from `swarm ls`, on this computer and every machine with a space
+  // whose startedAt fleet-bar puts there (from `fleet ls`, on this computer and every machine with a space
   // in the window), and one still awaiting() its result or its lead's summary.
   sync(cx, all) {
     for (const id of this.all) {
@@ -459,7 +468,7 @@ export default class Companion extends View {
     // The launch the registry showed as this look began. A look that fails is due again (sync()).
     this.launchRead[id] = this.reg?.[id]?.launch;
     cx.spawn(async (cx) => {
-      const r = await exec("swarm", ["status", bare(id), "--json"], { on: this.machine(id) }).catch(() => null);
+      const r = await exec("fleet", ["status", bare(id), "--json"], { on: this.machine(id) }).catch(() => null);
       if (r?.code !== 0) {
         delete this.launchRead[id];
         return;
@@ -522,7 +531,7 @@ export default class Companion extends View {
   }
 
   // state.json is replaced at most every 150 ms while agents move; this follows it
-  // closely without running swarm more than about twice a second.
+  // closely without running fleet more than about twice a second.
   watch(id, dir, cx) {
     this.watching.add(id);
     cx.spawn(async (cx) => {
@@ -539,7 +548,7 @@ export default class Companion extends View {
           }
           await cx.sleep(400);
         }
-        const r = await exec("swarm", ["status", bare(id), "--json"], { on }).catch(() => null);
+        const r = await exec("fleet", ["status", bare(id), "--json"], { on }).catch(() => null);
         if (r?.code === 0) this.store(id, this.status(id, r.stdout));
         this.looked(id);
       }
@@ -550,33 +559,33 @@ export default class Companion extends View {
 
   // A command with a word (stopping, resuming, re-running) shows it in place of the status and its buttons,
   // and a second one for the run, a double click or a key, does nothing until it is over: stopping and
-  // resuming until the run's status moves, re-running, which leaves the run as it is, until swarm returns.
-  // Two `swarm rerun`s at once would interleave their keys in the lead's input box.
-  swarm(id, args, word, cx) {
+  // resuming until the run's status moves, re-running, which leaves the run as it is, until fleet returns.
+  // Two `fleet rerun`s at once would interleave their keys in the lead's input box.
+  fleet(id, args, word, cx) {
     if (word) {
       if (this.busy[id]) return;
       this.busy[id] = { word, from: this.runs[id]?.status };
       this.redraw();
     }
     cx.spawn(async (cx) => {
-      const r = await exec("swarm", args, { on: this.machine(id) }).catch((e) => ({ code: 1, stderr: String(e) }));
+      const r = await exec("fleet", args, { on: this.machine(id) }).catch((e) => ({ code: 1, stderr: String(e) }));
       if (args[0] === "rerun") delete this.busy[id];
       if (r.code !== 0) {
         delete this.busy[id];
-        notify({ title: `swarm ${args[0]} failed`, body: (r.stderr || r.stdout).trim().split("\n")[0], level: "error" });
+        notify({ title: `fleet ${args[0]} failed`, body: (r.stderr || r.stdout).trim().split("\n")[0], level: "error" });
       }
       this.fetch(id, cx);
     });
   }
 
   // A finished run leaves this pane (and the tab bar); the last one to go closes the pane. Its worktrees whose work is
-  // on main go too, with their branches, through swarm clean on the run's machine, quietly: what it keeps it logs in
+  // on main go too, with their branches, through fleet clean on the run's machine, quietly: what it keeps it logs in
   // the run (D137).
   dismiss(id) {
-    exec("swarm", ["clean", bare(id), "--json"], { on: this.machine(id) }).catch(() => {});
-    const reg = { ...(shared("swarm.runs") ?? {}) };
+    exec("fleet", ["clean", bare(id), "--json"], { on: this.machine(id) }).catch(() => {});
+    const reg = { ...readRuns() };
     reg[id] = { ...reg[id], dismissed: true };
-    setShared("swarm.runs", reg);
+    setShared("fleet.runs", reg);
     // It leaves now, not at the clock's next tick.
     this.read();
     if (this.all.length === 0) this.closePane();
@@ -590,7 +599,7 @@ export default class Companion extends View {
   }
 
   myPane() {
-    return panes().find((p) => p.mod === "swarm" && bare(p.tab) === bare(props()?.tab))?.pane;
+    return panes().find((p) => (p.mod === "fleet" || p.mod === "swarm") && bare(p.tab) === bare(props()?.tab))?.pane;
   }
 
   command(c, cx) {
@@ -603,9 +612,9 @@ export default class Companion extends View {
     const s = this.runs[id];
     if (!s) return;
     const row = s.agents.find((a) => a.label === label);
-    if (verb === "stop") this.swarm(id, ["stop", bare(id)], "stopping", cx);
-    else if (verb === "resume") this.swarm(id, ["resume", bare(id)], "resuming", cx);
-    else if (verb === "rerun") this.swarm(id, ["rerun", bare(id)], "re-running", cx);
+    if (verb === "stop") this.fleet(id, ["stop", bare(id)], "stopping", cx);
+    else if (verb === "resume") this.fleet(id, ["resume", bare(id)], "resuming", cx);
+    else if (verb === "rerun") this.fleet(id, ["rerun", bare(id)], "re-running", cx);
     else if (verb === "close") this.closePane();
     else if (verb === "dismiss") this.dismiss(id);
     else if (verb === "agents") this.toggleAgents(id);
@@ -615,11 +624,11 @@ export default class Companion extends View {
     }
     else if (verb === "notice") this.noticeOpen[id] = !this.noticeShown(id);
     else if (verb === "peek" && row?.terminal) run("terminal.peek", { terminal: this.address(id, row.terminal) });
-    else if (verb === "skip" && row) this.swarm(id, ["skip", bare(id), String(row.index)], null, cx);
-    else if (verb === "retry" && row) this.swarm(id, ["retry", bare(id), String(row.index)], null, cx);
+    else if (verb === "skip" && row) this.fleet(id, ["skip", bare(id), String(row.index)], null, cx);
+    else if (verb === "retry" && row) this.fleet(id, ["retry", bare(id), String(row.index)], null, cx);
   }
 
-  // Closed until asked for: swarm run prints the same notice for the lead.
+  // Closed until asked for: fleet run prints the same notice for the lead.
   noticeShown(id) {
     return Boolean(this.noticeOpen[id]);
   }
@@ -661,7 +670,7 @@ export default class Companion extends View {
     let shrink;
     if (this.wanted === null) {
       // This copy's first ask sets the pane's opening size, either way: a new split starts at half the tab
-      // (measured; swarm-bar's OPEN_PX resize finds no pane yet), a reloaded copy at what it had. It waits
+      // (measured; fleet-bar's OPEN_PX resize finds no pane yet), a reloaded copy at what it had. It waits
       // for the pane's own height (the content can report first; the pane's report calls this again) and
       // for every run to be read, so it is not sized to "Reading the run…".
       if (this.paneHeight === null || !ids.every((id) => this.runs[id])) return;
@@ -745,7 +754,7 @@ export default class Companion extends View {
   }
 
   // Five rounded bars rising from 36% to 100% of the height, drawn as the panel's own elements so they
-  // stay sharp, in a column of their own. Hover gives the word. An effort swarm has no bars for shows as
+  // stay sharp, in a column of their own. Hover gives the word. An effort fleet has no bars for shows as
   // the word, cut to the column; no effort (a custom runner) leaves the column empty.
   effort(t, a) {
     const e = EFFORT_BARS[a.effort];
@@ -793,14 +802,14 @@ export default class Companion extends View {
     const flags = runIndex(s).flags.get(a.label) ?? [];
     // Each with its colour's name in the theme.
     const why = [];
-    // A permission prompt swarm has read (a.permission, D56) names its command and the time left before swarm refuses it,
-    // worked out each second as drawn (askText()). Any other block has no timer: swarm leaves it to a person.
+    // A permission prompt fleet has read (a.permission, D56) names its command and the time left before fleet refuses it,
+    // worked out each second as drawn (askText()). Any other block has no timer: fleet leaves it to a person.
     if (blocked && a.permission) why.push({ color: "blocked", ask: a.permission });
     else if (blocked) why.push({ color: "blocked", text: `${a.blockedKind ?? "waiting"}: ${a.statusMsg || "see its terminal"}. It waits for you; nothing times it out.` });
     for (const m of a.moves ?? []) why.push({ color: "working", text: `⇄ moved from ${m.from} to ${m.to}: ${m.reason}` });
     if (a.state === "failed" && a.error) why.push({ color: "ansi1", text: a.error });
-    // swarm waits 30 s for an error to clear; Retry starts the agent again now. A failed agent has
-    // already given the script null, so `swarm retry` refuses it and it gets no button.
+    // fleet waits 30 s for an error to clear; Retry starts the agent again now. A failed agent has
+    // already given the script null, so `fleet retry` refuses it and it gets no button.
     if (a.state === "error") why.push({ color: "working", text: `error: ${a.statusMsg || "waiting up to 30 s for it to clear"}` });
     // Helpers fold until clicked, but one that needs a person (blocked, in error, failed) opens them without a
     // click, unless someone folded them by hand: its asker's row reads as working while it waits.
@@ -902,9 +911,9 @@ export default class Companion extends View {
         .child(div().flex_1().min_w(0).truncate().text_color(t[color]).child(ask ? askText(ask, Date.now()) : text)))
       .when(first && blocked, (el) =>
         el.child(this.button(t, `answer-${id}-${a.index}`, `Answer in ${a.terminal} ▸`, t.blocked, () => run("terminal.peek", { terminal: this.address(id, a.terminal) })))
-          .child(this.button(t, `skip-${id}-${a.index}`, "Skip", null, (cx) => this.swarm(id, ["skip", bare(id), String(a.index)], null, cx))))
+          .child(this.button(t, `skip-${id}-${a.index}`, "Skip", null, (cx) => this.fleet(id, ["skip", bare(id), String(a.index)], null, cx))))
       .when(end && a.state === "error" && !FINAL.has(s.status), (el) =>
-        el.child(this.button(t, `retry-${id}-${a.index}`, "Retry", null, (cx) => this.swarm(id, ["retry", bare(id), String(a.index)], null, cx))));
+        el.child(this.button(t, `retry-${id}-${a.index}`, "Retry", null, (cx) => this.fleet(id, ["retry", bare(id), String(a.index)], null, cx))));
   }
 
   // A phase is open while any of its agents can still move, and folds to its summary row once all have
@@ -952,7 +961,7 @@ export default class Companion extends View {
       .child(h_flex().flex_none().gap(MARK_GAP).items_center()
         .child(div().w(MARK_W).flex_none().flex().justify_center().items_center().text_color(state === "done" ? t.done : state === "running" ? t.working : t.dim)
           // The running phase's ▸ at the marks' size, so it reads beside them (Fitz, 2026-11-09).
-          .child(state === "done" ? this.tick() : state === "running" ? svg("mods/swarm/caret.svg").size(10).flex_none().text_color(t.working) : state === "cut" ? "■" : state === "skipped" ? "–" : "○"))
+          .child(state === "done" ? this.tick() : state === "running" ? svg("mods/fleet/caret.svg").size(10).flex_none().text_color(t.working) : state === "cut" ? "■" : state === "skipped" ? "–" : "○"))
         .child(div().flex_none().font_semibold().text_color(state === "pending" || state === "skipped" ? t.dim : t.foreground).child(title || "(no phase)")))
       // Not taken: the skipped agent's mark (agentRow), and the row faded below a pending one.
       .when(state === "skipped", (el) => el.opacity(0.5))
@@ -1020,20 +1029,20 @@ export default class Companion extends View {
         .child(h_flex().flex_1().min_w(0).gap(6).items_center().overflow_hidden().children(dotted(t, parts))))
       .when(c.blocked > 0, (el) => el.child(div().flex_none().px(8).h(20 * this.k).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(11.5 * this.k).font_semibold().text_color(t.blocked).child(`${c.blocked} needs you`)))
       .when(Boolean(s.notice), (el) => el.child(this.button(t, `notice-${id}`, this.noticeShown(id) ? "Hide Diagnostics" : "Diagnostics", null, () => { this.noticeOpen[id] = !this.noticeShown(id); this.redraw(); })))
-      .when(!final && !busy, (el) => el.child(this.button(t, `stop-${id}`, "■ Stop", ROYAL_RED, (cx) => this.swarm(id, ["stop", bare(id)], "stopping", cx))))
+      .when(!final && !busy, (el) => el.child(this.button(t, `stop-${id}`, "■ Stop", ROYAL_RED, (cx) => this.fleet(id, ["stop", bare(id)], "stopping", cx))))
       // A failed run resumes as a stopped one does: from its cached agents, with the failed ones run again.
-      .when((s.status === "killed" || s.status === "failed") && !busy, (el) => el.child(this.button(t, `resume-${id}`, "▶ Resume", t.foreground, (cx) => this.swarm(id, ["resume", bare(id)], "resuming", cx))))
+      .when((s.status === "killed" || s.status === "failed") && !busy, (el) => el.child(this.button(t, `resume-${id}`, "▶ Resume", t.foreground, (cx) => this.fleet(id, ["resume", bare(id)], "resuming", cx))))
       .when(final, (el) => el.child(this.button(t, `agents-${id}`, agentsShown ? "Agents ▾" : "Agents ▸", null, () => { this.toggleAgents(id); this.redraw(); })))
-      // The person's request typed into the lead again, /swarm or $swarm as the lead's CLI takes it, for the lead
-      // to write and run a fresh workflow (Fitz, 2026-11-09). `swarm rerun` refuses a lead back at a shell.
-      .when(final && !busy && Boolean(s.request) && Boolean(s.lead), (el) => el.child(this.button(t, `rerun-${id}`, "Re-run", null, (cx) => this.swarm(id, ["rerun", bare(id)], "re-running", cx))))
+      // The person's request typed into the lead again, /fleet or $fleet as the lead's CLI takes it, for the lead
+      // to write and run a fresh workflow (Fitz, 2026-11-09). `fleet rerun` refuses a lead back at a shell.
+      .when(final && !busy && Boolean(s.request) && Boolean(s.lead), (el) => el.child(this.button(t, `rerun-${id}`, "Re-run", null, (cx) => this.fleet(id, ["rerun", bare(id)], "re-running", cx))))
       .when(final, (el) => el.child(this.button(t, `dismiss-${id}`, "Dismiss", null, () => this.dismiss(id))));
   }
 
-  // The run's outcome for a person (the card Fitz picked, 2026-11-06): one dim status line swarm builds,
+  // The run's outcome for a person (the card Fitz picked, 2026-11-06): one dim status line fleet builds,
   // with JSON ▸ (the full result) at its right end to save a line (Fitz, 2026-11-09; the same day he renamed
   // it from View result), then plain prose (the lead's
-  // summary, else the script's report(), else swarm's own sentences). No heading, no labels, no accent
+  // summary, else the script's report(), else fleet's own sentences). No heading, no labels, no accent
   // rail: a soft surface and spacing.
   result(t, id, { status, prose, has, full, more, cut }) {
     const open = full !== null;
@@ -1052,8 +1061,8 @@ export default class Companion extends View {
     if (!open) return card;
     return card.child(v_flex().mt(2).pt(6).border_t(1).border_color(t.border)
       .children(full.map((l) => div().text_color(t.muted).child(l || " ")))
-      .when(more > 0, (el) => el.child(div().text_color(t.dim).child(`… ${more} more lines: swarm result ${bare(id)}`)))
-      .when(cut, (el) => el.child(div().text_color(t.dim).child(`Shortened to fit here; swarm result ${bare(id)} has all of it.`))));
+      .when(more > 0, (el) => el.child(div().text_color(t.dim).child(`… ${more} more lines: fleet result ${bare(id)}`)))
+      .when(cut, (el) => el.child(div().text_color(t.dim).child(`Shortened to fit here; fleet result ${bare(id)} has all of it.`))));
   }
 
   // "Done in 39s · 3 agents", "Done in 1m 12s · 5 agents · 1 failed". Only problems that happened are
@@ -1082,11 +1091,11 @@ export default class Companion extends View {
     const failures = failedProse(r?.distinctFailures ?? r?.failures ?? []);
     if (s.status === "killed") {
       const kept = (s.counts?.done ?? 0) > 0 ? " Finished agents are kept." : "";
-      return [[s.error === ENGINE_LOST ? "This run stopped because its engine was lost, not because anyone stopped it." : "This run was stopped.", ...failures, `Resume picks up from here (swarm resume ${bare(id)}).${kept}`].join(" ")];
+      return [[s.error === ENGINE_LOST ? "This run stopped because its engine was lost, not because anyone stopped it." : "This run was stopped.", ...failures, `Resume picks up from here (fleet resume ${bare(id)}).${kept}`].join(" ")];
     }
     // The error's first line, without a stack or the "Error:" a thrown error starts with.
     const why = (r.error ?? s.error ?? "no reason was recorded").split("\n")[0].replace(/^\w*Error: /, "").replace(/[.\s]+$/, "");
-    if (s.status === "failed") return [[`The run failed: ${why}.`, ...failures, `Resume runs it again from here: finished agents are kept and failed ones start again (swarm resume ${bare(id)}).`].join(" ")];
+    if (s.status === "failed") return [[`The run failed: ${why}.`, ...failures, `Resume runs it again from here: finished agents are kept and failed ones start again (fleet resume ${bare(id)}).`].join(" ")];
     if (r.report) return [[r.report, ...failures].join(" ")];
     const parts = excerpts(r.value);
     return failures.length ? [...parts, failures.join(" ")] : parts;
@@ -1271,7 +1280,7 @@ export default class Companion extends View {
     // The top run's header stays put above the scrolling area; gpui-kit has no sticky positioning, so a
     // later run's header scrolls with its run.
     return v_flex()
-      .id("swarm-root")
+      .id("fleet-root")
       .size_full()
       .on_size_change((size, cx) => {
         const first = this.paneHeight === null;
@@ -1286,7 +1295,7 @@ export default class Companion extends View {
       .when(!top, (el) => el.child(div().p(12).text_color(t.dim).child(all.length ? "Reading the run…" : "No workflow runs belong to this tab any more.")))
       // Only the Parts on screen are mounted (D61). The list scrolls itself and keeps its place under its id.
       .when(Boolean(top), (el) => el.child(v_flex().relative().flex_1().min_h(0)
-        .child(v_virtual_list("swarm-content", items.length, heights, (i) => items[i], (range) => items.slice(range.start, range.end).map((key) => this.parts[key])).size_full())
-        .child(Scrollbar.vertical("swarm-content").absolute().inset_0())));
+        .child(v_virtual_list("fleet-content", items.length, heights, (i) => items[i], (range) => items.slice(range.start, range.end).map((key) => this.parts[key])).size_full())
+        .child(Scrollbar.vertical("fleet-content").absolute().inset_0())));
   }
 }

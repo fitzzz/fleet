@@ -10,8 +10,10 @@ import { tempDir } from './tmp.mjs';
 
 register('./companion-hooks.mjs', import.meta.url);
 const { texts, byId, click, resize, calling, retained, made } = await import('./companion-stub.mjs');
-const { default: Companion } = await import('../ui/companion/mods/swarm/main.js');
-const { default: SwarmBar } = await import('../ui/companion/mods/swarm-bar/main.js');
+const { default: Companion } = await import('../ui/companion/mods/fleet/main.js');
+const { default: FleetBar } = await import('../ui/companion/mods/fleet-bar/main.js');
+
+const { default: FleetStart } = await import('../ui/companion/mods/fleet-start/main.js');
 
 const MIB = 1024 * 1024;
 const anyColor = new Proxy({}, { get: () => '#000000' });
@@ -73,7 +75,7 @@ const runStatus = (over) => ({
   runDir: '/runs/r1', counts: { done: 1 }, phases: [], agents: [], logs: [], ...over,
 });
 
-// reg is the registry, which a test changes as swarm-bar would: resumed(startedAt) is a resume seen by `swarm ls`.
+// reg is the registry, which a test changes as fleet-bar would: resumed(startedAt) is a resume seen by `fleet ls`.
 function companionFor(stub) {
   const reg = { r1: { tab: 't1', startedAt: 100, launch: 100 } };
   const settle = stubHerdr({ shared: () => reg, props: () => ({ tab: 't1' }), ...stub });
@@ -84,7 +86,7 @@ function companionFor(stub) {
   return { pane, cx, settle, reg, resumed, shown: () => texts(pane.render()).join('\n') };
 }
 
-const statusExec = (get) => async (cmd, args) => (cmd === 'swarm' && args[0] === 'status' ? { code: 0, stdout: JSON.stringify(get()) } : { code: 1, stdout: '', stderr: '' });
+const statusExec = (get) => async (cmd, args) => (cmd === 'fleet' && args[0] === 'status' ? { code: 0, stdout: JSON.stringify(get()) } : { code: 1, stdout: '', stderr: '' });
 
 // Item E: a resume from the CLI is a new launch; the pane must not keep the last launch's outcome.
 test('companion: a run resumed elsewhere that ends between two looks shows its new outcome', async () => {
@@ -93,7 +95,7 @@ test('companion: a run resumed elsewhere that ends between two looks shows its n
   const { cx, settle, shown, resumed } = companionFor({ exec: statusExec(() => status), readTextFile: async () => JSON.stringify(result) });
   await settle();
   assert.match(shown(), /First launch report\./);
-  // `swarm resume r1` from a terminal: a new engine, a new startedAt, a new result.json.
+  // `fleet resume r1` from a terminal: a new engine, a new startedAt, a new result.json.
   status = runStatus({ startedAt: 300, endedAt: 400 });
   resumed(300);
   result = { ...result, value: 'two', report: 'Second launch report.' };
@@ -166,7 +168,7 @@ test('companion: a slow status of the last launch that answers after the resumed
   const result = { status: 'completed', value: 'one', report: 'Launch report.', failures: [], usage: { agents: 1 } };
   const { cx, shown, resumed } = companionFor({
     exec: async (cmd, args) => {
-      if (cmd !== 'swarm' || args[0] !== 'status') return { code: 1, stdout: '', stderr: '' };
+      if (cmd !== 'fleet' || args[0] !== 'status') return { code: 1, stdout: '', stderr: '' };
       // The second look hangs and then answers with what it saw: the first launch.
       if (looks++ === 1) return new Promise((done) => { release = () => done({ code: 0, stdout: JSON.stringify(old) }); });
       return { code: 0, stdout: JSON.stringify(status) };
@@ -202,7 +204,7 @@ for (const how of ['rejects', 'stops partway']) {
       const { pane, cx, settle, shown } = companionFor({
         exec: async (cmd, args, opts) => {
           calls.push({ cmd, on: opts?.on ?? null });
-          if (cmd === 'swarm') return { code: 0, stdout: JSON.stringify(runStatus({ runDir: dir })) };
+          if (cmd === 'fleet') return { code: 0, stdout: JSON.stringify(runStatus({ runDir: dir })) };
           return new Promise((done) => execFile(process.execPath, args, { maxBuffer: 8 * MIB }, (e, stdout, stderr) => done({ code: e ? 1 : 0, stdout, stderr })));
         },
         readTextFile: async (path) => {
@@ -220,7 +222,7 @@ for (const how of ['rejects', 'stops partway']) {
       assert.ok(view, 'JSON is offered');
       view.onClick(null, cx);
       const full = shown();
-      assert.match(full, /Shortened to fit here; swarm result r1 has all of it\./);
+      assert.match(full, /Shortened to fit here; fleet result r1 has all of it\./);
       assert.match(full, /Item 0 is fine/);
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -240,7 +242,7 @@ function twoRuns(over = {}) {
   const settle = stubHerdr({
     shared: () => ({ old: { tab: 't1', startedAt: 100 }, new: { tab: 't1', startedAt: 300 } }),
     props: () => ({ tab: 't1' }),
-    exec: async (cmd, args) => (cmd === 'swarm' && args[0] === 'status' ? { code: 0, stdout: JSON.stringify(status[args[1]]) } : { code: 0, stdout: '', stderr: '' }),
+    exec: async (cmd, args) => (cmd === 'fleet' && args[0] === 'status' ? { code: 0, stdout: JSON.stringify(status[args[1]]) } : { code: 0, stdout: '', stderr: '' }),
     readTextFile: async (path) => JSON.stringify({ status: 'completed', value: { ok: true }, report: `${path.split('/')[2]} report.`, failures: [], usage: { agents: 1 } }),
   });
   const cx = fakeCx();
@@ -396,7 +398,7 @@ test('companion: a failed run offers Resume and says what it does; a completed o
     return exec(cmd, args, opts);
   };
   await settle();
-  assert.match(shown(), /The run failed: review:codex gave up\. Resume runs it again from here: finished agents are kept and failed ones start again \(swarm resume new\)\./);
+  assert.match(shown(), /The run failed: review:codex gave up\. Resume runs it again from here: finished agents are kept and failed ones start again \(fleet resume new\)\./);
   const buttons = byId(pane.render(), 'head-new').kids.map((k) => k.elementId).filter(Boolean);
   assert.deepEqual(buttons.slice(-4), ['resume-new', 'agents-new', 'rerun-new', 'dismiss-new']);
   assert.equal(byId(pane.render(), 'resume-old'), null, 'a live run has Stop, not Resume');
@@ -411,7 +413,7 @@ test('companion: a completed run has no Resume', async () => {
   assert.equal(byId(pane.render(), 'resume-new'), null);
 });
 
-// Re-run (Fitz, 2026-11-09): the run's request sent to its lead again, by `swarm rerun` on the run's machine.
+// Re-run (Fitz, 2026-11-09): the run's request sent to its lead again, by `fleet rerun` on the run's machine.
 test('companion: Re-run sits just before Dismiss on a finished run with a request and a lead, and acts without folding the row', async () => {
   const calls = [];
   const notices = [];
@@ -420,7 +422,7 @@ test('companion: Re-run sits just before Dismiss on a finished run with a reques
   const exec = globalThis.herdrStub.exec;
   globalThis.herdrStub.exec = async (cmd, args, opts) => {
     calls.push({ args: args.join(' '), on: opts?.on ?? null });
-    if (args[0] === 'rerun') return { code: 1, stdout: '', stderr: "swarm: cannot re-run new: the lead's terminal is back at a shell (bash), so nothing was typed into it\n" };
+    if (args[0] === 'rerun') return { code: 1, stdout: '', stderr: "fleet: cannot re-run new: the lead's terminal is back at a shell (bash), so nothing was typed into it\n" };
     return exec(cmd, args, opts);
   };
   globalThis.herdrStub.notify = (n) => notices.push(n);
@@ -433,7 +435,7 @@ test('companion: Re-run sits just before Dismiss on a finished run with a reques
   click(pane.render(), 'rerun-new', cx);
   await settle();
   assert.deepEqual(calls.filter((c) => c.args.startsWith('rerun')), [{ args: 'rerun new', on: null }]);
-  assert.deepEqual(notices.map((n) => [n.title, n.body, n.level]), [['swarm rerun failed', "swarm: cannot re-run new: the lead's terminal is back at a shell (bash), so nothing was typed into it", 'error']]);
+  assert.deepEqual(notices.map((n) => [n.title, n.body, n.level]), [['fleet rerun failed', "fleet: cannot re-run new: the lead's terminal is back at a shell (bash), so nothing was typed into it", 'error']]);
   assert.match(shown(), /new report\./, 'the row stays open');
 });
 
@@ -479,7 +481,7 @@ test('companion: text is the terminals\' size, settings().font_size, with smalle
 });
 
 // Item N: a remote run that starts and ends between two of the bar's looks.
-test('swarm bar: a new run that ended before the bar first saw it still gets its pane and a notice', async () => {
+test('fleet bar: a new run that ended before the bar first saw it still gets its pane and a notice', async () => {
   let registry = {};
   let list = [{ runId: 'old1', name: 'old', status: 'completed', startedAt: 1, agents: 1 }];
   const notices = [];
@@ -493,14 +495,14 @@ test('swarm bar: a new run that ended before the bar first saw it still gets its
     notify: (n) => notices.push(n),
     run: (name, args) => actions.push({ name, args }),
     exec: async (_cmd, args, opts) => {
-      if (opts?.on !== 'zen') return { code: 1, stdout: '', stderr: 'no swarm here' };
+      if (opts?.on !== 'zen') return { code: 1, stdout: '', stderr: 'no fleet here' };
       if (args[0] === 'paths') return { code: 0, stdout: JSON.stringify({ runs: '/runs' }) };
       if (args[0] === 'ls') return { code: 0, stdout: JSON.stringify(list) };
       return { code: 1, stdout: '', stderr: '' };
     },
     readTextFile: async (path) => JSON.stringify({ status: list.find((r) => path.includes(`/${r.runId}/`)).status, lead: 't3', counts: { done: 1 }, agents: [{}], phases: [] }),
   });
-  const bar = Object.create(SwarmBar.prototype);
+  const bar = Object.create(FleetBar.prototype);
   bar.sources = new Map();
   const cx = { notify() {}, sleep: never };
   const zen = bar.source('zen');
@@ -512,21 +514,21 @@ test('swarm bar: a new run that ended before the bar first saw it still gets its
   assert.equal(registry['zen/old1'], undefined);
   assert.equal(notices.length, 1);
   assert.equal(notices[0].title, 'Workflow finished: quick');
-  assert.ok(actions.some((a) => a.name === 'pane.split' && a.args.pane === 'zen/p1'));
+  assert.ok(actions.some((a) => a.name === 'pane.split' && a.args.pane === 'zen/p1' && a.args.mod === 'fleet'));
   assert.deepEqual(bar.shownRuns().map((r) => r.key), ['zen/new1']);
 });
 
 // 2026-11-19: from about 18:38 on 2026-11-18 no run got a pane, in any tab, until the mod was loaded again. The app
-// never ran `swarm ls` again: one look had not answered, so busy stayed set and every later look returned at once.
-test('swarm bar: a look that never answers is given up, and the next one shows the new run', async () => {
+// never ran `fleet ls` again: one look had not answered, so busy stayed set and every later look returned at once.
+test('fleet bar: a look that never answers is given up, and the next one shows the new run', async () => {
   let registry = {};
   let hang = true;
   const list = () => [{ runId: 'old1', name: 'old', status: 'completed', startedAt: 1, agents: 1 }, ...(hang ? [] : [{ runId: 'new1', name: 'review', status: 'running', startedAt: 5, agents: 1 }])];
   let firstLs = true;
   const actions = [];
   stubHerdr({
-    shared: (key) => (key === 'swarm.runs' ? registry : registry[`@${key}`]),
-    setShared: (key, value) => { if (key === 'swarm.runs') registry = { ...value, ...Object.fromEntries(Object.entries(registry).filter(([k]) => k.startsWith('@'))) }; else registry[`@${key}`] = value; },
+    shared: (key) => (key === 'fleet.runs' ? registry : registry[`@${key}`]),
+    setShared: (key, value) => { if (key === 'fleet.runs') registry = { ...value, ...Object.fromEntries(Object.entries(registry).filter(([k]) => k.startsWith('@'))) }; else registry[`@${key}`] = value; },
     spaces: () => [{ name: 'proj', tabs: [{ id: 'tab1', name: 'fix' }] }],
     panes: () => [{ pane: 'p1', tab: 'tab1', terminal: 't3' }],
     focused: () => ({ tab: 'tab1', pane: 'p1' }),
@@ -539,7 +541,7 @@ test('swarm bar: a look that never answers is given up, and the next one shows t
     },
     readTextFile: async () => JSON.stringify({ status: 'running', lead: 't3', counts: {}, agents: [], phases: [] }),
   });
-  const bar = Object.create(SwarmBar.prototype);
+  const bar = Object.create(FleetBar.prototype);
   bar.sources = new Map();
   const local = bar.source(null);
   let wake;
@@ -547,11 +549,11 @@ test('swarm bar: a look that never answers is given up, and the next one shows t
   await bar.refresh(local, cx);
   const stuck = bar.refresh(local, cx);
   await new Promise((r) => setTimeout(r, 5));
-  assert.equal(local.busy, true, 'the look is waiting on swarm');
+  assert.equal(local.busy, true, 'the look is waiting on fleet');
   wake();
   await stuck;
   assert.equal(local.busy, false, 'given up, so the next look can run');
-  assert.match(registry['@swarm.bar.error']?.message ?? '', /swarm on this computer: no answer in 90 s/);
+  assert.match(registry['@fleet.bar.error']?.message ?? '', /fleet on this computer: no answer in 90 s/);
   hang = false;
   await bar.refresh(local, cx);
   assert.equal(registry.new1?.tab, 'tab1');
@@ -560,18 +562,18 @@ test('swarm bar: a look that never answers is given up, and the next one shows t
 
 // Fitz, 2026-11-20: "why am i getting spammed constantly", a screen of "Workflow finished: r8-unit" notices from a
 // portal-v2 lead that starts runs of one workflow in bursts.
-test('swarm bar: many runs of one workflow in one tab give one notice, and the next one says how many it stood for', async () => {
+test('fleet bar: many runs of one workflow in one tab give one notice, and the next one says how many it stood for', async () => {
   let registry = {};
   const notices = [];
   stubHerdr({
-    shared: (key) => (key === 'swarm.runs' ? registry : undefined),
-    setShared: (key, value) => { if (key === 'swarm.runs') registry = value; },
+    shared: (key) => (key === 'fleet.runs' ? registry : undefined),
+    setShared: (key, value) => { if (key === 'fleet.runs') registry = value; },
     spaces: () => [{ name: 'portal-v2', tabs: [{ id: 'tab1', name: 'lead' }, { id: 'tab9', name: 'me' }] }],
     panes: () => [{ pane: 'p1', tab: 'tab1', terminal: 't91v' }],
     focused: () => ({ tab: 'tab9', pane: 'p9' }),
     notify: (n) => notices.push(n),
   });
-  const bar = Object.create(SwarmBar.prototype);
+  const bar = Object.create(FleetBar.prototype);
   bar.sources = new Map();
   const local = bar.source(null);
   local.before = new Set();
@@ -593,18 +595,18 @@ test('swarm bar: many runs of one workflow in one tab give one notice, and the n
   assert.equal(notices.at(-1).title, 'Workflow finished: r8-unit (and 2 more since the last notice)');
 });
 
-test('swarm bar: a run that cannot be placed does not stop the others getting their panes', async () => {
+test('fleet bar: a run that cannot be placed does not stop the others getting their panes', async () => {
   let registry = {};
   const errors = [];
   stubHerdr({
-    shared: (key) => (key === 'swarm.runs' ? registry : undefined),
-    setShared: (key, value) => { if (key === 'swarm.runs') registry = value; else errors.push(value); },
+    shared: (key) => (key === 'fleet.runs' ? registry : undefined),
+    setShared: (key, value) => { if (key === 'fleet.runs') registry = value; else errors.push(value); },
     spaces: () => [{ name: 'proj', tabs: [{ id: 'tab1', name: 'a' }, { id: 'tab2', name: 'b' }] }],
     panes: () => [{ pane: 'p1', tab: 'tab1', terminal: 't1' }, { pane: 'p2', tab: 'tab2', terminal: 't2' }],
     focused: () => ({ tab: 'tab1', pane: 'p1' }),
     run: (name, args) => { if (name === 'pane.split' && args.pane === 'p1') throw new Error('layout unavailable'); },
   });
-  const bar = Object.create(SwarmBar.prototype);
+  const bar = Object.create(FleetBar.prototype);
   bar.sources = new Map();
   const local = bar.source(null);
   local.before = new Set();
@@ -625,17 +627,17 @@ test('companion: the lead shows as its space, and its tab when the space has mor
   const { settle, cx, shown: drawn } = companionFor({
     exec: statusExec(() => runStatus({ lead: 't17' })),
     readTextFile: async () => JSON.stringify({ status: 'completed', value: 'v', report: 'Done.', failures: [], usage: { agents: 1 } }),
-    spaces: () => [{ name: 'swarm', tabs }],
+    spaces: () => [{ name: 'fleet', tabs }],
     panes: () => [{ pane: 'p1', tab: 'tabA', terminal }],
   });
   await settle();
   // The screen is read on each tick of the clock, which draws the header again when the lead's place moved.
   const shown = () => { cx.tick(1); return drawn(); };
-  assert.match(shown(), /started by swarm > some-fix/);
+  assert.match(shown(), /started by fleet > some-fix/);
   tabs = [{ id: 'tabA', name: '1', named: false, index: 1 }, { id: 'tabB', name: '2', named: false, index: 2 }];
-  assert.match(shown(), /started by swarm > tab 1/);
+  assert.match(shown(), /started by fleet > tab 1/);
   tabs = [{ id: 'tabA', name: '1', named: false, index: 1 }];
-  assert.match(shown(), /started by swarm(?! >)/);
+  assert.match(shown(), /started by fleet(?! >)/);
   terminal = 't99';
   assert.match(shown(), /started by t17/, 'a lead no pane shows keeps its terminal id');
 });
@@ -677,7 +679,7 @@ test('companion: a slow watcher look at an older launch does not replace a newer
   let release;
   const { pane, cx, settle } = companionFor({
     exec: async (cmd, args) => {
-      if (cmd !== 'swarm' || args[0] !== 'status') return { code: 1, stdout: '', stderr: '' };
+      if (cmd !== 'fleet' || args[0] !== 'status') return { code: 1, stdout: '', stderr: '' };
       // The watcher's look (after a folder change) hangs, then answers with the first launch.
       if (changed === null && !release) return new Promise((done) => { release = () => done({ code: 0, stdout: JSON.stringify(runStatus({ status: 'running', endedAt: null })) }); });
       return { code: 0, stdout: JSON.stringify(status) };
@@ -700,8 +702,8 @@ test('companion: a slow watcher look at an older launch does not replace a newer
   assert.equal(pane.runs.r1.startedAt, 300, 'the older launch stays dropped');
 });
 
-// Item O: two Re-run clicks before swarm rerun returns run it once; the button comes back when it returns.
-test('companion: Re-run runs swarm rerun once until it returns, and shows it is re-running', async () => {
+// Item O: two Re-run clicks before fleet rerun returns run it once; the button comes back when it returns.
+test('companion: Re-run runs fleet rerun once until it returns, and shows it is re-running', async () => {
   const reruns = [];
   const { pane, cx, settle, shown } = twoRuns({ new: built('new', { startedAt: 300, request: 'fix the bug', lead: 't17' }) });
   const exec = globalThis.herdrStub.exec;
@@ -722,7 +724,7 @@ test('companion: Re-run runs swarm rerun once until it returns, and shows it is 
   assert.equal(reruns.length, 1, 'the key command waits too');
   reruns[0]();
   await settle();
-  assert.ok(byId(pane.render(), 'rerun-new'), 'back once swarm rerun returned');
+  assert.ok(byId(pane.render(), 'rerun-new'), 'back once fleet rerun returned');
   assert.doesNotMatch(shown(), /re-running…/);
   click(pane.render(), 'rerun-new', cx);
   await pause();
@@ -731,7 +733,7 @@ test('companion: Re-run runs swarm rerun once until it returns, and shows it is 
 
 // Item A: a resume keeps the run's id, the registry's key. A run dismissed (or seen) before is a new launch:
 // shown, mounted and announced again.
-test('swarm bar: a dismissed or seen run that is resumed gets its pill, its pane and a notice again', async () => {
+test('fleet bar: a dismissed or seen run that is resumed gets its pill, its pane and a notice again', async () => {
   let registry = {};
   let list = [];
   const notices = [];
@@ -752,7 +754,7 @@ test('swarm bar: a dismissed or seen run that is resumed gets its pill, its pane
     },
     readTextFile: async (path) => JSON.stringify({ status: list.find((r) => path.includes(`/${r.runId}/`)).status, lead: 't3', counts: { done: 1 }, agents: [{}], phases: [] }),
   });
-  const bar = Object.create(SwarmBar.prototype);
+  const bar = Object.create(FleetBar.prototype);
   bar.sources = new Map();
   const cx = { notify() {}, sleep: never };
   const local = bar.source(null);
@@ -761,7 +763,7 @@ test('swarm bar: a dismissed or seen run that is resumed gets its pill, its pane
   // r3 was started from the start popup, which writes its own entry, with its own clock's startedAt.
   registry = { r3: { machine: null, tab: 'tab1', pane: 'p1', name: 'r3', startedAt: 999, by: 'you' } };
   await bar.refresh(local, cx);
-  assert.deepEqual(notices.map((n) => n.title), ['Workflow started: r1', 'Workflow started: r2'], 'swarm-start\'s own entry takes its launch in silence');
+  assert.deepEqual(notices.map((n) => n.title), ['Workflow started: r1', 'Workflow started: r2'], 'fleet-start\'s own entry takes its launch in silence');
   assert.equal(registry.r3.launch, 990);
   // r1 ends and is dismissed; r2 ends and is seen in its tab.
   list = [row('r1', 'completed', 100), row('r2', 'completed', 110), row('r3', 'running', 990)];
@@ -769,7 +771,7 @@ test('swarm bar: a dismissed or seen run that is resumed gets its pill, its pane
   registry = { ...registry, r1: { ...registry.r1, dismissed: true, closed: true, mounted: false }, r2: { ...registry.r2, seen: true } };
   assert.deepEqual(bar.shownRuns().map((r) => r.key), ['r3']);
   const before = { notices: notices.length, splits: splits.length };
-  // Both resumed from a terminal (`swarm resume`): new engines, new startedAt. r2 ends before the next look.
+  // Both resumed from a terminal (`fleet resume`): new engines, new startedAt. r2 ends before the next look.
   list = [row('r1', 'running', 500), row('r2', 'completed', 510), row('r3', 'running', 990)];
   await bar.refresh(local, cx);
   assert.deepEqual(notices.slice(before.notices).map((n) => n.title), ['Workflow started: r1', 'Workflow finished: r2']);
@@ -926,7 +928,7 @@ test('companion: a tick of the clock reads the registry once and scans it once, 
       props: () => { calls.props++; return { tab: 't1' }; },
       panes: () => { calls.panes++; return [{ pane: 'p1', tab: 'tab1', terminal: 't81' }]; },
       spaces: () => { calls.spaces++; return [{ name: 'portal-v2', tabs: [{ id: 'tab1', index: 1 }] }]; },
-      exec: async (cmd, args) => (cmd === 'swarm' && args[0] === 'status' ? { code: 0, stdout: JSON.stringify(status(args[1])) } : { code: 1, stdout: '', stderr: '' }),
+      exec: async (cmd, args) => (cmd === 'fleet' && args[0] === 'status' ? { code: 0, stdout: JSON.stringify(status(args[1])) } : { code: 1, stdout: '', stderr: '' }),
       readTextFile: async () => JSON.stringify({ status: 'completed', value: 'v', report: 'Done.', failures: [], usage: { agents: 3 } }),
     });
     const cx = fakeCx();
@@ -943,7 +945,7 @@ test('companion: a tick of the clock reads the registry once and scans it once, 
     const root = pane.render();
     assert.deepEqual(calls, { shared: 0, props: 0, panes: 0, spaces: 0, tab: 0 }, `${n} runs: a render reads nothing from the host`);
     // An older run is a Part (D61): the block is what the Part draws.
-    const older = byId(root, 'swarm-content').kids.find((block) => byId(block, `head-${ids[1]}`));
+    const older = byId(root, 'fleet-content').kids.find((block) => byId(block, `head-${ids[1]}`));
     return { calls: ticked, entries: Object.keys(base).length, olderBlock: older.kids[0].kids.length, headers: ids.filter((id) => byId(root, `head-${id}`)).length };
   };
   for (const n of [10, 300]) {
@@ -971,7 +973,7 @@ test('companion: the work a render does for unchanged finished runs does not gro
       : runStatus({ runId: id, name: id, startedAt: reg[id].startedAt, endedAt: reg[id].startedAt + 60000, runDir: `/runs/${id}`, counts: { done: 1 }, phases: [{ title: 'Build', state: 'done' }], agents: [agent('returned')] }));
     const settle = stubHerdr({
       shared: () => reg, props: () => ({ tab: 't1' }),
-      exec: async (cmd, args) => (cmd === 'swarm' && args[0] === 'status' ? { code: 0, stdout: JSON.stringify(status(args[1])) } : { code: 1, stdout: '', stderr: '' }),
+      exec: async (cmd, args) => (cmd === 'fleet' && args[0] === 'status' ? { code: 0, stdout: JSON.stringify(status(args[1])) } : { code: 1, stdout: '', stderr: '' }),
       readTextFile: async () => JSON.stringify({ status: 'completed', value: 'v', report: 'Done.', failures: [], usage: { agents: 1 } }),
     });
     const cx = fakeCx();
@@ -1024,7 +1026,7 @@ test('companion: a look at one live run draws nothing at once; the clock draws e
     : runStatus({ runId: id, name: id, startedAt: reg[id].startedAt, endedAt: reg[id].startedAt + 60000, runDir: `/runs/${id}`, counts: { done: 1 }, phases: [{ title: 'Build', state: 'done' }], agents: [agent('returned')] }));
   const settle = stubHerdr({
     shared: () => reg, props: () => ({ tab: 't1' }),
-    exec: async (cmd, args) => (cmd === 'swarm' && args[0] === 'status' ? { code: 0, stdout: JSON.stringify(status(args[1])) } : { code: 1, stdout: '', stderr: '' }),
+    exec: async (cmd, args) => (cmd === 'fleet' && args[0] === 'status' ? { code: 0, stdout: JSON.stringify(status(args[1])) } : { code: 1, stdout: '', stderr: '' }),
     readTextFile: async () => JSON.stringify({ status: 'completed', value: 'v', report: 'Done.', failures: [], usage: { agents: 1 } }),
   });
   const cx = fakeCx();
@@ -1056,8 +1058,8 @@ test('companion: a look at one live run draws nothing at once; the clock draws e
 });
 
 // Fitz, 2026-11-10: "if theyre finished, why does it check them? ... i dont want finished runs removed from the panel but
-// it shouldnt check them constantly". The old panel ran `swarm status` for every finished run in the tab every 9 s, to see
-// a resume from elsewhere. A resume is a new launch, which swarm-bar puts in the registry (`launch`, from `swarm ls`), so
+// it shouldnt check them constantly". The old panel ran `fleet status` for every finished run in the tab every 9 s, to see
+// a resume from elsewhere. A resume is a new launch, which fleet-bar puts in the registry (`launch`, from `fleet ls`), so
 // a finished run is looked at again for a launch its last look did not begin on, for a result not read yet, or for its
 // lead's summary while one is due; otherwise never. A missing result.json (an engine lost before it wrote one) is not
 // looked for again; one that could not be read is.
@@ -1080,7 +1082,7 @@ test('companion: a finished run is not looked at again on later ticks, and is wh
   const settle = stubHerdr({
     shared: () => reg, props: () => ({ tab: 't1' }),
     exec: async (cmd, args) => {
-      if (cmd !== 'swarm' || args[0] !== 'status') return { code: 1, stdout: '', stderr: 'no node there' };
+      if (cmd !== 'fleet' || args[0] !== 'status') return { code: 1, stdout: '', stderr: 'no node there' };
       looks[args[1]]++;
       return { code: 0, stdout: JSON.stringify(status[args[1]]) };
     },
@@ -1110,7 +1112,7 @@ test('companion: a finished run is not looked at again on later ticks, and is wh
     await settle();
   }
   assert.deepEqual(looks, { done: 0, lost: 0, summed: 0, unread: 0 }, 'no finished run is looked at again in 30 s');
-  // `swarm resume done` from a terminal: swarm-bar sees its new startedAt in `swarm ls` and puts it in the registry.
+  // `fleet resume done` from a terminal: fleet-bar sees its new startedAt in `fleet ls` and puts it in the registry.
   status.done = runStatus({ runId: 'done', name: 'done', startedAt: 900, endedAt: 950, runDir: '/runs/done' });
   reg.done = { ...reg.done, startedAt: 900, launch: 900 };
   for (let i = 0; i < 3; i++) {
@@ -1269,7 +1271,7 @@ test('companion: agent columns take the width their widest value needs; an unkno
   assert.ok(!texts(byId(pane.render(), 'row-r1-1')).includes('–'), texts(byId(pane.render(), 'row-r1-1')).join('|'));
 });
 
-// On the proxy's pool swarm does not know an agent's account, so a started agent's column is blank, not "native" (D66).
+// On the proxy's pool fleet does not know an agent's account, so a started agent's column is blank, not "native" (D66).
 test('companion: a started agent with no account says "native", and nothing when the run is on the pool', async () => {
   const row = (over) => ({ phase: 'Build', state: 'done', runner: 'claude', runnerKind: 'claude', model: 'claude-opus-5-5', effort: 'high', depth: 1, startedAt: 1000, endedAt: 2000, ...over });
   for (const [accountSource, want] of [[undefined, ['native']], ['pool', []]]) {
@@ -1282,7 +1284,7 @@ test('companion: a started agent with no account says "native", and nothing when
   }
 });
 
-// Fitz, 2026-11-11: "the entire herdr-app gets slow when i open the portal-v2 pane thats running the large swarm". herdr-app
+// Fitz, 2026-11-11: "the entire herdr-app gets slow when i open the portal-v2 pane thats running the large fleet". herdr-app
 // lays out and paints every element in the window on every frame, and a spinner makes frames all the time (measured: a
 // full core with portal-v2's 1,644 agents mounted). The rows now go to a lazy list a Part (4 lines) at a time, so the
 // app mounts the Parts on screen; a Part is drawn again only when the text of its lines changes or one shows a running time.
@@ -1296,7 +1298,7 @@ test('companion: a big live run is drawn in Parts of 4 lines; the clock draws on
   const { pane, cx, settle } = companionFor({ exec: statusExec(() => s) });
   await settle();
   const root = pane.render();
-  const list = byId(root, 'swarm-content');
+  const list = byId(root, 'fleet-content');
   // The top run's header is the panel's own; under it: a pad, the phase row, 100 agents, a pad and the rule.
   assert.equal(list.kids.length, 26, '104 lines in 26 Parts');
   assert.ok(list.kids.every((part) => part.retained && part.kids[0].kids.length === 4), 'each Part is a retained view of 4 lines');
@@ -1336,7 +1338,7 @@ test('companion: a big live run is drawn in Parts of 4 lines; the clock draws on
   assert.deepEqual(ran, [['terminal.peek', { terminal: 't5' }]]);
   // Folding the phase leaves its row: the pad, the phase row, the pad and the rule, in one Part.
   click(root, 'phase-r1-Build', cx);
-  assert.equal(byId(pane.render(), 'swarm-content').kids.length, 1, 'a folded phase is one Part');
+  assert.equal(byId(pane.render(), 'fleet-content').kids.length, 1, 'a folded phase is one Part');
 });
 
 // The list is told each Part's height (it lays out only those on screen), and the pane is sized by their sum plus the top
@@ -1350,7 +1352,7 @@ test('companion: the list is told each Part\'s height; a result\'s is the height
   await settle();
   // A failed run shows its agents, and a settled phase folds to its row: a pad, the phase row, a pad (4 + 21 + 4 px),
   // then the result, in one Part; the rule under the run in the next.
-  const sizes = () => byId(pane.render(), 'swarm-content').sizes;
+  const sizes = () => byId(pane.render(), 'fleet-content').sizes;
   assert.equal(sizes().length, 2);
   assert.ok(sizes()[0] > 29, 'the result\'s height is a guess before it is laid out');
   assert.equal(sizes()[1], 1, 'the rule');
@@ -1377,7 +1379,7 @@ test('companion: the list is told each Part\'s height; a result\'s is the height
 // Fitz, 2026-11-11, on feat-instant-funding's live run: opening its Implement phase (11 agents working) drew the agents over
 // the runs below it, and closing it again left a gap, two agent rows and a second Check, Finish and Close under the phases,
 // until the clock's next tick (his screenshots, and the same in a scratch herdr-app: the agent-work folder
-// swarm-panel-big/fold-bug). The phase row is drawn in a Part, and redraw() notified the panel through the cx kept from
+// fleet-panel-big/fold-bug). The phase row is drawn in a Part, and redraw() notified the panel through the cx kept from
 // init, which in a Part's handler draws that Part: the list kept the items and heights the panel last gave it while the
 // Parts drew their new lines. Here the host holds the panel's last tree until the panel is notified, as herdr-app does.
 test('companion: a phase opened or closed in a Part has the list follow at once, its items and heights with the lines', async () => {
@@ -1393,7 +1395,7 @@ test('companion: a phase opened or closed in a Part has the list follow at once,
   const reg = { top: { tab: 't1', startedAt: 300, launch: 300 }, below: { tab: 't1', startedAt: 100, launch: 100 } };
   const settle = stubHerdr({
     shared: () => reg, props: () => ({ tab: 't1' }),
-    exec: async (cmd, args) => (cmd === 'swarm' && args[0] === 'status' ? { code: 0, stdout: JSON.stringify(status[args[1]]) } : { code: 1, stdout: '', stderr: '' }),
+    exec: async (cmd, args) => (cmd === 'fleet' && args[0] === 'status' ? { code: 0, stdout: JSON.stringify(status[args[1]]) } : { code: 1, stdout: '', stderr: '' }),
     readTextFile: async () => JSON.stringify({ status: 'completed', value: 'v', report: 'Done.', failures: [], usage: { agents: 1 } }),
   });
   const cx = fakeCx();
@@ -1411,7 +1413,7 @@ test('companion: a phase opened or closed in a Part has the list follow at once,
     return root;
   };
   const shows = (what, agents) => {
-    const list = byId(held(), 'swarm-content');
+    const list = byId(held(), 'fleet-content');
     assert.deepEqual(list.sizes, pane.items.map((key) => pane.sizes[key]), `${what}: the list's heights are its Parts' lines'`);
     assert.equal(list.kids.length, pane.items.length, `${what}: an item for each Part, and none left over`);
     const text = texts(root).join('\n');
@@ -1532,18 +1534,18 @@ test('companion: an agent\'s flags are a ⚑ each in a right-most column, the me
   // With no flags: no column, and the list's heights are the same, since flags take no line.
   const plain = (await panel(run([{ message: 'fix5: started' }]))).render();
   for (const i of [0, 1, 2, 3, 4]) assert.equal(byId(plain, `flags-r1-${i}`), null, `row ${i} has no column`);
-  assert.deepEqual(byId(root, 'swarm-content').sizes, byId(plain, 'swarm-content').sizes, 'the same heights as with no flags');
+  assert.deepEqual(byId(root, 'fleet-content').sizes, byId(plain, 'fleet-content').sizes, 'the same heights as with no flags');
 });
 
-// A prompt swarm has read names its command and the time left before swarm refuses it (finding (e) of muse-asks): the
+// A prompt fleet has read names its command and the time left before fleet refuses it (finding (e) of muse-asks): the
 // line said "see its terminal ... nothing times it out" for every muse prompt, whose status carries no message.
-test('companion: a blocked agent at a prompt swarm read shows the command and the time left; any other block keeps its line', async () => {
+test('companion: a blocked agent at a prompt fleet read shows the command and the time left; any other block keeps its line', async () => {
   const now = Date.now();
   const agent = (index, label, over = {}) => ({ index, label, phase: 'Review', state: 'blocked', blockedKind: 'permission', statusMsg: null, runner: 'muse', runnerKind: 'muse', model: 'muse-ember-1.0', startedAt: 1, endedAt: null, terminal: `t${index + 5}`, ...over });
   const status = runStatus({
     status: 'running', endedAt: null, counts: { blocked: 3 }, phases: [{ title: 'Review', state: 'running' }],
     agents: [
-      agent(0, 'muse', { permission: { id: 'a1', vendor: 'muse', tool: 'shell', command: '/x/dbq "SELECT 1"\nSWARM_EOF', reason: null, since: now, waitUntil: now + 250000, blocksAt: null } }),
+      agent(0, 'muse', { permission: { id: 'a1', vendor: 'muse', tool: 'shell', command: '/x/dbq "SELECT 1"\nFLEET_EOF', reason: null, since: now, waitUntil: now + 250000, blocksAt: null } }),
       agent(1, 'claude', { runner: 'claude', runnerKind: 'claude', permission: { id: 'a2', vendor: 'claude', tool: 'Bash', command: 'rm -f "$OUT"/*', reason: null, since: now, waitUntil: now + 300000, blocksAt: now + 95000 } }),
       agent(2, 'unread'),
     ],
@@ -1553,21 +1555,21 @@ test('companion: a blocked agent at a prompt swarm read shows the command and th
   cx.tick(1);
   const lines = () => texts(pane.render()).join('\n');
   const first = lines();
-  assert.match(first, /permission: swarm refuses it in 4m 1\ds unless you answer \(swarm approve or deny\): \/x\/dbq "SELECT 1"\n/, first);
-  assert.doesNotMatch(first, /SWARM_EOF/, 'the command\'s first line only');
+  assert.match(first, /permission: fleet refuses it in 4m 1\ds unless you answer \(fleet approve or deny\): \/x\/dbq "SELECT 1"\n/, first);
+  assert.doesNotMatch(first, /FLEET_EOF/, 'the command\'s first line only');
   assert.match(first, /permission: Claude Code refuses it in 1m 3\ds unless you answer/, 'Claude Code\'s own sooner refusal');
-  assert.match(first, /permission: see its terminal\. It waits for you; nothing times it out\./, 'a prompt swarm could not read keeps its line');
+  assert.match(first, /permission: see its terminal\. It waits for you; nothing times it out\./, 'a prompt fleet could not read keeps its line');
   assert.equal(first.match(/nothing times it out/g).length, 1, 'only that one');
-  // The time left moves with the clock, and past the wait it says swarm is refusing it.
+  // The time left moves with the clock, and past the wait it says fleet is refusing it.
   const realNow = Date.now;
   try {
     // The panel's 1-second clock draws again the Part a prompt's line is in (it is moving).
     Date.now = () => now + 60000;
     cx.tick(1);
-    assert.match(lines(), /swarm refuses it in 3m 1\ds/);
+    assert.match(lines(), /fleet refuses it in 3m 1\ds/);
     Date.now = () => now + 400000;
     cx.tick(1);
-    assert.match(lines(), /swarm refuses it now/);
+    assert.match(lines(), /fleet refuses it now/);
   } finally {
     Date.now = realNow;
   }
@@ -1585,7 +1587,7 @@ test('companion: Dismiss takes a finished run off the panel at once', async () =
   const calls = [];
   globalThis.herdrStub.exec = async (cmd, args) => {
     calls.push([cmd, ...args]);
-    return cmd === 'swarm' && args[0] === 'status' ? { code: 0, stdout: JSON.stringify(status[args[1]]) } : { code: 1, stdout: '', stderr: '' };
+    return cmd === 'fleet' && args[0] === 'status' ? { code: 0, stdout: JSON.stringify(status[args[1]]) } : { code: 1, stdout: '', stderr: '' };
   };
   const cx = fakeCx();
   const pane = new Companion();
@@ -1601,7 +1603,7 @@ test('companion: Dismiss takes a finished run off the panel at once', async () =
   assert.equal(byId(pane.render(), 'head-old'), null, 'gone without a tick');
   assert.ok(byId(pane.render(), 'dismiss-new'), 'the other run stays');
   // Its worktrees whose work is on main go with it (D137).
-  assert.deepEqual(calls.filter((c) => c[1] === 'clean'), [['swarm', 'clean', 'old', '--json']]);
+  assert.deepEqual(calls.filter((c) => c[1] === 'clean'), [['fleet', 'clean', 'old', '--json']]);
 });
 
 // Fitz, 2026-11-12, of portal-v2's r5-wire run, whose Ruling phase listed 50 agents with the working one at the bottom: "i dont
@@ -1631,4 +1633,81 @@ test('companion: in each phase the newest agent is on top, a new one comes in ab
   assert.deepEqual(walk(pane.render()), [5, 1, 4, 3, 0]);
   click(pane.render(), 'phase-r1-Submit', cx);
   assert.deepEqual(walk(pane.render()), [5, 1, 4, 3, 0, 2], 'each phase keeps its own agents, in the phases\' order');
+});
+
+
+test('Fleet migrates the registry once and recognizes saved panels under either mod name', () => {
+  const remote = { machine: 'zen', tab: 'zen/tab2', name: 'remote review', launch: 1, seen: true };
+  const legacy = { r1: { tab: 'tab1', pane: 'p1', name: 'review', launch: 1, dismissed: true }, 'zen/r2': remote };
+  const sharedState = { 'swarm.runs': legacy };
+  const reads = [];
+  const actions = [];
+  let panelMod = 'swarm';
+  stubHerdr({
+    shared: (key) => { reads.push(key); return sharedState[key]; },
+    setShared: (key, value) => { sharedState[key] = value; },
+    spaces: () => [{ tabs: [{ id: 'tab1' }] }, { machine: 'zen', tabs: [{ id: 'zen/tab2' }] }],
+    panes: () => [{ pane: 'p1', tab: 'tab1', terminal: 't1' }, { pane: 'p2', tab: 'tab1', mod: panelMod }],
+    run: (name, args) => actions.push({ name, args }),
+  });
+
+  const bar = Object.create(FleetBar.prototype);
+  bar.sources = new Map();
+  const local = bar.source(null);
+  local.before = new Set();
+  local.list = [{ runId: 'r1', name: 'review', status: 'completed', startedAt: 1 }];
+  bar.reconcile();
+  assert.equal(sharedState['fleet.runs'].r1.dismissed, true);
+  assert.equal(sharedState['fleet.runs'].r1.mounted, true);
+  assert.equal(legacy.r1.mounted, undefined);
+  assert.deepEqual(sharedState['fleet.runs']['zen/r2'], remote, 'the remote list has yet to arrive');
+
+  // A second launch in the same tab must reuse either saved panel.
+  panelMod = 'fleet';
+  local.list[0].startedAt = 2;
+  bar.reconcile();
+  assert.equal(sharedState['fleet.runs'].r1.dismissed, false);
+  assert.equal(sharedState['fleet.runs'].r1.mounted, true);
+  assert.deepEqual(actions, []);
+
+  sharedState['fleet.runs'] = {};
+  local.before.add('r1');
+  bar.reconcile();
+  assert.deepEqual(sharedState['fleet.runs'], {});
+  assert.equal(reads.filter((key) => key === 'swarm.runs').length, 1);
+});
+
+test('Fleet popup lists and starts workflows on the focused machine and keeps legacy registry rows', async () => {
+  const old = { tab: 'tab1', dismissed: true };
+  const state = { 'swarm.runs': { old } };
+  const calls = [];
+  const closed = [];
+  const settle = stubHerdr({
+    focused: () => ({ pane: 'zen/p1', tab: 'zen/tab1' }),
+    panes: () => [{ pane: 'zen/p1', tab: 'zen/tab1', terminal: 'zen/t1', cwd: '/repo', status: 'working' }],
+    spaces: () => [{ machine: 'zen', tabs: [{ id: 'zen/tab1' }] }],
+    exec: async (cmd, args, opts) => {
+      calls.push([cmd, args, opts]);
+      const stdout = cmd === 'fleet' ? { workflows: [{ name: 'review' }], broken: [] } : { runId: 'new' };
+      return { code: 0, stdout: JSON.stringify(stdout) };
+    },
+    shared: (key) => state[key],
+    setShared: (key, value) => { state[key] = value; },
+    props: () => ({ overlay: 'start' }),
+    closeOverlay: (id) => closed.push(id),
+  });
+  const start = new FleetStart();
+  const cx = { ...fakeCx(), focus_handle: () => ({}) };
+  start.init({}, cx);
+  await settle();
+  start.start(start.rows()[0], cx);
+  await settle();
+  assert.deepEqual(calls, [
+    ['fleet', ['saved', '--json'], { cwd: '/repo', on: 'zen' }],
+    ['env', ['HC_TERMINAL_ID=t1', 'fleet', 'run', 'review'], { cwd: '/repo', on: 'zen' }],
+  ]);
+  assert.deepEqual(state['swarm.runs'], { old });
+  assert.deepEqual(state['fleet.runs'].old, old);
+  assert.equal(state['fleet.runs']['zen/new'].pane, 'zen/p1');
+  assert.deepEqual(closed, ['start']);
 });

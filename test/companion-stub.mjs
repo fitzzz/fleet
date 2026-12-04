@@ -10,6 +10,7 @@ const h = (name) => (...args) => {
   return fn(...args);
 };
 export const exec = h('exec');
+export const home = h('home');
 export const hc = h('hc');
 export const readTextFile = h('readTextFile');
 export const watchFolder = h('watchFolder');
@@ -102,11 +103,13 @@ export function v_virtual_list(id, count, sizes, _key, render) {
   const proxy = new Proxy(node, { get: (target, key) => (key in target ? target[key] : typeof key === 'symbol' ? undefined : () => proxy) });
   return proxy;
 }
+export const InputState = { new: () => ({ on() {}, focus() {} }) };
+export const Input = { new: () => element('input') };
 export const Scrollbar = { vertical: () => element('scrollbar') };
 
 // The retained view whose handler is running, while click() or resize() runs one; null is the mod's own view. In herdr-app
 // cx.notify() with no target draws the view whose call is running, even through the cx a mod kept from init (measured,
-// 2026-11-11: the swarm panel's kept cx, used in an on_size_change handler inside one of its Parts, drew that Part and not
+// 2026-11-11: the fleet panel's kept cx, used in an on_size_change handler inside one of its Parts, drew that Part and not
 // the panel; a click handler is inferred to be the same), so a test's cx.notify() reads this.
 export const calling = { view: null };
 // The innermost retained view on a path from the root.

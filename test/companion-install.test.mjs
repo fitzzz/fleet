@@ -16,11 +16,12 @@ const SCRIPT = join(repo, 'ui/companion/install.sh');
 const tabs = { id: 'tabs', type: 'block', size: { px: 30 }, content: { mod: 'tabs' } };
 const MAIN = { id: 'root', type: 'column', children: [tabs, { id: 'main', type: 'block', content: { tab: 'active' } }] };
 const SLOTTED = { id: 'root', type: 'column', children: [
-  { id: 'tabs-row', type: 'row', children: [{ ...tabs, content: { mod: 'nexus-tabs' } }, { id: 'swarm-bar', type: 'block', content: { mod: 'swarm-bar' } }] },
+  { id: 'tabs-row', type: 'row', children: [{ ...tabs, content: { mod: 'nexus-tabs' } }, { id: 'fleet-bar', type: 'block', content: { mod: 'fleet-bar' } }] },
   { id: 'main', type: 'block', content: { tab: 'active' } },
 ] };
-// Says "swarm-bar" twice, but no node's content.mod is it.
-const DECOY = { id: 'root', type: 'column', note: 'swarm-bar', children: [tabs, { id: 'swarm-bar', type: 'block', content: { mod: 'other', props: { mod: 'swarm-bar' } } }] };
+// Says "fleet-bar" twice, but no node's content.mod is it.
+const LEGACY_SLOT = JSON.parse(JSON.stringify(SLOTTED).replaceAll('fleet-bar', 'swarm-bar'));
+const DECOY = { id: 'root', type: 'column', note: 'fleet-bar', children: [tabs, { id: 'fleet-bar', type: 'block', content: { mod: 'other', props: { mod: 'fleet-bar' } } }] };
 
 const FAKE = `#!/bin/sh
 echo "$HERDR_APP_HOME|$*" >> "$FAKE_STATE/calls"
@@ -95,11 +96,11 @@ test('--base with a slotted, linked layout records it, writes nothing to it and 
   const before = readFileSync(join(t.bahamut, 'experiences/layout.json'), 'utf8');
   const r = t.run(['--base', 'bahamut']);
   assert.equal(r.code, 0, r.out);
-  assert.equal(t.read('.swarm-companion.base'), 'bahamut slot\n');
+  assert.equal(t.read('.fleet-companion.base'), 'bahamut slot\n');
   assert.ok(lstatSync(join(t.home, 'layouts/bahamut.json')).isSymbolicLink());
   assert.equal(readFileSync(join(t.bahamut, 'experiences/layout.json'), 'utf8'), before);
-  assert.ok(!t.has('layouts/swarm.json'));
-  assert.ok(t.has('mods/swarm-bar/main.js'));
+  assert.ok(!t.has('layouts/fleet.json'));
+  assert.ok(t.has('mods/fleet-bar/main.js'));
   assert.deepEqual(t.switches(), []);
   t.done();
 });
@@ -109,9 +110,9 @@ test('a later run with no --base reuses the recorded base', () => {
   t.run(['--base', 'bahamut']);
   const r = t.run([]);
   assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /layouts\/bahamut\.json has the swarm-bar slot/);
-  assert.equal(t.read('.swarm-companion.base'), 'bahamut slot\n');
-  assert.ok(!t.has('layouts/swarm.json'));
+  assert.match(r.out, /layouts\/bahamut\.json has the fleet-bar slot/);
+  assert.equal(t.read('.fleet-companion.base'), 'bahamut slot\n');
+  assert.ok(!t.has('layouts/fleet.json'));
   assert.deepEqual(t.switches(), []);
   t.done();
 });
@@ -122,7 +123,7 @@ test('the bootstrap: ./install.sh --base bahamut, then a plain ./install.sh, kee
   // --app-only: the top-level script goes straight to the companion installer, touching nothing else.
   let r = t.run(['--app-only', '--base', 'bahamut'], top);
   assert.equal(r.code, 0, r.out);
-  assert.equal(t.read('.swarm-companion.base'), 'bahamut slot\n');
+  assert.equal(t.read('.fleet-companion.base'), 'bahamut slot\n');
   r = t.run(['--app-only'], top);
   assert.equal(r.code, 0, r.out);
   assert.deepEqual(readdirSync(join(t.home, 'layouts')).sort(), ['bahamut.json', 'main.json']);
@@ -138,60 +139,60 @@ test('the bootstrap: ./install.sh --base bahamut, then a plain ./install.sh, kee
 
 test('an old home with no recorded base gets its mods updated, no layout and no switch, and the commands to choose', () => {
   const t = setup();
-  mkdirSync(join(t.home, 'mods/swarm-bar'), { recursive: true });
-  writeFileSync(join(t.home, 'mods/swarm-bar/main.js'), readFileSync(join(repo, 'ui/companion/mods/swarm-bar/main.js')));
+  mkdirSync(join(t.home, 'mods/fleet-bar'), { recursive: true });
+  writeFileSync(join(t.home, 'mods/fleet-bar/main.js'), readFileSync(join(repo, 'ui/companion/mods/fleet-bar/main.js')));
   const r = t.run([]);
   assert.equal(r.code, 0, r.out);
-  assert.ok(t.has('mods/swarm-start/main.js'));
-  assert.ok(!t.has('layouts/swarm.json'));
-  assert.ok(!t.has('.swarm-companion.base'));
+  assert.ok(t.has('mods/fleet-start/main.js'));
+  assert.ok(!t.has('layouts/fleet.json'));
+  assert.ok(!t.has('.fleet-companion.base'));
   assert.deepEqual(t.switches(), []);
   assert.match(r.out, /install\.sh --base <layout> /);
   assert.match(r.out, /install\.sh --base <layout> --activate/);
   t.done();
 });
 
-test('--activate with a base that needs a wrap writes swarm.json and switches once', () => {
+test('--activate with a base that needs a wrap writes fleet.json and switches once', () => {
   const t = setup();
   let r = t.run(['--base', 'main', '--activate']);
   assert.equal(r.code, 0, r.out);
-  const layout = JSON.parse(t.read('layouts/swarm.json'));
-  assert.equal(layout.children[0].children[1].content.mod, 'swarm-bar');
-  assert.equal(t.read('.swarm-companion.base'), 'main wrap\n');
-  assert.deepEqual(t.switches(), ['{"name":"swarm"}']);
+  const layout = JSON.parse(t.read('layouts/fleet.json'));
+  assert.equal(layout.children[0].children[1].content.mod, 'fleet-bar');
+  assert.equal(t.read('.fleet-companion.base'), 'main wrap\n');
+  assert.deepEqual(t.switches(), ['{"name":"fleet"}']);
   // Later runs, with or without --activate, switch nothing more.
   r = t.run([]);
   assert.equal(r.code, 0, r.out);
   r = t.run(['--activate']);
   assert.equal(r.code, 0, r.out);
-  assert.deepEqual(t.switches(), ['{"name":"swarm"}']);
+  assert.deepEqual(t.switches(), ['{"name":"fleet"}']);
   t.done();
 });
 
-test('--activate with a base that has the slot switches to it and writes no swarm.json', () => {
+test('--activate with a base that has the slot leaves the active layout alone', () => {
   const t = setup();
   const r = t.run(['--base', 'bahamut', '--activate']);
   assert.equal(r.code, 0, r.out);
-  assert.ok(!t.has('layouts/swarm.json'));
-  assert.deepEqual(t.switches(), ['{"name":"bahamut"}']);
+  assert.ok(!t.has('layouts/fleet.json'));
+  assert.deepEqual(t.switches(), []);
   t.done();
 });
 
-test('a layout that says "swarm-bar" with no such content.mod is not a slot', () => {
+test('a layout that says "fleet-bar" with no such content.mod is not a slot', () => {
   const t = setup();
   writeJson(join(t.home, 'layouts/decoy.json'), DECOY);
   const r = t.run(['--base', 'decoy', '--activate']);
   assert.equal(r.code, 0, r.out);
-  assert.equal(t.read('.swarm-companion.base'), 'decoy wrap\n');
-  assert.ok(t.has('layouts/swarm.json'));
-  assert.deepEqual(t.switches(), ['{"name":"swarm"}']);
+  assert.equal(t.read('.fleet-companion.base'), 'decoy wrap\n');
+  assert.ok(t.has('layouts/fleet.json'));
+  assert.deepEqual(t.switches(), ['{"name":"fleet"}']);
   t.done();
 });
 
 test('a linked or Bahamut-path target is refused before anything is written', () => {
   for (const make of [
-    (t) => symlinkSync(join(t.root, 'elsewhere.json'), join(t.home, 'layouts/swarm.json')),
-    (t) => symlinkSync(join(t.root, 'elsewhere'), join(t.home, '.swarm-companion.base')),
+    (t) => symlinkSync(join(t.root, 'elsewhere.json'), join(t.home, 'layouts/fleet.json')),
+    (t) => symlinkSync(join(t.root, 'elsewhere'), join(t.home, '.fleet-companion.base')),
     (t) => { mkdirSync(join(t.bahamut, 'mods')); symlinkSync(join(t.bahamut, 'mods'), join(t.home, 'mods')); },
   ]) {
     const t = setup();
@@ -215,7 +216,7 @@ test('a linked or Bahamut-path target is refused before anything is written', ()
   t.done();
 });
 
-test("keys.json keeps its other keys under --key, and is untouched without it", () => {
+test('keys.json stays read-only even with --key or --uninstall', () => {
   const t = setup();
   writeJson(join(t.home, 'keys.json'), { global: { 'ctrl-q': 'app.quit' }, terminal: { 'ctrl-c': 'copy' } });
   const before = t.read('keys.json');
@@ -224,7 +225,11 @@ test("keys.json keeps its other keys under --key, and is untouched without it", 
   assert.equal(t.read('keys.json'), before);
   r = t.run(['--key']);
   assert.equal(r.code, 0, r.out);
-  assert.deepEqual(JSON.parse(t.read('keys.json')), { global: { 'ctrl-q': 'app.quit', 'ctrl-shift-s': 'mod.open:swarm-start' }, terminal: { 'ctrl-c': 'copy' } });
+  assert.match(r.out, /Set global ctrl-shift-s to mod.open:fleet-start/);
+  assert.equal(t.read('keys.json'), before);
+  r = t.run(['--uninstall']);
+  assert.equal(r.code, 0, r.out);
+  assert.equal(t.read('keys.json'), before);
   t.done();
 });
 
@@ -234,7 +239,7 @@ test('--dry-run writes nothing', () => {
     const before = snapshot(t.root);
     const r = t.run([...args, '--dry-run']);
     assert.equal(r.code, 0, r.out);
-    assert.match(r.out, /would copy mods\/swarm/);
+    assert.match(r.out, /would copy mods\/fleet/);
     // The fake's call log is the only change: it records the status question.
     const after = snapshot(t.root);
     delete after[join(t.state, 'calls')];
@@ -250,7 +255,7 @@ test('a base that is not a plain layout name is refused before any write', () =>
   mkdirSync(join(t.home, 'layouts/sub'));
   writeJson(join(t.home, 'layouts/sub/x.json'), SLOTTED);
   const before = snapshot(t.root);
-  for (const name of ['sub/x', '..', '../app/layouts/main', '/etc/passwd', '.hidden', 'a..b', 'swarm', '']) {
+  for (const name of ['sub/x', '..', '../app/layouts/main', '/etc/passwd', '.hidden', 'a..b', 'fleet', 'swarm', '']) {
     const r = t.run(['--base', name]);
     assert.notEqual(r.code, 0, `${name}: ${r.out}`);
     assert.match(r.out, /refusing --base/, name);
@@ -270,7 +275,7 @@ test('a recorded base that is missing, unreadable or invalid stops before any wr
     ['locked wrap', (t) => { writeJson(join(t.home, 'layouts/locked.json'), MAIN); chmodSync(join(t.home, 'layouts/locked.json'), 0); }],
   ]) {
     const t = setup();
-    writeFileSync(join(t.home, '.swarm-companion.base'), `${record}\n`);
+    writeFileSync(join(t.home, '.fleet-companion.base'), `${record}\n`);
     prep(t);
     // Running as root reads a mode-0 file anyway; that case is then not testable here.
     if (record.startsWith('locked') && process.getuid?.() === 0) { t.done(); continue; }
@@ -295,14 +300,14 @@ test('a recorded base whose slot was removed stops before any write, with the re
   const before = snapshot(t.root);
   r = t.run([]);
   assert.notEqual(r.code, 0, r.out);
-  assert.match(r.out, /no longer has its swarm-bar slot.*--base <layout>/s);
+  assert.match(r.out, /no longer has its fleet-bar slot.*--base <layout>/s);
   r = t.run(['--activate']);
   assert.notEqual(r.code, 0, r.out);
   const after = snapshot(t.root);
   delete after[join(t.state, 'calls')];
   delete before[join(t.state, 'calls')];
   assert.deepEqual(after, before);
-  assert.ok(!t.has('layouts/swarm.json'));
+  assert.ok(!t.has('layouts/fleet.json'));
   assert.deepEqual(t.switches(), []);
   t.done();
 });
@@ -310,25 +315,25 @@ test('a recorded base whose slot was removed stops before any write, with the re
 test('an explicit --base that differs replaces the record, and says so in one line', () => {
   const t = setup();
   t.run(['--base', 'main']);
-  assert.equal(t.read('.swarm-companion.base'), 'main wrap\n');
+  assert.equal(t.read('.fleet-companion.base'), 'main wrap\n');
   const r = t.run(['--base', 'bahamut']);
   assert.equal(r.code, 0, r.out);
   assert.equal(r.out.split('\n').filter((l) => /recorded base/.test(l)).length, 1);
   assert.match(r.out, /replace the recorded base main with bahamut/);
-  assert.equal(t.read('.swarm-companion.base'), 'bahamut slot\n');
+  assert.equal(t.read('.fleet-companion.base'), 'bahamut slot\n');
   assert.deepEqual(t.switches(), []);
   t.done();
 });
 
-test('--uninstall switches back only when the window shows the swarm layout it deletes', () => {
-  // It shows swarm, and swarm.json is this installer's: one switch, to the recorded base.
+test('--uninstall switches back only when the window shows the fleet layout it deletes', () => {
+  // It shows fleet, and fleet.json is this installer's: one switch, to the recorded base.
   let t = setup();
   t.run(['--base', 'main', '--activate']);
   let r = t.run(['--uninstall']);
   assert.equal(r.code, 0, r.out);
-  assert.ok(!t.has('layouts/swarm.json'));
-  assert.ok(!t.has('.swarm-companion.base'));
-  assert.deepEqual(t.switches(), ['{"name":"swarm"}', '{"name":"main"}']);
+  assert.ok(!t.has('layouts/fleet.json'));
+  assert.ok(!t.has('.fleet-companion.base'));
+  assert.deepEqual(t.switches(), ['{"name":"fleet"}', '{"name":"main"}']);
   t.done();
   // It shows another layout: no switch.
   t = setup();
@@ -336,20 +341,20 @@ test('--uninstall switches back only when the window shows the swarm layout it d
   t.setShown('bahamut');
   r = t.run(['--uninstall']);
   assert.equal(r.code, 0, r.out);
-  assert.ok(!t.has('layouts/swarm.json'));
-  assert.deepEqual(t.switches(), ['{"name":"swarm"}']);
+  assert.ok(!t.has('layouts/fleet.json'));
+  assert.deepEqual(t.switches(), ['{"name":"fleet"}']);
   t.done();
-  // It shows swarm, but swarm.json was edited by hand, so it stays and so does the window.
+  // It shows fleet, but fleet.json was edited by hand, so it stays and so does the window.
   t = setup();
   t.run(['--base', 'main', '--activate']);
-  writeFileSync(join(t.home, 'layouts/swarm.json'), t.read('layouts/swarm.json').replace('"px": 120', '"px": 140'));
+  writeFileSync(join(t.home, 'layouts/fleet.json'), t.read('layouts/fleet.json').replace('"px": 120', '"px": 140'));
   r = t.run(['--uninstall']);
   assert.equal(r.code, 0, r.out);
-  assert.ok(t.has('layouts/swarm.json'));
-  assert.deepEqual(t.switches(), ['{"name":"swarm"}']);
+  assert.ok(t.has('layouts/fleet.json'));
+  assert.deepEqual(t.switches(), ['{"name":"fleet"}']);
   t.done();
-  // It shows swarm, and no swarm.json is there at all: nothing is deleted, so no switch.
-  t = setup({ shown: 'swarm' });
+  // It shows fleet, and no fleet.json is there at all: nothing is deleted, so no switch.
+  t = setup({ shown: 'fleet' });
   t.run(['--base', 'bahamut']);
   r = t.run(['--uninstall']);
   assert.equal(r.code, 0, r.out);
@@ -357,81 +362,147 @@ test('--uninstall switches back only when the window shows the swarm layout it d
   t.done();
 });
 
-// A2: moving to a slotted base retires the old generated swarm.json only when all four conditions hold.
-function withOldSwarm() {
+// A2: moving to a slotted base retires the old generated fleet.json only when all four conditions hold.
+function withOldFleet() {
   const t = setup();
   t.run(['--base', 'main', '--activate']);
   t.setShown('main');
   return t;
 }
 
-test('an unchanged recorded swarm.json is retired to a hidden backup when the base has the slot', () => {
-  const t = withOldSwarm();
-  const old = t.read('layouts/swarm.json');
+test('an unchanged recorded fleet.json is retired to a hidden backup when the base has the slot', () => {
+  const t = withOldFleet();
+  const old = t.read('layouts/fleet.json');
   const r = t.run(['--base', 'bahamut']);
   assert.equal(r.code, 0, r.out);
-  assert.ok(!t.has('layouts/swarm.json'));
-  const stamps = readdirSync(join(t.home, '.swarm-companion-backup'));
+  assert.ok(!t.has('layouts/fleet.json'));
+  const stamps = readdirSync(join(t.home, '.fleet-companion-backup'));
   assert.equal(stamps.length, 1);
   assert.match(stamps[0], /^\d{8}T\d{6}Z\.\w{6}$/);
-  assert.equal(readFileSync(join(t.home, '.swarm-companion-backup', stamps[0], 'layouts/swarm.json'), 'utf8'), old);
-  assert.doesNotMatch(t.read('.swarm-companion.sha256'), /layouts\/swarm\.json/);
-  assert.deepEqual(t.switches(), ['{"name":"swarm"}']);
+  assert.equal(readFileSync(join(t.home, '.fleet-companion-backup', stamps[0], 'layouts/fleet.json'), 'utf8'), old);
+  assert.doesNotMatch(t.read('.fleet-companion.sha256'), /layouts\/fleet\.json/);
+  assert.deepEqual(t.switches(), ['{"name":"fleet"}']);
   t.done();
 });
 
-test('a swarm.json that is changed, unrecorded, shown, or under --dry-run is left with a line saying why', () => {
+test('a fleet.json that is changed, unrecorded, shown, or under --dry-run is left with a line saying why', () => {
   const cases = [
-    ['changed', (t) => writeFileSync(join(t.home, 'layouts/swarm.json'), t.read('layouts/swarm.json') + ' '), [], /leaving .*swarm\.json: it is not in .* as written.*remove it by hand/],
-    ['unrecorded', (t) => rmSync(join(t.home, '.swarm-companion.sha256')), [], /leaving .*swarm\.json: it is not in .* as written/],
-    ['shown', (t) => t.setShown('swarm'), [], /leaving .*swarm\.json: the window shows it/],
-    ['dry-run', () => {}, ['--dry-run'], /would retire .*swarm\.json/],
+    ['changed', (t) => writeFileSync(join(t.home, 'layouts/fleet.json'), t.read('layouts/fleet.json') + ' '), [], /leaving .*fleet\.json: it is not in .* as written.*remove it by hand/],
+    ['unrecorded', (t) => rmSync(join(t.home, '.fleet-companion.sha256')), [], /leaving .*fleet\.json: it is not in .* as written/],
+    ['shown', (t) => t.setShown('fleet'), [], /leaving .*fleet\.json: the window shows it/],
+    ['dry-run', () => {}, ['--dry-run'], /would retire .*fleet\.json/],
   ];
   for (const [name, prep, extra, said] of cases) {
-    const t = withOldSwarm();
+    const t = withOldFleet();
     prep(t);
-    const kept = t.read('layouts/swarm.json');
+    const kept = t.read('layouts/fleet.json');
     const r = t.run(['--base', 'bahamut', ...extra]);
     assert.equal(r.code, 0, `${name}: ${r.out}`);
     assert.match(r.out, said, name);
-    assert.equal(t.read('layouts/swarm.json'), kept, name);
-    assert.ok(!t.has('.swarm-companion-backup'), name);
+    assert.equal(t.read('layouts/fleet.json'), kept, name);
+    assert.ok(!t.has('.fleet-companion-backup'), name);
     t.done();
   }
 });
 
-test('a window whose layout cannot be read, because status fails or prints garbage, keeps swarm.json', () => {
+test('a window whose layout cannot be read, because status fails or prints garbage, keeps fleet.json', () => {
   for (const mode of ['fail', 'garbage']) {
-    const t = withOldSwarm();
+    const t = withOldFleet();
     writeFileSync(join(t.state, 'status'), mode);
-    const kept = t.read('layouts/swarm.json');
+    const kept = t.read('layouts/fleet.json');
     const r = t.run(['--base', 'bahamut']);
     assert.equal(r.code, 0, `${mode}: ${r.out}`);
-    assert.match(r.out, /leaving .*swarm\.json: the window's layout could not be read/, mode);
-    assert.equal(t.read('layouts/swarm.json'), kept, mode);
-    assert.ok(!t.has('.swarm-companion-backup'), mode);
+    assert.match(r.out, /leaving .*fleet\.json: the window's layout could not be read/, mode);
+    assert.equal(t.read('layouts/fleet.json'), kept, mode);
+    assert.ok(!t.has('.fleet-companion-backup'), mode);
     t.done();
   }
 });
 
 test('a retirement never overwrites an existing backup, even in the same second', () => {
-  const t = withOldSwarm();
+  const t = withOldFleet();
   // A clock stuck on one second, and a backup already there under that very name.
   writeFileSync(join(t.root, 'bin/date'), '#!/bin/sh\necho 20260101T000000Z\n', { mode: 0o755 });
-  const older = join(t.home, '.swarm-companion-backup/20260101T000000Z/layouts');
+  const older = join(t.home, '.fleet-companion-backup/20260101T000000Z/layouts');
   mkdirSync(older, { recursive: true });
-  writeFileSync(join(older, 'swarm.json'), 'older\n');
+  writeFileSync(join(older, 'fleet.json'), 'older\n');
   let r = t.run(['--base', 'bahamut']);
   assert.equal(r.code, 0, r.out);
-  // A second swarm.json retired in the same second gets its own folder too.
+  // A second fleet.json retired in the same second gets its own folder too.
   r = t.run(['--base', 'main', '--activate']);
   assert.equal(r.code, 0, r.out);
   t.setShown('main');
   r = t.run(['--base', 'bahamut']);
   assert.equal(r.code, 0, r.out);
-  assert.equal(readFileSync(join(older, 'swarm.json'), 'utf8'), 'older\n');
-  const dirs = readdirSync(join(t.home, '.swarm-companion-backup')).sort();
+  assert.equal(readFileSync(join(older, 'fleet.json'), 'utf8'), 'older\n');
+  const dirs = readdirSync(join(t.home, '.fleet-companion-backup')).sort();
   assert.equal(dirs.length, 3, dirs.join(' '));
-  for (const d of dirs.slice(1)) assert.ok(existsSync(join(t.home, '.swarm-companion-backup', d, 'layouts/swarm.json')), d);
+  for (const d of dirs.slice(1)) assert.ok(existsSync(join(t.home, '.fleet-companion-backup', d, 'layouts/fleet.json')), d);
+  t.done();
+});
+
+
+test('a legacy install carries its base and ownership forward and keeps old entry points until cutover', () => {
+  const t = setup({ shown: 'bahamut', linkedNexus: false });
+  writeJson(join(t.home, 'layouts/bahamut.json'), LEGACY_SLOT);
+  writeFileSync(join(t.home, '.swarm-companion.base'), 'bahamut slot\n');
+  const tracked = ['mods/swarm/main.js', 'mods/swarm-bar/main.js', 'mods/swarm-start/main.js', 'layouts/swarm.json'];
+  const checksums = tracked.map((file) => {
+    mkdirSync(dirname(join(t.home, file)), { recursive: true });
+    const old = 'old installer ' + file;
+    writeFileSync(join(t.home, file), old);
+    return createHash('sha256').update(old).digest('hex') + '  ' + file;
+  });
+  writeFileSync(join(t.home, '.swarm-companion.sha256'), checksums.join('\n') + '\n');
+  writeJson(join(t.home, 'programs.json'), { programs: { swarm: { name: 'swarm', tint: false, icon: 'mods/swarm/icon.svg' }, custom: { icon: 'custom.svg' } } });
+  writeJson(join(t.home, 'keys.json'), { global: { 'ctrl-shift-s': 'mod.open:swarm-start' } });
+
+  const first = t.run(['--activate']);
+  assert.equal(first.code, 0, first.out);
+  assert.equal(t.read('.fleet-companion.base'), 'bahamut slot\n');
+  assert.ok(!t.has('layouts/fleet.json'));
+  assert.deepEqual(t.switches(), []);
+  const record = t.read('.fleet-companion.sha256');
+  for (const line of checksums.slice(1)) assert.ok(record.includes(line), line);
+  for (const file of tracked.slice(1)) assert.equal(t.read(file), 'old installer ' + file);
+  assert.equal(t.read('mods/swarm/main.js'), t.read('mods/fleet/main.js'));
+  assert.ok(t.has('mods/swarm/icon.svg'));
+  assert.deepEqual(JSON.parse(t.read('programs.json')).programs, {
+    fleet: { name: 'fleet', icon: 'mods/fleet/icon.svg', tint: false },
+    swarm: { name: 'swarm', icon: 'mods/fleet/icon.svg', tint: false },
+    custom: { icon: 'custom.svg' },
+  });
+
+  assert.notEqual(t.run(['--retire-legacy']).code, 0);
+  writeJson(join(t.home, 'layouts/bahamut.json'), SLOTTED);
+  assert.notEqual(t.run(['--retire-legacy']).code, 0);
+  writeJson(join(t.home, 'keys.json'), { global: { 'ctrl-shift-s': 'mod.open:fleet-start' } });
+  const dry = t.run(['--retire-legacy', '--dry-run']);
+  assert.equal(dry.code, 0, dry.out);
+  assert.ok(t.has('mods/swarm-bar/main.js'));
+  const retired = t.run(['--retire-legacy']);
+  assert.equal(retired.code, 0, retired.out);
+  for (const file of tracked.slice(1)) assert.ok(!t.has(file), file);
+  assert.ok(t.has('mods/swarm/main.js'));
+
+  // The new records suffice even after the old records go away.
+  rmSync(join(t.home, '.swarm-companion.base'));
+  rmSync(join(t.home, '.swarm-companion.sha256'));
+  const retry = t.run([]);
+  assert.equal(retry.code, 0, retry.out);
+  assert.deepEqual(t.switches(), []);
+  t.done();
+});
+
+test('the installer keeps custom legacy panels and program entries', () => {
+  const t = setup();
+  mkdirSync(join(t.home, 'mods/swarm'), { recursive: true });
+  writeFileSync(join(t.home, 'mods/swarm/main.js'), 'custom');
+  const programs = { swarm: { name: 'swarm', icon: 'other.svg' }, fleet: { name: 'custom Fleet', icon: 'new.svg' } };
+  writeJson(join(t.home, 'programs.json'), { programs });
+  const r = t.run(['--base', 'bahamut']);
+  assert.equal(r.code, 0, r.out);
+  assert.equal(t.read('mods/swarm/main.js'), 'custom');
+  assert.deepEqual(JSON.parse(t.read('programs.json')), { programs });
   t.done();
 });
