@@ -1,0 +1,11 @@
+# fleet-managed: written by fleet's install.sh from systemd/fleet-models-refresh.timer; edit that file, not this one.
+[Unit]
+Description=fleet: refresh the model catalog every midnight
+
+[Timer]
+OnCalendar=*-*-* 00:00:00
+Persistent=true
+Unit=fleet-models-refresh.service
+
+[Install]
+WantedBy=timers.target
