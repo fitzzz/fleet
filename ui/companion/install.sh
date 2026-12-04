@@ -153,31 +153,33 @@ ours() {
   [ -z "$(find "$1" ! -type d ! -type f -print -quit)" ] || return 1
   while IFS= read -r -d '' f; do wrote "$f" || return 1; done < <(find "$1" -type f "${APP_FILES[@]}" -print0)
 }
-ALIAS_OWNED=0
-if [ ! -L "$ALIAS" ] && { [ ! -e "$ALIAS" ] || { [ -d "$ALIAS" ] && ours "$ALIAS"; }; }; then
-  ALIAS_OWNED=1
-  TARGETS+=("$ALIAS")
-fi
 LEGACY_TARGETS=("$H/mods/swarm-bar" "$H/mods/swarm-start" "$H/layouts/swarm.json")
+ALIAS_OWNED=0
 BRIDGES=()
-for t in "${LEGACY_TARGETS[@]}"; do
-  if [ -L "$t" ] || { [ -e "$t" ] && ! ours "$t"; }; then
-    echo "leaving $t: it is a link or has files this installer did not write, or changed since"
-  elif [ -e "$t" ]; then
-    if [ $UNINSTALL = 1 ]; then TARGETS+=("$t")
-    elif [ -d "$t" ] && [[ "$t" == "$H/mods/"* ]]; then
-      BRIDGES+=("${t##*/}")
-      TARGETS+=("$t")
-    fi
-  fi
-done
 OWN=()
-for t in "${TARGETS[@]}"; do
-  if [ ! -e "$t" ] || ours "$t"; then OWN+=("$t"); continue; fi
-  if [ $UNINSTALL = 1 ]; then echo "leaving $t: it has files this installer did not write, or changed since"
-  elif [ "$t" = "$H/layouts/fleet.json" ] && ! { [ $ACTIVATE = 1 ] && [ $LAYOUT_OK = 1 ]; }; then WRITE_LAYOUT=0 # not ours, and this run need not write it
-  else echo "refusing: $t has files this installer did not write, or changed since; move it away to install" >&2; exit 1; fi
-done
+if [ $RETIRE_LEGACY = 0 ]; then
+  if [ ! -L "$ALIAS" ] && { [ ! -e "$ALIAS" ] || { [ -d "$ALIAS" ] && ours "$ALIAS"; }; }; then
+    ALIAS_OWNED=1
+    TARGETS+=("$ALIAS")
+  fi
+  for t in "${LEGACY_TARGETS[@]}"; do
+    if [ -L "$t" ] || { [ -e "$t" ] && ! ours "$t"; }; then
+      echo "leaving $t: it is a link or has files this installer did not write, or changed since"
+    elif [ -e "$t" ]; then
+      if [ $UNINSTALL = 1 ]; then TARGETS+=("$t")
+      elif [ -d "$t" ] && [[ "$t" == "$H/mods/"* ]]; then
+        BRIDGES+=("${t##*/}")
+        TARGETS+=("$t")
+      fi
+    fi
+  done
+  for t in "${TARGETS[@]}"; do
+    if [ ! -e "$t" ] || ours "$t"; then OWN+=("$t"); continue; fi
+    if [ $UNINSTALL = 1 ]; then echo "leaving $t: it has files this installer did not write, or changed since"
+    elif [ "$t" = "$H/layouts/fleet.json" ] && ! { [ $ACTIVATE = 1 ] && [ $LAYOUT_OK = 1 ]; }; then WRITE_LAYOUT=0 # not ours, and this run need not write it
+    else echo "refusing: $t has files this installer did not write, or changed since; move it away to install" >&2; exit 1; fi
+  done
+fi
 
 app() { HERDR_APP_HOME="$H" herdr-app "$@"; }
 shown() { app status 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{process.stdout.write(JSON.parse(s).layout??"")}catch{}})'; }
@@ -259,7 +261,7 @@ if [ $UNINSTALL = 1 ]; then
   # Switch back only from the fleet layout this run deletes, and only to a base that is there.
   if [[ "$SHOWN" = fleet || "$SHOWN" = swarm ]] && [ -e "$H/layouts/$SHOWN.json" ] && [[ " ${OWN[*]} " == *" $H/layouts/$SHOWN.json "* ]]; then
     if [ -f "$H/layouts/$BASE.json" ]; then say "switch the window to $BASE"; [ $DRY = 1 ] || app do layout.switch "{\"name\":\"$BASE\"}" >/dev/null
-    else echo "the window shows fleet and its base $BASE is gone: pick a layout with ctrl-shift-l"; fi
+    else echo "the window shows $SHOWN and its base $BASE is gone: pick a layout with ctrl-shift-l"; fi
   fi
   for t in "${OWN[@]}"; do [ -e "$t" ] && { say "remove $t"; [ $DRY = 1 ] || rm -rf "$t"; }; done
   for t in "$RECORD" "$BASE_RECORD" "$OLD_RECORD" "$OLD_BASE_RECORD"; do

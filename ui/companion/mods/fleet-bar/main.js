@@ -68,8 +68,23 @@ function homePane(lead) {
   return null;
 }
 
-function hasNode(node, id) {
-  return node?.id === id || (node?.children ?? []).some((c) => hasNode(c, id));
+function findNode(node, match) {
+  if (!node) return null;
+  if (match(node)) return node;
+  for (const c of node.children ?? []) {
+    const found = findNode(c, match);
+    if (found) return found;
+  }
+  return null;
+}
+
+// Match the mounted bar slot under either name while a shared layout still mounts swarm-bar.
+function barSlot() {
+  const tree = layout();
+  return findNode(tree, (n) => n.id === "fleet-bar")
+    ?? findNode(tree, (n) => n.content?.mod === "fleet-bar")
+    ?? findNode(tree, (n) => n.id === "swarm-bar")
+    ?? findNode(tree, (n) => n.content?.mod === "swarm-bar");
 }
 
 export default class FleetBar extends View {
@@ -279,12 +294,13 @@ export default class FleetBar extends View {
     const space = spaces().find((s) => s.tabs.some((x) => x.id === e.tab));
     const where = space ? `${space.name} › ${space.tabs.find((x) => x.id === e.tab).name}` : "no tab here";
     const ended = { completed: "finished", failed: "failed", killed: "stopped" }[r.status];
+    const barMod = barSlot()?.content?.mod ?? "fleet-bar";
     notify({
       title: `Workflow ${ended ?? "started"}: ${r.name}${more}`,
       body: `${st?.lead ? `${qualified(r.src.machine, st.lead)} started it` : "Started outside Herdr"} in ${where}. Click to see ${ended ? "its result" : "it and stop it"}.`,
       level: "info",
       timeout: 15000,
-      action: e.tab ? { name: "tab.select", args: { id: e.tab } } : { name: "fleet-bar.open", args: {} },
+      action: e.tab ? { name: "tab.select", args: { id: e.tab } } : { name: `${barMod}.open`, args: {} },
     });
   }
 
@@ -303,14 +319,15 @@ export default class FleetBar extends View {
 
   fit(width) {
     const px = Math.ceil(width / (settings().zoom ?? 1)) + 10;
-    if (this.width === px || !hasNode(layout(), "fleet-bar")) return;
+    const id = barSlot()?.id;
+    if (this.width === px || !id) return;
     this.width = px;
-    run("layout.resize", { id: "fleet-bar", px });
+    run("layout.resize", { id, px });
   }
 
   // Live runs, and ended ones until the person has looked at them in their tab; newest first.
   shownRuns() {
-    const reg = shared("fleet.runs") ?? {};
+    const reg = readRuns();
     return this.runs().filter((r) => reg[r.key] && !reg[r.key].dismissed && (!FINAL.has(r.status) || !reg[r.key].seen)).sort((a, b) => b.startedAt - a.startedAt);
   }
 

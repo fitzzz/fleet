@@ -489,9 +489,15 @@ test('a legacy install carries its base and ownership forward and keeps old entr
     assert.equal(t.read(`mods/swarm-${mod}/main.js`), t.read(`mods/fleet-${mod}/main.js`));
   }
   const registry = { 'swarm.runs': {} };
+  const calls = [];
+  const notices = [];
+  let activeLayout = LEGACY_SLOT;
   globalThis.herdrStub = {
     shared: (key) => registry[key], setShared: (key, value) => { registry[key] = value; },
-    focused: () => null, spaces: () => [], panes: () => [], terminals: () => [], notify: () => {},
+    focused: () => null, spaces: () => [], panes: () => [], terminals: () => [],
+    layout: () => activeLayout, settings: () => ({ zoom: 1 }),
+    run: (name, args) => calls.push({ name, args }),
+    notify: (notice) => notices.push(notice),
   };
   const { default: Bar } = await import(join(t.home, 'mods/swarm-bar/main.js'));
   const bar = new Bar();
@@ -503,6 +509,15 @@ test('a legacy install carries its base and ownership forward and keeps old entr
   bar.reconcile();
   assert.equal(registry['fleet.runs'].new.name, 'after install');
   assert.deepEqual(registry['swarm.runs'], {});
+  assert.equal(notices.at(-1).action.name, 'swarm-bar.open');
+  bar.fit(80);
+  assert.deepEqual(calls.at(-1), { name: 'layout.resize', args: { id: 'swarm-bar', px: 90 } });
+  activeLayout = SLOTTED;
+  bar.fit(100);
+  assert.deepEqual(calls.at(-1), { name: 'layout.resize', args: { id: 'fleet-bar', px: 110 } });
+  local.list = [...local.list, { runId: 'after-switch', name: 'switched', status: 'completed', startedAt: 3 }];
+  bar.reconcile();
+  assert.equal(notices.at(-1).action.name, 'fleet-bar.open');
   assert.equal(t.read('mods/swarm/main.js'), t.read('mods/fleet/main.js'));
   assert.ok(t.has('mods/swarm/icon.svg'));
   assert.deepEqual(JSON.parse(t.read('programs.json')).programs, {
@@ -529,6 +544,23 @@ test('a legacy install carries its base and ownership forward and keeps old entr
   const retry = t.run([]);
   assert.equal(retry.code, 0, retry.out);
   assert.deepEqual(t.switches(), []);
+  t.done();
+});
+
+test('retire-legacy ignores unrelated Fleet mod edits and warns once per customized legacy target', () => {
+  const { t } = legacyInstall();
+  assert.equal(t.run([]).code, 0);
+  writeJson(join(t.home, 'layouts/bahamut.json'), SLOTTED);
+  writeJson(join(t.home, 'keys.json'), { global: { 'ctrl-shift-s': 'mod.open:fleet-start' } });
+  writeFileSync(join(t.home, 'mods/fleet/local.js'), 'local edit');
+  writeFileSync(join(t.home, 'mods/swarm-start/local.js'), 'custom popup');
+  const retired = t.run(['--retire-legacy']);
+  assert.equal(retired.code, 0, retired.out);
+  assert.equal(retired.out.match(/leaving .*mods\/swarm-start/g)?.length, 1, retired.out);
+  assert.equal(t.has('mods/swarm-bar/main.js'), false);
+  assert.equal(t.has('layouts/swarm.json'), false);
+  assert.equal(t.read('mods/swarm-start/local.js'), 'custom popup');
+  assert.equal(t.read('mods/fleet/local.js'), 'local edit');
   t.done();
 });
 
