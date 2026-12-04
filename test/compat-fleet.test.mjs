@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, renameSync, rmdirSync, symlinkSync, writeFileS
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { sweep } from '../src/notify.mjs';
-import { META, SWARM, agentTerminals, finished, hc, hcJson, launch, project, promptFor, readJournal, returns, startedSinceResume } from './harness.mjs';
+import { META, SWARM, agentTerminals, finished, hc, hcJson, project, promptFor, readJournal, returns, startedSinceResume } from './harness.mjs';
 
 const TIMEOUT = { timeout: 180000 };
 const FLEET = join(import.meta.dirname, '..', 'bin', 'fleet');
@@ -56,6 +56,8 @@ test('state and config prefer Fleet data and recognize legacy directories and mi
   const state = p.env.XDG_STATE_HOME;
   const config = p.env.XDG_CONFIG_HOME;
   mkdirSync(p.runsRoot, { recursive: true });
+  mkdirSync(join(config, 'swarm', 'workflows'));
+  writeFileSync(join(config, 'swarm', 'workflows', 'broken.js'), 'not valid JavaScript');
   assert.equal((await paths()).runs, p.runsRoot);
   assert.equal((await paths()).config, join(config, 'swarm', 'config.json'));
   // An empty fleet folder (a stray mkdir) changes nothing: only one that holds runs/ or config.json is used.
@@ -72,6 +74,8 @@ test('state and config prefer Fleet data and recognize legacy directories and mi
   assert.equal(readFileSync(oldConfig, 'utf8'), readFileSync(join(config, 'fleet', 'config.json'), 'utf8'));
   assert.equal((await paths()).runs, join(state, 'fleet', 'runs'));
   assert.equal((await paths()).config, join(config, 'fleet', 'config.json'));
+  const { broken } = JSON.parse((await p.run(['saved', '--json'])).stdout);
+  assert.deepEqual(broken.filter((w) => w.name === 'broken').map((w) => w.path), [join(config, 'fleet', 'workflows', 'broken.js')]);
 });
 
 test('saved workflows use Fleet names and both spellings resolve to the same workflow', TIMEOUT, async () => {
@@ -111,7 +115,7 @@ test('a run started as fleet gives its agents both names of each setting and use
   const dump = p.scratch('env');
   const gate = p.scratch('release');
   const source = `${META()}return await agent(${lit(promptFor([{ waitFile: gate }, { sh: `env | grep -E '^(FLEET|SWARM)_(RUN_DIR|CALL|ATTEMPT)=' | sort > ${dump}` }, ...returns('done')]))}, { label: 'a' });`;
-  // Kept, so its terminal's labels can be read after it returns.
+  // Keep the agent terminal so the original launch can be inspected after it returns.
   const out = await runBin(FLEET, ['run', p.script('f.js', source), '--keep-agents'], { env: p.env, cwd: p.work });
   assert.equal(out.code, 0, out.stderr);
   const launched = JSON.parse(out.stdout);
@@ -129,7 +133,6 @@ test('a run started as fleet gives its agents both names of each setting and use
   const terminals = await agentTerminals(launched.runId, true);
   assert.ok(terminals.length >= 1);
 
-
   const alias = (args) => runBin(SWARM, args, { env: p.env, cwd: p.work });
   assert.equal((await alias(['status', launched.runId])).code, 0);
   const again = await alias(['resume', launched.runId]);
@@ -140,7 +143,7 @@ test('a run started as fleet gives its agents both names of each setting and use
   for (const t of terminals) await hc(['kill', t.address]);
 });
 
-test('sweep finds legacy-only and new labels and removes terminals labeled with both once', TIMEOUT, async () => {
+test('sweep finds terminals with legacy labels, Fleet labels, or both', TIMEOUT, async () => {
   const p = project();
   const engine = 't999999';
   const labels = ['fleet.engine', 'swarm.engine'].map((key) => `${key}=${engine}`);

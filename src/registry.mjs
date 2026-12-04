@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { PKG_ROOT } from './config.mjs';
 import { checkScript, parseScript, renameMeta } from './meta.mjs';
@@ -6,6 +6,17 @@ import { appDir, configHome } from './state.mjs';
 
 const userDir = () => join(configHome(), 'fleet', 'workflows');
 const legacyUserDir = () => join(configHome(), 'swarm', 'workflows');
+
+function userDirs() {
+  const current = userDir();
+  const legacy = legacyUserDir();
+  try {
+    if (realpathSync(current) === realpathSync(legacy)) return [current];
+  } catch {
+    // A directory can be absent. The scan skips missing paths.
+  }
+  return [legacy, current];
+}
 
 // What `fleet run` reads as a script's path, never as a saved workflow's name. `-` is stdin.
 export const readsAsPath = (target) => target.includes('/') || target.endsWith('.js');
@@ -17,8 +28,7 @@ const NOT_A_NAME = 'fleet run reads it as a file path or stdin, so it cannot run
 function searchDirs(cwd) {
   const dirs = [
     { dir: join(PKG_ROOT, 'workflows'), source: 'builtin' },
-    { dir: legacyUserDir(), source: 'user' },
-    { dir: userDir(), source: 'user' },
+    ...userDirs().map((dir) => ({ dir, source: 'user' })),
   ];
   const chain = [];
   for (let d = cwd; ; d = dirname(d)) {

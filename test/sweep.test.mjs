@@ -167,7 +167,7 @@ test('kept: a live process working in it; untouched: a worktree the run did not 
     writeFileSync(join(s.runDir, 'state.json'), JSON.stringify(st));
     const result = await s.run();
     assert.match(outcome(result, 0).reason, new RegExp(`a live process works in it \\(pid ${child.pid}\\)`));
-    assert.match(outcome(result, 1).reason, /not a worktree swarm made for this run/);
+    assert.match(outcome(result, 1).reason, /not a worktree fleet made for this run/);
     assert.ok(existsSync(busy.path));
     assert.ok(existsSync(other));
   } finally {
