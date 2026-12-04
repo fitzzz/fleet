@@ -1,13 +1,13 @@
 **The request and the summary.** Always pass the person's request, in their own words, with
-`--request "<what they asked>"`; swarm keeps it in `run.json`, with blank space at its two ends trimmed. The `<swarm:end>` message ends with a line
+`--request "<what they asked>"`; fleet keeps it in `run.json`, with blank space at its two ends trimmed. The `<fleet:end>` message ends with a line
 asking for the panel summary. After you read the result, run
-`swarm summary <id> --launch <terminal> "<plain answer to the request>"` as that line gives it (`--launch` names the
+`fleet summary <id> --launch <terminal> "<plain answer to the request>"` as that line gives it (`--launch` names the
 launch it answers, so after a resume an answer to the earlier one is refused), then reply to the person as usual. Until a summary
 arrives, or for a run with no lead, the panel shows the script's `report()` text (same rules), else one
-or two short excerpts of the returned value; a stopped or failed run gets swarm's own sentences. Above
-the text, swarm puts one status line such as `Done in 39s · 3 agents · 1 failed`.
+or two short excerpts of the returned value; a stopped or failed run gets fleet's own sentences. Above
+the text, fleet puts one status line such as `Done in 39s · 3 agents · 1 failed`.
 
-The summary is what the person sees first in Herdr's swarm panel, so write it for them, not for a
+The summary is what the person sees first in Herdr's fleet panel, so write it for them, not for a
 program: start from the request you passed with `--request`, work out what they wanted to know or have done, and
 answer that in plain English, as briefly as you can while keeping every detail that matters to them (the core's
 rule). Use technical terms only when the task itself was technical, and then as plainly as you can. No JSON, no

@@ -1,4 +1,4 @@
-// The skill's pages (D118): `swarm --skill <topic>`, `swarm --skill models <kind>` and `swarm --skill all`.
+// The skill's pages (D118): `fleet --skill <topic>`, `fleet --skill models <kind>` and `fleet --skill all`.
 // The authored text is docs/authoring/<segment>.md, one file per segment; SEGMENTS is their order. Each page names its
 // segments (ASTRA-REVIEW section 3's map); a segment that two pages need is one file named by both, and `all` prints it
 // once. docs/AUTHORING.md is generated: a comment line, then every segment joined in order (`--write` makes it,
@@ -22,7 +22,7 @@ const PATTERN_LEAVES = ['classify-and-act', 'fanout-and-synthesize', 'adversaria
 const SHAPES = [...PATTERN_LEAVES, 'mixed-vendor'];
 
 // name, role (core, topic, index or pattern), the byte cap of the page as printed (its title line included, the
-// warnings before it not), its title and its segments. The core is what bare `swarm --skill` prints (merge 5): one
+// warnings before it not), its title and its segments. The core is what bare `fleet --skill` prints (merge 5): one
 // segment of its own, docs/authoring/core.md, with no title line. Caps from ASTRA-REVIEW section 3, and the core's
 // 8,000 bytes from its section 4, raised to 10,000 by D128 and 12,000 by D131; `running` is merge 5's (D118). D132
 // raised models to 15,500 and profiles to 6,000 for the newest-of-line text (D128: a cap is raised, never a reason to cut);
@@ -30,35 +30,35 @@ const SHAPES = [...PATTERN_LEAVES, 'mixed-vendor'];
 export const PAGES = [
   { name: 'core', role: 'core', cap: 12000, title: null, segments: ['core'] },
   { name: 'running', role: 'topic', cap: 6500, title: 'launching and following a run, the end message and the summary', segments: ['running', 'request-and-summary', 'end-message'],
-    see: ['A Codex lead\'s sandbox and `codex-job`: `swarm --skill codex`', 'Resuming, and the Re-run button: `swarm --skill resume`'] },
+    see: ['A Codex lead\'s sandbox and `codex-job`: `fleet --skill codex`', 'Resuming, and the Re-run button: `fleet --skill resume`'] },
   { name: 'api', role: 'topic', cap: 8000, title: 'the script\'s meta and names, the calls, the agent() options, what a script cannot use, limits and the final return', segments: ['script-shape', 'api', 'restrictions', 'script-limits', 'final-return'],
-    see: ['Accounts and the proxy\'s pool: `swarm --skill accounts`', 'Helpers: `swarm --skill helpers`'] },
+    see: ['Accounts and the proxy\'s pool: `fleet --skill accounts`', 'Helpers: `fleet --skill helpers`'] },
   { name: 'outcomes', role: 'topic', cap: 6000, title: 'what agent() gives, failed agents and failures()', segments: ['outcomes', 'failed-notice', 'failures-call'],
-    see: ['Helpers: `swarm --skill helpers`'] },
+    see: ['Helpers: `fleet --skill helpers`'] },
   { name: 'models', role: 'index', cap: 16500, title: 'choosing the model and effort for each step', segments: ['browser', 'models'],
-    footer: (kinds) => `One kind's picks on one page: \`swarm --skill models <kind>\`, for ${kinds.map((k) => `\`${k}\``).join(', ')}.` },
+    footer: (kinds) => `One kind's picks on one page: \`fleet --skill models <kind>\`, for ${kinds.map((k) => `\`${k}\``).join(', ')}.` },
   { name: 'profiles', role: 'topic', cap: 6000, title: 'profiles, tiers and how an agent\'s runner, model and effort are resolved', segments: ['default-model', 'profiles'],
-    see: ['A whole script with a Claude implementer and a Codex reviewer: `swarm --skill mixed-vendor`'] },
+    see: ['A whole script with a Claude implementer and a Codex reviewer: `fleet --skill mixed-vendor`'] },
   { name: 'readonly', role: 'topic', cap: 4500, title: 'agents that read and cannot write', segments: ['readonly', 'muse-readonly'] },
   { name: 'worktrees', role: 'topic', cap: 3500, title: 'agents that change files in parallel', segments: ['worktrees'] },
   { name: 'helpers', role: 'topic', cap: 6000, title: 'cheaper agents that read and search for an agent', segments: ['helpers'] },
   { name: 'resume', role: 'topic', cap: 4500, title: 'running a run again, keys and lanes', segments: ['resume'] },
   { name: 'recovery', role: 'topic', cap: 6000, title: 'stalls, restarts, usage limits and attention messages', segments: ['recovery', 'usage-limit-notice'],
-    see: ['Blocked agents and permission prompts: `swarm --skill permissions`'] },
+    see: ['Blocked agents and permission prompts: `fleet --skill permissions`'] },
   { name: 'permissions', role: 'topic', cap: 4000, title: 'blocked agents, permission prompts and permission settings', segments: ['blocked', 'permission-settings'] },
   { name: 'accounts', role: 'topic', cap: 3000, title: 'the proxy\'s pool', segments: ['accounts'] },
   { name: 'claude', role: 'topic', cap: 2500, title: 'Claude Code agents: new folders and their MCP servers', segments: ['claude-folders'],
-    see: ['The permission mode, `permissions: \'bypass\'` and `AskUserQuestion`: `swarm --skill permissions`', '`CLAUDE.md` in a worktree: `swarm --skill worktrees`', 'Tiers, which Claude has none of: `swarm --skill profiles`'] },
-  { name: 'codex', role: 'topic', cap: 3000, title: 'Codex: running swarm from a Codex lead, and new folders', segments: ['codex-lead', 'codex-folders'],
-    see: ['The Codex sandbox, `developer_instructions` and `permissions: \'bypass\'`: `swarm --skill permissions`', 'Tiers: `swarm --skill profiles`'] },
+    see: ['The permission mode, `permissions: \'bypass\'` and `AskUserQuestion`: `fleet --skill permissions`', '`CLAUDE.md` in a worktree: `fleet --skill worktrees`', 'Tiers, which Claude has none of: `fleet --skill profiles`'] },
+  { name: 'codex', role: 'topic', cap: 3000, title: 'Codex: running fleet from a Codex lead, and new folders', segments: ['codex-lead', 'codex-folders'],
+    see: ['The Codex sandbox, `developer_instructions` and `permissions: \'bypass\'`: `fleet --skill permissions`', 'Tiers: `fleet --skill profiles`'] },
   { name: 'agy', role: 'topic', cap: 3500, title: 'agy (Google\'s Antigravity CLI), as a worker and as a lead', segments: ['agy', 'other-leads'] },
   { name: 'muse', role: 'topic', cap: 4500, title: 'muse (Meta\'s Muse Code), as a worker and as a lead', segments: ['muse', 'muse-readonly', 'other-leads'] },
   { name: 'saved', role: 'topic', cap: 2000, title: 'saved workflows', segments: ['saved'] },
   { name: 'patterns', role: 'index', cap: 3000, title: 'choosing a pattern: pipeline or barrier', segments: ['patterns-setup', 'pipeline', 'shorter-shapes'],
-    footer: () => `One page per pattern: ${SHAPES.map((n) => `\`swarm --skill ${n}\``).join(', ')}.` },
+    footer: () => `One page per pattern: ${SHAPES.map((n) => `\`fleet --skill ${n}\``).join(', ')}.` },
   ...PATTERN_LEAVES.map((name) => ({ name, role: 'pattern', cap: 3500, title: `the ${name.replaceAll('-', ' ')} pattern`, segments: ['patterns-setup', name] })),
   { name: 'mixed-vendor', role: 'pattern', cap: 3000, title: 'a workflow of more than one vendor, as a whole script', segments: ['mixed-vendor'],
-    see: ['Profiles, tiers and how each call\'s runner, model and effort are resolved: `swarm --skill profiles`'] },
+    see: ['Profiles, tiers and how each call\'s runner, model and effort are resolved: `fleet --skill profiles`'] },
 ];
 
 // Pattern caps from section 3: classify 2,500, fanout 3,000, adversarial 3,500, generate 2,500, tournament 3,500, loop 3,000.
@@ -92,7 +92,7 @@ export function readSegments(root) {
   return segs;
 }
 
-// The whole handbook, as bare `swarm --skill` prints it: every segment in order, nothing between.
+// The whole handbook, as bare `fleet --skill` prints it: every segment in order, nothing between.
 export const joinSegments = (segs) => SEGMENTS.map((name) => segs[name]).join('');
 // docs/AUTHORING.md as it should be: the generated line, then the join.
 export const handbookOf = (segs) => `${GENERATED_LINE}

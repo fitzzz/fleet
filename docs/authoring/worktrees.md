@@ -7,15 +7,15 @@ no change in a checked-out submodule or in a file marked assume-unchanged or ski
 commit on HEAD or on its branch.
 
 A kept worktree goes later, with its branch, once **its work is on main** and **it holds nothing uncommitted** (D137):
-at the run's end (an integrate step in the run merged it), at the next `swarm run` or `swarm resume` in that
-repository (you merged after the run), when the run is dismissed in the panel, or with `swarm clean` (`--dry-run`
+at the run's end (an integrate step in the run merged it), at the next `fleet run` or `fleet resume` in that
+repository (you merged after the run), when the run is dismissed in the panel, or with `fleet clean` (`--dry-run`
 first to see). On main: every commit on its branch and HEAD is an ancestor of main, or main has it as the same patch
 after a rebase (`git cherry`); main is the branch origin/HEAD names, else `main`, else `master`, locally or on origin.
 A commit main has only in a changed form, such as a rebase with a conflict fixed, keeps it. Nothing uncommitted: no
 tracked change, no untracked file and no ignored file, except folders a command makes again (`node_modules`, `.venv`,
 `target`, `dist`, `build` and the like, named in the log). So merge, don't copy, the work you want, and commit or move
 any notes an agent left in its worktree. A running run, a worktree a live process works in, a locked one and anything
-swarm did not make for that run are never touched, and never with `--force`. The row then names no worktree. If you
+fleet did not make for that run are never touched, and never with `--force`. The row then names no worktree. If you
 remove a kept worktree's folder and keep its branch, an agent that runs again gets a new worktree and branch (`-2`),
 and yours is left alone:
 

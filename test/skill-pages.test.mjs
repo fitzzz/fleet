@@ -1,4 +1,4 @@
-// swarm --skill's pages (D118): every topic, models <kind> and all print a whole page under its cap, from the segment
+// fleet --skill's pages (D118): every topic, models <kind> and all print a whole page under its cap, from the segment
 // files in docs/authoring/ alone; a wrong word prints a short error and the names; no route needs herdr-core.
 // docs/AUTHORING.md is generated from those files (merge 3), and is checked here against them.
 import assert from 'node:assert/strict';
@@ -13,7 +13,7 @@ import { GENERATED_LINE, PAGES, PageError, SEGMENTS, TOPICS, corpusFiles, corpus
 import { tempDir } from './tmp.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
-const SWARM = join(ROOT, 'bin', 'swarm');
+const FLEET = join(ROOT, 'bin', 'fleet');
 // Every segment's text, and their join: docs/AUTHORING.md without its generated line. Bare --skill prints the core.
 const SEGS = readSegments(ROOT);
 const DOC = joinSegments(SEGS);
@@ -29,7 +29,7 @@ const quietModels = () => {
   return dir;
 };
 
-const swarm = (args, env = {}, { bin = SWARM, cwd } = {}) => {
+const fleet = (args, env = {}, { bin = FLEET, cwd } = {}) => {
   const childEnv = { ...process.env, ...env };
   if (!('MUSE_SESSION_ID' in env)) delete childEnv.MUSE_SESSION_ID;
   return spawnSync(bin, args, { env: childEnv, encoding: 'utf8', cwd });
@@ -62,33 +62,33 @@ test('a page ends with where the things it refers to are, when they are on anoth
   const footer = (name) => /\*\*Not on this page:\*\* (.*)\n/.exec(renderPage(SEGS, name))?.[1] ?? '';
   // Merge 5 (D118): text that pointed "above" or "below" at another page's text says its route, and the see clause
   // that said the same is gone.
-  const routes = { permissions: 'A quiet one does not (`swarm --skill recovery`).', recovery: '(`swarm --skill accounts`)', accounts: '(`swarm --skill\n  recovery`)',
-    agy: 'as for the other vendors (`swarm --skill permissions`)', patterns: 'as each pattern\'s example does.', api: '`swarm --skill outcomes` says how to read it.' };
+  const routes = { permissions: 'A quiet one does not (`fleet --skill recovery`).', recovery: '(`fleet --skill accounts`)', accounts: '(`fleet --skill\n  recovery`)',
+    agy: 'as for the other vendors (`fleet --skill permissions`)', patterns: 'as each pattern\'s example does.', api: '`fleet --skill outcomes` says how to read it.' };
   for (const [page, route] of Object.entries(routes)) assert.ok(renderPage(SEGS, page).includes(route), `${page}: ${route}`);
   for (const page of ['patterns', ...PAGES.filter((p) => p.role === 'pattern' && p.name !== 'mixed-vendor').map((p) => p.name)]) {
-    assert.ok(renderPage(SEGS, page).includes('Six common ones have\npages (`swarm --skill patterns`); their examples use'), page);
+    assert.ok(renderPage(SEGS, page).includes('Six common ones have\npages (`fleet --skill patterns`); their examples use'), page);
   }
-  assert.match(renderPage(SEGS, 'models'), /leave `model`, `effort` and `profile` out \(`swarm --skill profiles`\); where the row names one model for every lead, pass that `model`/);
+  assert.match(renderPage(SEGS, 'models'), /leave `model`, `effort` and `profile` out \(`fleet --skill profiles`\); where the row names one model for every lead, pass that `model`/);
   assert.match(renderPage(SEGS, 'profiles'), /## Which model your agents get[\s\S]*else the default above/, 'the default is above it on its own page');
   for (const page of ['agy', 'models', 'accounts', 'permissions']) assert.equal(footer(page), '', page);
-  assert.equal(footer('profiles'), 'A whole script with a Claude implementer and a Codex reviewer: `swarm --skill mixed-vendor`.');
-  assert.equal(footer('recovery'), 'Blocked agents and permission prompts: `swarm --skill permissions`.');
-  assert.match(footer('api'), /Accounts and the proxy's pool: `swarm --skill accounts`/);
+  assert.equal(footer('profiles'), 'A whole script with a Claude implementer and a Codex reviewer: `fleet --skill mixed-vendor`.');
+  assert.equal(footer('recovery'), 'Blocked agents and permission prompts: `fleet --skill permissions`.');
+  assert.match(footer('api'), /Accounts and the proxy's pool: `fleet --skill accounts`/);
   assert.doesNotMatch(footer('api'), /outcomes/);
-  assert.match(footer('running'), /`swarm --skill codex`.*`swarm --skill resume`/);
+  assert.match(footer('running'), /`fleet --skill codex`.*`fleet --skill resume`/);
   // Merge 4: a lead that types its vendor's name finds where the rest of that vendor's text is.
-  assert.match(footer('claude'), /permission mode.*`AskUserQuestion`: `swarm --skill permissions`; `CLAUDE\.md` in a worktree: `swarm --skill worktrees`; Tiers.*`swarm --skill profiles`/);
-  assert.match(footer('codex'), /Codex sandbox, `developer_instructions`.*: `swarm --skill permissions`; Tiers: `swarm --skill profiles`/);
+  assert.match(footer('claude'), /permission mode.*`AskUserQuestion`: `fleet --skill permissions`; `CLAUDE\.md` in a worktree: `fleet --skill worktrees`; Tiers.*`fleet --skill profiles`/);
+  assert.match(footer('codex'), /Codex sandbox, `developer_instructions`.*: `fleet --skill permissions`; Tiers: `fleet --skill profiles`/);
   // profiles and mixed-vendor each name the other.
-  assert.match(footer('profiles'), /`swarm --skill mixed-vendor`/);
-  assert.match(footer('mixed-vendor'), /`swarm --skill profiles`/);
+  assert.match(footer('profiles'), /`fleet --skill mixed-vendor`/);
+  assert.match(footer('mixed-vendor'), /`fleet --skill profiles`/);
   // The mixed-vendor example ends on its own page; the agy and muse pages start their lead text cleanly.
-  assert.match(renderPage(SEGS, 'mixed-vendor'), /Then the lead keeps working and reads the `<swarm:end>` when it arrives\. A Codex, agy or muse lead runs\nthe same script with the same commands\.\n/);
+  assert.match(renderPage(SEGS, 'mixed-vendor'), /Then the lead keeps working and reads the `<fleet:end>` when it arrives\. A Codex, agy or muse lead runs\nthe same script with the same commands\.\n/);
   for (const page of ['agy', 'muse']) {
     const text = renderPage(SEGS, page);
     assert.ok(!text.includes('Then the lead keeps working'), page);
     assert.ok(!text.includes('mixed-vendor'), page);
-    assert.match(text, /\n\*\*agy and muse as leads\.\*\* They run each `swarm` command outside their sandbox/, page);
+    assert.match(text, /\n\*\*agy and muse as leads\.\*\* They run each `fleet` command outside their sandbox/, page);
   }
   // Every example defines the schemas it uses (merge 4), so no page points at a schema the reader must write.
   assert.deepEqual(undefinedSchemas('const A = {};\nagent(x, { schema: A }); agent(y, { schema: B, x }); agent(z, { schema: B })'), ['B']);
@@ -105,12 +105,12 @@ test('a page ends with where the things it refers to are, when they are on anoth
 test('the patterns page says pattern; the agent() cap is stated once; every segment says what it is', () => {
   const patterns = renderPage(SEGS, 'patterns');
   assert.ok(patterns.startsWith('# patterns: choosing a pattern: pipeline or barrier\n'));
-  assert.match(patterns, /\nOne page per pattern: `swarm --skill classify-and-act`/);
+  assert.match(patterns, /\nOne page per pattern: `fleet --skill classify-and-act`/);
   assert.ok(!/shape:|per shape/.test(patterns.split('\n')[0] + patterns.slice(patterns.lastIndexOf('\nOne page'))));
   assert.equal(DOC.match(/1000 `agent\(\)` calls/g).length, 1, 'the cap is in one sentence');
   assert.ok(!('agent-cap' in SEGS));
   assert.match(SEGS['script-limits'], /state="agent-cap"/);
-  assert.match(SEGS['shorter-shapes'], /a worker cannot start a nested workflow either, as `swarm run` refuses from inside one/);
+  assert.match(SEGS['shorter-shapes'], /a worker cannot start a nested workflow either, as `fleet run` refuses from inside one/);
   assert.ok(!SEGS.blocked.includes('nested workflow'));
   assert.match(SEGS.api, /`accounts` \(ignored on the proxy's\npool, which the config sets on this deployment; see Accounts\)/);
   for (const [name, text] of Object.entries(SEGS)) {
@@ -218,7 +218,7 @@ test('every topic prints its whole page under its cap, titled, with no warnings,
   const models = quietModels();
   try {
     for (const p of PAGES.filter((x) => x.role !== 'core')) {
-      const out = swarm(['--skill', p.name], { SWARM_MODELS_DIR: models });
+      const out = fleet(['--skill', p.name], { FLEET_MODELS_DIR: models });
       assert.equal(out.status, 0, `${p.name}: ${out.stderr}`);
       assert.equal(out.stderr, '');
       assert.equal(out.stdout, renderPage(SEGS, p.name, KINDS), p.name);
@@ -228,10 +228,10 @@ test('every topic prints its whole page under its cap, titled, with no warnings,
       assert.ok(Buffer.byteLength(out.stdout) <= p.cap, `${p.name} is ${Buffer.byteLength(out.stdout)} bytes, cap ${p.cap}`);
       for (const s of p.segments) assert.ok(out.stdout.includes(SEGS[s].replace(/\n+$/, '')), `${p.name} has all of ${s}`);
     }
-    assert.match(swarm(['--skill', 'models'], { SWARM_MODELS_DIR: models }).stdout, /`swarm --skill models <kind>`, for `plan`, `implement`/);
-    const patterns = swarm(['--skill', 'patterns']).stdout;
-    for (const leaf of PAGES.filter((p) => p.role === 'pattern')) assert.ok(patterns.includes(`\`swarm --skill ${leaf.name}\``), leaf.name);
-    assert.equal(swarm(['--skill', 'core']).status, 1);
+    assert.match(fleet(['--skill', 'models'], { FLEET_MODELS_DIR: models }).stdout, /`fleet --skill models <kind>`, for `plan`, `implement`/);
+    const patterns = fleet(['--skill', 'patterns']).stdout;
+    for (const leaf of PAGES.filter((p) => p.role === 'pattern')) assert.ok(patterns.includes(`\`fleet --skill ${leaf.name}\``), leaf.name);
+    assert.equal(fleet(['--skill', 'core']).status, 1);
   } finally {
     rmSync(models, { recursive: true, force: true });
   }
@@ -242,30 +242,30 @@ test('models <kind> prints each kind\'s four columns with their roles, under 3,0
   try {
     const picks = JSON.parse(readFileSync(join(ROOT, 'models', 'picks.json'), 'utf8'));
     for (const kind of KINDS) {
-      const out = swarm(['--skill', 'models', kind], { SWARM_MODELS_DIR: models });
+      const out = fleet(['--skill', 'models', kind], { FLEET_MODELS_DIR: models });
       assert.equal(out.status, 0, out.stderr);
-      // The picks as swarm prints them: each moved to the newest model of its line (D132); no measures here, so unmeasured.
+      // The picks as fleet prints them: each moved to the newest model of its line (D132); no measures here, so unmeasured.
       assert.equal(out.stdout, kindPage(currentPicks(picks, readCatalog(CATALOG_PATH)), kind));
       assert.ok(Buffer.byteLength(out.stdout) <= KIND_PAGE_BYTES, `${kind}: ${Buffer.byteLength(out.stdout)} bytes`);
       for (const title of ['Start here', 'Step up when a miss is costly', 'Cheaper, for routine or bulk', 'Does not pay']) assert.ok(out.stdout.includes(`**${title}:**`), `${kind}: ${title}`);
-      assert.ok(out.stdout.includes(`\`swarm models --kind ${kind}\``));
+      assert.ok(out.stdout.includes(`\`fleet models --kind ${kind}\``));
       // A kind's page holds nothing above its row: a label's "above" (the guide's table) is the models page's route.
       assert.doesNotMatch(out.stdout, /\babove\b/, kind);
     }
-    assert.match(swarm(['--skill', 'models', 'general'], { SWARM_MODELS_DIR: models }).stdout, /anything unnamed\. The index on `swarm --skill models`\.\n/);
+    assert.match(fleet(['--skill', 'models', 'general'], { FLEET_MODELS_DIR: models }).stdout, /anything unnamed\. The index on `fleet --skill models`\.\n/);
     // The review row's two roles, the final-review pair, and large-repo's sequence, in their order.
-    const review = swarm(['--skill', 'models', 'review'], { SWARM_MODELS_DIR: models }).stdout;
+    const review = fleet(['--skill', 'models', 'review'], { FLEET_MODELS_DIR: models }).stdout;
     assert.match(review, /Start here:\*\* First and in loops: `gpt-6\.2-sol` medium .*verify a finding before fixing it/);
     assert.match(review, /Step up when a miss is costly:\*\* One level: `gpt-6\.2-sol` high .*\. Final review \(merge, or for a person\): both `gpt-6\.2-astra` high, .* and `claude-fable-5-2` medium /);
-    const large = swarm(['--skill', 'models', 'large-repo'], { SWARM_MODELS_DIR: models }).stdout;
+    const large = fleet(['--skill', 'models', 'large-repo'], { FLEET_MODELS_DIR: models }).stdout;
     assert.match(large, /The steering audit: `gpt-6\.1-sol` max TR .*a second pass `gpt-6\.1-terra` max .*the lead reconciles them\. Then design as `plan` at its step up/);
     // No picks: an error with the route to the boards, not an empty page.
     const none = scratch();
-    const missing = swarm(['--skill', 'models', 'review'], { SWARM_MODELS_DIR: none });
+    const missing = fleet(['--skill', 'models', 'review'], { FLEET_MODELS_DIR: none });
     rmSync(none, { recursive: true, force: true });
     assert.equal(missing.status, 1);
     assert.equal(missing.stdout, '');
-    assert.match(missing.stderr, /no picks for review: .*picks\.json is missing .*swarm models --kind review/);
+    assert.match(missing.stderr, /no picks for review: .*picks\.json is missing .*fleet models --kind review/);
   } finally {
     rmSync(models, { recursive: true, force: true });
   }
@@ -279,7 +279,7 @@ test('models <kind>: a row with a part missing or a bad placeholder is a short e
       const p = structuredClone(picks);
       edit(p.kinds.find((k) => k.kind === 'review'));
       writeFileSync(join(dir, 'picks.json'), JSON.stringify(p));
-      return swarm(['--skill', 'models', 'review'], { SWARM_MODELS_DIR: dir });
+      return fleet(['--skill', 'models', 'review'], { FLEET_MODELS_DIR: dir });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -293,7 +293,7 @@ test('models <kind>: a row with a part missing or a bad placeholder is a short e
     assert.equal(out.status, 1, out.stdout);
     assert.equal(out.stdout, '');
     assert.match(out.stderr, what);
-    assert.match(out.stderr, /`swarm --skill models` has every kind's picks with their roles, and `swarm models --kind review` its boards/);
+    assert.match(out.stderr, /`fleet --skill models` has every kind's picks with their roles, and `fleet models --kind review` its boards/);
     assert.ok(!/\n\s+at /.test(out.stderr), 'no stack trace');
   }
   assert.throws(() => kindPage({ kinds: [{ kind: 'review', label: 'x', start: { text: 'a' } }] }, 'review'), /no evidence, stepUp, cheaper, avoid/);
@@ -306,10 +306,10 @@ test('models <kind>: a page over 3,000 bytes points to the whole row with its ro
     const p = structuredClone(picks);
     p.kinds.find((k) => k.kind === 'review').label += ` ${'padding '.repeat(400)}`;
     writeFileSync(join(dir, 'picks.json'), JSON.stringify(p));
-    const out = swarm(['--skill', 'models', 'review'], { SWARM_MODELS_DIR: dir });
+    const out = fleet(['--skill', 'models', 'review'], { FLEET_MODELS_DIR: dir });
     assert.equal(out.status, 0, out.stderr);
-    assert.equal(out.stdout, "# models review\n\nThis kind's picks do not fit on a short page. Read its row, with every pick and its role, in `swarm --skill models`; `swarm models --kind review` has its boards.\n");
-    assert.match(swarm(['--skill', 'models', 'plan'], { SWARM_MODELS_DIR: dir }).stdout, /^# models plan: /, 'another kind is unaffected');
+    assert.equal(out.stdout, "# models review\n\nThis kind's picks do not fit on a short page. Read its row, with every pick and its role, in `fleet --skill models`; `fleet models --kind review` has its boards.\n");
+    assert.match(fleet(['--skill', 'models', 'plan'], { FLEET_MODELS_DIR: dir }).stdout, /^# models plan: /, 'another kind is unaffected');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -322,11 +322,11 @@ test('models <kind>: a page over 3,000 bytes points to the whole row with its ro
     const catalog = JSON.parse(readFileSync(join(ROOT, 'models', 'catalog.json'), 'utf8'));
     for (const runner of Object.values(catalog.runners)) for (const m of Object.values(runner.models)) m.firstSeen = '2026-02-01';
     writeFileSync(join(behind, 'catalog.json'), JSON.stringify(catalog));
-    const out = swarm(['--skill', 'models', 'review'], { SWARM_MODELS_DIR: behind, SWARM_MODEL_CATALOG: join(behind, 'catalog.json') }).stdout.split('\n');
+    const out = fleet(['--skill', 'models', 'review'], { FLEET_MODELS_DIR: behind, FLEET_MODEL_CATALOG: join(behind, 'catalog.json') }).stdout.split('\n');
     assert.match(out[0], /^Model data of 2026-01-01 has nothing on: /, 'the data alert first');
     assert.match(out[1], /^Model data is \d+ days old \(2026-01-01\)/);
     assert.equal(out[2], '');
-    assert.match(out[3], /^The picks are of 2026-11-12, before the newest rows \(data of 2026-11-20\).*swarm models --kind review shows the boards as they are now/);
+    assert.match(out[3], /^The picks are of 2026-11-12, before the newest rows \(data of 2026-11-20\).*fleet models --kind review shows the boards as they are now/);
     assert.equal(out[4], '');
     assert.match(out[5], /^# models review: /);
   } finally {
@@ -339,27 +339,27 @@ test('through the command, a missing or empty segment exits 1 with the reason an
   try {
     for (const part of ['bin', 'src', 'package.json']) cpSync(join(ROOT, part), join(dir, part), { recursive: true });
     symlinkSync(join(ROOT, 'node_modules'), join(dir, 'node_modules'));
-    const bin = join(dir, 'bin', 'swarm');
+    const bin = join(dir, 'bin', 'fleet');
     const models = quietModels();
-    const env = { SWARM_MODELS_DIR: models };
+    const env = { FLEET_MODELS_DIR: models };
     for (const args of [[], ['api'], ['all'], ['models']]) {
-      const out = swarm(['--skill', ...args], env, { bin });
+      const out = fleet(['--skill', ...args], env, { bin });
       assert.equal(out.status, 1, args.join(' '));
       assert.equal(out.stdout, '');
-      assert.match(out.stderr, new RegExp(`swarm --skill${args.length ? ` ${args.join(' ')}` : ''}: its text is missing, so nothing was printed: cannot read .*docs/authoring/core\\.md: ENOENT`));
+      assert.match(out.stderr, new RegExp(`fleet --skill${args.length ? ` ${args.join(' ')}` : ''}: its text is missing, so nothing was printed: cannot read .*docs/authoring/core\\.md: ENOENT`));
     }
     cpSync(join(ROOT, 'docs', 'authoring'), join(dir, 'docs', 'authoring'), { recursive: true });
     writeFileSync(join(dir, 'docs', 'authoring', 'helpers.md'), '');
     for (const args of [[], ['resume'], ['all']]) {
-      const out = swarm(['--skill', ...args], env, { bin });
+      const out = fleet(['--skill', ...args], env, { bin });
       assert.equal(out.status, 1, args.join(' '));
       assert.equal(out.stdout, '');
       assert.match(out.stderr, /its text is missing, so nothing was printed: .*docs\/authoring\/helpers\.md is empty \(segment helpers\)/);
     }
     // No AUTHORING.md in this copy: every route reads the segments, never the generated file.
     writeFileSync(join(dir, 'docs', 'authoring', 'helpers.md'), SEGS.helpers);
-    assert.equal(swarm(['--skill'], env, { bin }).stdout, CORE);
-    assert.equal(swarm(['--skill', 'models', 'review'], env, { bin }).status, 0, 'models <kind> reads picks.json, not the handbook');
+    assert.equal(fleet(['--skill'], env, { bin }).stdout, CORE);
+    assert.equal(fleet(['--skill', 'models', 'review'], env, { bin }).status, 0, 'models <kind> reads picks.json, not the handbook');
     rmSync(models, { recursive: true, force: true });
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -376,7 +376,7 @@ test('a mistyped topic or kind, or a word too many, is a short error with the na
     [['--skill', 'all', 'api'], /takes one topic/],
   ];
   for (const [args, why] of cases) {
-    const out = swarm(args);
+    const out = fleet(args);
     assert.equal(out.status, 1, args.join(' '));
     assert.equal(out.stdout, '', args.join(' '));
     assert.match(out.stderr, why);
@@ -388,20 +388,20 @@ test('a mistyped topic or kind, or a word too many, is a short error with the na
 
 test('--skill --help and -h print the usage, the topics and the kinds, and exit 0', () => {
   for (const flag of ['--help', '-h']) {
-    const out = swarm(['--skill', flag]);
+    const out = fleet(['--skill', flag]);
     assert.equal(out.status, 0, flag);
     assert.equal(out.stderr, '');
-    assert.match(out.stdout, /^usage: swarm --skill \[<topic> \| models <kind> \| all\]\nTopics: running, api, outcomes, models, .*mixed-vendor\nKinds: plan, implement, large-repo, review/);
+    assert.match(out.stdout, /^usage: fleet --skill \[<topic> \| models <kind> \| all\]\nTopics: running, api, outcomes, models, .*mixed-vendor\nKinds: plan, implement, large-repo, review/);
   }
 });
 
 test('all prints the core, then each page in order, every segment once and none left out', () => {
   const models = quietModels();
   try {
-    const out = swarm(['--skill', 'all'], { SWARM_MODELS_DIR: models });
+    const out = fleet(['--skill', 'all'], { FLEET_MODELS_DIR: models });
     assert.equal(out.status, 0, out.stderr);
     assert.equal(out.stdout, renderAll(SEGS, KINDS));
-    assert.ok(out.stdout.startsWith('# Write and run a swarm workflow\n'));
+    assert.ok(out.stdout.startsWith('# Write and run a fleet workflow\n'));
     assert.ok(out.stdout.startsWith(CORE.replace(/\n$/, '')), 'the core first');
     const at = PAGES.filter((p) => p.title).map((p) => out.stdout.indexOf(`\n# ${p.name}: ${p.title}\n`));
     assert.ok(at.every((i) => i > 0), 'every page has its title');
@@ -421,7 +421,7 @@ test('all prints the core, then each page in order, every segment once and none 
 test('bare --skill prints the core (merge 5): docs/authoring/core.md, untitled, under its 12,000 bytes (D128, D131)', () => {
   const models = quietModels();
   try {
-    const out = swarm(['--skill'], { SWARM_MODELS_DIR: models }).stdout;
+    const out = fleet(['--skill'], { FLEET_MODELS_DIR: models }).stdout;
     assert.equal(out, CORE);
     assert.equal(out, `${SEGS.core.replace(/\n+$/, '')}\n`);
     assert.ok(Buffer.byteLength(out) <= 12000);
@@ -442,7 +442,7 @@ test('the warnings: muse\'s first on every page, then the model data\'s on the c
     const catalog = JSON.parse(readFileSync(join(ROOT, 'models', 'catalog.json'), 'utf8'));
     for (const runner of Object.values(catalog.runners)) for (const m of Object.values(runner.models)) m.firstSeen = day(-10);
     writeFileSync(join(dir, 'catalog.json'), JSON.stringify(catalog));
-    const env = { SWARM_MODELS_DIR: dir, SWARM_MODEL_CATALOG: join(dir, 'catalog.json') };
+    const env = { FLEET_MODELS_DIR: dir, FLEET_MODEL_CATALOG: join(dir, 'catalog.json') };
     const muse = { ...env, MUSE_SESSION_ID: 's1', XDG_CONFIG_HOME: dir };
     const MUSE = /^⚠️ {2}muse lead: /;
     const DATA = /^Model data of \S+ has nothing on: /;
@@ -450,7 +450,7 @@ test('the warnings: muse\'s first on every page, then the model data\'s on the c
     const at = { cwd: dir };
 
     // The core, like a page since merge 5 (item f of D118), names five newer models and counts the rest.
-    const bare = swarm(['--skill'], muse, at).stdout.split('\n');
+    const bare = fleet(['--skill'], muse, at).stdout.split('\n');
     assert.match(bare[0], MUSE);
     assert.equal(bare[1], '');
     assert.match(bare[2], DATA);
@@ -458,43 +458,43 @@ test('the warnings: muse\'s first on every page, then the model data\'s on the c
     const newer = bare[2].replace(DATA, '').split(' and ')[0].split(', ');
     assert.equal(newer.length, 5);
     assert.match(bare[3], AGE);
-    assert.equal(bare[5], '# Write and run a swarm workflow');
+    assert.equal(bare[5], '# Write and run a fleet workflow');
 
-    const all = swarm(['--skill', 'all'], muse, at).stdout;
+    const all = fleet(['--skill', 'all'], muse, at).stdout;
     const lines = all.split('\n');
     assert.match(lines[0], MUSE);
     assert.equal(lines[2], bare[2]);
     assert.match(lines[3], AGE);
-    assert.equal(lines[5], '# Write and run a swarm workflow');
+    assert.equal(lines[5], '# Write and run a fleet workflow');
     assert.ok(Buffer.byteLength(lines.slice(0, 5).join('\n')) <= 1200, 'the lines before a page stay under 1,200 bytes');
 
     for (const args of [['--skill', 'models'], ['--skill', 'models', 'review']]) {
-      const out = swarm(args, muse, at).stdout.split('\n');
+      const out = fleet(args, muse, at).stdout.split('\n');
       assert.match(out[0], MUSE, args.join(' '));
       assert.match(out[2], DATA, args.join(' '));
       assert.match(out[2], / and \d+ more\. They/);
       assert.match(out[3], AGE);
       assert.match(out[5], /^# models/);
-      const plain = swarm(args, env, at).stdout.split('\n');
+      const plain = fleet(args, env, at).stdout.split('\n');
       assert.match(plain[0], DATA, 'not a muse lead: the model-data lines lead');
     }
     // Every other topic: muse's warning, then the page; no model-data lines.
     for (const topic of TOPICS.filter((t) => t !== 'models')) {
-      const out = swarm(['--skill', topic], muse, at).stdout.split('\n');
+      const out = fleet(['--skill', topic], muse, at).stdout.split('\n');
       assert.match(out[0], MUSE, topic);
       assert.equal(out[1], '');
       assert.ok(out[2].startsWith(`# ${topic}: `), topic);
-      assert.ok(swarm(['--skill', topic], env, at).stdout.startsWith(`# ${topic}: `), `${topic}: no warning for a lead that is not muse`);
+      assert.ok(fleet(['--skill', topic], env, at).stdout.startsWith(`# ${topic}: `), `${topic}: no warning for a lead that is not muse`);
     }
 
     // muse's approvals: none or one of run and summary keeps the warning, both in this folder take it off every route.
     const policy = (subs, root = dir) => writeFileSync(join(dir, 'muse', 'approval-policy.json'),
-      JSON.stringify({ sandbox_escalation_prefixes: subs.map((sub) => ({ argv_prefix: ['swarm', sub], workspace_root: root })) }));
+      JSON.stringify({ sandbox_escalation_prefixes: subs.map((sub) => ({ argv_prefix: ['fleet', sub], workspace_root: root })) }));
     mkdirSync(join(dir, 'muse'));
     for (const [subs, root, warned] of [[['run'], dir, true], [['summary'], dir, true], [['run', 'summary'], join(dir, 'elsewhere'), true], [['run', 'summary'], dir, false]]) {
       policy(subs, root);
       for (const args of [[], ['api'], ['all'], ['models'], ['models', 'review']]) {
-        const first = swarm(['--skill', ...args], muse, at).stdout.split('\n')[0];
+        const first = fleet(['--skill', ...args], muse, at).stdout.split('\n')[0];
         assert.equal(MUSE.test(first), warned, `${subs.join('+')} in ${root}: --skill ${args.join(' ')}`);
       }
     }
@@ -516,9 +516,9 @@ test('the lines before a page stay within 1,200 bytes, even with a very long mod
     const long = `x${'y'.repeat(1605)}`;
     runner.models = { [long]: { ...template, firstSeen: '2026-11-01' }, ...runner.models };
     writeFileSync(join(dir, 'catalog.json'), JSON.stringify(catalog));
-    const env = { SWARM_MODELS_DIR: dir, SWARM_MODEL_CATALOG: join(dir, 'catalog.json'), MUSE_SESSION_ID: 's1', XDG_CONFIG_HOME: dir };
+    const env = { FLEET_MODELS_DIR: dir, FLEET_MODEL_CATALOG: join(dir, 'catalog.json'), MUSE_SESSION_ID: 's1', XDG_CONFIG_HOME: dir };
     for (const args of [[], ['all'], ['models'], ['models', 'review']]) {
-      const out = swarm(['--skill', ...args], env, { cwd: dir }).stdout;
+      const out = fleet(['--skill', ...args], env, { cwd: dir }).stdout;
       const envelope = out.slice(0, out.indexOf('\n# '));
       assert.ok(Buffer.byteLength(envelope) <= 1200, `--skill ${args.join(' ')}: ${Buffer.byteLength(envelope)} bytes before the page`);
       assert.ok(!envelope.includes(long), args.join(' '));
@@ -536,11 +536,11 @@ test('no route reaches herdr-core or needs a known lead', () => {
     const marker = join(dir, 'hc-was-called');
     const hc = join(dir, 'hc');
     writeFileSync(hc, `#!/bin/sh\ntouch ${marker}\nexit 1\n`, { mode: 0o755 });
-    const env = { SWARM_HC: hc, PATH: `${dir}:${process.env.PATH}`, HC_TERMINAL_SOCKET: join(dir, 'none.sock'), XDG_RUNTIME_DIR: join(dir, 'run'), HC_SESSION: 'nothing-here' };
+    const env = { FLEET_HC: hc, PATH: `${dir}:${process.env.PATH}`, HC_TERMINAL_SOCKET: join(dir, 'none.sock'), XDG_RUNTIME_DIR: join(dir, 'run'), HC_SESSION: 'nothing-here' };
     const child = { ...process.env, ...env };
     for (const name of ['HC_TERMINAL_ID', 'HC_SOCKET', 'CLAUDECODE', 'CODEX_THREAD_ID', 'MUSE_SESSION_ID', 'HERDR_PANE_ID']) delete child[name];
     for (const args of [[], ['all'], ['models'], ['models', 'review'], ...TOPICS.map((t) => [t])]) {
-      const out = spawnSync(SWARM, ['--skill', ...args], { env: child, encoding: 'utf8' });
+      const out = spawnSync(FLEET, ['--skill', ...args], { env: child, encoding: 'utf8' });
       assert.equal(out.status, 0, `${args.join(' ')}: ${out.stderr}`);
       assert.ok(out.stdout.length > 500, args.join(' '));
     }
@@ -550,9 +550,9 @@ test('no route reaches herdr-core or needs a known lead', () => {
   }
 });
 
-test('a reader that stops early is not an error: swarm --skill | head', () => {
+test('a reader that stops early is not an error: fleet --skill | head', () => {
   for (const args of ['', 'all', 'api', 'models', 'models review']) {
-    const out = spawnSync('bash', ['-c', `"${SWARM}" --skill ${args} | head -c 10 >/dev/null; echo "\${PIPESTATUS[0]}"`], { encoding: 'utf8' });
+    const out = spawnSync('bash', ['-c', `"${FLEET}" --skill ${args} | head -c 10 >/dev/null; echo "\${PIPESTATUS[0]}"`], { encoding: 'utf8' });
     assert.equal(out.stdout.trim(), '0', `--skill ${args}: ${out.stderr}`);
     assert.equal(out.stderr, '');
   }

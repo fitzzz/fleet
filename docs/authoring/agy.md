@@ -8,12 +8,12 @@ login: `accounts` throws and the pool does not apply; a usage limit waits for th
 resumes the conversation.
 
 An agy agent runs in `--mode auto`: edits and the commands agy counts as safe run by themselves, and anything else
-asks, which you answer with `swarm approve` and `swarm deny` as for the other vendors (`swarm --skill permissions`).
-It runs as a custom agent, `swarm-worker`, written into its own folder: no subagents, no question tool, and none of
+asks, which you answer with `fleet approve` and `fleet deny` as for the other vendors (`fleet --skill permissions`).
+It runs as a custom agent, `fleet-worker`, written into its own folder: no subagents, no question tool, and none of
 your or the folder's MCP servers, hooks, skills, plugins or rules (`AGENTS.md`, `GEMINI.md`); its tools are
 `read_file`, `edit_file`, `write_file`, `run_command`, `manage_task` and `search_web`. Its terminal sandbox is always
 on (`sandbox` has no effect, D121), with no host network, and hides your home but the working folder, its own and
-swarm (read-only). To reach a server on this machine or run agent-browser, have it set `run_command`'s
+fleet (read-only). To reach a server on this machine or run agent-browser, have it set `run_command`'s
 `BypassSandbox` to true for that command (a tool setting, not an env var); Auto mode clears it itself. A command
 past agy's 10 s foreground wait becomes a background task (`manage_task`), handled as Claude Code's are.
 `permissions: 'bypass'` gives it `--dangerously-skip-permissions`.

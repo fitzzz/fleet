@@ -42,7 +42,7 @@ test('the version 2 guide renders to the expected bytes', () => {
   assert.ok(expected.startsWith(`${START}\n## Choosing the model and effort for each step\n`));
   assert.ok(expected.endsWith(`\n${END}\n`));
   assert.equal(sectionOf(authoring), expected);
-  assert.ok(expected.includes(`\n${EFFORT_LINE} \`swarm models --kind <kind>\``));
+  assert.ok(expected.includes(`\n${EFFORT_LINE} \`fleet models --kind <kind>\``));
   assert.ok(expected.includes('\n| Kind, and how strong the evidence is | Start here | Step up when a miss is costly | Cheaper, for routine or bulk | Does not pay |\n'));
   assert.ok(expected.includes('\n| `claude-opus-5-5` | 34.8 · $0.98 · 3.0m | 48.2 · $2.45 · 7.1m | 51.8 · $3.46 · 9.5m | 57.4 · $6.05 · 16m | 59.1 · $10.04 · 25m |\n'));
 });
@@ -405,25 +405,25 @@ test('the implement-and-review example reviews at the guide\'s review start and 
   assert.doesNotMatch(example, /sonnet|profile: 'sol'/);
 });
 
-// Since merge 5 of D118 the core (bare swarm --skill) holds this advice, and the guide's (above) is a route.
+// Since merge 5 of D118 the core (bare fleet --skill) holds this advice, and the guide's (above) is a route.
 test('the core sends a lead to the default first, and the guide says where the default is', () => {
   const core = readSegments(ROOT).core;
   assert.match(core, /- Start at medium on the model your kind's row names\. Where the row starts on the default model, leave `model`, `effort` and `profile` out: /);
   assert.match(core, /Where the row names one model for every lead, as `general` and `implement` do, pass that `model`, also from a lead of another vendor\./);
   assert.match(core, /- Leave the default only for a measured reason\./);
   assert.doesNotMatch(live.authoring, /take the model and effort from that table/);
-  assert.match(live.guideMd, /leave `model`, `effort` and `profile` out \(`swarm --skill profiles`\); where the row names one model for every lead, pass that `model`/);
+  assert.match(live.guideMd, /leave `model`, `effort` and `profile` out \(`fleet --skill profiles`\); where the row names one model for every lead, pass that `model`/);
   assert.doesNotMatch(live.authoring, /\(above\)/);
 });
 
-// NOTES item 2 of merge 5: SKILL.md sends a lead to bare swarm --skill, and the core names each kind's page.
-test('the skill points at the guide: the core names swarm --skill models <kind> for each kind it uses', () => {
-  assert.match(readSegments(ROOT).core, /read `swarm --skill models <kind>` once for each kind you will use/);
-  assert.match(read(ROOT, 'skill', 'SKILL.md'), /Run `swarm --skill` and follow what it prints before you write a script\./);
+// NOTES item 2 of merge 5: SKILL.md sends a lead to bare fleet --skill, and the core names each kind's page.
+test('the skill points at the guide: the core names fleet --skill models <kind> for each kind it uses', () => {
+  assert.match(readSegments(ROOT).core, /read `fleet --skill models <kind>` once for each kind you will use/);
+  assert.match(read(ROOT, 'skill', 'SKILL.md'), /Run `fleet --skill` and follow what it prints before you write a script\./);
 });
 
 test('--check passes on the repository and ends with the effort line; it fails with the problem on a doctored picks file', () => {
-  const ok = spawnSync(process.execPath, [join(ROOT, 'src', 'model-guide.mjs'), '--check'], { encoding: 'utf8', env: { ...process.env, SWARM_MODELS_DIR: '' } });
+  const ok = spawnSync(process.execPath, [join(ROOT, 'src', 'model-guide.mjs'), '--check'], { encoding: 'utf8', env: { ...process.env, FLEET_MODELS_DIR: '' } });
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
   assert.match(ok.stdout, /^ok: \d+ rows cited; the section is \d+ bytes, \d+ lines\n/m);
   assert.ok(ok.stdout.endsWith(`${effortLine(live.picks())}\n`));
@@ -436,14 +436,14 @@ test('--check passes on the repository and ends with the effort line; it fails w
   delete kind(p, 'review').stepUp.cells[1].because;
   kind(p, 'general').start.cells[0].quality = 50;
   writeFileSync(join(dir, 'picks.json'), JSON.stringify(p));
-  const bad = spawnSync(process.execPath, [join(ROOT, 'src', 'model-guide.mjs'), '--check', '--doc', join(dir, 'AUTHORING.md')], { encoding: 'utf8', env: { ...process.env, SWARM_MODELS_DIR: dir } });
+  const bad = spawnSync(process.execPath, [join(ROOT, 'src', 'model-guide.mjs'), '--check', '--doc', join(dir, 'AUTHORING.md')], { encoding: 'utf8', env: { ...process.env, FLEET_MODELS_DIR: dir } });
   assert.equal(bad.status, 1);
   assert.match(bad.stdout, /check 5: review stepUp cell 1 \(gpt-6.1-terra max\) is at max, with no because/);
   assert.match(bad.stdout, /check 11: the section in docs\/authoring\/models\.md differs/);
   assert.match(bad.stdout, /check 10 skipped: .*measures.json is missing/);
   assert.ok(bad.stdout.endsWith(`${EFFORT_LINE}\n`));
   // --sync and --drift need the measures.
-  const sync = spawnSync(process.execPath, [join(ROOT, 'src', 'model-guide.mjs'), '--sync', '--doc', join(dir, 'AUTHORING.md')], { encoding: 'utf8', env: { ...process.env, SWARM_MODELS_DIR: dir } });
+  const sync = spawnSync(process.execPath, [join(ROOT, 'src', 'model-guide.mjs'), '--sync', '--doc', join(dir, 'AUTHORING.md')], { encoding: 'utf8', env: { ...process.env, FLEET_MODELS_DIR: dir } });
   assert.equal(sync.status, 2);
   assert.match(sync.stderr, /measures\.json is missing/);
   assert.deepEqual(JSON.parse(read(dir, 'picks.json')), p);
@@ -453,7 +453,7 @@ test('--write rewrites only the section of the document it is given', async () =
   const dir = tempDir('mg-');
   const doc = join(dir, 'AUTHORING.md');
   writeFileSync(doc, `# Top\n\n${START}\nstale\n${END}\n\n## Running\n`);
-  const run = spawnSync(process.execPath, [join(ROOT, 'src', 'model-guide.mjs'), '--write', '--doc', doc], { encoding: 'utf8', env: { ...process.env, SWARM_MODELS_DIR: '' } });
+  const run = spawnSync(process.execPath, [join(ROOT, 'src', 'model-guide.mjs'), '--write', '--doc', doc], { encoding: 'utf8', env: { ...process.env, FLEET_MODELS_DIR: '' } });
   assert.equal(run.status, 0, run.stdout + run.stderr);
   assert.equal(read(doc), `# Top\n\n${await liveSection()}\n## Running\n`);
   assert.ok(run.stdout.endsWith(`${effortLine(live.picks())}\n`));
@@ -585,7 +585,7 @@ test('--write with no --doc rewrites docs/authoring/models.md and regenerates do
     symlinkSync(join(ROOT, 'node_modules'), join(dir, 'node_modules'));
     const models = join(dir, 'docs', 'authoring', 'models.md');
     writeFileSync(models, replaceSection(live.models, `${START}\nstale\n${END}\n`));
-    const env = { ...process.env, SWARM_MODELS_DIR: join(ROOT, 'models'), SWARM_MODEL_CATALOG: join(ROOT, 'models', 'catalog.json') };
+    const env = { ...process.env, FLEET_MODELS_DIR: join(ROOT, 'models'), FLEET_MODEL_CATALOG: join(ROOT, 'models', 'catalog.json') };
     const stale = spawnSync(process.execPath, [join(dir, 'src', 'model-guide.mjs'), '--check'], { encoding: 'utf8', env });
     assert.equal(stale.status, 1);
     assert.match(stale.stdout, /check 11: the section in docs\/authoring\/models\.md differs from the render; run node src\/model-guide\.mjs --write/);
@@ -619,7 +619,7 @@ test('--write and --sync with --doc naming docs/authoring/models.md itself regen
   const dir = scratchRepo();
   try {
     const models = join(dir, 'docs', 'authoring', 'models.md');
-    const env = { ...process.env, SWARM_MODELS_DIR: join(dir, 'models') };
+    const env = { ...process.env, FLEET_MODELS_DIR: join(dir, 'models') };
     for (const mode of ['--write', '--sync']) {
       writeFileSync(models, replaceSection(live.models, `${START}\nstale\n${END}\n`));
       writeFileSync(join(dir, 'docs', 'AUTHORING.md'), 'old\n');
@@ -641,7 +641,7 @@ test('--write and --sync stop with one line and write nothing when a segment fil
     writeFileSync(models, stale);
     rmSync(join(dir, 'docs', 'authoring', 'agy.md'));
     const picksBefore = read(dir, 'models', 'picks.json');
-    const env = { ...process.env, SWARM_MODELS_DIR: join(dir, 'models') };
+    const env = { ...process.env, FLEET_MODELS_DIR: join(dir, 'models') };
     for (const mode of ['--write', '--sync']) {
       const run = spawnSync(process.execPath, [join(dir, 'src', 'model-guide.mjs'), mode], { encoding: 'utf8', env });
       assert.equal(run.status, 1, run.stdout + run.stderr);

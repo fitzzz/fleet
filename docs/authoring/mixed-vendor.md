@@ -46,10 +46,10 @@ return { worktree: built.worktree, branch: built.branch, problems: review?.probl
 Started from a Claude session:
 
 ```sh
-swarm check ./implement-and-review.js
-swarm run ./implement-and-review.js --args '{"task":"add rate limiting to /login"}'
+fleet check ./implement-and-review.js
+fleet run ./implement-and-review.js --args '{"task":"add rate limiting to /login"}'
 ```
 
-Then the lead keeps working and reads the `<swarm:end>` when it arrives. A Codex, agy or muse lead runs
+Then the lead keeps working and reads the `<fleet:end>` when it arrives. A Codex, agy or muse lead runs
 the same script with the same commands.
 

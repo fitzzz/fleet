@@ -9,17 +9,17 @@ A muse agent trusts its working folder for that run, so the folder's own `.mcp.j
 and its `AGENTS.md`, skills and plugins load. Its commands run in muse's sandbox, which has the network
 (`--sandbox-network enabled`, D129), so a local database or a service on another port works without asking. A write
 outside the working folder, `/tmp` and the agent's own folder is still blocked or asks. A command that has to leave
-the sandbox asks, with muse's own LLM judge off, so you answer it with `swarm approve` and
-`swarm deny` as for the other vendors. muse gives no reason with its prompt. A refused muse command is refused at
-once, and swarm sends your reason straight after; the agent stays in its turn. A command of several stages can ask
-for one stage at a time ("Stage 1/3", with the stage's argv): the notice names the stage, `swarm approve` allows that
-stage only, a later stage that asks is a notice of its own, and `swarm deny` aborts the whole command (D91). muse's
+the sandbox asks, with muse's own LLM judge off, so you answer it with `fleet approve` and
+`fleet deny` as for the other vendors. muse gives no reason with its prompt. A refused muse command is refused at
+once, and fleet sends your reason straight after; the agent stays in its turn. A command of several stages can ask
+for one stage at a time ("Stage 1/3", with the stage's argv): the notice names the stage, `fleet approve` allows that
+stage only, a later stage that asks is a notice of its own, and `fleet deny` aborts the whole command (D91). muse's
 own classifier also asks about some commands that stay in the sandbox, such as `find … -exec`, a `for` loop over
 `$(…)` or `diff <(…)`; you answer those as any other. muse's own subagents, workflows,
-reminder agents, question tool and memory are off. Its `TMPDIR` is the agent's own folder, which is how `swarm return`
+reminder agents, question tool and memory are off. Its `TMPDIR` is the agent's own folder, which is how `fleet return`
 writes from inside the sandbox. `permissions: 'bypass'` gives it `--yolo`. `sandbox: 'danger-full-access'` turns
 muse's sandbox off for that agent (`--disable-sandbox`): a command can reach any file and the network, and only what
 muse's classifier sees in a command still asks, so a write inside `python3 -c` goes through with no ask (measured).
 muse's other `sandbox` values have no effect. A command it runs in the background ends
-its turn, and muse starts a new one when the command ends; swarm waits, as for Claude Code's background commands.
+its turn, and muse starts a new one when the command ends; fleet waits, as for Claude Code's background commands.
 
