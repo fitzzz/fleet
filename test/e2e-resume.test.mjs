@@ -108,7 +108,7 @@ test('resume is refused while a live engine holds the run', TIMEOUT, async () =>
   assert.equal((await p.run(['stop', launched.runId])).code, 0);
 });
 
-// The panel's Resume and a lead's swarm resume, both prompted by the same stop message.
+// The panel's Resume and a lead's fleet resume, both prompted by the same stop message.
 test('two resumes at once: one starts the run, the other is refused and leaves the live run alone', TIMEOUT, async () => {
   const p = project();
   const gate = p.scratch('gate');
@@ -381,7 +381,7 @@ test('a resume that cannot start leaves the run as it was: outcome, summary and 
   };
 
   // Refused by a check: nothing is written, the new script included.
-  const config = join(p.env.XDG_CONFIG_HOME, 'swarm', 'config.json');
+  const config = join(p.env.XDG_CONFIG_HOME, 'fleet', 'config.json');
   const good = readFileSync(config, 'utf8');
   writeFileSync(config, '{not json');
   let out = await p.run(['resume', launched.runId, '--script', other]);
@@ -417,8 +417,8 @@ test('a resume that cannot start leaves the run as it was: outcome, summary and 
 });
 
 // A resume keeps what it resets on disk until its engine holds the run. Killed in between, before, it lost the
-// outcome, summary and script, and run.json named no engine: status said running and swarm stop waited for good.
-test('a resume killed before its engine starts leaves the run as it was, and swarm stop does not wait on it', TIMEOUT, async () => {
+// outcome, summary and script, and run.json named no engine: status said running and fleet stop waited for good.
+test('a resume killed before its engine starts leaves the run as it was, and fleet stop does not wait on it', TIMEOUT, async () => {
   const p = project();
   const launched = await launch(p, `${META('first')}return 'value';`);
   await finished(launched);
@@ -445,7 +445,7 @@ test('a resume killed before its engine starts leaves the run as it was, and swa
   assert.equal(existsSync(join(launched.runDir, 'resume.undo')), false);
   assert.equal((await p.run(['result', launched.runId])).stdout.trim(), 'value');
   const stopped = await Promise.race([p.run(['stop', launched.runId, '--json']), new Promise((done) => setTimeout(done, 20000, null))]);
-  assert.ok(stopped, 'swarm stop waited on a resume that died');
+  assert.ok(stopped, 'fleet stop waited on a resume that died');
   assert.deepEqual(JSON.parse(stopped.stdout), { runId: launched.runId, status: 'completed' });
 
   // Killed again, and found this time by the next resume, which starts from the run as it was.

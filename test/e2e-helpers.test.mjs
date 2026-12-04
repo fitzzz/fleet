@@ -1,4 +1,4 @@
-// Helpers (D51): an agent asks `swarm helper`, the engine starts a Claude Sonnet agent in a terminal of its own,
+// Helpers (D51): an agent asks `fleet helper`, the engine starts a Claude Sonnet agent in a terminal of its own,
 // and the answer comes back on the command's stdout. Driven through the fake agent.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -40,9 +40,9 @@ return { answer, failures: failures() };`);
   // The Models line counts it; the end message's usage counts it as an agent.
   assert.match(readFileSync(join(launched.runDir, 'end.txt'), 'utf8'), /Models: .*1 claude-sonnet-5-5 medium/);
   assert.equal(result.usage.agents, 2);
-  // swarm status nests it under its agent.
+  // fleet status nests it under its agent.
   const status = await p.run(['status', launched.runId]);
-  // Each row names the model that ran (D70: tokens and model in swarm status, as in the panel).
+  // Each row names the model that ran (D70: tokens and model in fleet status, as in the panel).
   assert.match(status.stdout, /\n {3}0 done .* lead-worker  claude-opus-5-5\n {3}1 {3}done .* lead-worker\/helper-1  claude-sonnet-5-5\n/);
 });
 
@@ -177,7 +177,7 @@ for (const [vendor, profile] of [['claude', 'cl'], ['codex', 'cx']]) {
   });
 }
 
-test('a Claude agent with helpers may run swarm helper; a Codex agent has Codex\'s own subagents off', TIMEOUT, async () => {
+test('a Claude agent with helpers may run fleet helper; a Codex agent has Codex\'s own subagents off', TIMEOUT, async () => {
   const p = project({ vendors: true });
   const launched = await launch(p, `${META()}
 return await parallel([

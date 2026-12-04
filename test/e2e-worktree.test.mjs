@@ -38,7 +38,7 @@ return { clean, dirty, committed };`);
 
   assert.equal(dirty.result, 'd');
   assert.ok(existsSync(join(dirty.worktree, 'made-by-agent.txt')));
-  assert.match(dirty.branch, /^swarm\/wf_/);
+  assert.match(dirty.branch, /^fleet\/wf_/);
   assert.match(git(dirty.worktree, 'status', '--porcelain'), /made-by-agent/);
   assert.equal(dirty.attempt, 1);
 
@@ -49,7 +49,7 @@ return { clean, dirty, committed };`);
   assert.equal(state.agents.find((a) => a.label === 'dirty').worktree, dirty.worktree);
   assert.ok(state.logs.some((l) => l.message.includes(dirty.worktree)));
 
-  const branches = git(p.work, 'branch', '--list', 'swarm/*').split('\n').map((b) => b.trim().replace(/^[+*] /, '')).sort();
+  const branches = git(p.work, 'branch', '--list', 'fleet/*').split('\n').map((b) => b.trim().replace(/^[+*] /, '')).sort();
   assert.deepEqual(branches, [committed.branch, dirty.branch].sort());
   const worktrees = git(p.work, 'worktree', 'list');
   assert.ok(worktrees.includes(dirty.worktree));
@@ -120,7 +120,7 @@ test('a skip removes a clean worktree and its branch', TIMEOUT, async () => {
   assert.equal((await p.run(['skip', launched.runId, '0'])).code, 0);
   await finished(launched);
   assert.equal(existsSync(row.worktree), false);
-  assert.equal(git(p.work, 'branch', '--list', 'swarm/*'), '');
+  assert.equal(git(p.work, 'branch', '--list', 'fleet/*'), '');
 });
 
 test('new ignored files, and new files the git config hides from status, keep the worktree', TIMEOUT, async () => {
@@ -140,7 +140,7 @@ return { ignored, hidden };`);
   const { ignored, hidden } = result.value;
   assert.ok(ignored.worktree && existsSync(join(ignored.worktree, 'out', 'build.txt')));
   assert.ok(hidden.worktree && existsSync(join(hidden.worktree, 'new.txt')));
-  assert.match(git(p.work, 'branch', '--list', 'swarm/*'), new RegExp(`${ignored.branch}[\\s\\S]*${hidden.branch}|${hidden.branch}[\\s\\S]*${ignored.branch}`));
+  assert.match(git(p.work, 'branch', '--list', 'fleet/*'), new RegExp(`${ignored.branch}[\\s\\S]*${hidden.branch}|${hidden.branch}[\\s\\S]*${ignored.branch}`));
 });
 
 test('edits git status hides, in a submodule set to ignore them or in files marked unchanged, keep the worktree', TIMEOUT, async () => {
@@ -255,7 +255,7 @@ test('the next launch removes a finished run\'s worktree the lead merged after i
   git(p.work, 'merge', '-q', '--ff-only', branch);
   const second = await p.run(['run', p.script('second.js', `${META()}return await agent(${lit(promptFor(returns('x')))});`)]);
   assert.equal(second.code, 0, second.stderr);
-  assert.match(second.stderr, new RegExp(`swarm: removed a finished run's worktree whose work is on main, with its branch: ${worktree}`));
+  assert.match(second.stderr, new RegExp(`fleet: removed a finished run's worktree whose work is on main, with its branch: ${worktree}`));
   assert.equal(second.stderr.split('\n').filter((l) => l.includes('removed')).length, 1);
   await finished(JSON.parse(second.stdout));
   assert.equal(existsSync(worktree), false);
@@ -266,5 +266,5 @@ test('the next launch removes a finished run\'s worktree the lead merged after i
   assert.ok(after.logs.some((l) => l.message.includes(`worktree ${worktree} and branch ${branch} removed`)));
   const status = await p.run(['status', first.runId]);
   const row = status.stdout.split('\n').find((l) => /^ +0 /.test(l));
-  assert.ok(row && !row.includes(worktree), `swarm status no longer names it in the row: ${row}`);
+  assert.ok(row && !row.includes(worktree), `fleet status no longer names it in the row: ${row}`);
 });

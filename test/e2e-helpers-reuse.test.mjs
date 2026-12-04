@@ -13,7 +13,7 @@ const TIMEOUT = { timeout: 180000 };
 const lit = (value) => JSON.stringify(value);
 const ask = (...questions) => ({ askHelpers: questions, returnAnswers: true });
 const question = (answer, tag, ...before) => ({ steps: returns(answer, ...before), tag });
-// The question as the fake asker sends it to swarm helper.
+// The question as the fake asker sends it to fleet helper.
 const questionText = ({ steps, tag }) => `SCENARIO<<${JSON.stringify(steps)}>>${tag ? ` ${tag}` : ''}`;
 const helperRows = (state) => state.agents.filter((a) => a.parent !== undefined);
 // Askers run on the plain fake runner; their helpers on the fake standing in for the claude runner.

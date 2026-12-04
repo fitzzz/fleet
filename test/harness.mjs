@@ -11,6 +11,7 @@ import { tempDir } from './tmp.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const SWARM = join(here, '..', 'bin', 'swarm');
+const FLEET = join(here, '..', 'bin', 'fleet');
 export const FAKE = join(here, 'fake-agent.mjs');
 const FAKE_ACCOUNTS = join(here, 'fake-agent-accounts');
 
@@ -34,7 +35,7 @@ export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 export function swarm(args, { env = {}, input, cwd } = {}) {
   return new Promise((resolve) => {
-    const child = execFile(SWARM, args, { env: { ...process.env, ...env }, cwd, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
+    const child = execFile(FLEET, args, { env: { ...process.env, ...env }, cwd, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
       resolve({ code: err ? (err.code ?? 1) : 0, stdout, stderr });
     });
     child.stdin.end(input ?? '');
@@ -57,12 +58,13 @@ export async function hcJson(args, options) {
 let serial = 0;
 
 // A project dir plus its own swarm state and config, so tests in one file do not see each other's runs.
-export function project({ config = {}, runnerArgs = [], vendors = false, recovery = {}, permissionHook = false } = {}) {
+export function project({ config = {}, runnerArgs = [], vendors = false, recovery = {}, permissionHook = false, legacyPaths = false } = {}) {
   const dir = tempDir(`p${process.pid}-${serial++}-`);
   const cfg = join(dir, 'cfg');
   const state = join(dir, 'st');
   const work = join(dir, 'work');
-  mkdirSync(join(cfg, 'swarm'), { recursive: true });
+  const app = legacyPaths ? 'swarm' : 'fleet';
+  mkdirSync(join(cfg, app), { recursive: true });
   mkdirSync(work, { recursive: true });
   // The fake agent under the real runner kinds: real argv, real transcripts, all of it inside this project.
   const standIns = vendors ? {
@@ -84,14 +86,14 @@ export function project({ config = {}, runnerArgs = [], vendors = false, recover
     recovery: { throttleSleepMs: 100, busyWaitMs: 100, errorWaitMs: 100, authSettleMs: 100, errorGraceMs: 200, limitMarginMs: 50, helperStartMs: 50, ...recovery },
     transcripts: { claudeProjects: join(dir, '.claude', 'projects'), codexHome: join(dir, '.codex'), agyHome: join(dir, '.gemini', 'antigravity-cli'), museHome: join(dir, '.local', 'share', 'muse') },
   };
-  writeFileSync(join(cfg, 'swarm', 'config.json'), JSON.stringify(full));
+  writeFileSync(join(cfg, app, 'config.json'), JSON.stringify(full));
   const env = { XDG_CONFIG_HOME: cfg, XDG_STATE_HOME: state };
   return {
     dir,
     work,
     env,
     scratch: (name) => join(dir, name),
-    runsRoot: join(state, 'swarm', 'runs'),
+    runsRoot: join(state, app, 'runs'),
     script(name, source) {
       const path = join(dir, name);
       writeFileSync(path, source);

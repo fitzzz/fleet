@@ -1,5 +1,5 @@
 // The run's plan of agent-accounts accounts: checking it, choosing from it, and what is known
-// about which ones have hit a limit. swarm only calls the agent-accounts CLI. On the proxy's pool (D66) there is
+// about which ones have hit a limit. fleet only calls the agent-accounts CLI. On the proxy's pool (D66) there is
 // no plan: each provider's pool is its one account, and its status command says when it serves again.
 import { execFile } from 'node:child_process';
 import { readFileSync, realpathSync, statSync } from 'node:fs';
@@ -217,7 +217,7 @@ function appliesTo(window, model) {
   return Boolean(window.models?.includes(model) || (window.model_label && compact(model).includes(compact(window.model_label))));
 }
 
-// A usage reading swarm acts on is one it can trust to be recent. agent-accounts' own stale flag is set only for a
+// A usage reading fleet acts on is one it can trust to be recent. agent-accounts' own stale flag is set only for a
 // missing or failed read, never for age (cache.py is_stale), and since Bahamut 2e21e16 nothing refreshes it on a timer,
 // so a reading that succeeded hours ago still says stale: false with its old figures. One with no read time, or read
 // more than USAGE_FRESH_MS ago (the old timer's cadence), is old (oldUsage), and old counts as stale too (D119).

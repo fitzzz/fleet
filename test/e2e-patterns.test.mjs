@@ -1,8 +1,8 @@
 // Every complete example the skill prints, run against fake agents (D118, merge 4): each pattern page's code (its
 // shared constants, then its example, the patterns page's pipeline included), the mixed-vendor script, and since merge
-// 5 the core's example (bare `swarm --skill`), as `swarm --skill <page>` prints them. The only
+// 5 the core's example (bare `fleet --skill`), as `fleet --skill <page>` prints them. The only
 // change is that agent() and agentDetail() go through a wrapper that puts the fake agent's scenario, chosen by the
-// call's label, in front of the prompt. An agent the plan marks SKIP waits until the test runs `swarm skip` on it,
+// call's label, in front of the prompt. An agent the plan marks SKIP waits until the test runs `fleet skip` on it,
 // so the example gets a real null from that call: the null cases are the ones a reader's script meets.
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -39,9 +39,9 @@ const fakeDetail = (prompt, opts) => agentDetail(scenario(opts.label) + prompt, 
   return `${META()}${prelude}${code}`;
 }
 
-// Merge 5 (D118): the core, what bare swarm --skill prints, has one complete example. It passes swarm check as printed,
+// Merge 5 (D118): the core, what bare fleet --skill prints, has one complete example. It passes fleet check as printed,
 // and runs against fake agents: both views come back, and a view that gives null is dropped and named by failures().
-test('the core\'s example passes swarm check as printed, and runs: both answers, or one and the failure', TIMEOUT, async () => {
+test('the core\'s example passes fleet check as printed, and runs: both answers, or one and the failure', TIMEOUT, async () => {
   const code = blocks('core');
   assert.equal(code.length, 1, 'the core prints one complete example');
   assert.match(code[0], /^export const meta = \{/);
@@ -60,7 +60,7 @@ test('the core\'s example passes swarm check as printed, and runs: both answers,
   for (const [gone, kept, text] of [['view:codex', 'view:claude', 'from claude'], ['view:claude', 'view:codex', 'from codex']]) {
     const skipped = await run('core', { [kept]: text, [gone]: SKIP }, { args: null, p });
     assert.deepEqual(skipped.value, { answers: [text], failures: [] }, gone);
-    // No lead terminal, so "notify":false: nothing is typed. The core's path to the end (item 4): swarm status names
+    // No lead terminal, so "notify":false: nothing is typed. The core's path to the end (item 4): fleet status names
     // the run dir, its end.txt is the end message (the models that ran, the skip, the summary command), and that
     // command writes the panel summary.
     assert.equal(skipped.launched.notify, false);

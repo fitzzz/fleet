@@ -47,7 +47,7 @@ async function resume(p, runId) {
 }
 
 test('replay: a completed run from before the moves resumes with every call cached and no agent started', TIMEOUT, async () => {
-  const p = project();
+  const p = project({ legacyPaths: true });
   const { runId, runDir } = install(p, 'completed');
   const before = JSON.parse(readFileSync(join(runDir, 'result.json'), 'utf8'));
   const again = await resume(p, runId);
@@ -60,7 +60,7 @@ test('replay: a completed run from before the moves resumes with every call cach
 });
 
 test('replay: a run from before the moves, cut off with one agent in flight, starts only that agent', TIMEOUT, async () => {
-  const p = project();
+  const p = project({ legacyPaths: true });
   const { runId } = install(p, 'cutoff');
   // The cut-off agent waits for this file in its own folder (the run's), then returns.
   writeFileSync(join(p.work, 'gate'), 'go');

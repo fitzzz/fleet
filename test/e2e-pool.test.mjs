@@ -24,7 +24,7 @@ function poolProject({ config = {}, ...options } = {}) {
   writeFileSync(accounts, `#!/bin/sh\necho "$@" >> ${p.dir}/agent-accounts.calls\nexit 1\n`);
   chmodSync(accounts, 0o755);
   // The config the project wrote, with the status command and a roots file of this project's own.
-  const file = join(p.env.XDG_CONFIG_HOME, 'swarm', 'config.json');
+  const file = join(p.env.XDG_CONFIG_HOME, 'fleet', 'config.json');
   const written = JSON.parse(readFileSync(file, 'utf8'));
   written.pool = { statusCommand: status, codexWorktreeRoots: join(p.dir, 'roots.json'), ...config.pool };
   writeFileSync(file, JSON.stringify(written));
@@ -208,7 +208,7 @@ test('pool: a status that is not live is not a used-up pool: with no reset in th
 
 test('pool: a resume keeps where its run\'s accounts came from, whatever the config says now, both ways', TIMEOUT, async () => {
   const { p, env } = poolProject();
-  const file = join(p.env.XDG_CONFIG_HOME, 'swarm', 'config.json');
+  const file = join(p.env.XDG_CONFIG_HOME, 'fleet', 'config.json');
   const setSource = (accounts) => writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), accounts }));
   const carryOn = async (launched) => {
     const out = await p.run(['resume', launched.runId], env);
@@ -271,7 +271,7 @@ test('pool: a model the pool does not know, said twice in a row while it is live
   assert.equal(readLines(join(p.dir, 'argv.jsonl')).filter((s) => s.as === 'codex' && !s.argv.includes('mcp')).length, 2, JSON.stringify(state.logs));
 });
 
-// --- A run on named accounts while the config says pool (D119): swarm run --named-accounts --accounts P=ID. The
+// --- A run on named accounts while the config says pool (D119): fleet run --named-accounts --accounts P=ID. The
 // fake agent-accounts the account tests use stands in for agent-accounts; the pool's status command must not be read.
 const A = 'claude:a@example.com';
 const A2 = 'claude:a2@example.com';
@@ -280,7 +280,7 @@ const X = 'codex:x@example.com';
 const named = (accounts, recovery = {}) => {
   const pool = poolProject({ recovery });
   const fake = fakeAccounts(pool.p, accounts);
-  const file = join(pool.p.env.XDG_CONFIG_HOME, 'swarm', 'config.json');
+  const file = join(pool.p.env.XDG_CONFIG_HOME, 'fleet', 'config.json');
   const setSource = (source) => writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), accounts: source }));
   return { ...pool, fake, setSource, env: { env: fake.env } };
 };
@@ -494,7 +494,7 @@ test('named accounts: the accounts may come from a plan in config.json; with non
   const { p, fake, env, setSource } = named([{ id: A }, { id: X }]);
   const out = await p.run(['run', p.script('none.js', `${META()}return 1;`), '--named-accounts'], env);
   assert.notEqual(out.code, 0);
-  assert.match(out.stderr, /--named-accounts: name at least one account with --accounts or a plan in config\.json \(swarm help run\)/);
+  assert.match(out.stderr, /--named-accounts: name at least one account with --accounts or a plan in config\.json \(fleet help run\)/);
   neutral(out.stderr);
   assert.deepEqual([runDirs(p), fake.runs()], [[], []]);
   setSource({ claude: [A], codex: [X] });
@@ -599,12 +599,12 @@ test('named accounts: a missing or failing launcher, and a launcher refusal in i
   // Missing: named outright and not there, or not on PATH. Each is 'not found', not a list that failed (round 3).
   const missing = await p.run(['run', script, ...NAMED], { env: { SWARM_AGENT_ACCOUNTS: join(p.dir, 'no-such', 'agent-accounts') } });
   assert.notEqual(missing.code, 0);
-  assert.equal(missing.stderr, 'swarm: the account launcher was not found\n');
+  assert.equal(missing.stderr, 'fleet: the account launcher was not found\n');
   const nodeDir = dirname(process.execPath);
   assert.ok(!existsSync(join(nodeDir, 'agent-accounts')), 'the PATH below must not hold a launcher');
   const offPath = await p.run(['run', script, ...NAMED], { env: { SWARM_AGENT_ACCOUNTS: '', PATH: nodeDir } });
   assert.notEqual(offPath.code, 0);
-  assert.equal(offPath.stderr, 'swarm: the account launcher was not found\n');
+  assert.equal(offPath.stderr, 'fleet: the account launcher was not found\n');
   const broken = join(p.dir, 'broken', 'agent-accounts');
   mkdirSync(join(p.dir, 'broken'));
   writeFileSync(broken, '#!/bin/sh\necho "agent-accounts: the cache is locked" >&2\nexit 1\n');
@@ -624,7 +624,7 @@ test('named accounts: a missing or failing launcher, and a launcher refusal in i
 // runner for Claude or Codex, which starts on its own login, is refused.
 test('named accounts: agent()\'s own accounts must be the run\'s, and a custom Claude runner is refused', TIMEOUT, async () => {
   const { p, fake, env } = named([{ id: A }, { id: A2 }, { id: X }]);
-  const cfgPath = join(p.env.XDG_CONFIG_HOME, 'swarm', 'config.json');
+  const cfgPath = join(p.env.XDG_CONFIG_HOME, 'fleet', 'config.json');
   const cfg = JSON.parse(readFileSync(cfgPath, 'utf8'));
   cfg.runners.mine = { kind: 'custom', transcript: 'claude', command: [FAKE, '--as', 'claude', '--fake-root', p.dir] };
   writeFileSync(cfgPath, JSON.stringify(cfg));
@@ -663,7 +663,7 @@ return { first, second: await ${onB('b2')} };`, ['--named-accounts', '--accounts
   assert.deepEqual(fake.runs().map((r) => r.account), [A, A, B]);
 });
 
-// D119 (swarm's lead, after round 2): with [A, B] and B unable to start, an agent's move within the list at A's usage
+// D119 (fleet's lead, after round 2): with [A, B] and B unable to start, an agent's move within the list at A's usage
 // limit comes to B and is refused with the reason, never waiting on A or starting B.
 test('named accounts: a move within the list at a usage limit to an account that cannot start fails the agent with the reason', TIMEOUT, async () => {
   const { p, fake, env } = named([{ id: A }, { id: B }, { id: X }], { listMemoMs: 0 });

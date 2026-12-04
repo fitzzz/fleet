@@ -348,7 +348,7 @@ test('state.json stays under 1 MiB for a huge error, description, phase and row 
   assert.ok(size(phased) < 1024 * 1024, String(size(phased)));
 });
 
-test('swarm status, ls, result, watch and --wait on a finished run', TIMEOUT, async () => {
+test('fleet status, ls, result, watch and --wait on a finished run', TIMEOUT, async () => {
   const p = project();
   const source = `${META('listed')}return await agent(${lit(promptFor(returns('value')))});`;
   const path = p.script('w.js', source);
@@ -370,11 +370,11 @@ test('swarm status, ls, result, watch and --wait on a finished run', TIMEOUT, as
   assert.equal((await p.run(['status', 'wf_nothinghere'])).code, 1);
 });
 
-test('swarm paths names the runs folder a launch writes into, and the config file', TIMEOUT, async () => {
+test('fleet paths names the runs folder a launch writes into, and the config file', TIMEOUT, async () => {
   const p = project();
   const paths = JSON.parse((await p.run(['paths', '--json'])).stdout);
-  assert.equal(paths.runs, join(p.env.XDG_STATE_HOME, 'swarm', 'runs'));
-  assert.equal(paths.config, join(p.env.XDG_CONFIG_HOME, 'swarm', 'config.json'));
+  assert.equal(paths.runs, join(p.env.XDG_STATE_HOME, 'fleet', 'runs'));
+  assert.equal(paths.config, join(p.env.XDG_CONFIG_HOME, 'fleet', 'config.json'));
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor(returns('x')))});`);
   assert.equal(dirname(launched.runDir), paths.runs);
   await finished(launched);
@@ -418,30 +418,30 @@ test('a launch says what started and how to stop it, in its output and in run.js
   assert.equal(JSON.parse(status.stdout).notice, run.notice);
 });
 
-test('every command takes --help, -h and swarm help <command>, from the options it parses; swarm --help lists them all', TIMEOUT, async () => {
+test('every command takes --help, -h and fleet help <command>, from the options it parses; fleet --help lists them all', TIMEOUT, async () => {
   const p = project();
   const top = await p.run(['--help']);
   assert.equal(top.code, 0);
-  const commands = [...top.stdout.matchAll(/^ {2}swarm ([a-z]+)\b/gm)].map((m) => m[1]);
+  const commands = [...top.stdout.matchAll(/^ {2}fleet ([a-z]+)\b/gm)].map((m) => m[1]);
   assert.equal(commands.length, 24, commands.join(' '));
   for (const name of commands) {
     // Switched off, as in a sandbox, help still answers: it runs before the command does.
     const help = await p.run([name, '--help'], { env: { SWARM_DISABLE: '1' } });
     assert.equal(help.code, 0, `${name}: ${help.stderr}`);
     const usage = help.stdout.split('\n')[0];
-    assert.match(usage, new RegExp(`^usage: swarm ${name}\\b`));
-    assert.ok(top.stdout.includes(`  ${usage.slice('usage: '.length)}`), `swarm --help shows ${name}'s whole synopsis`);
+    assert.match(usage, new RegExp(`^usage: fleet ${name}\\b`));
+    assert.ok(top.stdout.includes(`  ${usage.slice('usage: '.length)}`), `fleet --help shows ${name}'s whole synopsis`);
     for (const [, flag] of usage.matchAll(/\[--([a-z-]+)/g)) assert.match(help.stdout, new RegExp(`^ {2}--${flag}\\b`, 'm'), `${name} --${flag} has a line`);
     assert.equal((await p.run([name, '-h'])).stdout, help.stdout);
     assert.equal((await p.run(['help', name])).stdout, help.stdout);
     const wrong = await p.run([name, '--no-such-option']);
     assert.equal(wrong.code, 1);
-    assert.match(wrong.stderr, new RegExp(`Unknown option '--no-such-option'.*\\(see: swarm ${name} --help\\)`));
+    assert.match(wrong.stderr, new RegExp(`Unknown option '--no-such-option'.*\\(see: fleet ${name} --help\\)`));
   }
   // The gaps the old text had.
-  assert.match(top.stdout, /swarm resume <runId> \[--script path\] \[--wait\] \[--json\]/);
-  for (const name of ['summary', 'stop', 'approve', 'deny']) assert.match(top.stdout, new RegExp(`swarm ${name} .*\\[--json\\]`));
-  assert.match(top.stdout, /swarm --version/);
+  assert.match(top.stdout, /fleet resume <runId> \[--script path\] \[--wait\] \[--json\]/);
+  for (const name of ['summary', 'stop', 'approve', 'deny']) assert.match(top.stdout, new RegExp(`fleet ${name} .*\\[--json\\]`));
+  assert.match(top.stdout, /fleet --version/);
   const resume = (await p.run(['resume', '--help'])).stdout;
   assert.match(resume, /keeps what the first launch was given: --request, --args, --cwd, --concurrency, --keep-agents, and where its accounts come from, whatever config\.json says now/);
   // -h after -- is an argument, not a request for help.

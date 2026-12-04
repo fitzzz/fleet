@@ -1,6 +1,6 @@
 // A finished run's kept worktrees, removed with their branches once their work is on main and nothing in them is
-// uncommitted (D137). Run by the engine at a run's end, for its own; by swarm run and swarm resume, for every finished
-// run of the same repository; by swarm clean; and by the panel's Dismiss, through swarm clean <runId>.
+// uncommitted (D137). Run by the engine at a run's end, for its own; by fleet run and fleet resume, for every finished
+// run of the same repository; by fleet clean; and by the panel's Dismiss, through fleet clean <runId>.
 import { appendFileSync, existsSync, readdirSync, readlinkSync, realpathSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { checkouts, git, gitOk, gitRaw, markedChanged } from './git.mjs';
@@ -98,8 +98,8 @@ async function worktreesOf(top) {
   return list;
 }
 
-// Every swarm/ branch's commit, by ref, in one call.
-const swarmBranches = async (top) => new Map((await git(top, 'for-each-ref', '--format=%(refname) %(objectname)', 'refs/heads/swarm/')).split('\n').filter(Boolean).map((line) => line.split(' ')));
+// Include branches from runs launched before the rename.
+const runBranches = async (top) => new Map((await git(top, 'for-each-ref', '--format=%(refname) %(objectname)', 'refs/heads/fleet/', 'refs/heads/swarm/')).split('\n').filter(Boolean).map((line) => line.split(' ')));
 
 // One sweep's memo of what does not change between worktrees: main and the worktree list of each repository, and the
 // processes' folders.
@@ -124,7 +124,7 @@ export class Sweep {
   }
 
   #branchesOf(top) {
-    if (!this.#branches.has(top)) this.#branches.set(top, swarmBranches(top));
+    if (!this.#branches.has(top)) this.#branches.set(top, runBranches(top));
     return this.#branches.get(top);
   }
 
@@ -140,9 +140,9 @@ export class Sweep {
   async one(runId, { worktree, branch }, stillOurs = () => true, memo = null) {
     const name = basename(worktree);
     const top = dirname(dirname(dirname(worktree)));
-    // Only what swarm made for this run: <top>/.herdr/worktrees/<runId>-<index>[-<n>] on swarm/<the same name>.
-    if (!worktree.endsWith(`/.herdr/worktrees/${name}`) || !new RegExp(`^${runId}-\\d+(-\\d+)?$`).test(name) || branch !== `swarm/${name}`) {
-      return { action: 'kept', reason: 'not a worktree swarm made for this run, so it is not touched' };
+    // Only what fleet made for this run: <top>/.herdr/worktrees/<runId>-<index>[-<n>] on fleet/<the same name>.
+    if (!worktree.endsWith(`/.herdr/worktrees/${name}`) || !new RegExp(`^${runId}-\\d+(-\\d+)?$`).test(name) || ![`fleet/${name}`, `swarm/${name}`].includes(branch)) {
+      return { action: 'kept', reason: 'not a worktree fleet made for this run, so it is not touched' };
     }
     const folder = existsSync(worktree);
     if (!existsSync(top)) return { action: folder ? 'kept' : 'gone', reason: folder ? `its repository ${top} is not there` : 'its repository is gone' };
@@ -235,7 +235,7 @@ function record(runDir, cleared, lines) {
 
 // A finished run's kept worktrees, by its records. A run that runs (its engine holds the lock, or a resume is starting
 // it) is left alone, and so is one another sweep has now. logKept: each kept worktree is logged with its reason too
-// (at swarm clean; a launch's sweep logs only removals).
+// (at fleet clean; a launch's sweep logs only removals).
 export async function sweepRun(runDir, sweep, { logKept = false } = {}) {
   const runId = basename(runDir);
   if (running(runDir)) return { runId, skipped: 'it is running', outcomes: [] };
@@ -303,12 +303,12 @@ export async function sweepRuns({ repo = null, runIds = null, dryRun = false, lo
   return results;
 }
 
-// For a launch (swarm run, swarm resume): quiet, one line on stderr only when something was removed, never a failure.
+// For a launch (fleet run, fleet resume): quiet, one line on stderr only when something was removed, never a failure.
 export async function sweepAtLaunch(cwd) {
   try {
     const repo = await repoOf(cwd);
     if (!repo) return;
     const removed = (await sweepRuns({ repo })).flatMap((r) => r.outcomes.filter((o) => o.action === 'removed'));
-    if (removed.length) process.stderr.write(`swarm: removed ${removed.length === 1 ? 'a finished run\'s worktree' : `${removed.length} finished runs' worktrees`} whose work is on main, with ${removed.length === 1 ? 'its branch' : 'their branches'}: ${removed.map((o) => o.worktree).join(', ')} (D137; swarm clean --dry-run lists the rest)\n`);
+    if (removed.length) process.stderr.write(`fleet: removed ${removed.length === 1 ? 'a finished run\'s worktree' : `${removed.length} finished runs' worktrees`} whose work is on main, with ${removed.length === 1 ? 'its branch' : 'their branches'}: ${removed.map((o) => o.worktree).join(', ')} (D137; fleet clean --dry-run lists the rest)\n`);
   } catch {}
 }

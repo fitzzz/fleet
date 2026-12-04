@@ -6,8 +6,7 @@ import { readRows } from './journal.mjs';
 import { terminalVendor } from './lead.mjs';
 import { readJson, releaseDeadLock } from './state.mjs';
 
-// Any closer of this frame, its sections or hc's frame around it, however spaced or cased; fleet's names for the
-// frames too (D146), so a result cannot close the frame a lead will read once the tags are renamed.
+// Escape closers of the message frame, its sections and hc's surrounding frame, including legacy tags.
 const CLOSERS = /<\/(?=\s*(?:swarm:end|swarm:attention|fleet:end|fleet:attention|hc|result|failures|error)\b)/gi;
 const NAME_LIMIT = 200;
 const RESULT_LIMIT = 8000;
@@ -266,13 +265,18 @@ export function endStatus(runDir, run) {
 // journaled result says --keep-agents kept. A resumed engine's agents carry a different address.
 export async function sweep(runDir, engine) {
   const kept = new Set(readRows(join(runDir, 'journal.jsonl')).filter((r) => r.type === 'result').map((r) => r.terminal));
-  const lists = await Promise.all(['fleet', 'swarm'].map((prefix) =>
-    hcJson(['ls', '--all', '--label', `${prefix}.engine=${engine}`], { limitMs: CONTROL_LIMIT_MS })));
-  const addresses = new Set(lists.flatMap(({ terminals }) => terminals.map((t) => t.address)));
+  const lists = await Promise.allSettled(['fleet', 'swarm'].map((prefix) => (
+    hcJson(['ls', '--all', '--label', `${prefix}.engine=${engine}`], { limitMs: CONTROL_LIMIT_MS })
+  )));
+  const addresses = new Set(lists.flatMap((list) => (
+    list.status === 'fulfilled' ? list.value.terminals.map((t) => t.address) : []
+  )));
   await Promise.all([...addresses].filter((address) => !kept.has(address)).map(async (address) => {
     await hc(['kill', address], { limitMs: CONTROL_LIMIT_MS }).catch(() => {});
     await hc(['rm', address], { limitMs: CONTROL_LIMIT_MS }).catch(() => {});
   }));
+  const failed = lists.find((list) => list.status === 'rejected');
+  if (failed) throw failed.reason;
 }
 
 export const ENGINE_LOST = 'the engine died without writing an outcome';

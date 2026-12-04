@@ -23,9 +23,9 @@ export function topEffort(model, effort) {
   return TOP_EFFORTS.includes(level) ? level : null;
 }
 
-// The two flags of D138, for every workflow, worded once for the run's log and for swarm check: a step at a top effort
+// The two flags of D138, for every workflow, worded once for the run's log and for fleet check: a step at a top effort
 // that names no kind, which no pick can be checked against; and many agents at a top effort at once (D136).
-export const noKindFlag = (model, effort) => `flagged: ${model ? `${model} at ` : ''}${effort} with no kind; the guide cannot check it (name the step's kind: swarm --skill models)`;
+export const noKindFlag = (model, effort) => `flagged: ${model ? `${model} at ` : ''}${effort} with no kind; the guide cannot check it (name the step's kind: fleet --skill models)`;
 export const fanOutFlag = (n, effort, model, form) => `flagged: ${n} agents at ${effort} at once on ${model ?? 'the default model'} in one ${form}(): re-pick for the smaller job (D136)`;
 // A cell in these columns without `aside` is a pick (picks.json schema 2).
 const PICK_COLUMNS = ['start', 'stepUp', 'cheaper'];
@@ -96,10 +96,10 @@ export function kindFlag(picks, catalog, kind, model, effort) {
   if (picked.some(matches)) return null;
   const avoid = rows.flatMap((row) => row.avoid?.cells ?? []).find(matches);
   if (avoid) {
-    return `flagged: ${avoid.model} at ${effort ?? 'its default effort'} does not pay for kind '${kind}' (${measured(avoid)}); swarm models --kind ${kind} shows what each effort buys`;
+    return `flagged: ${avoid.model} at ${effort ?? 'its default effort'} does not pay for kind '${kind}' (${measured(avoid)}); fleet models --kind ${kind} shows what each effort buys`;
   }
   if (!TOP_EFFORTS.includes(effort)) return null;
   const starts = [...new Set(rows.flatMap((row) => (row.start?.cells ?? []).filter((c) => !c.aside).map(named)))];
   const start = starts.length > 1 ? `${starts.slice(0, -1).join(', ')} and ${starts.at(-1)}` : (starts[0] ?? 'no measured cell');
-  return `flagged: kind '${kind}' at ${effort}: no measured pick names ${model} at ${effort}; the picks start at ${start}; swarm models --kind ${kind} shows what the step up buys and costs`;
+  return `flagged: kind '${kind}' at ${effort}: no measured pick names ${model} at ${effort}; the picks start at ${start}; fleet models --kind ${kind} shows what the step up buys and costs`;
 }

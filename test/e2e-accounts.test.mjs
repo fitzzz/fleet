@@ -493,7 +493,7 @@ test('an agent running below the tier it asked for is flagged, and its row says 
   const { state } = await finished(launched);
   assert.equal(state.agents[0].tier, 'ultrafast');
   assert.equal(state.agents[0].tierApplied, 'standard');
-  // Only what the transcript says, not a cause swarm never checked (D64).
+  // Only what the transcript says, not a cause fleet never checked (D64).
   assert.ok(logged(state, /flagged: asked for tier ultrafast on codex:native; its transcript \S+\/rollout-\S+\.jsonl reports service_tier=default$/), JSON.stringify(state.logs));
   assert.ok(!logged(state, /plan may not offer/));
 });

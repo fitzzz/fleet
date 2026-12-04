@@ -1,3 +1,3 @@
 #!/usr/bin/env node
-// swarm: fleet's old name (D146), kept for good. Every agent already running calls this path, so it never moves.
-import '../src/cli.mjs';
+// Compatibility entry point for installed aliases and saved prompts.
+import './fleet';

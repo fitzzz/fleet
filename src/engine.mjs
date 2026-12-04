@@ -483,7 +483,7 @@ function handOver(prefix) {
   const logPath = join(amendDir, `${id}.log`);
   const out = openSync(logPath, 'a', 0o600);
   const { HC_SCOPE, HC_TERMINAL_ID, HC_TERMINAL_SOCKET, CODEX_THREAD_ID, FLEET_CALL, SWARM_CALL, ...env } = process.env;
-  // The run's own state folder, whatever the core's environment says: <state>/<swarm|fleet>/runs/<id>.
+  // The run's own state folder, whatever the core's environment says: <state>/<fleet|swarm>/runs/<id>.
   env.XDG_STATE_HOME = resolve(runDir, '..', '..', '..');
   const cli = join(dirname(fileURLToPath(import.meta.url)), 'cli.mjs');
   dropLock();

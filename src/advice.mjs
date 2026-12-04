@@ -1,4 +1,4 @@
-// What `swarm check` points a lead to (D118, merge 4): read from the script's source, never by running it. Advice on
+// What `fleet check` points a lead to (D118, merge 4): read from the script's source, never by running it. Advice on
 // stderr, never a refusal: nothing here changes what check or run accepts, and stdout keeps its JSON.
 // Each option of an agent() call is in one of three states: known present (written in a literal options object),
 // known absent (a literal object with no spread or computed key that does not name it, or no options at all), and not
@@ -63,11 +63,11 @@ const lines = (list) => {
 // A kind's start and step-up, as the guide words them (the shared renderer, kindRow), on one line with its lookup.
 function kindLine(picks, kind, at) {
   const where = `kind ${kind} (${lines(at)})`;
-  const lookup = `swarm --skill models ${kind}`;
+  const lookup = `fleet --skill models ${kind}`;
   const row = picks ? kindRow(picks, kind) : null;
-  // With no row, `swarm --skill models <kind>` reads the same file and cannot show it either; the guide in the skill
+  // With no row, `fleet --skill models <kind>` reads the same file and cannot show it either; the guide in the skill
   // keeps every kind's picks as last written.
-  if (!row) return { text: `${where}: no model picks to show here (models/picks.json is missing, unreadable or has no ${kind} row, so ${lookup} cannot show them either); the guide's picks for every kind, as last written: swarm --skill models`, command: 'swarm --skill models' };
+  if (!row) return { text: `${where}: no model picks to show here (models/picks.json is missing, unreadable or has no ${kind} row, so ${lookup} cannot show them either); the guide's picks for every kind, as last written: fleet --skill models`, command: 'fleet --skill models' };
   const part = (col) => {
     const c = row.columns.find((x) => x.col === col);
     return `${c.title}: ${c.text ?? `not shown (${c.problem})`}.`;
@@ -102,8 +102,8 @@ export function adviseScript(source, { lead = null, picks = null, catalog = null
     const { line } = call;
     if (call.form === 'dynamic' || call.open) notRead.push(line);
     for (const key of call.keys) {
-      if (IGNORED_OPTS.includes(key)) flag(`${key} has no effect in swarm: it is accepted so Claude Code scripts run, logged and ignored`, line);
-      else if (!KNOWN_OPTS.includes(key)) flag(`unknown option "${clip(key)}": agent() rejects it when the call runs. Known: ${KNOWN_OPTS.join(', ')}`, line, 'swarm --skill api');
+      if (IGNORED_OPTS.includes(key)) flag(`${key} has no effect in fleet: it is accepted so Claude Code scripts run, logged and ignored`, line);
+      else if (!KNOWN_OPTS.includes(key)) flag(`unknown option "${clip(key)}": agent() rejects it when the call runs. Known: ${KNOWN_OPTS.join(', ')}`, line, 'fleet --skill api');
     }
     const kind = optionOf(call, 'kind');
     let callKinds = [];
@@ -112,10 +112,10 @@ export function adviseScript(source, { lead = null, picks = null, catalog = null
       // kind: ['browser', 'review']: agent() takes one kind, and a list is not one of them.
       const each = kind.node.elements.map((e) => literalText(e));
       const named = [...new Set(each.filter((k) => k !== null))];
-      flag(`kind is a list${named.length ? ` (${named.map((k) => `'${clip(k)}'`).join(', ')})` : ''}: agent() takes one kind and rejects a list when the call runs`, line, 'swarm --skill api');
+      flag(`kind is a list${named.length ? ` (${named.map((k) => `'${clip(k)}'`).join(', ')})` : ''}: agent() takes one kind and rejects a list when the call runs`, line, 'fleet --skill api');
       callKinds = named.filter((k) => KINDS.includes(k));
       if (callKinds.includes('browser') && callKinds.length > 1) {
-        flag(`one agent() is asked to be kind 'browser' and ${callKinds.filter((k) => k !== 'browser').map((k) => `'${k}'`).join(' and ')}: browser work runs at medium or lower, so give it its own agent at medium or lower and have another judge its report`, line, 'swarm --skill models browser');
+        flag(`one agent() is asked to be kind 'browser' and ${callKinds.filter((k) => k !== 'browser').map((k) => `'${k}'`).join(' and ')}: browser work runs at medium or lower, so give it its own agent at medium or lower and have another judge its report`, line, 'fleet --skill models browser');
       }
       if (each.includes(null)) notRead.push(line);
     } else if (kind.state === 'present') {
@@ -141,11 +141,11 @@ export function adviseScript(source, { lead = null, picks = null, catalog = null
     const modelText = model.state === 'present' ? literalText(model.node) : null;
     // D138: a top effort with no kind, which the guide cannot check.
     const top = topEffort(modelText, effortText);
-    if (top && kind.state === 'absent') flag(noKindFlag(modelText, top).replace(/^flagged: /, ''), line, 'swarm --skill models');
+    if (top && kind.state === 'absent') flag(noKindFlag(modelText, top).replace(/^flagged: /, ''), line, 'fleet --skill models');
     if (effortText) {
       for (const k of callKinds) {
         const said = kindFlag(picks, catalog, k, modelText ?? undefined, effortText);
-        if (said) flag(said.replace(/^flagged: /, ''), line, `swarm --skill models ${k}`);
+        if (said) flag(said.replace(/^flagged: /, ''), line, `fleet --skill models ${k}`);
       }
     }
     for (const [name, topic, uses = () => true] of OPTION_TOPICS) {
@@ -156,7 +156,7 @@ export function adviseScript(source, { lead = null, picks = null, catalog = null
     // runner named beside it has no effect; when a profile may be set, the runner is not determined here.
     const runner = optionOf(call, 'runner');
     if (profile.state === 'present' && runner.state === 'present') {
-      flag('runner has no effect beside a profile: the profile\'s own runner is the one used', line, 'swarm --skill profiles');
+      flag('runner has no effect beside a profile: the profile\'s own runner is the one used', line, 'fleet --skill profiles');
     }
     const named = profile.state === 'absent' && runner.state === 'present' ? literalText(runner.node) : null;
     const byModel = !named && runner.state === 'absent' && profile.state === 'absent' && modelText ? vendorOfModel(modelText) : null;
@@ -166,7 +166,7 @@ export function adviseScript(source, { lead = null, picks = null, catalog = null
       if (!runners.get(vendor).includes(line)) runners.get(vendor).push(line);
     }
   }
-  for (const f of fanOuts(ast, calls)) flag(f.text, f.line, 'swarm --skill models');
+  for (const f of fanOuts(ast, calls)) flag(f.text, f.line, 'fleet --skill models');
   walkCalls(ast, (node) => {
     const c = node.callee;
     if (c.type === 'MemberExpression' && c.object.type === 'Identifier' && c.object.name === 'Promise' && !c.computed && TIMING.includes(c.property.name)) {
@@ -180,16 +180,16 @@ export function adviseScript(source, { lead = null, picks = null, catalog = null
   const out = [];
   for (const [text, { lines: at, command }] of flags) out.push({ text: `${lines(at)}: ${text}`, command });
   if (noKind.length) {
-    out.push({ text: `${lines(noKind)}: agent() with no kind. Name the step's kind (${KINDS.join(', ')}), then read its picks: swarm --skill models <kind>`, command: 'swarm --skill models' });
+    out.push({ text: `${lines(noKind)}: agent() with no kind. Name the step's kind (${KINDS.join(', ')}), then read its picks: fleet --skill models <kind>`, command: 'fleet --skill models' });
   }
   if (notRead.length) {
     out.push({ text: `${lines([...new Set(notRead)].sort((a, b) => a - b))}: options or a kind not written out (a variable, a spread, a computed key, a call's result, or a kind that is not a plain string): their kind, model and features are not determined here, which is not the same as absent`, command: null });
   }
   for (const [kind, at] of kinds) out.push(kindLine(picks, kind, at));
   for (const [vendor, at] of runners) {
-    out.push({ text: `${lines(at)}: runner ${vendor}${lead ? `, where the lead runs ${lead}` : ' (the lead\'s runner is not determined)'}: swarm --skill ${vendor}`, command: `swarm --skill ${vendor}` });
+    out.push({ text: `${lines(at)}: runner ${vendor}${lead ? `, where the lead runs ${lead}` : ' (the lead\'s runner is not determined)'}: fleet --skill ${vendor}`, command: `fleet --skill ${vendor}` });
   }
-  for (const [topic, { lines: at, why }] of topics) out.push({ text: `${lines(at)}: ${[...why].join(', ')}: swarm --skill ${topic}`, command: `swarm --skill ${topic}` });
+  for (const [topic, { lines: at, why }] of topics) out.push({ text: `${lines(at)}: ${[...why].join(', ')}: fleet --skill ${topic}`, command: `fleet --skill ${topic}` });
   return out;
 }
 
@@ -278,7 +278,7 @@ export function catalogItems(flagged) {
     if (!by.has(text)) by.set(text, []);
     if (m && !by.get(text).includes(Number(m[1]))) by.get(text).push(Number(m[1]));
   }
-  return [...by].map(([text, at]) => ({ text: at.length ? `${lines(at)}: ${text}` : text, command: 'swarm models' }));
+  return [...by].map(([text, at]) => ({ text: at.length ? `${lines(at)}: ${text}` : text, command: 'fleet models' }));
 }
 
 // The script's path as one shell word to copy (./ before a leading dash, so it is not read as an option), or a
@@ -293,13 +293,13 @@ const scriptWord = (path) => {
 // show them named, so nothing is cut mid-line.
 export function renderAdvice(items, { limit = ADVICE_BYTES, path = '<script>' } = {}) {
   if (!items.length) return '';
-  const head = 'swarm check: advice, not a gate (nothing here stops a run; check reads agent() calls written with plain options and runs nothing):\n';
+  const head = 'fleet check: advice, not a gate (nothing here stops a run; check reads agent() calls written with plain options and runs nothing):\n';
   const size = (s) => Buffer.byteLength(s);
   const body = items.map((x) => `- ${x.text}\n`);
   if (limit === null || size(head) + size(body.join('')) <= limit) return head + body.join('');
   const tail = (rest) => {
     const commands = [...new Set(rest.map((x) => x.command).filter(Boolean))];
-    return `${rest.length} more line(s) of advice not shown: swarm check --all ${scriptWord(path)} prints every one${commands.length ? `; or ${commands.join(', ')}` : ''}\n`;
+    return `${rest.length} more line(s) of advice not shown: fleet check --all ${scriptWord(path)} prints every one${commands.length ? `; or ${commands.join(', ')}` : ''}\n`;
   };
   // Room kept for the closing line as it would be for every line, which is no shorter than for any part of them.
   const room = limit - size(head) - size(tail(items));

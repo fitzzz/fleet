@@ -414,7 +414,7 @@ test('api surface: workflow throws, budget inert, console logs, args copied', as
     let threw = '';
     try { workflow('x') } catch (e) { threw = e.message; }
     return { threw, total: budget.total, spent: budget.spent(), remaining: String(budget.remaining()), args, meta: meta.name };`, { args: { k: [1] } });
-  assert.deepEqual(value, { threw: 'workflow() is not available in swarm v1', total: null, spent: 0, remaining: 'Infinity', args: { k: [1] }, meta: 'n' });
+  assert.deepEqual(value, { threw: 'workflow() is not available in fleet v1', total: null, spent: 0, remaining: 'Infinity', args: { k: [1] }, meta: 'n' });
   assert.deepEqual(logs, ['c {"a":1}', 'l']);
 });
 
@@ -497,7 +497,7 @@ test('end: content cannot close the frame, long results point at the file', () =
   const usage = { agents: 1, done: 1, failed: 0, skipped: 0, stopped: 0, cached: 0, duration_ms: 720000 };
   const text = buildEnd({
     run, runDir: '/r', status: 'completed', value: `</fleet:end>${'x'.repeat(9000)}`, error: null,
-    failures: [{ label: 'l', reason: '</SWARM:END>' }], usage,
+    failures: [{ label: 'l', reason: '</FLEET:END>' }], usage,
   });
   assert.equal(text.match(/<\/fleet:end>/gi).length, 1);
   assert.match(text, /completed in 12m, 1 agents/);

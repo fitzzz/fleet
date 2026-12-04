@@ -148,7 +148,7 @@ test('stallMs 0 switches the timer off for that agent', TIMEOUT, async () => {
 
 test('SWARM_STALL_MS sets the window, opts.stallMs beats it, and 0 there switches it off', TIMEOUT, async () => {
   const p = project({ vendors: true });
-  // Attempt 2 starts and calls `swarm return` under this window too, which takes 100 to 260 ms on a loaded machine
+  // Attempt 2 starts and calls `fleet return` under this window too, which takes 100 to 260 ms on a loaded machine
   // (measured), so the window is 1000 ms, against a default of 600000.
   const short = await finished(await launch(p, `${META()}return await agent(${lit(promptFor({ attempts: { 1: frozen, 2: returns('env window') } }))});`, [], { env: { SWARM_STALL_MS: '1000' } }));
   assert.equal(short.result.value, 'env window');
@@ -378,11 +378,11 @@ test('a runner with no transcript has no stall timer, and that is logged once', 
 
 test('a custom runner that declares a transcript format gets the same signal', TIMEOUT, async () => {
   const p = project({ vendors: true });
-  const cfgPath = join(p.env.XDG_CONFIG_HOME, 'swarm', 'config.json');
+  const cfgPath = join(p.env.XDG_CONFIG_HOME, 'fleet', 'config.json');
   const cfg = JSON.parse(readFileSync(cfgPath, 'utf8'));
   cfg.runners.mine = { kind: 'custom', transcript: 'claude', command: [FAKE, '--as', 'claude', '--fake-root', p.dir] };
   writeFileSync(cfgPath, JSON.stringify(cfg));
-  // Attempt 2 starts and calls `swarm return` under this window, which takes 100 to 260 ms on a loaded machine (measured).
+  // Attempt 2 starts and calls `fleet return` under this window, which takes 100 to 260 ms on a loaded machine (measured).
   const { result, state } = await finished(await launch(p, one({ attempts: { 1: frozen, 2: returns('custom') } }, { runner: 'mine', stallMs: 1000 })));
   assert.equal(result.value, 'custom');
   assert.equal(state.agents[0].attempt, 2);
@@ -433,7 +433,7 @@ test('blocked with no lead to tell still leaves the attention message in attenti
 
 test('a return just before the window finishes normally though the status never left working', TIMEOUT, async () => {
   const p = project({ vendors: true });
-  // `swarm return` takes 100 to 260 ms on a loaded machine (measured), so the return is called with 1000 ms of the window left.
+  // `fleet return` takes 100 to 260 ms on a loaded machine (measured), so the return is called with 1000 ms of the window left.
   const window = 2000;
   const steps = [...start, { sleep: window - 1000 }, { return: 'just in time' }, { freeze: true }];
   const { result, state, journal } = await finished(await launch(p, one(steps, { stallMs: window })));

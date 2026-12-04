@@ -191,7 +191,7 @@ return kept;`, ['--keep-agents']);
   await hc(['kill', kept]);
 });
 
-test('swarm stop after SIGKILL under --keep-agents leaves no worker running', TIMEOUT, async () => {
+test('fleet stop after SIGKILL under --keep-agents leaves no worker running', TIMEOUT, async () => {
   const p = project();
   const gate = p.scratch('gate');
   const marker = p.scratch('m');
@@ -432,7 +432,7 @@ test('an engine that exits before it records its terminal leaves a failed run: s
   }
 });
 
-// From another pid namespace (a Codex lead's sandbox) the lock file is all swarm can read.
+// From another pid namespace (a Codex lead's sandbox) the lock file is all fleet can read.
 test('a SIGKILLed engine leaves no lock behind, so from another pid namespace the run shows killed', TIMEOUT, async () => {
   const p = project();
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor(forever))});`);
@@ -493,7 +493,7 @@ test('a clean run leaves no terminal record behind, the engine included', TIMEOU
 });
 
 // Resume after a plain stop
-test('a run stopped with swarm stop resumes, with no old control line replayed', TIMEOUT, async () => {
+test('a run stopped with fleet stop resumes, with no old control line replayed', TIMEOUT, async () => {
   const p = project();
   const gate = p.scratch('gate');
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor(turn({ waitFile: gate }, { return: 'back' })))}, { label: 'a' });`);
@@ -539,7 +539,7 @@ test('a second engine on a live run refuses', TIMEOUT, async () => {
   assert.equal((await p.run(['stop', launched.runId])).code, 0);
 });
 
-test('swarm stop ends a script spinning in a loop', TIMEOUT, async () => {
+test('fleet stop ends a script spinning in a loop', TIMEOUT, async () => {
   const p = project();
   const launched = await launch(p, `${META()}while (true) {}`);
   await until(() => existsSync(join(launched.runDir, 'lock')), 'the engine');

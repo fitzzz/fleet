@@ -5,17 +5,17 @@ import { cpus } from 'node:os';
 import { basename, delimiter, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { PROVIDERS, PlanError, checkPlan, defaultPlan, launcherListFailure, parsePlanFlags, qualifyPlan, readCatalog } from './accounts.mjs';
-import { AGY_REFUSED, ConfigError, EFFORTS, PKG_ROOT, configPath, fleetCommand, loadConfig, nameWithSuffix, terminalName } from './config.mjs';
+import { AGY_REFUSED, ConfigError, EFFORTS, fleetCommand, PKG_ROOT, configPath, loadConfig, nameWithSuffix, shellWord, terminalName } from './config.mjs';
 import { MAX_INVALID, compileSchema, helperId } from './brief.mjs';
 import { CONTROL_LIMIT_MS, HcError, coreAnswers, hc, hcJson, socketForbidden, terminalLabel } from './hc.mjs';
-import { ScriptError, amendPrefix, checkScript, phaseCalls, scanAgentModels } from './meta.mjs';
+import { ScriptError, amendPrefix, checkScript, phaseCalls, renameMeta, scanAgentModels } from './meta.mjs';
 import { keptNote, successorMap, successorOf } from './successors.mjs';
 import { CATALOG_PATH, RUNNERS, describeModel, discoverAll, mergeCatalog, modelFlag, readCatalog as readModelCatalog, today, vendorOfModel, writeCatalog } from './models.mjs';
 import { buildSummary, renderSummary } from './model-summary.mjs';
 import { DataError, KINDS, boardsFile, dataState, fullId, index as modelIndex, manifest as dataManifest, measures as readMeasures, modelsDir, picksFile, rowById, shortId, vendorFactRows } from './model-data.mjs';
 import { ENGINE_LOST, endStatus, notTypable, sendToLead, sweep } from './notify.mjs';
 import { BUILTIN_STEP_DOWN, DEFAULT_EFFORT, FALLBACK_MODELS, codexLeadTerminal, detectLead, leadDefault, leadProgram, terminalVendor } from './lead.mjs';
-import { listSaved, readsAsPath, saveWorkflow } from './registry.mjs';
+import { listSaved, readsAsPath, savedName, saveWorkflow } from './registry.mjs';
 import { KIND_PAGE_BYTES, currentPicks, kindPage, kindRow } from './model-guide.mjs';
 import { ADVICE_BYTES, adviseScript, catalogItems, renderAdvice } from './advice.mjs';
 import { readPicks } from './kinds.mjs';
@@ -23,11 +23,12 @@ import { PageError, TOPICS, readSegments, renderAll, renderPage } from './skill-
 import { repoOf, sweepAtLaunch, sweepRuns } from './sweep.mjs';
 import { engineHeld, inOwnDir, lockOwner, pidNamespace, processStart, readJson, releaseDeadLock, releaseLock, runsRoot, takeLock, writeJsonAtomic, writeOwn } from './state.mjs';
 import { hookAsked, hookFits } from './permissions.mjs';
-import { env as fleetEnv, invokedAs } from './env.mjs';
+import { env as fleetEnv } from './env.mjs';
 
 const VERSION = readJson(join(PKG_ROOT, 'package.json')).version;
-// The name this command was run by, fleet or swarm, for its usage and errors (D146).
-const PROG = invokedAs();
+const PROG = 'fleet';
+// Codex lead detection matches the command shown in its pane, including invocations of the old alias.
+const leadCommand = basename(process.argv[1] ?? '') === 'swarm' ? 'swarm' : PROG;
 const TERMINAL_STATES = ['done', 'failed', 'skipped', 'stopped', 'cached'];
 
 class UsageError extends Error {}
@@ -46,7 +47,7 @@ const SPECS = {
   run: {
     args: '<name|path|->', positionals: 1, about: 'start a workflow: a saved name, a script path, or - for stdin',
     options: {
-      request: { type: 'string', value: 'TEXT', about: "the person's request, in their words (blank space at its ends is trimmed), for the summary at the end and swarm rerun" },
+      request: { type: 'string', value: 'TEXT', about: "the person's request, in their words (blank space at its ends is trimmed), for the summary at the end and fleet rerun" },
       args: { type: 'string', value: 'JSON', about: "the script's args" },
       cwd: { type: 'string', value: 'D', about: 'the folder the run works in (default: this one)' },
       concurrency: { type: 'string', value: 'N', about: 'agents at once, 1 to 256 (default: the config, else min(16, max(2, cpus-2)))' },
@@ -102,8 +103,8 @@ const SPECS = {
       '(git cherry); main is the branch origin/HEAD names, else main, else master, locally or on origin. A commit main has only in a changed form keeps it.',
       'It must hold no tracked change, no untracked file and no ignored file, except folders a command makes again (node_modules, .venv, target,',
       'dist, build and the like), which go with it and are named. A live process working in it, a lock (git worktree lock) or its branch checked',
-      'out elsewhere also keep it. Only what swarm made for that run is touched (.herdr/worktrees/<runId>-<n>, swarm/<runId>-<n>), never with --force.',
-      'swarm run and swarm resume do the same for the repository at each launch, saying one line when they remove something, and a run does it for',
+      'out elsewhere also keep it. Only what fleet made for that run is touched (.herdr/worktrees/<runId>-<n>, fleet/<runId>-<n>), never with --force.',
+      'fleet run and fleet resume do the same for the repository at each launch, saying one line when they remove something, and a run does it for',
       "its own worktrees when it ends. Each removal, and here each kept worktree, goes into the run's log, and the agent's row stops naming the path.",
     ].join('\n'),
   },
@@ -154,7 +155,7 @@ const SPECS = {
       row: { type: 'string', value: 'ID', about: 'one row of the model research data, by short (bm-1272) or full (benchmarks-1272) id' },
       gaps: { type: 'boolean', about: 'listed models and efforts with no quality row, price changes due for a re-read, and picked models no longer listed' },
       runner: { type: 'string', value: 'R', about: 'only this runner: claude, codex, agy or muse' },
-      all: { type: 'boolean', about: 'also the models swarm does not offer: unlisted ones, removed ones, and agy\'s Claude and GPT models; with --kind, also the models the guide does not name' },
+      all: { type: 'boolean', about: 'also the models fleet does not offer: unlisted ones, removed ones, and agy\'s Claude and GPT models; with --kind, also the models the guide does not name' },
       refresh: { type: 'boolean', about: "find the models again now, from each CLI, and rewrite this checkout's models/catalog.json (the nightly job commits it)" },
       json: JSON_OUT,
     },
@@ -275,7 +276,7 @@ async function checkedAccounts(given, known, config, { strict = false } = {}) {
   return { accounts, namedAccounts: named, agentAccountsPath, accountsNote, accountList: list && { accounts: list.accounts, readAt: Date.now() } };
 }
 
-// SWARM_CALL can be unset by a worker; the fleet.call label is held by core.
+// The call environment setting can be unset by a worker; the call label is held by core.
 // Everything below reads its lead from HC_TERMINAL_ID. In a Codex lead's shell it may be missing or another pane's.
 async function settleLead(command) {
   if (!process.env.CODEX_THREAD_ID) return;
@@ -285,7 +286,7 @@ async function settleLead(command) {
 }
 
 async function refuseFromWorker() {
-  const refuse = () => fail('swarm run and resume are not available from a workflow agent. Do the work yourself, or return and let the lead decide.');
+  const refuse = () => fail('fleet run and resume are not available from a workflow agent. Do the work yourself, or return and let the lead decide.');
   if (fleetEnv('CALL')) refuse();
   const self = process.env.HC_TERMINAL_ID;
   if (!self) return;
@@ -296,7 +297,7 @@ async function refuseFromWorker() {
 // The off switch. Reading a run still works, so nothing already started is left unseen.
 function refuseIfDisabled() {
   const value = fleetEnv('DISABLE');
-  if (value && value !== '0') fail('swarm is switched off here (SWARM_DISABLE is set), so no workflow was started.');
+  if (value && value !== '0') fail('fleet is switched off here (FLEET_DISABLE or SWARM_DISABLE is set), so no workflow was started.');
 }
 
 // What a person should know when a run starts, whoever started it. It needs no answer. The lead can
@@ -336,12 +337,14 @@ function readRunSource(target, cwd) {
     return { source: readFileSync(path, 'utf8') };
   }
   const { workflows, broken } = listSaved(cwd);
-  const saved = workflows.find((w) => w.name === target);
+  const name = savedName(target);
+  const saved = workflows.find((w) => w.name === name);
   if (!saved) {
-    const hint = broken.find((b) => b.name === target);
-    fail(hint ? `saved workflow ${target} is broken: ${hint.error} (${hint.path})` : `no saved workflow named "${target}". See: swarm saved`);
+    const hint = broken.find((b) => b.name === name);
+    fail(hint ? `saved workflow ${target} is broken: ${hint.error} (${hint.path})` : `no saved workflow named "${target}". See: fleet saved`);
   }
-  return { source: readFileSync(saved.path, 'utf8') };
+  const source = readFileSync(saved.path, 'utf8');
+  return { source: saved.originalName === name ? source : renameMeta(source, name) };
 }
 
 const runDirOf = (runId) => {
@@ -364,7 +367,7 @@ async function launchEngine(runDir, run, undo = null) {
   };
   if (!existsSync(run.cwd)) giveUp(`cannot start the engine: the directory ${run.cwd} does not exist`);
   const engine = join(PKG_ROOT, 'src', 'engine.mjs');
-  // Named after the workflow in Herdr's sidebar; fleet finds it by its labels.
+  // Named after the workflow in Herdr's sidebar; fleet itself finds it by its labels.
   const base = terminalName(run.name, 'fleet');
   let name = base;
   let suffix = 1;
@@ -420,7 +423,7 @@ async function launchEngine(runDir, run, undo = null) {
 async function waitAndPrint(runDir, json) {
   for (;;) {
     const result = readJson(join(runDir, 'result.json'));
-    if (!result && engineLost(runDir)) fail(`the engine of this run died without a result. Continue with: swarm resume ${basename(runDir)}`);
+    if (!result && engineLost(runDir)) fail(`the engine of this run died without a result. Continue with: fleet resume ${basename(runDir)}`);
     if (result && !lockOwner(runDir)) {
       if (json) printJson(result);
       else if (result.value !== null) process.stdout.write(`${typeof result.value === 'string' ? result.value : JSON.stringify(result.value, null, 2)}\n`);
@@ -486,7 +489,7 @@ function engineLost(runDir) {
 async function cmdRun(argv) {
   const o = args(argv, 'run');
   refuseIfDisabled();
-  await settleLead(`${PROG} run ${o._[0] === '-' ? '' : o._[0]}`);
+  await settleLead(`${leadCommand} run ${o._[0] === '-' ? '' : o._[0]}`);
   await refuseFromWorker();
   const cwd = resolve(o.cwd ?? process.cwd());
   const config = loadConfig();
@@ -500,7 +503,7 @@ async function cmdRun(argv) {
   const configPlan = typeof config.accounts === 'string' ? {} : config.accounts;
   const plan = { ...configPlan, ...parsePlanFlags(o.accounts) };
   const namedRun = Boolean(o['named-accounts']);
-  if (namedRun && !Object.keys(plan).length) fail('--named-accounts: name at least one account with --accounts or a plan in config.json (swarm help run)');
+  if (namedRun && !Object.keys(plan).length) fail('--named-accounts: name at least one account with --accounts or a plan in config.json (fleet help run)');
   const checked = await checkedAccounts(plan, undefined, namedRun ? { ...config, accounts: 'named' } : config, { strict: namedRun });
   if (namedRun) checked.accountSource = 'named';
   const stallMs = stallOption();
@@ -564,7 +567,7 @@ async function cmdRun(argv) {
 async function cmdResume(argv) {
   const o = args(argv, 'resume');
   refuseIfDisabled();
-  await settleLead(`${PROG} resume ${o._[0]}`);
+  await settleLead(`${leadCommand} resume ${o._[0]}`);
   await refuseFromWorker();
   const runDir = runDirOf(o._[0]);
   // Held from the check below until the new engine holds the run lock: a second resume in that time
@@ -573,7 +576,7 @@ async function cmdResume(argv) {
     takeLock(runDir, 'resume.lock');
   } catch (e) {
     const other = lockOwner(runDir, 'resume.lock');
-    fail(other ? `run ${o._[0]} is being resumed already, by another swarm resume (pid ${other.pid})` : `cannot resume run ${o._[0]}: ${e.message}`);
+    fail(other ? `run ${o._[0]} is being resumed already, by another fleet resume (pid ${other.pid})` : `cannot resume run ${o._[0]}: ${e.message}`);
   }
   let run;
   let terminal;
@@ -651,7 +654,7 @@ function undoLostResume(runDir) {
 
 async function relaunch(runDir, o) {
   const owner = lockOwner(runDir);
-  if (owner) fail(`run ${o._[0]} is held by a live engine (pid ${owner.pid}). Stop it first: swarm stop ${o._[0]}`);
+  if (owner) fail(`run ${o._[0]} is held by a live engine (pid ${owner.pid}). Stop it first: fleet stop ${o._[0]}`);
   // An earlier resume that died before its engine started: this one starts from the run as it was before it.
   if (existsSync(join(runDir, RESUME_UNDO))) settleUndo(runDir);
   const run = readJson(join(runDir, 'run.json'));
@@ -795,13 +798,13 @@ async function cmdSummary(argv) {
   const o = args(argv, 'summary');
   const runDir = runDirOf(o._[0]);
   const text = o._[1].trim();
-  if (!text) fail('swarm summary: the summary is empty');
+  if (!text) fail('fleet summary: the summary is empty');
   const launch = readJson(join(runDir, 'run.json')).engineTerminal ?? null;
-  if (o.launch !== undefined && o.launch !== launch) fail(`swarm summary: run ${o._[0]} was resumed after the launch this summary answers (${o.launch}), so it was not kept. Write one when the resumed run's <fleet:end> arrives.`);
+  if (o.launch !== undefined && o.launch !== launch) fail(`fleet summary: run ${o._[0]} was resumed after the launch this summary answers (${o.launch}), so it was not kept. Write one when the resumed run's <fleet:end> arrives.`);
   writeJsonAtomic(join(runDir, 'summary.json'), { text, at: Date.now(), by: process.env.HC_TERMINAL_ID ?? null, launch });
   const sentences = text.split(/[.!?](\s|$)/).filter((s) => s.trim()).length;
   const long = text.length > SUMMARY_SOFT || sentences > 4;
-  if (long) process.stderr.write(`swarm summary: kept, but it is ${text.length} characters and ${sentences} sentences. The panel summary should be a few short sentences: the answer to the request and the details that matter.\n`);
+  if (long) process.stderr.write(`fleet summary: kept, but it is ${text.length} characters and ${sentences} sentences. The panel summary should be a few short sentences: the answer to the request and the details that matter.\n`);
   if (o.json) printJson({ ok: true, runId: o._[0], length: text.length, long });
 }
 
@@ -846,7 +849,7 @@ async function cmdClean(argv) {
   let repo = null;
   if (!runIds && !o.all) {
     repo = await repoOf(process.cwd());
-    if (!repo) fail('swarm clean: this folder is not in a git repository; name a run, or use --all');
+    if (!repo) fail('fleet clean: this folder is not in a git repository; name a run, or use --all');
   }
   for (const id of runIds ?? []) undoLostResume(join(runsRoot(), id));
   const results = await sweepRuns({ repo, runIds, dryRun: Boolean(o['dry-run']), logKept: true });
@@ -879,7 +882,7 @@ function cmdResult(argv) {
   const runDir = runDirOf(o._[0]);
   undoLostResume(runDir);
   const result = readJson(join(runDir, 'result.json'));
-  if (!result) fail(`run ${o._[0]} has no result yet. See: swarm status ${o._[0]}`);
+  if (!result) fail(`run ${o._[0]} has no result yet. See: fleet status ${o._[0]}`);
   if (result.value !== null) process.stdout.write(`${typeof result.value === 'string' ? result.value : JSON.stringify(result.value, null, 2)}\n`);
   if (result.status !== 'completed') {
     process.stderr.write(`${result.status}${result.error ? `: ${result.error}` : ''}\n`);
@@ -942,7 +945,7 @@ async function cmdRerun(argv) {
   // hc send refuses a blocked program, but hc keys does not, and a key could answer its dialog.
   if (record.status?.state === 'blocked') waiting();
   // agy and muse take a skill as /<name> in their input box, which loads its text into that message; named in words
-  // it is not loaded, and /fleet leaves agy's built-in /swarm available.
+  // it is not loaded. Using /fleet keeps agy's native /swarm available.
   const prefix = vendor === 'codex' ? '$fleet ' : '/fleet ';
   // muse, like Claude Code, reads a pasted request of many lines as plain text even with /fleet first (measured, 1.4.15).
   const typed = vendor === 'claude' || vendor === 'muse';
@@ -1006,7 +1009,7 @@ async function cmdAnswer(op, argv) {
   if (!pending) {
     const last = row.lastPermission;
     fail(last ? `agent ${index} is not waiting on a permission prompt any more: ${last.outcome} (${last.command.split('\n')[0].slice(0, 120)})`
-      : row.state === 'blocked' ? `agent ${index} is blocked on something swarm does not recognise as a permission prompt, so it answers nothing there. Look at it: hc read ${row.terminal}`
+      : row.state === 'blocked' ? `agent ${index} is blocked on something fleet does not recognise as a permission prompt, so it answers nothing there. Look at it: hc read ${row.terminal}`
         : `agent ${index} is not waiting on a permission prompt (it is ${row.state})`);
   }
   const reply = randomBytes(8).toString('hex');
@@ -1026,7 +1029,7 @@ async function cmdAnswer(op, argv) {
     if (!engineHeld(runDir)) fail(`run ${id} ended before it answered; nothing was ${op === 'approve' ? 'approved' : 'refused'}`);
     await sleep(100);
   }
-  fail(`the engine of run ${id} has not answered in ${ANSWER_WAIT_MS / 1000} s; see swarm status ${id}`);
+  fail(`the engine of run ${id} has not answered in ${ANSWER_WAIT_MS / 1000} s; see fleet status ${id}`);
 }
 
 // fleet amend (D147): checked here against what the run has started, then handed to the engine, which holds new
@@ -1126,7 +1129,7 @@ function cmdScript(argv) {
 function cmdReturn(argv) {
   const o = args(argv, 'return');
   const [runDir, call, attempt] = ['RUN_DIR', 'CALL', 'ATTEMPT'].map((name) => fleetEnv(name));
-  if (!runDir || !call || !attempt) fail('fleet return works only from inside a workflow agent (FLEET_RUN_DIR, FLEET_CALL and FLEET_ATTEMPT are missing)');
+  if (!runDir || !call || !attempt) fail('fleet return works only from inside a workflow agent (FLEET_RUN_DIR, FLEET_CALL and FLEET_ATTEMPT are required)');
   const dir = join(runDir, 'agents', call);
   const schema = readJson(join(dir, 'schema.json'));
   // A final return stands for its attempt (D67): a command that delivers for the agent can mark its result so the agent's own
@@ -1153,7 +1156,7 @@ function cmdReturn(argv) {
   if (failures >= MAX_INVALID) fail(`${MAX_INVALID} invalid returns: this agent has been failed. Stop.`);
   const reject = (why) => {
     appendFileSync(invalidPath, `${JSON.stringify(why)}\n`);
-    // Called as `<node> bin/fleet` (an agy agent, D83), argv0 is node's path: the fix is told in the form that worked.
+    // Keep the executable the worker was allowed to call, including Node's path for agy (D83).
     fail(`${why}\nInvalid return ${failures + 1} of ${MAX_INVALID}. Fix it and call: ${fleetCommand(process.argv0.includes('/') ? 'agy' : '', process.argv[1])} return --json`);
   };
   if (!o.json) reject('this agent must return JSON: call with --json and the object on stdin');
@@ -1177,7 +1180,7 @@ function cmdReturn(argv) {
 async function cmdHelper(argv) {
   const o = args(argv, 'helper');
   const [runDir, call, attempt] = ['RUN_DIR', 'CALL', 'ATTEMPT'].map((name) => fleetEnv(name));
-  if (!runDir || !call || !attempt) fail('fleet helper works only from inside a workflow agent (FLEET_RUN_DIR, FLEET_CALL and FLEET_ATTEMPT are missing)');
+  if (!runDir || !call || !attempt) fail('fleet helper works only from inside a workflow agent (FLEET_RUN_DIR, FLEET_CALL and FLEET_ATTEMPT are required)');
   if (o.effort !== undefined && !EFFORTS.claude.includes(o.effort)) fail(`unknown effort "${o.effort}". Use one of ${EFFORTS.claude.join(', ')}, or leave it out.`);
   const prompt = readFileSync(0, 'utf8').trim();
   if (!prompt) fail('stdin was empty. Put your question on stdin.');
@@ -1217,7 +1220,7 @@ async function cmdHelper(argv) {
 // (`<call>-<id>.done`), so the engine counts an answer as given only once Claude Code has it. That guards against
 // mistakes, not a hostile agent: one with no sandbox runs as the same user and can write there too (D127). Anything
 // else (no run, input it cannot read, no answer in time, an answer not for this request, a retirement, a signal) prints
-// nothing, writes no ack and exits 0: the vendor's own dialog stays, and swarm answers it with keys as before.
+// nothing, writes no ack and exits 0: the vendor's own dialog stays, and fleet answers it with keys as before.
 async function cmdPermissionHook(argv = []) {
   const [runDir, call, attempt] = ['RUN_DIR', 'CALL', 'ATTEMPT'].map((name) => fleetEnv(name));
   if (!runDir || !call || !attempt) return;
@@ -1288,7 +1291,10 @@ function cmdSave(argv) {
 function cmdSaved(argv) {
   const o = args(argv, 'saved');
   const listing = listSaved(process.cwd());
-  if (o.json) return printJson(listing);
+  if (o.json) {
+    const workflows = listing.workflows.map(({ originalName, ...workflow }) => workflow);
+    return printJson({ workflows, broken: listing.broken });
+  }
   for (const w of listing.workflows) {
     const flag = w.stemDiffers ? `  (file stem: ${w.stemDiffers})` : '';
     process.stdout.write(`${w.name}  [${w.source}]  ${w.description}${flag}\n    ${w.path}\n`);
@@ -1315,7 +1321,7 @@ function cmdCheck(argv) {
     failed = e.message;
   }
   process.stderr.write(renderAdvice(items, { limit: o.all ? null : ADVICE_BYTES, path: o._[0] }));
-  if (failed) process.stderr.write(`swarm check: no advice this time (${failed})\n`);
+  if (failed) process.stderr.write(`fleet check: no advice this time (${failed})\n`);
   printJson({ ok: true, name: meta.name, description: meta.description, whenToUse: meta.whenToUse ?? null, phases: meta.phases ?? [], ...(flagged.length ? { flagged } : {}) });
 }
 
@@ -1339,7 +1345,7 @@ export function keptModels(source) {
   });
 }
 
-// Where swarm keeps things, so a UI never has to guess XDG_STATE_HOME or the config path.
+// Where fleet keeps things, so a UI never has to guess XDG_STATE_HOME or the config path.
 function cmdPaths(argv) {
   const o = args(argv, 'paths');
   const paths = { runs: runsRoot(), config: configPath(), version: VERSION };
@@ -1347,7 +1353,7 @@ function cmdPaths(argv) {
   process.stdout.write(`runs    ${paths.runs}\nconfig  ${paths.config}\n`);
 }
 
-// What swarm offers by default: unlisted and removed models, and agy's Claude and GPT models, are for --all.
+// What fleet offers by default: unlisted and removed models, and agy's Claude and GPT models, are for --all.
 const offeredModel = (runner, id, m) => m.listed !== false && !m.removed && !(runner === 'agy' && AGY_REFUSED.test(id));
 
 // A model id or a name a CLI accepts for it (opus, a dated id) as {runner, id, entry}, or null.
@@ -1366,8 +1372,8 @@ function needData(value, path, how) {
   if (!value) fail(`${path} is missing; ${how}`);
   return value;
 }
-const MAKE_DATA = 'node src/model-data.mjs import (or build) in the swarm checkout makes it';
-// The picks as swarm prints and uses them: each moved to the newest model of its line, with that model's own cell where
+const MAKE_DATA = 'node src/model-data.mjs import (or build) in the fleet checkout makes it';
+// The picks as fleet prints and uses them: each moved to the newest model of its line, with that model's own cell where
 // the data has one (D132). Without the measures, every moved pick reads unmeasured.
 function shownPicks(picks, catalog = readModelCatalog()) {
   let doc = null;
@@ -1427,11 +1433,11 @@ const CELLS_NOTE = "score · dollars · minutes are for one benchmark task or ru
 function picksBehindData(picks, doc, rest) {
   const now = picks?.data && dataManifest() ? dataState() : null;
   return now && (picks.data.batches < now.batches || picks.data.amendments < now.amendments)
-    ? `The picks are of ${picks.asOf}, before the newest rows (data of ${doc.asOf}): their values are as measured then, and ${rest}. /swarm-model-research at depth update reviews them.`
+    ? `The picks are of ${picks.asOf}, before the newest rows (data of ${doc.asOf}): their values are as measured then, and ${rest}. /fleet-model-research at depth update reviews them.`
     : null;
 }
 
-// swarm models --summary (D97): the two tables of skill-model-effectiveness-summary/, from the picks, the measures and the catalog.
+// fleet models --summary (D97): the two tables of skill-model-effectiveness-summary/, from the picks, the measures and the catalog.
 function modelsSummary(o, catalog) {
   const doc = measuresNeeded();
   const picks = needData(picksFile(), join(modelsDir(), 'picks.json'), 'it is committed with the model data (models/picks.json)');
@@ -1440,7 +1446,7 @@ function modelsSummary(o, catalog) {
   process.stdout.write(renderSummary(summary));
 }
 
-// swarm models --kind K (PLAN section 7): the kind's picks, then each board in the order ladder, near, spot, its cells
+// fleet models --kind K (PLAN section 7): the kind's picks, then each board in the order ladder, near, spot, its cells
 // grouped by model with efforts in order, each effort against the same model's medium on a ladder board.
 function modelsByKind(o, catalog) {
   if (!KINDS.includes(o.kind)) fail(`unknown kind "${o.kind}". Known: ${KINDS.join(', ')}`);
@@ -1451,7 +1457,7 @@ function modelsByKind(o, catalog) {
   const measuredPicks = measured?.kinds?.find((k) => k.kind === o.kind) ?? null;
   const picks = measured && shownPicks(measured, catalog);
   const kindPicks = picks?.kinds?.find((k) => k.kind === o.kind) ?? null;
-  // By default only the families the guide names (the curve's rows and every pick's) that swarm offers; --all shows the rest.
+  // By default only the families the guide names (the curve's rows and every pick's) that fleet offers; --all shows the rest.
   const named = picks ? new Set([...(picks.curve?.rows ?? []).map((r) => r.family), ...[...picks.kinds, ...measured.kinds].flatMap((k) => PICK_COLUMNS.flatMap(([col]) => picksOf(k, col).map(modelFamily)))]) : null;
   const shown = (c) => {
     if (o.all) return true;
@@ -1468,12 +1474,12 @@ function modelsByKind(o, catalog) {
   }));
   const fallback = roles.ladder?.length ? null : boardsDoc.fallbackLadder ?? null;
   const picksBehind = picksBehindData(picks, doc, 'the boards below are current');
-  // The JSON keeps the picks as measured, picks.json's record; the text shows them as swarm uses them (D132).
+  // The JSON keeps the picks as measured, picks.json's record; the text shows them as fleet uses them (D132).
   if (o.json) return printJson({ kind: o.kind, asOf: doc.asOf, picksAsOf: picks?.asOf ?? null, picksBehind, picks: measuredPicks, fallback, boards: boards.map(({ metrics, ...b }) => b) });
   const lines = [];
   if (picksBehind) lines.push(picksBehind, '');
   if (kindPicks) {
-    // The row as the guide words it, from the renderer `swarm --skill models <kind>` and `swarm check` use (D118), so
+    // The row as the guide words it, from the renderer `fleet --skill models <kind>` and `fleet check` use (D118), so
     // the roles and their order read the same everywhere; then each pick's cell, as before.
     const row = kindRow(picks, o.kind);
     lines.push(`Picks for ${o.kind} (${join(modelsDir(), 'picks.json')}, data of ${picks.asOf}):`);
@@ -1493,7 +1499,7 @@ function modelsByKind(o, catalog) {
     lines.push(`  Does not pay: ${avoid.length ? avoid.map((c) => `${c.model} ${c.effort}`).join('; ') : 'none listed'}`);
     lines.push('');
   }
-  if (fallback) lines.push(`No board measures ${o.kind} at every effort. Effort is decided on the composite index: swarm models --kind general.`, '');
+  if (fallback) lines.push(`No board measures ${o.kind} at every effort. Effort is decided on the composite index: fleet models --kind general.`, '');
   for (const b of boards) {
     const per = b.axes.includes('cost') && b.axes.includes('minutes') ? `, dollars and minutes per ${b.per}` : b.axes.includes('cost') ? `, dollars per ${b.per}` : '';
     lines.push(`${b.name} (${b.id}): ${b.what}. ${ROLE_TEXT[b.role]} Score in ${b.unit}${per}. ${b.cellCount} cells.`);
@@ -1515,7 +1521,7 @@ function modelsByKind(o, catalog) {
         ['quality', 'cost', 'time'].map((r) => (c.rows[r] ? shortId(c.rows[r]) : '-')).join(' '), mark];
     });
     if (rowsOut.length) lines.push(table([head, ...rowsOut]));
-    if (b.hidden) lines.push(`  ${b.hidden} more cell(s), of models the guide does not name or swarm does not offer: --all shows them.`);
+    if (b.hidden) lines.push(`  ${b.hidden} more cell(s), of models the guide does not name or fleet does not offer: --all shows them.`);
     for (const x of b.conflicts) lines.push(`  conflict: ${x.model} ${x.effort ?? '-'} ${x.metric}: ${shortId(x.used)} used, ${shortId(x.other)} differs`);
     lines.push('');
   }
@@ -1526,7 +1532,7 @@ function modelsByKind(o, catalog) {
 const EFFORT_COLUMNS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const LOOKUP_COLUMNS = [['start', 'Start pick for'], ['stepUp', 'Step up for'], ['cheaper', 'Cheaper for'], ['avoid', 'Does not pay for']];
 
-// swarm models <id>: the model's catalog entry, score · $ · min per board and effort with each board's role for each
+// fleet models <id>: the model's catalog entry, score · $ · min per board and effort with each board's role for each
 // kind that lists it, its prices and quota, and the kinds whose picks name it.
 function modelLookup(o, catalog) {
   const asked = o._[0];
@@ -1555,7 +1561,7 @@ function modelLookup(o, catalog) {
   const scheduled = (boardDoc?.scheduled ?? []).filter((s) => s.rows.some((r) => priceIds.has(fullId(r) ?? r)));
   const picks = picksFile();
   const named = Object.fromEntries(LOOKUP_COLUMNS.map(([col]) => [col, (picks?.kinds ?? []).flatMap((k) => picksOf(k, col).filter((c) => c.model === id).map((c) => ({ kind: k.kind, ...c })))]));
-  if (!found && !boards.length && !prices.length) fail(`unknown model "${asked}": not in the model catalog and not in the model data. swarm models lists the ids`);
+  if (!found && !boards.length && !prices.length) fail(`unknown model "${asked}": not in the model catalog and not in the model data. fleet models lists the ids`);
   const entry = found?.entry ?? null;
   if (o.json) return printJson({ model: id, runner: found?.runner ?? null, catalog: entry, asOf: doc?.asOf ?? null, boards, prices, scheduled, picks: picks ? named : null });
   const lines = [];
@@ -1568,7 +1574,7 @@ function modelLookup(o, catalog) {
     const noEffort = boards.some((b) => b.noEffort);
     const head = ['board', 'kinds', ...EFFORT_COLUMNS, ...(noEffort ? ['no effort'] : [])];
     const body = boards.map((b) => [`${b.name} (${b.id})`, b.roles.length ? b.roles.map((r) => `${r.kind} ${r.role}`).join(', ') : '-', ...EFFORT_COLUMNS.map((e) => cellText(b, b.efforts[e])), ...(noEffort ? [cellText(b, b.noEffort)] : [])]);
-    lines.push('', `score · dollars · minutes per board and effort, for one task or run of that board: compare within a board. kinds: ladder decides effort, near is for reference, spot cross-checks the model.${o.scores ? ' Q E S are 1 to 10 on that board only.' : ''} swarm models --kind <kind> sets each effort against its medium.`, table([head, ...body]));
+    lines.push('', `score · dollars · minutes per board and effort, for one task or run of that board: compare within a board. kinds: ladder decides effort, near is for reference, spot cross-checks the model.${o.scores ? ' Q E S are 1 to 10 on that board only.' : ''} fleet models --kind <kind> sets each effort against its medium.`, table([head, ...body]));
     for (const b of boards.filter((x) => x.other.length)) lines.push(`  ${b.id}: also ${b.other.map((c) => `${c.effort} ${cellText(b, c)}`).join(', ')}`);
   }
   if (prices.length) {
@@ -1589,7 +1595,7 @@ function modelLookup(o, catalog) {
   process.stdout.write(`${lines.join('\n')}\n`);
 }
 
-// swarm models --row ID: one row, amendments applied.
+// fleet models --row ID: one row, amendments applied.
 function rowLookup(o) {
   needData(dataManifest(), join(modelsDir(), 'data', 'MANIFEST.json'), MAKE_DATA);
   const row = rowById(o.row);
@@ -1604,7 +1610,7 @@ const qualityRows = (idx, id, effort) => {
   return effort === undefined ? Object.values(at).reduce((n, e) => n + (e.family?.quality ?? 0), 0) : at[effort]?.family?.quality ?? 0;
 };
 
-// swarm models --gaps: what the data does not cover.
+// fleet models --gaps: what the data does not cover.
 function modelGaps(o, catalog, runners) {
   const idx = needData(modelIndex(), join(modelsDir(), 'data', 'index.json'), MAKE_DATA);
   const none = [];
@@ -1654,7 +1660,7 @@ function cmdModels(argv) {
   if (o.summary) return modelsSummary(o, catalog);
   if (o.kind !== undefined) return modelsByKind(o, catalog);
   if (o._.length) return modelLookup(o, catalog);
-  if (!catalog) fail(`no model catalog at ${CATALOG_PATH} (or SWARM_MODEL_CATALOG); swarm models --refresh makes one`);
+  if (!catalog) fail(`no model catalog at ${CATALOG_PATH} (or FLEET_MODEL_CATALOG); fleet models --refresh makes one`);
   const runners = RUNNERS.filter((r) => !o.runner || r === o.runner);
   if (o.gaps) return modelGaps(o, catalog, runners);
   const offered = (runner, id, m) => o.all || offeredModel(runner, id, m);
@@ -1668,7 +1674,7 @@ function cmdModels(argv) {
     const out = {};
     for (const r of runners) {
       const { models, ...rest } = catalog.runners[r];
-      out[r] = { ...rest, swarmEfforts: EFFORTS[r], models: Object.fromEntries(Object.entries(models).filter(([id, m]) => offered(r, id, m)).map(([id, m]) => [id, unmeasured(id) ? { ...m, unmeasured: true } : m])) };
+      out[r] = { ...rest, fleetEfforts: EFFORTS[r], models: Object.fromEntries(Object.entries(models).filter(([id, m]) => offered(r, id, m)).map(([id, m]) => [id, unmeasured(id) ? { ...m, unmeasured: true } : m])) };
     }
     return printJson({ schema: catalog.schema, runners: out });
   }
@@ -1679,7 +1685,7 @@ function cmdModels(argv) {
       process.stdout.write(`${describeModel(id, m, EFFORTS[r])}${m.removed ? `  REMOVED ${m.removed}` : m.listed === false ? '  unlisted' : ''}${unmeasured(id) ? '  unmeasured' : ''}\n`);
     }
   }
-  process.stdout.write(`The default of each runner is in swarm profiles. An agy model's effort is in its name. Not seen here is not refused: swarm flags an unknown model, never blocks it.${idx ? ' unmeasured: no quality row in the model data, so its quality is unknown, not good. swarm models --kind <kind> shows the measured scores.' : ''}\n`);
+  process.stdout.write(`The default of each runner is in fleet profiles. An agy model's effort is in its name. Not seen here is not refused: fleet flags an unknown model, never blocks it.${idx ? ' unmeasured: no quality row in the model data, so its quality is unknown, not good. fleet models --kind <kind> shows the measured scores.' : ''}\n`);
 }
 
 function cmdProfiles(argv) {
@@ -1687,7 +1693,7 @@ function cmdProfiles(argv) {
   const config = loadConfig();
   const { profiles, runners } = config;
   const stepDown = { ...BUILTIN_STEP_DOWN, ...config.stepDown };
-  // What swarm runs for each: the newest model of the line the catalog lists (D132).
+  // What fleet runs for each: the newest model of the line the catalog lists (D132).
   const catalog = readModelCatalog();
   const kindOf = (runner) => (runners[runner] ? runners[runner].kind ?? runner : runner);
   const newer = (runner, model) => successorOf(catalog, kindOf(runner), model)?.model ?? null;
@@ -1703,17 +1709,17 @@ function cmdProfiles(argv) {
   for (const [from, to] of Object.entries(stepDown)) process.stdout.write(`  lead ${from}, or another version of its line -> agents ${to}${newer(vendorOfModel(to) ?? 'claude', to) ? ` (runs ${newer(vendorOfModel(to) ?? 'claude', to)}, the newer model of its line)` : ''}\n`);
   process.stdout.write('  an agy lead -> agents on its model at medium (gemini-4-carbon-high -> gemini-4-carbon-medium); on agy\'s Claude or GPT models, the fallback\n');
   process.stdout.write(`With no lead model known, or for an agent of another vendor: ${Object.entries(fallback).map(([vendor, model]) => `${vendor} ${model}`).join(', ')}, effort ${DEFAULT_EFFORT} (an agy model's effort is in its name); an agent that names no vendor is claude.\n`);
-  process.stdout.write(`Wherever swarm chooses the model (these defaults, the step-down, a profile, the picks), a newer model of the same line the catalog lists replaces it; a model an agent() names is kept. Any effort left unset is ${DEFAULT_EFFORT}. Change the step-down map with "stepDown" in ${configPath()}.\n`);
+  process.stdout.write(`Wherever fleet chooses the model (these defaults, the step-down, a profile, the picks), a newer model of the same line the catalog lists replaces it; a model an agent() names is kept. Any effort left unset is ${DEFAULT_EFFORT}. Change the step-down map with "stepDown" in ${configPath()}.\n`);
 }
 
 // Each command on one line, its summary beside it, or under it when the line is long.
 const USAGE = [
-  `${PROG} ${VERSION}: dynamic workflows for herdr-core, any agent${PROG === 'fleet' ? ' (swarm is its old name, and still runs it)' : ''}`,
+  `${PROG} ${VERSION}: dynamic workflows for herdr-core, any agent`,
   '',
-  ...[...Object.keys(SPECS).map((name) => [synopsis(name), SPECS[name].about]), ['swarm --skill [<topic> | models <kind> | all | --help]', 'authoring reference for agents: the short core, one page of it, one kind\'s model picks, or the full text (all); --help lists the topics and kinds'], ['swarm --version', "swarm's version"]]
+  ...[...Object.keys(SPECS).map((name) => [synopsis(name), SPECS[name].about]), ['fleet --skill [<topic> | models <kind> | all | --help]', 'authoring reference for agents: the short core, one page of it, one kind\'s model picks, or the full text (all); --help lists the topics and kinds'], ['fleet --version', "fleet's version"]]
     .map(([line, about]) => (line.length < 40 ? `  ${line.padEnd(40)}${about}` : `  ${line}\n  ${' '.repeat(40)}${about}`)),
   '',
-  "swarm <command> --help, or swarm help <command>: that command's options.",
+  "fleet <command> --help, or fleet help <command>: that command's options.",
   SPECS.resume.notes,
   '',
 ].join('\n');
@@ -1731,7 +1737,7 @@ const outsideSandbox = (name, command) => async (argv) => {
     }
   };
   const blocked = (await socketForbidden()) ? "the connection to Herdr's core" : writable() ? null : `writing to ${runsRoot()}`;
-  if (blocked) fail(`swarm ${name} cannot work inside this sandbox: it blocks ${blocked}. Nothing was changed. Run the same command again outside it: from Codex or muse, with sandbox_permissions: "require_escalated"; from agy, with BypassSandbox set to true. Do not wrap it in codex-job or systemd.`);
+  if (blocked) fail(`fleet ${name} cannot work inside this sandbox: it blocks ${blocked}. Nothing was changed. Run the same command again outside it: from Codex or muse, with sandbox_permissions: "require_escalated"; from agy, with BypassSandbox set to true. Do not wrap it in codex-job or systemd.`);
   return command(argv);
 };
 
@@ -1764,10 +1770,10 @@ const COMMANDS = {
   paths: cmdPaths,
 };
 
-// A muse lead (its shell sets MUSE_SESSION_ID, measured): muse asks the person before every swarm command, since each
+// A muse lead (its shell sets MUSE_SESSION_ID, measured): muse asks the person before every fleet command, since each
 // runs outside its sandbox, until they pick "Always allow outside the sandbox in this workspace" for it. muse keeps
 // that in its approval-policy.json, as sandbox_escalation_prefixes of {argv_prefix, workspace_root} (read from muse
-// 1.4.15's binary, not seen written, D82). The alert stays unless swarm run and swarm summary are both allowed here.
+// 1.4.15's binary, not seen written, D82). The alert stays unless fleet run and fleet summary are both allowed here.
 function museAlert(cwd) {
   if (!process.env.MUSE_SESSION_ID) return '';
   let rules = [];
@@ -1775,10 +1781,10 @@ function museAlert(cwd) {
     const home = process.env.XDG_CONFIG_HOME || join(process.env.HOME ?? '', '.config');
     rules = JSON.parse(readFileSync(join(home, 'muse', 'approval-policy.json'), 'utf8')).sandbox_escalation_prefixes ?? [];
   } catch {}
-  const allowed = (sub) => rules.some(({ argv_prefix: argv = [], workspace_root: root = '' }) => basename(String(argv[0] ?? '')) === 'swarm'
+  const allowed = (sub) => rules.some(({ argv_prefix: argv = [], workspace_root: root = '' }) => basename(String(argv[0] ?? '')) === PROG
     && (argv.length === 1 || argv[1] === sub) && (cwd === root || cwd.startsWith(`${root}/`)));
   if (allowed('run') && allowed('summary')) return '';
-  const text = '⚠️  muse lead: each swarm command runs outside muse\'s sandbox, so muse asks you to approve it every time. When it asks, choose "Always allow outside the sandbox in this workspace" (p), once for swarm run and once for swarm summary, and it stops asking in this folder.';
+  const text = '⚠️  muse lead: each fleet command runs outside muse\'s sandbox, so muse asks you to approve it every time. When it asks, choose "Always allow outside the sandbox in this workspace" (p), once for fleet run and once for fleet summary, and it stops asking in this folder.';
   return `${text}\n\n`;
 }
 
@@ -1797,11 +1803,11 @@ function dataAlert(now = today(), budget = Infinity) {
       for (const [id, m] of Object.entries(catalog?.runners?.[runner]?.models ?? {})) if (offeredModel(runner, id, m) && m.firstSeen > asOf) newer.push(id);
     }
     const days = Math.round((Date.parse(now) - Date.parse(asOf)) / 86400000);
-    const age = days > 45 ? `Model data is ${days} days old (${asOf}); the picks below may be stale. /swarm-model-research refreshes it.` : null;
+    const age = days > 45 ? `Model data is ${days} days old (${asOf}); the picks below may be stale. /fleet-model-research refreshes it.` : null;
     const naming = (shown) => {
       const more = newer.length - shown.length;
       const list = !shown.length ? `${newer.length} newer models` : more ? `${shown.join(', ')} and ${more} more` : shown.join(', ');
-      return `Model data of ${asOf} has nothing on: ${list}. They are unmeasured, not better; see swarm models --gaps.`;
+      return `Model data of ${asOf} has nothing on: ${list}. They are unmeasured, not better; see fleet models --gaps.`;
     };
     const text = (shown) => {
       const lines = [...(newer.length ? [naming(shown)] : []), ...(age ? [age] : [])];
@@ -1819,20 +1825,20 @@ function dataAlert(now = today(), budget = Infinity) {
   }
 }
 
-// swarm --skill (D118). Bare: the core, the short guide a lead reads first (merge 5), from docs/authoring/core.md.
+// fleet --skill (D118). Bare: the core, the short guide a lead reads first (merge 5), from docs/authoring/core.md.
 // <topic>: one page; models <kind>: that kind's picks; all: every page once. Each reads files only: no herdr-core, no
 // lead detection. Every page printed starts with the muse lead's warning when it applies (D82), then the model-data
 // lines (D104) on the core, on all and on the model pages, never on another topic; the lines before a page, the core's
 // too, are held to ENVELOPE_BYTES. A failure prints a short error, never a page.
 const ENVELOPE_BYTES = 1200;
-const SKILL_USAGE = `usage: swarm --skill [<topic> | models <kind> | all]\nTopics: ${TOPICS.join(', ')}\nKinds: ${KINDS.join(', ')}`;
+const SKILL_USAGE = `usage: fleet --skill [<topic> | models <kind> | all]\nTopics: ${TOPICS.join(', ')}\nKinds: ${KINDS.join(', ')}`;
 function cmdSkill(rest) {
   const muse = museAlert(process.cwd());
   const page = (text) => {
     try {
       return text();
     } catch (e) {
-      if (e instanceof PageError) fail(`swarm --skill${rest.length ? ` ${rest.join(' ')}` : ''}: its text is missing, so nothing was printed: ${e.message}`);
+      if (e instanceof PageError) fail(`fleet --skill${rest.length ? ` ${rest.join(' ')}` : ''}: its text is missing, so nothing was printed: ${e.message}`);
       throw e;
     }
   };
@@ -1844,30 +1850,30 @@ function cmdSkill(rest) {
   const [topic, ...more] = rest;
   if (topic === '--help' || topic === '-h') return process.stdout.write(`${SKILL_USAGE}\n`);
   if (topic === 'models' && more.length) {
-    if (more.length > 1) fail(`swarm --skill models takes one kind, not ${more.length} words.\n${SKILL_USAGE}`);
+    if (more.length > 1) fail(`fleet --skill models takes one kind, not ${more.length} words.\n${SKILL_USAGE}`);
     const [kind] = more;
     if (!KINDS.includes(kind)) fail(`unknown kind "${kind}".\nKinds: ${KINDS.join(', ')}`);
     const picks = picksFile();
-    const elsewhere = `\`swarm --skill models\` has every kind's picks with their roles, and \`swarm models --kind ${kind}\` its boards.`;
+    const elsewhere = `\`fleet --skill models\` has every kind's picks with their roles, and \`fleet models --kind ${kind}\` its boards.`;
     let text = null;
     try {
       text = picks && kindPage(shownPicks(picks), kind);
     } catch (e) {
-      fail(`swarm --skill models ${kind}: nothing was printed: ${e.message}. ${elsewhere}`);
+      fail(`fleet --skill models ${kind}: nothing was printed: ${e.message}. ${elsewhere}`);
     }
     if (!text) fail(`no picks for ${kind}: ${join(modelsDir(), 'picks.json')} is missing or has no row for it. ${elsewhere}`);
     let behind = null;
     try {
       const doc = readMeasures();
-      behind = doc && picksBehindData(picks, doc, `swarm models --kind ${kind} shows the boards as they are now`);
+      behind = doc && picksBehindData(picks, doc, `fleet models --kind ${kind} shows the boards as they are now`);
     } catch {}
     const behindLines = behind ? `${behind}\n\n` : '';
     // A page that cannot fit says so and where the whole row is, with its roles, rather than lose a pick or its role.
     const out = Buffer.byteLength(text) <= KIND_PAGE_BYTES ? text
-      : `# models ${kind}\n\nThis kind's picks do not fit on a short page. Read its row, with every pick and its role, in \`swarm --skill models\`; \`swarm models --kind ${kind}\` has its boards.\n`;
+      : `# models ${kind}\n\nThis kind's picks do not fit on a short page. Read its row, with every pick and its role, in \`fleet --skill models\`; \`fleet models --kind ${kind}\` has its boards.\n`;
     return process.stdout.write(muse + dataAlert(today(), room(muse, behindLines)) + behindLines + out);
   }
-  if (more.length) fail(`swarm --skill takes one topic, or models and a kind.\n${SKILL_USAGE}`);
+  if (more.length) fail(`fleet --skill takes one topic, or models and a kind.\n${SKILL_USAGE}`);
   if (topic === 'all') {
     const text = page(() => renderAll(readSegments(PKG_ROOT), KINDS));
     return process.stdout.write(muse + dataAlert(today(), room(muse)) + text);
@@ -1877,7 +1883,7 @@ function cmdSkill(rest) {
   process.stdout.write(muse + (topic === 'models' ? dataAlert(today(), room(muse)) : '') + text);
 }
 
-// `swarm --skill | head` is a normal way to read: a reader that stops early is not an error.
+// `fleet --skill | head` is a normal way to read: a reader that stops early is not an error.
 process.stdout.on('error', (e) => process.exit(e.code === 'EPIPE' ? 0 : 1));
 
 const [command, ...rest] = process.argv.slice(2);
@@ -1886,10 +1892,10 @@ try {
   else if (command === '--version' || command === '-V') process.stdout.write(`${VERSION}\n`);
   else if (!command || command === '--help' || command === '-h' || (command === 'help' && !rest.length)) process.stdout.write(USAGE);
   else if (command === 'help') {
-    if (rest.length > 1 || !SPECS[rest[0]]) fail(`${rest.length > 1 ? 'usage: swarm help <command>' : `unknown command "${rest[0]}"`}\n\n${USAGE}`);
+    if (rest.length > 1 || !SPECS[rest[0]]) fail(`${rest.length > 1 ? 'usage: fleet help <command>' : `unknown command "${rest[0]}"`}\n\n${USAGE}`);
     process.stdout.write(commandHelp(rest[0]));
   }
-  // Before the command runs, so help works in Codex's sandbox and with swarm switched off.
+  // Before the command runs, so help works in Codex's sandbox and with fleet switched off.
   else if (COMMANDS[command] && SPECS[command] && wantsHelp(command, rest)) process.stdout.write(commandHelp(command));
   else if (COMMANDS[command]) await COMMANDS[command](rest);
   else fail(`unknown command "${command}"\n\n${USAGE}`);

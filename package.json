@@ -1,5 +1,5 @@
 {
-  "name": "swarm",
+  "name": "fleet",
   "version": "0.1.0",
   "description": "Dynamic workflows for herdr-core: a JavaScript script drives a fleet of live terminal agents of any vendor.",
   "type": "module",

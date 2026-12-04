@@ -1,3 +1,2 @@
 #!/usr/bin/env node
-// fleet: swarm's new name (D146). bin/swarm stays, the same program, for every agent and lead that calls it by that name.
 import '../src/cli.mjs';
