@@ -1,21 +1,21 @@
 ---
-name: swarm-model-research
-description: Re-run swarm's model research for new or unmeasured models (gather and check benchmark, price, speed and own-run data per source, import it into swarm's models/data on a branch, and update the model picks leads read), with the swarm workflow models/research/model-research.js. Use when the user invokes /swarm-model-research ($swarm-model-research), when swarm's nightly notice says a new model has no performance data and the user asks to gather it, or when the user asks to refresh swarm's model data or picks. Not for choosing a model for one step: that is in `swarm --skill`.
+name: fleet-model-research
+description: Re-run fleet's model research for new or unmeasured models (gather and check benchmark, price, speed and own-run data per source, import it into fleet's models/data on a branch, and update the model picks leads read), with the fleet workflow models/research/model-research.js. Use when the user invokes /fleet-model-research ($fleet-model-research), when fleet's nightly notice says a new model has no performance data and the user asks to gather it, or when the user asks to refresh fleet's model data or picks. Not for choosing a model for one step: that is in `fleet --skill`.
 ---
 
-# swarm-model-research
+# fleet-model-research
 
-This re-runs the research behind the model guide in `swarm --skill` ("Choosing the model and effort for each step").
-It runs as a swarm workflow, so run it as you would any (the `swarm` skill: `swarm --skill` says how to start, wait
-for `<swarm:end>` and recover). It ends on a branch of swarm and never merges, pushes or installs: Fitz approves the
+This re-runs the research behind the model guide in `fleet --skill` ("Choosing the model and effort for each step").
+It runs as a fleet workflow, so run it as you would any (the `fleet` skill: `fleet --skill` says how to start, wait
+for `<fleet:end>` and recover). It ends on a branch of fleet and never merges, pushes or installs: Fitz approves the
 merge.
 
-`S` below is swarm's main checkout: `S=$(dirname "$(dirname "$(readlink -f "$(command -v swarm)")")")`.
+`S` below is fleet's main checkout: `S=$(dirname "$(dirname "$(readlink -f "$(command -v fleet)")")")`.
 
 ## 1. The scope
 
 ```
-swarm models --gaps
+fleet models --gaps
 node "$S/models/research/prepare.mjs" --work <folder> [--models <id,id>|unmeasured] [--depth data|update|council] [--sources <key,key>]
 ```
 
@@ -48,7 +48,7 @@ Show the user the models, sources and depth it chose, and the steps' model lines
 ## 2. The work folder
 
 ```
-agent-work own swarm-model-research-<YYYY-MM-DD>          # <folder> is ~/.local/share/agent-work/swarm-model-research-<date>
+agent-work own fleet-model-research-<YYYY-MM-DD>          # <folder> is ~/.local/share/agent-work/fleet-model-research-<date>
 ARGS=$(node "$S/models/research/prepare.mjs" --work <folder> <the same options as in 1>)
 node "$S/models/research/prepare.mjs" brief --args "$ARGS"   # writes <folder>/BRIEF.md
 cp "$S/models/catalog.json" <folder>/catalog.json
@@ -61,11 +61,11 @@ it with `BRIEF.md`. Name any video or page the user pointed at there; the gather
 ## 3. Run it
 
 ```
-swarm check "$S/models/research/model-research.js"
-swarm run "$S/models/research/model-research.js" --args "$ARGS"
+fleet check "$S/models/research/model-research.js"
+fleet run "$S/models/research/model-research.js" --args "$ARGS"
 ```
 
-Then wait for `<swarm:end>` as for any run. At `update`, after the gathering, each kind of work is proposed and
+Then wait for `<fleet:end>` as for any run. At `update`, after the gathering, each kind of work is proposed and
 verified at once and the picks are spliced in by code (D135): that part is estimated at under an hour, against
 about two before, until a run measures it. `council` takes longer. The import builder takes
 its own worktree of `$S`; every other agent works in `<folder>`.

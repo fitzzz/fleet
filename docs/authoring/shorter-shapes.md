@@ -8,6 +8,6 @@
 - **No silent caps**: when a workflow bounds coverage (top five, a round limit, sampling), `log()` what was
   dropped and return why it stopped, as each pattern's example does.
 
-Not in swarm v1: `workflow()` to nest one workflow in another throws, so compose patterns inside one
-script; a worker cannot start a nested workflow either, as `swarm run` refuses from inside one. `budget` is inert. `Math.random()` throws, because it would break resume; use `shuffle(items, seed)`.
+Not in fleet v1: `workflow()` to nest one workflow in another throws, so compose patterns inside one
+script; a worker cannot start a nested workflow either, as `fleet run` refuses from inside one. `budget` is inert. `Math.random()` throws, because it would break resume; use `shuffle(items, seed)`.
 

@@ -1,5 +1,5 @@
 {
-  "about": "What a lead reads first: skill/SKILL.md, then bare swarm --skill. Merge 1 of D118 recorded it on main 4814a7e (its last commit holds that full text for a diff: git show <that commit>:skill/SKILL.md), when the entry was the 9,839-byte SKILL.md and the whole handbook (about 89.5 KB). Merge 2 made an argument after --skill a route (a topic, models <kind> or all; an unknown topic or a word too many exits 1 with a short error). Merge 4 changed the handbook's text on purpose (4a: what swarm check's advice is; 4b: the pattern examples, the 1,000-call cap stated once and other text fixes), and the handbook then printed 93,050 bytes with SKILL.md. Merge 5 (D118) is the switch, and made the core the entry: SKILL.md is the short bootstrap (one line for each lead's CLI, the muse rule first among them), and bare swarm --skill prints the core, docs/authoring/core.md, under its 8,000 bytes, with the warnings before it as before (muse's, then the model data's, held to 1,200 bytes as on a page). So this fixture now pins SKILL.md and the core: their bytes and sha256 exactly, and the caps (SKILL.md 1,800, the core 8,000, the lines before it 1,200). bytes.entry is SKILL.md plus the core. The old handWritten and generatedAtBaseline fields are gone: the model guide is no part of the entry now, it is the models page's generated part. protocol now says where each needle is named: in SKILL.md (skill), in the core (core), or on a topic page (topics, every page swarm --skill all prints after the core); many that were in SKILL.md or the handbook are now on a topic page the core routes to. contracts are the sentences a lead acts on in SKILL.md and in the core, matched with runs of blank space as one space; the old contracts' sentences are on the topic pages (the Re-run rule on resume, the summary rules and examples on running, filter((r) => r !== null) in the patterns' examples). routesNamed are the routes the core and SKILL.md name, each of which prints a whole page. leads are the bootstrap for each of the four lead CLIs. See test/skill-entry.test.mjs. D128 added the rule against narrowing reviewers and judges (Fitz, stated, 2026-11-17): a section of its own in the core, one paragraph in SKILL.md, and a sentence on readOnly cutting off databases; it raised the caps to SKILL.md 2,000 and the core 10,000, as a rule Fitz asks for goes in and the cap is raised to fit. D130 rewrote the core's line on checks to Fitz's answers of 2026-11-17 (stated): `verify` goes to a different vendor than the author, except the check that gates a merge, `claude-opus-5-5` high alone; a `judge` is `claude-opus-5-5` medium alone, whoever wrote the entries; \"Report a split verdict; do not average it.\" is kept word for word. D131 added a step before swarm run: when the script could run more agents at once than the run's cap, the lead asks the person whether to keep or raise it (Fitz, stated, 2026-11-18). It raised the core's cap to 12,000, as the core was at 9,992 of 10,000. D136 added a bullet to Choose the steps: re-pick model and effort when one step fans out into many agents. D137 added the command swarm clean to commands. D138 added a sentence to that bullet: the run flags four or more agents on one model at xhigh or max started at once, and any step at xhigh or max with no kind. D139 rewrote the core's first bullet of Choose the steps (Fitz, stated, 2026-11-19, Sol 6.2 for general and implement for every lead): start at medium on the model the kind's row names; leave model, effort and profile out where that is the default; pass the model where the row names one for every lead. D145: workers do not load the person's personal rules; a rule they must keep goes in their prompt. readOnly Codex network and search (D143, D144) corrected in the core.",
+  "about": "What a lead reads first: skill/SKILL.md, then bare swarm --skill. Merge 1 of D118 recorded it on main 4814a7e (its last commit holds that full text for a diff: git show <that commit>:skill/SKILL.md), when the entry was the 9,839-byte SKILL.md and the whole handbook (about 89.5 KB). Merge 2 made an argument after --skill a route (a topic, models <kind> or all; an unknown topic or a word too many exits 1 with a short error). Merge 4 changed the handbook's text on purpose (4a: what swarm check's advice is; 4b: the pattern examples, the 1,000-call cap stated once and other text fixes), and the handbook then printed 93,050 bytes with SKILL.md. Merge 5 (D118) is the switch, and made the core the entry: SKILL.md is the short bootstrap (one line for each lead's CLI, the muse rule first among them), and bare swarm --skill prints the core, docs/authoring/core.md, under its 8,000 bytes, with the warnings before it as before (muse's, then the model data's, held to 1,200 bytes as on a page). So this fixture now pins SKILL.md and the core: their bytes and sha256 exactly, and the caps (SKILL.md 1,800, the core 8,000, the lines before it 1,200). bytes.entry is SKILL.md plus the core. The old handWritten and generatedAtBaseline fields are gone: the model guide is no part of the entry now, it is the models page's generated part. protocol now says where each needle is named: in SKILL.md (skill), in the core (core), or on a topic page (topics, every page swarm --skill all prints after the core); many that were in SKILL.md or the handbook are now on a topic page the core routes to. contracts are the sentences a lead acts on in SKILL.md and in the core, matched with runs of blank space as one space; the old contracts' sentences are on the topic pages (the Re-run rule on resume, the summary rules and examples on running, filter((r) => r !== null) in the patterns' examples). routesNamed are the routes the core and SKILL.md name, each of which prints a whole page. leads are the bootstrap for each of the four lead CLIs. See test/skill-entry.test.mjs. D128 added the rule against narrowing reviewers and judges (Fitz, stated, 2026-11-17): a section of its own in the core, one paragraph in SKILL.md, and a sentence on readOnly cutting off databases; it raised the caps to SKILL.md 2,000 and the core 10,000, as a rule Fitz asks for goes in and the cap is raised to fit. D130 rewrote the core's line on checks to Fitz's answers of 2026-11-17 (stated): `verify` goes to a different vendor than the author, except the check that gates a merge, `claude-opus-5-5` high alone; a `judge` is `claude-opus-5-5` medium alone, whoever wrote the entries; \"Report a split verdict; do not average it.\" is kept word for word. D131 added a step before swarm run: when the script could run more agents at once than the run's cap, the lead asks the person whether to keep or raise it (Fitz, stated, 2026-11-18). It raised the core's cap to 12,000, as the core was at 9,992 of 10,000. D136 added a bullet to Choose the steps: re-pick model and effort when one step fans out into many agents. D137 added the command swarm clean to commands. D138 added a sentence to that bullet: the run flags four or more agents on one model at xhigh or max started at once, and any step at xhigh or max with no kind. D139 rewrote the core's first bullet of Choose the steps (Fitz, stated, 2026-11-19, Sol 6.2 for general and implement for every lead): start at medium on the model the kind's row names; leave model, effort and profile out where that is the default; pass the model where the row names one for every lead. D145: workers do not load the person's personal rules; a rule they must keep goes in their prompt. readOnly Codex network and search (D143, D144) corrected in the core. The Fleet rename updates the entry, routes, examples, tags and compatibility skill names.",
   "caps": {
     "skillMd": 2000,
     "core": 12000,
@@ -11,8 +11,8 @@
     "entry": 12671
   },
   "sha256": {
-    "skillMd": "99ca54dcbfc2cc50ab7d7cb8c658c97a8c9a0d87efc75d59c1c7da06a3b49528",
-    "core": "264edf8db83351e5456fec0a36029fe7d8ab33f92198255d6707c356f08ffdc1"
+    "skillMd": "96ad9ef9f23c3d643b315b6beeb6795fd322bf74d9cabebb9fd1c30b9450cfa8",
+    "core": "35114b590542ba1d7419ca1097ffe7bcf79d015b18807ae446eae7c105bfac65"
   },
   "warnings": [
     "muse",
@@ -20,12 +20,12 @@
     "data-old"
   ],
   "routes": {
-    "bare": "# Write and run a swarm workflow\n",
+    "bare": "# Write and run a fleet workflow\n",
     "pages": {
       "models": "# models: ",
       "api": "# api: ",
       "running": "# running: ",
-      "all": "# Write and run a swarm workflow\n"
+      "all": "# Write and run a fleet workflow\n"
     },
     "kind": {
       "args": [
@@ -84,7 +84,7 @@
       },
       "line": "**Claude Code:**",
       "says": [
-        "run `swarm` as any shell command"
+        "run `fleet` as any shell command"
       ],
       "warning": false
     },
@@ -95,7 +95,7 @@
       },
       "line": "**Codex:**",
       "says": [
-        "`swarm --skill`, `check`, `status` and `result` work in your sandbox",
+        "`fleet --skill`, `check`, `status` and `result` work in your sandbox",
         "sandbox_permissions: \"require_escalated\"",
         "from the first try"
       ],
@@ -107,7 +107,7 @@
       },
       "line": "**agy:**",
       "says": [
-        "Run every `swarm` command outside it",
+        "Run every `fleet` command outside it",
         "`BypassSandbox` set to true"
       ],
       "warning": false
@@ -126,7 +126,7 @@
       "warning": true
     }
   },
-  "leadsNote": "Each lead as the entry sees it: the environment its terminal gives swarm (CLAUDECODE from Claude Code, CODEX_THREAD_ID from Codex, MUSE_SESSION_ID from muse; swarm reads no agy variable, as it finds an agy lead by its program among its ancestors, which --skill never looks at), its own line in SKILL.md, and whether muse's warning comes first. --skill reads no lead, so every lead but muse gets the core alone.",
+  "leadsNote": "Each lead as the entry sees it: the environment its terminal gives fleet (CLAUDECODE from Claude Code, CODEX_THREAD_ID from Codex, MUSE_SESSION_ID from muse; fleet reads no agy variable, as it finds an agy lead by its program among its ancestors, which --skill never looks at), its own line in SKILL.md, and whether muse's warning comes first. --skill reads no lead, so every lead but muse gets the core alone.",
   "generated": {
     "heading": "## Choosing the model and effort for each step",
     "source": "models/guide.md + models/picks.json, by node src/model-guide.mjs --write"
@@ -158,16 +158,16 @@
     "paths"
   ],
   "protocol": {
-    "swarm --skill": [
+    "fleet --skill": [
       "skill",
       "core",
       "topics"
     ],
-    "swarm check": [
+    "fleet check": [
       "core",
       "topics"
     ],
-    "swarm run": [
+    "fleet run": [
       "skill",
       "core",
       "topics"
@@ -184,66 +184,66 @@
       "core",
       "topics"
     ],
-    "<swarm:end>": [
+    "<fleet:end>": [
       "core",
       "topics"
     ],
-    "<swarm:attention": [
+    "<fleet:attention": [
       "core",
       "topics"
     ],
     "state=\"permission\"": [
       "topics"
     ],
-    "swarm summary <id> --launch <terminal>": [
+    "fleet summary <id> --launch <terminal>": [
       "topics"
     ],
-    "swarm approve <id> <index>": [
+    "fleet approve <id> <index>": [
       "topics"
     ],
-    "swarm deny <id> <index>": [
+    "fleet deny <id> <index>": [
       "topics"
     ],
-    "swarm rerun": [
+    "fleet rerun": [
       "topics"
     ],
-    "swarm resume": [
+    "fleet resume": [
       "topics"
     ],
-    "swarm status": [
+    "fleet status": [
       "core",
       "topics"
     ],
-    "swarm watch": [
+    "fleet watch": [
       "core",
       "topics"
     ],
-    "swarm result": [
+    "fleet result": [
       "topics"
     ],
-    "swarm skip <id> <index>": [
+    "fleet skip <id> <index>": [
       "topics"
     ],
-    "swarm retry": [
+    "fleet retry": [
       "topics"
     ],
-    "swarm stop": [
+    "fleet stop": [
       "topics"
     ],
-    "swarm return": [
+    "fleet return": [
       "topics"
     ],
-    "swarm helper": [
+    "fleet helper": [
       "topics"
     ],
-    "swarm models": [
+    "fleet models": [
       "core",
       "topics"
     ],
-    "swarm profiles": [
+    "fleet profiles": [
       "topics"
     ],
-    "swarm save": [
+    "fleet save": [
       "topics"
     ],
     "export const meta": [
@@ -314,14 +314,14 @@
     "Models:": [
       "topics"
     ],
-    "swarm --skill models <kind>": [
+    "fleet --skill models <kind>": [
       "core",
       "topics"
     ],
-    "swarm --skill all": [
+    "fleet --skill all": [
       "core"
     ],
-    "swarm models --kind": [
+    "fleet models --kind": [
       "core",
       "topics"
     ],
@@ -335,12 +335,12 @@
   },
   "contracts": {
     "skill/SKILL.md": [
-      "Run `swarm --skill` and follow what it prints before you write a script.",
+      "Run `fleet --skill` and follow what it prints before you write a script.",
       "Do not read the full reference unless you need it.",
       "each as a command of its own, with `sandbox_permissions: \"require_escalated\"` from the first try.",
-      "Run every `swarm` command outside it, with `BypassSandbox` set to true.",
-      "If the first line `swarm --skill` prints starts with ⚠️, put that line, word for word and in bold, at the top of your first reply, before you write or run anything.",
-      "Run `swarm` by name with plain arguments, no `$(...)`, so the person's own allow rule can match.",
+      "Run every `fleet` command outside it, with `BypassSandbox` set to true.",
+      "If the first line `fleet --skill` prints starts with ⚠️, put that line, word for word and in bold, at the top of your first reply, before you write or run anything.",
+      "Run `fleet` by name with plain arguments, no `$(...)`, so the person's own allow rule can match.",
       "Do not change their permission settings.",
       "Never narrow it to what you think they want"
     ],
@@ -348,8 +348,8 @@
       "Workflows are opt-in.",
       "Otherwise say what the workflow would do and about how many agents it would start, and ask first.",
       "Do not start one because a task looks large.",
-      "read `swarm --skill models <kind>` once for each kind you will use",
-      "Take model ids from `swarm models`; never guess one.",
+      "read `fleet --skill models <kind>` once for each kind you will use",
+      "Take model ids from `fleet models`; never guess one.",
       "Start at medium on the model your kind's row names.",
       "Where the row starts on the default model, leave `model`, `effort` and `profile` out",
       "Where the row names one model for every lead, as `general` and `implement` do, pass that `model`, also from a lead of another vendor.",
@@ -360,12 +360,12 @@
       "`filter(Boolean)` also drops a valid `false`, `0` or empty string.",
       "Do not chain concurrent agents with `Promise.all` or other native combinators",
       "Agents that edit files in parallel need `isolation: 'worktree'`.",
-      "Run `swarm run <script> --request \"<the person's own words>\"`",
+      "Run `fleet run <script> --request \"<the person's own words>\"`",
       "Tell the person it started.",
       "start no watcher, polling, sleep or `codex-job`",
-      "Run the `swarm summary` command the end message gives, then reply to the person.",
+      "Run the `fleet summary` command the end message gives, then reply to the person.",
       "No field names, and no report of problems that did not happen.",
-      "judge it and use the `swarm approve` or `swarm deny` command it gives; an approval is for that one command.",
+      "judge it and use the `fleet approve` or `fleet deny` command it gives; an approval is for that one command.",
       "Do not bypass permissions unless the person asked for it.",
       "Never narrow it to what you think they want.",
       "Areas they named are more places to look, never the limit: say so.",

@@ -1,18 +1,18 @@
 ---
-name: swarm-model-effectiveness-summary
-description: Reprint the summary of how well each model does each kind of work, from swarm's current model data, as two tables (by area, with the start, step-up, cheap and does-not-pay picks and the strength of their evidence; and by model, with quality, speed, price and a one-line verdict). Use when the user invokes /swarm-model-effectiveness-summary ($swarm-model-effectiveness-summary), or asks for the model effectiveness summary, the model summary table or the latest model results by area. Not for choosing a model for one step (that is in `swarm --skill`) and not for gathering new data (that is /swarm-model-research).
+name: fleet-model-effectiveness-summary
+description: Reprint the summary of how well each model does each kind of work, from fleet's current model data, as two tables (by area, with the start, step-up, cheap and does-not-pay picks and the strength of their evidence; and by model, with quality, speed, price and a one-line verdict). Use when the user invokes /fleet-model-effectiveness-summary ($fleet-model-effectiveness-summary), or asks for the model effectiveness summary, the model summary table or the latest model results by area. Not for choosing a model for one step (that is in `fleet --skill`) and not for gathering new data (that is /fleet-model-research).
 ---
 
-# swarm-model-effectiveness-summary
+# fleet-model-effectiveness-summary
 
-This reprints the two tables of the model guide's summary with the latest results, from swarm's committed model data
+This reprints the two tables of the model guide's summary with the latest results, from fleet's committed model data
 (`models/picks.json`, `models/measures.json`, `models/catalog.json`). It reads only. It changes no file and starts no
 agent.
 
 ## 1. Get the tables
 
 ```
-swarm models --summary
+fleet models --summary
 ```
 
 It prints a header line with the dates of the picks and of the data, the tables **By area** and **By model**, all
@@ -37,5 +37,5 @@ Then add one column to the end of **By model**: **Verdict**. For each row, write
 
 Label the verdict column as yours: put "Verdict (the lead's reading of the numbers above)" in its header.
 
-`swarm models --summary --json` gives the same data as JSON. `swarm models --kind <kind>` shows one area's boards
+`fleet models --summary --json` gives the same data as JSON. `fleet models --kind <kind>` shows one area's boards
 cell by cell, with the rows each value comes from, for a question about one area.

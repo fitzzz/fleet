@@ -1,6 +1,6 @@
-# swarm: dynamic workflows for herdr-core, any agent
+# fleet: dynamic workflows for herdr-core, any agent
 
-`swarm` runs a JavaScript workflow script that drives a fleet of real, live terminal agents
+`fleet` runs a JavaScript workflow script that drives a fleet of real, live terminal agents
 (Claude Code, Codex, agy and muse built in, and anything else that runs in a terminal) through herdr-core
 (`hc`). It is the equivalent of Claude Code's dynamic workflows, rebuilt on separate processes, and is not tied
 to one vendor. A lead on any of the four can steer workers of any other (D70 to D72).
@@ -11,13 +11,13 @@ from it; only behaviour is reproduced.
 
 ## Layout
 
-The short map: where each part of swarm lives. Each `src/` file's opening comment says more.
+The short map: where each part of fleet lives. Each `src/` file's opening comment says more.
 
 ```
-bin/swarm              shebang entry, calls src/cli.mjs; kept for good under the old name (D146)
-bin/fleet              the same entry under the new name (D146)
-bin/fleet-models-refresh  bin/swarm-models-refresh under the new name (D146)
-bin/swarm-models-refresh  the nightly model refresh's entry, calls src/models-refresh.mjs (D89)
+bin/fleet              shebang entry, calls src/cli.mjs
+bin/swarm              permanent compatibility alias (D146)
+bin/fleet-models-refresh  the nightly model refresh's entry, calls src/models-refresh.mjs (D89)
+bin/swarm-models-refresh  compatibility alias for existing units (D146)
 src/cli.mjs            commands
 src/engine.mjs         the run process (one per run, in its own hc terminal)
 src/sandbox.mjs        vm context, script compile, API injection
@@ -32,14 +32,14 @@ src/runners/claude.mjs Claude Code's launch: readOnly settings, a folder's MCP s
 src/runners/codex.mjs  Codex's launch: readOnly profile, features and MCP servers off, folder trust, the pool's git grant, the hook review, its argv
 src/runners/agy.mjs    agy's launch: the custom agent it runs as, its settings for the session, its argv
 src/runners/muse.mjs   muse's launch: the flags every agent gets, its argv
-src/runners/index.mjs  what swarm runs for an agent: buildRunnerArgv, which calls the vendor's own file or builds a custom runner's, and hc's run argv
+src/runners/index.mjs  what fleet runs for an agent: buildRunnerArgv, which calls the vendor's own file or builds a custom runner's, and hc's run argv
 src/accounts.mjs       a run's plan of agent-accounts accounts, choosing from it, and which ones hit a limit (D50, D66, D119)
 src/permissions.mjs    a permission prompt an agent stops at: what it asks, and the keys that answer it (D56, D117)
 src/progress.mjs       what a running agent writes about itself: transcript growth, tools in flight, tokens, limits, errors
 src/hc.mjs             hc wrapper and events stream
 src/meta.mjs           meta parser, determinism scan, the agent() call scan and fleet amend's prefix guard (acorn, D147)
 src/env.mjs            each setting's two names, FLEET_ and SWARM_, and the name the command was run by (D146)
-src/advice.mjs         swarm check's advice: each kind's picks and the pages a script needs, read from its source (D118)
+src/advice.mjs         fleet check's advice: each kind's picks and the pages a script needs, read from its source (D118)
 src/registry.mjs       saved workflows
 src/state.mjs          state.json batcher
 src/notify.mjs         outbox and delivery to the lead
@@ -47,19 +47,20 @@ src/ntfy.mjs           push notifications through ntfy, for critical alerts only
 src/lead.mjs           the lead's model and the agent default (D19)
 src/models.mjs         the model catalog: each CLI's own listing, merged into models/catalog.json (D89)
 src/models-refresh.mjs the nightly refresh: finds each CLI's models again and commits a changed catalog (D89)
-src/successors.mjs     a newer model of the same line replaces the old one wherever swarm chooses (D132)
+src/successors.mjs     a newer model of the same line replaces the old one wherever fleet chooses (D132)
 src/model-data.mjs     the research rows, the index and the measures (D103, D111)
 src/model-guide.mjs    renders and checks the model guide in docs/authoring/models.md (D100), and one kind's picks (D118)
-src/model-summary.mjs  the model effectiveness summary, `swarm models --summary` (D97)
+src/model-summary.mjs  the model effectiveness summary, `fleet models --summary` (D97)
 src/skill-pages.mjs    the skill's segments, pages and routes; --write generates docs/AUTHORING.md, --check checks it (D118)
 src/kinds.mjs          the 11 kinds of work and their flags (D105, D138)
 src/decisions.mjs      the decision record; --write generates docs/DECISIONS.md from docs/decisions/, --check checks it
 models/                catalog.json, boards.json, measures.json, picks.json, guide.md, data/, research/
-skill/SKILL.md         thin skill pointing at `swarm --skill`
-skill-model-research/  the swarm-model-research skill (D106)
-skill-model-effectiveness-summary/  the swarm-model-effectiveness-summary skill (D97)
+skill/SKILL.md         thin skill pointing at `fleet --skill`
+skill-model-research/  the fleet-model-research skill (D106)
+skill-model-effectiveness-summary/  the fleet-model-effectiveness-summary skill (D97)
 docs/authoring/        the skill's text, one file per segment: edit these, then node src/skill-pages.mjs --write (D118)
-docs/AUTHORING.md      generated: every segment joined, the whole handbook for people; bare `swarm --skill` prints the core (D118)
+skill-swarm*-alias/   skill redirects for existing Claude Code and Codex invocations
+docs/AUTHORING.md      generated: every segment joined, the whole handbook for people; bare `fleet --skill` prints the core (D118)
 docs/decisions/        one file per decision, D<n>.md: add one, then node src/decisions.mjs --write
 docs/DECISIONS.md      generated: the index of docs/decisions/
 docs/RECOVERY.md       how an agent is recovered: stalls, restarts, usage limits and account moves (replaces D8)
@@ -67,7 +68,7 @@ workflows/             built-in saved workflows
 systemd/               the nightly refresh's user service and timer, installed by install.sh (D89)
 test/                  node --test, fake agent, isolated core
 ui/companion/          the Companion UI: three herdr-app mods and their install script
-install.sh             swarm's own setup: PATH link, skill links, Companion
+install.sh             fleet's own setup: PATH link, skill links, Companion
 ```
 
 Node 22+, ESM. Dependencies: `ajv`, `acorn`. Tests: `node --test`.
@@ -91,7 +92,7 @@ outside that file. This list of where, with the runner file itself, is the check
 - `src/progress.mjs`: its transcript's rows (`TranscriptWatch`).
 - `src/lead.mjs`: telling it apart as a lead, and the model its agents get under it.
 - `src/models.mjs`: reading its model listing, and its own copy of `vendorOfModel`.
-- As a lead, also `src/cli.mjs` (`swarm rerun`'s `/swarm` or `$swarm`, a muse lead's warning, a Codex lead's
+- As a lead, also `src/cli.mjs` (`fleet rerun`'s `/fleet` or `$fleet`, a muse lead's warning, a Codex lead's
   sandbox) and `src/accounts.mjs` (`PROVIDERS`: only `claude` and `codex` take accounts).
 
 ## Decisions
@@ -129,48 +130,48 @@ Observed on this machine, 2026-11-06, hc 0.1.18, claude 2.1.318, codex 0.166.0.
 - A terminal started with `--parent` set to a finished terminal stays live; to a removed one, `hc run`
   refuses with `not_found`.
 - A scratch app window works, does not take focus, and `herdr-app shot` renders it:
-  `hyprctl eval 'hl.exec_cmd("env HC_SESSION=x XDG_STATE_HOME=.. XDG_DATA_HOME=.. HERDR_APP_HOME=.. herdr-app", {workspace="name:swarm-test silent", no_initial_focus=true})'`,
+  `hyprctl eval 'hl.exec_cmd("env HC_SESSION=x XDG_STATE_HOME=.. XDG_DATA_HOME=.. HERDR_APP_HOME=.. herdr-app", {workspace="name:fleet-test silent", no_initial_focus=true})'`,
   then `HERDR_APP_HOME=.. herdr-app status|shot|do|check`.
 
 ## CLI
 
 ```
-swarm run <name|path|-> [--request TEXT] [--args JSON] [--cwd D] [--concurrency N] [--keep-agents]
+fleet run <name|path|-> [--request TEXT] [--args JSON] [--cwd D] [--concurrency N] [--keep-agents]
           [--accounts P=ID,ID]... [--named-accounts] [--wait] [--json]
-swarm resume <runId> [--script path] [--wait] [--json]   keeps the first launch's other options
-swarm ls [--all] [--json]              runs for this project (--all: every project)
-swarm clean [<runId>] [--all] [--dry-run] [--json]   finished runs' worktrees whose work is on main, removed with their branches (D137)
-swarm status <runId> [--json]
-swarm watch <runId>                    live text view for a plain terminal
-swarm result <runId>
-swarm summary <runId> <text> [--launch T] [--json]   the lead's plain answer to the request, shown in the panel
-swarm stop <runId> [--json]
-swarm rerun <runId> [--json]           the run's request typed into its lead again (D43)
-swarm skip <runId> <index>             that agent() returns null
-swarm retry <runId> <index>            restart that agent, same key
-swarm approve <runId> <index> [--json] answer Yes, once, to its permission prompt (D56)
-swarm deny <runId> <index> [reason] [--json]   answer No, with the reason for the agent (D56)
-swarm return [--json] [--final]        ONLY from a worker: payload on stdin; --final: a later return is refused (D67)
-swarm helper [--effort E]              ONLY from a worker given helpers: question on stdin, answer on stdout (D51)
-swarm permission-hook                  ONLY from a Claude agent's PermissionRequest hook (runners.<name>.permissionHook, D127): not in the usage
-swarm save <runId> [--name N] [--user|--project] [--force]
-swarm saved [--json]                   the registry, without executing anything
-swarm check <path> [--all]             meta and determinism scan; advice on stderr, --all for every line (D118)
-swarm profiles [--json]                profiles, the step-down map, the fallbacks and the effort default
-swarm models [<model id>] [--summary] [--kind K] [--scores] [--row ID] [--gaps] [--runner R] [--all] [--json] [--refresh]
+fleet resume <runId> [--script path] [--wait] [--json]   keeps the first launch's other options
+fleet ls [--all] [--json]              runs for this project (--all: every project)
+fleet clean [<runId>] [--all] [--dry-run] [--json]   finished runs' worktrees whose work is on main, removed with their branches (D137)
+fleet status <runId> [--json]
+fleet watch <runId>                    live text view for a plain terminal
+fleet result <runId>
+fleet summary <runId> <text> [--launch T] [--json]   the lead's plain answer to the request, shown in the panel
+fleet stop <runId> [--json]
+fleet rerun <runId> [--json]           the run's request typed into its lead again (D43)
+fleet skip <runId> <index>             that agent() returns null
+fleet retry <runId> <index>            restart that agent, same key
+fleet approve <runId> <index> [--json] answer Yes, once, to its permission prompt (D56)
+fleet deny <runId> <index> [reason] [--json]   answer No, with the reason for the agent (D56)
+fleet return [--json] [--final]        ONLY from a worker: payload on stdin; --final: a later return is refused (D67)
+fleet helper [--effort E]              ONLY from a worker given helpers: question on stdin, answer on stdout (D51)
+fleet permission-hook                  ONLY from a Claude agent's PermissionRequest hook (runners.<name>.permissionHook, D127): not in the usage
+fleet save <runId> [--name N] [--user|--project] [--force]
+fleet saved [--json]                   the registry, without executing anything
+fleet check <path> [--all]             meta and determinism scan; advice on stderr, --all for every line (D118)
+fleet profiles [--json]                profiles, the step-down map, the fallbacks and the effort default
+fleet models [<model id>] [--summary] [--kind K] [--scores] [--row ID] [--gaps] [--runner R] [--all] [--json] [--refresh]
                                        the model catalog (D89), the measured scores (D104), the summary (D97)
-swarm paths [--json]                   where runs and the config live, for UIs
-swarm --skill [<topic> | models <kind> | all | --help]   the short core (merge 5), one page, one kind's picks, every page, or the topics and kinds (D118)
-swarm --version
-swarm <command> --help | -h, swarm help <command>   that command's usage and options (D63)
+fleet paths [--json]                   where runs and the config live, for UIs
+fleet --skill [<topic> | models <kind> | all | --help]   the short core (merge 5), one page, one kind's picks, every page, or the topics and kinds (D118)
+fleet --version
+fleet <command> --help | -h, fleet help <command>   that command's usage and options (D63)
 ```
 
 One table in `src/cli.mjs`, `SPECS`, holds every command's arguments and options. `args()` parses with it,
-and `swarm --help` and each command's help print it, so the help cannot leave an option out. Help is
-answered before the command runs: inside Codex's sandbox and with `SWARM_DISABLE` set, it still works.
+and `fleet --help` and each command's help print it, so the help cannot leave an option out. Help is
+answered before the command runs: inside Codex's sandbox and with `FLEET_DISABLE` set, it still works.
 
 `--request` is the person's own words, kept in `run.json` for the summary the lead writes at the end and for
-`swarm rerun`. `--accounts` names the accounts per provider (D30). With `"accounts": "pool"` in config.json it is
+`fleet rerun`. `--accounts` names the accounts per provider (D30). With `"accounts": "pool"` in config.json it is
 ignored, with a flagged line, unless `--named-accounts` holds the run to the accounts named (D119).
 `run` returns at once: `{"status":"async_launched","runId","terminal","scriptPath","runDir","notify","notice","defaults"}`.
 With `--wait` it blocks and prints the result, for humans and shell scripts. `notify` is false when no
@@ -179,38 +180,38 @@ says on stderr how to follow the run.
 
 ## Run directory
 
-`$XDG_STATE_HOME/swarm/runs/<runId>/` (default `~/.local/state/swarm/runs`). `runId` is
+`$XDG_STATE_HOME/fleet/runs/<runId>/` (default `~/.local/state/fleet/runs`). Fleet falls back to the old `swarm` state directory when the new one is missing. `runId` is
 `wf_<12 hex>`.
 
 | File | Writer | Content |
 |---|---|---|
-| `run.json` | launcher, engine | id, name, description, phases, cwd, lead terminal, engine terminal, script sha256, swarm version, args (runs before D90 also have `ntfy`, the push URL or null, and `launch`, the launch's id for its end push, D46; neither is read) |
+| `run.json` | launcher, engine | id, name, description, phases, cwd, lead terminal, engine terminal, script sha256, fleet version, args (runs before D90 also have `ntfy`, the push URL or null, and `launch`, the launch's id for its end push, D46; neither is read) |
 | `script.js` | launcher | exact script run, mode 0600 |
 | `journal.jsonl` | engine | `launched`, `starting` (just before `hc run`), `started`, `result`, `failed`, `resumed`, `tokens` (an agent's count, D55), `tier` (the tier a Codex agent's rollout says it ran on, for each start, D119), `ended` (the outcome was written; `ms` is what the launch took) |
 | `events.jsonl` | engine | append-only progress: `phase`, `log`, `agent` |
 | `state.json` | engine | compact snapshot for UIs, atomic rename, batched at most every 150 ms, always under 1 MiB (mods' `readTextFile` limit) |
 | `control.jsonl` | CLI, mods | `{"op":"skip"|"retry"|"stop","index":n}`, and the lead's answer to a permission prompt, `{"op":"approve"|"deny","index":n,"id","reply","reason"?}` (D56) |
-| `answers/<reply>.json` | engine | the reply to one `swarm approve` or `swarm deny`, which waits for it (D56) |
+| `answers/<reply>.json` | engine | the reply to one `fleet approve` or `fleet deny`, which waits for it (D56) |
 | `agents/<i>/brief.md` | engine | full prompt |
-| `agents/<i>/result.json` | `swarm return` | `{"attempt","kind":"text"|"json","value"}` |
-| `agents/<i>/helper-<id>.json` | `swarm helper` | a request for a helper: `{prompt, effort, attempt, at}`; `<id>` is the first 16 hex of sha256(prompt \0 effort) (D51) |
+| `agents/<i>/result.json` | `fleet return` | `{"attempt","kind":"text"|"json","value"}` |
+| `agents/<i>/helper-<id>.json` | `fleet helper` | a request for a helper: `{prompt, effort, attempt, at}`; `<id>` is the first 16 hex of sha256(prompt \0 effort) (D51) |
 | `agents/<i>/helper-<id>.answer.json` | engine | `{status:"done",value,flagged?}`, or `{status:"failed"|"skipped"|"refused",error}`. Requests and answers an earlier launch left are removed when the agent first starts in a launch |
-| `agents/<i>/permission-<id>.json` | `swarm permission-hook` | a request from a Claude agent's permission hook (D127): `{attempt,terminal,at,pid,start,event}`, `<id>` 32 random hex, `pid` and `start` the hook's process (alive while that pid runs with that start), `event` Claude Code's hook input, written new and renamed in without following a link. Read only for a launch given the hook, as untrusted input. It never opens a prompt: it joins the prompt read off the screen whose tool and exact command it names, and the lead's answer to that prompt then goes through the hook. A request older than a closed prompt is retired; one from an earlier launch, or malformed, is removed. The hook removes it when it ends |
+| `agents/<i>/permission-<id>.json` | `fleet permission-hook` | a request from a Claude agent's permission hook (D127): `{attempt,terminal,at,pid,start,event}`, `<id>` 32 random hex, `pid` and `start` the hook's process (alive while that pid runs with that start), `event` Claude Code's hook input, written new and renamed in without following a link. Read only for a launch given the hook, as untrusted input. It never opens a prompt: it joins the prompt read off the screen whose tool and exact command it names, and the lead's answer to that prompt then goes through the hook. A request older than a closed prompt is retired; one from an earlier launch, or malformed, is removed. The hook removes it when it ends |
 | `permission-answers/<i>-<id>.json` | engine | the answer for a hook, `{id,terminal,attempt,tool,command,behavior[,message]}`: `allow`, `deny` with its message, or `retire`. The hook takes it by renaming it to `.taken`, and prints allow or deny only when every field matches its own request and event (the command exactly, or the start of it where the screen cut it); anything else ends it silently. The engine takes back an answer no hook took, by a rename to `.withdrawn`, and records no outcome then. In the run folder, outside the agent's; an unsandboxed agent can still write here (D127's threat model) |
-| `permission-answers/<i>-<id>.done` | `swarm permission-hook` | the hook's acknowledgement, `{id,behavior}`, written only after its decision is out on stdout. The lead's outcome counts only with it and the prompt gone from the screen; the engine removes it then, or when the hook ends |
+| `permission-answers/<i>-<id>.done` | `fleet permission-hook` | the hook's acknowledgement, `{id,behavior}`, written only after its decision is out on stdout. The lead's outcome counts only with it and the prompt gone from the screen; the engine removes it then, or when the hook ends |
 | `agents/<i>/screen.txt` | engine | final `hc read` capture before the terminal is removed: the screen, plus 2000 lines of history for a custom runner with no transcript (D86) |
-| `agents/<i>/attempt-<n>/unread-prompt-<k>.txt` | engine | the screen of a permission prompt no reader of swarm's recognised, kept while the agent waits at it, `k` counting from 1 for the agent; the run's log says where, as a `flagged:` line (D122) |
+| `agents/<i>/attempt-<n>/unread-prompt-<k>.txt` | engine | the screen of a permission prompt no reader of fleet's recognised, kept while the agent waits at it, `k` counting from 1 for the agent; the run's log says where, as a `flagged:` line (D122) |
 | `result.json` | engine, launcher | final `{status,value,error,report,failures,distinctFailures,usage,phases}`; `report` is the script's `report()` text; `phases` is each phase's `{index,title,state}` as the run ended (D126). A launch that could not start writes `failed`, so the run is finished rather than live forever. So does an engine that exits before it records its terminal in `run.json`: the launcher waits for that record, and reports the engine's own output |
-| `summary.json` | `swarm summary` | `{text,at,by,launch}`: the lead's plain answer to the request, which the panel shows as the run's result. `launch` is the engine terminal of the launch it answers: the end message's summary line names it with `--launch`, a summary naming an earlier launch is refused, and `swarm status` shows one only while `launch` is the run's current engine, so a lead still answering the first launch after a resume cannot put that answer on the resumed run (review item N) |
+| `summary.json` | `fleet summary` | `{text,at,by,launch}`: the lead's plain answer to the request, which the panel shows as the run's result. `launch` is the engine terminal of the launch it answers: the end message's summary line names it with `--launch`, a summary naming an earlier launch is refused, and `fleet status` shows one only while `launch` is the run's current engine, so a lead still answering the first launch after a resume cannot put that answer on the resumed run (review item N) |
 | `attention.txt` | engine | every attention message of the run, one after another, whether or not there is a lead to type them into |
 | `end.txt`, `end.sent` | engine, watcher | outbox and delivery claim |
 | `ntfy.jsonl` | engine, runs before D90 only | each start and phase push of every launch, recorded before it goes (`{at,launch,type,title}`), and each failure (`type: "failed"`); a phase in it is not pushed again (D46) |
-| `ntfy-end.<launch>` | `swarm summary` and watcher, runs before D90 only | the end push's claim for one launch, created with O_EXCL: `{by,at,summary,error}` (D46) |
+| `ntfy-end.<launch>` | `fleet summary` and watcher, runs before D90 only | the end push's claim for one launch, created with O_EXCL: `{by,at,summary,error}` (D46) |
 | `lock` | engine, watcher, launcher | pid and start time, there from the moment the file exists; a second engine on one run refuses (D37). The engine lets go of it once the outcome is written, before its end message, and on any exit, so one that throws before its watcher runs leaves none. The watcher of an engine that died without releasing it (SIGKILL) removes it, under the same claim a takeover needs, and so does the launcher for an engine killed before it recorded its terminal, so from another pid namespace the run does not look live |
-| `resume.lock` | `swarm resume` | held from its check of `lock` until its engine holds `lock`, so a second resume cannot reset a run the first has just started |
-| `sweep.lock` | `swarm clean`, `swarm run`, `swarm resume` | held while one of them sweeps the finished run's worktrees (D137), so two sweeps never work on one run at once; a sweep that finds it held leaves the run |
+| `resume.lock` | `fleet resume` | held from its check of `lock` until its engine holds `lock`, so a second resume cannot reset a run the first has just started |
+| `sweep.lock` | `fleet clean`, `fleet run`, `fleet resume` | held while one of them sweeps the finished run's worktrees (D137), so two sweeps never work on one run at once; a sweep that finds it held leaves the run |
 | `sweep-memo.json` | the sweep | each kept worktree's "not on main" verdict, under its tips' and main's commits, reused while they are the same (D137); not written by a dry run |
-| `resume.undo/` | `swarm resume` | copies of the files a resume changes, made before it changes any and removed once its engine holds `lock`. A resume killed in between leaves it, with a `run.json` that names no engine; the next `swarm` command to look at the run (status, ls, watch, result, stop, resume) takes `resume.lock` and puts the run back as it was. From another pid namespace it is left alone |
+| `resume.undo/` | `fleet resume` | copies of the files a resume changes, made before it changes any and removed once its engine holds `lock`. A resume killed in between leaves it, with a `run.json` that names no engine; the next `fleet` command to look at the run (status, ls, watch, result, stop, resume) takes `resume.lock` and puts the run back as it was. From another pid namespace it is left alone |
 
 ### state.json
 
@@ -243,7 +244,7 @@ earlier launches' counts included; `priorMs` is the time earlier launches took, 
 `endedAt` (or now) minus `startedAt` (D55). The outcome counts (`done`, `failed`, `skipped`, `stopped`, `cached`) are
 the script's agents only; `queued`, `running`, `blocked` and `limit` count helpers too (D51). `depth` is 1 for a script's agent and 2 for a helper, whose row also has `parent`, the index of the
 agent that asked for it (D51). `accountSource` is `"pool"` on a run on the proxy's pool, where an agent's account is
-not known to swarm (D66). `ranModel` and `ranEffort` are what the vendor's records say ran (D22), `tierApplied` the tier
+not known to fleet (D66). `ranModel` and `ranEffort` are what the vendor's records say ran (D22), `tierApplied` the tier
 a Codex rollout names (D64), `account` and `moves` the account it runs on and its moves (D50), `permission` the prompt it
 waits on now and `lastPermission` how the last one ended (D56).
 
@@ -265,7 +266,7 @@ Scripts written for Claude Code's Workflow tool should run unchanged where they 
 | `shuffle(items, seed)` | The same order for the same seed, so resume keeps it (D24) |
 | `args` | JSON copy of `--args` |
 | `budget` | `{total:null, spent(){return 0}, remaining(){return Infinity}}`, inert |
-| `workflow()` | Throws "not available in swarm v1" |
+| `workflow()` | Throws "not available in fleet v1" |
 | `setTimeout`, `clearTimeout`, `console` | Provided; console goes to `log` |
 
 **Kind flags (D105, D138).** `kind` makes the run log a `flagged:` line, once per kind, model and effort, when the step's
@@ -274,7 +275,7 @@ above medium. Two more lines apply to every step: a step at xhigh or max with no
 once per model and effort, as no pick can be checked against it; and four or more agents on one model at xhigh or max in
 one `parallel()` or `pipeline()` (`fanOutFlag`): each slot's lane knows its fork (`src/keys.mjs`), the agents count per
 fork, model and effort, and at the fourth the line is logged once, after the calls of that turn, with their count.
-`swarm check` gives both from the source where it can see them: a literal top effort with no `kind`, and a `parallel()`
+`fleet check` gives both from the source where it can see them: a literal top effort with no `kind`, and a `parallel()`
 or `pipeline()` whose items are written out (an array literal, or a `const` bound to one) around such calls with a
 literal or absent model. Flags only: nothing is refused or changed (G48).
 
@@ -287,12 +288,12 @@ Values cross the boundary as JSON.
 
 | Outcome | Result |
 |---|---|
-| Returned through `swarm return`, on any attempt or account | string or validated object |
+| Returned through `fleet return`, on any attempt or account | string or validated object |
 | Journal hit, or a `result.json` harvested on resume | stored value, state `cached` |
 | Skipped | `null`, journal `failed` |
 | Terminal API error: status `error` for 30 s, or an API error row at turn end | continued after a wait (D77); `null`, journal `failed`, only at the 6th in a row with no reply between, the 21st in all, or, for a model that does not exist, at once off the pool and at the second in a row while the pool is live (D88) |
 | Usage limit or rejected login, no account left, no known reset under 24 h | `null`, logged `[label] failed: <reason>`, journal `failed` |
-| Stall, exit without return, failed spawn or `swarm retry` past the budget of 5 restarts | rejects naming the reason on all attempts, journal `failed` |
+| Stall, exit without return, failed spawn or `fleet retry` past the budget of 5 restarts | rejects naming the reason on all attempts, journal `failed` |
 | Stall after a throttle restart | rejects, journal `failed` |
 | Text agent gave no return after the nudge | captured screen text, flagged in the log and the row |
 | Run stopped | never resolves |
@@ -307,7 +308,7 @@ slot held for the whole agent. 1000 `agent()` calls per run, cached included, co
 
 ## Profiles
 
-`~/.config/swarm/config.json`, merged over built-ins:
+`~/.config/fleet/config.json`, merged over built-ins:
 
 ```json
 {"concurrency":null,
@@ -333,7 +334,7 @@ effort asked of it is refused. A tier on a Claude, agy or muse agent is set asid
 A `runners.<name>` with `"kind":"custom"` is used as given (tests' fake agent).
 
 `runners.claude.permissionHook: true` (off by default, D127) gives each Claude agent that is not readOnly (so no
-helper) a `PermissionRequest` hook, `<swarm> permission-hook <permissionWaitMs>`, in the one `--settings` object its
+helper) a `PermissionRequest` hook, `<fleet> permission-hook <permissionWaitMs>`, in the one `--settings` object its
 launch passes, with a time limit of `permissionWaitMs` plus 60 s (`permissionHookFor()` in `src/runners/index.mjs`,
 which also sets the engine's `rec.hookWired`). A user's `runners.claude` replaces the built-in entry whole, so it is
 written `{"command":["claude"],"permissionHook":true}`. Claude Code runs the hook only where it shows its dialog, and
@@ -343,7 +344,7 @@ The lead's answer then goes through the hook, after a fresh status and screen re
 acknowledged it (`.done`) and the dialog has gone; otherwise nothing is recorded and the lead is told to look. A hook
 that took an answer without acknowledging it holds the prompt until it does or ends. A hook that ended, or whose
 answer Claude Code ignored, leaves the prompt to keys. A blocked status or snapshot during a hook's ask re-reads the
-screen, so a dialog swarm never saw go is closed and the new one asked. The switch is live-tested only for approve,
+screen, so a dialog fleet never saw go is closed and the new one asked. The switch is live-tested only for approve,
 deny and a Yes in the terminal.
 
 `accounts` is a plan (`{"claude":["<id>",...],"codex":[...]}`), `null` or `"agent-accounts"` for agent-accounts'
@@ -356,8 +357,8 @@ Any other string is refused when the config is read.
 Stated by Fitz on 2026-11-06: he runs Fable as the orchestrator with Opus doing the agent work, and does
 not trust a script left to choose not to burn tokens, so the engine sets the default.
 
-1. The lead's model is read at `swarm run` and `swarm resume`, never taken from what the lead says.
-   Candidates, in order: the ancestors of the `swarm` process (a lead that ran it), then the lead
+1. The lead's model is read at `fleet run` and `fleet resume`, never taken from what the lead says.
+   Candidates, in order: the ancestors of the `fleet` process (a lead that ran it), then the lead
    terminal's foreground process and `pid` from `hc get`, and their children (a UI launching for the lead).
    The first one that is Claude Code, Codex, agy or muse decides (agy and muse: D72, below). Claude Code keeps `~/.claude/sessions/<pid>.json`
    for each running process (`sessionId`, `procStart`, checked against `/proc/<pid>/stat` so a stale file
@@ -382,8 +383,8 @@ not trust a script left to choose not to burn tokens, so the engine sets the def
    2026-11-06), so one left in a config.json is ignored like any unknown key. Tests plug in stand-ins by
    overriding a runner's command.
 6. `run.json` keeps `leadModel` (`vendor`, `model`, `source`, `reason`), `leadDefault` and the sentence
-   `agentDefaults`; the launch notice says "Agents default to: ...", `swarm run` and `swarm resume` put
-   `defaults: {leadModel, agents}` in their JSON, the engine logs it, and `swarm profiles` prints the map.
+   `agentDefaults`; the launch notice says "Agents default to: ...", `fleet run` and `fleet resume` put
+   `defaults: {leadModel, agents}` in their JSON, the engine logs it, and `fleet profiles` prints the map.
    A resume keeps the earlier launch's default whatever the lead runs now (after a `/model` switch, or a
    resume from a lead of the other vendor): the default is in the key of every agent that names no model,
    so a new one would run and pay for the whole fleet again. It still reads the lead's model and says so in
@@ -394,42 +395,42 @@ not trust a script left to choose not to burn tokens, so the engine sets the def
    agy's `gemini-<version>-<family>[-<effort>]`, `muse-<family>-<major>.<minor>[-<variant>]`; an id of no such form
    (`gpt-5.5`, `gemini-pro-orchestrator`) has no line. Its successor is the newest model of the same line, newer by
    version, that the catalog lists (never a hidden or removed one); an agy successor keeps the effort in its id, or
-   takes its closest. Wherever swarm chooses the model, the successor is used: `leadDefault` (the step-down's target,
+   takes its closest. Wherever fleet chooses the model, the successor is used: `leadDefault` (the step-down's target,
    or the lead's own model), and `resolveProfile` for a profile's model and the fallback, through `run.successors`
    (`{<runner kind>: {<old id>: {model, efforts, tiers}}}`, written at launch from the catalog, kept on resume, as
    `leadDefault` is, so a resume runs the same models). The effort and tier are kept where the successor has them, else
    the closest (ultra is never chosen), and the run logs the change once, with any fit. A model the `agent()` call
-   names is kept; `swarm check`, `swarm run` (stderr) and the run's log say that a newer one is listed. The picks are
+   names is kept; `fleet check`, `fleet run` (stderr) and the run's log say that a newer one is listed. The picks are
    shown through `currentPicks` (src/model-guide.mjs): a pick (not an aside, not a cell that does not pay) whose model
    has a successor names it, unless the cell has `keep: "<reason>"`. With a cell of its own on the pick's board, it takes
    those values (`measured`); without one it keeps the old cell's values and every form says so ("`gpt-6.2-sol` medium,
    unmeasured successor of `gpt-6.1-sol` (its numbers: ...)", "+3.5 (`gpt-6.1-sol`'s)"), as do asides of that old
-   model in the same column. picks.json is never rewritten by this; the guide's section, `swarm --skill models <kind>`,
-   `swarm models --kind`, `swarm models --summary`, `swarm check` and the run's kind flags all read the moved picks.
-   The nightly refresh regenerates the guide's section with its catalog and says in its push which model swarm has
+   model in the same column. picks.json is never rewritten by this; the guide's section, `fleet --skill models <kind>`,
+   `fleet models --kind`, `fleet models --summary`, `fleet check` and the run's kind flags all read the moved picks.
+   The nightly refresh regenerates the guide's section with its catalog and says in its push which model fleet has
    switched to, from which.
 
 Argv built:
 
 ```
 hc run --bg --no-notify --name <label, else agent-<i>, as a terminal name> --parent <engine terminal>
-  [--outlive-parent] --label swarm.run=<id> --label swarm.call=<i> --label swarm.engine=<engine terminal> --cwd <cwd>
-  -- env SWARM_RUN_DIR=<dir> SWARM_CALL=<i> SWARM_ATTEMPT=<n> <runner argv> <prompt>
+  [--outlive-parent] --label fleet.run=<id> --label fleet.call=<i> --label fleet.engine=<engine terminal> --cwd <cwd>
+  -- env FLEET_RUN_DIR=<dir> FLEET_CALL=<i> FLEET_ATTEMPT=<n> SWARM_RUN_DIR=<dir> SWARM_CALL=<i> SWARM_ATTEMPT=<n> <runner argv> <prompt>
 
-claude: --model M --effort E --session-id <uuid> --allowedTools "Bash(<abs swarm> return:*)"
+claude: --model M --effort E --session-id <uuid> --allowedTools "Bash(<abs fleet> return:*)"
         [the same with the path quoted, when it needs quoting] --disallowedTools Agent Workflow AskUserQuestion -- <prompt>
-codex:  -m M -c model_reasoning_effort=E -c service_tier=T -c developer_instructions=<swarm's>
+codex:  -m M -c model_reasoning_effort=E -c service_tier=T -c developer_instructions=<fleet's>
         --disable multi_agent --disable multi_agent_v2 --disable memories
         -c 'projects={"<cwd>"={trust_level="trusted"}}' --sandbox workspace-write --add-dir <runDir>/agents/<i> <prompt>
 agy:    --model M [--effort E, unless the id ends in its level] --mode auto --add-dir <runDir>/agents/<i>
-        [--log-file <file>] --agent swarm-worker --settings <swarm's> -i <prompt>
+        [--log-file <file>] --agent fleet-worker --settings <fleet's> -i <prompt>
 muse:   -c 'model="M"' -c 'model_reasoning_efforts={"M":"E"}' (never --model or --effort, which muse saves, D124)
         --approval-mode on-request --approval-judge off --sandbox-network enabled (D129) --trust-workspace
         --disable-request-user-input -c run.reminder_roster=[] -c 'run.subagent_delegation_mode="off"'
         -c 'run.workflow_trigger_mode="off"' <prompt>
 ```
 
-A Claude agent with helpers also has `Bash(<abs swarm> helper:*)` in `--allowedTools` (D51).
+A Claude agent with helpers also has `Bash(<abs fleet> helper:*)` in `--allowedTools` (D51).
 
 A continued conversation has `--resume <id>` in place of `--session-id` for Claude, for Codex starts
 `codex resume` with the thread before the prompt, for agy adds `--conversation <id>`, and for muse starts
@@ -446,23 +447,23 @@ folder: the rest of the run folder holds its siblings' results, the journal and 
 
 Prompt over 100 KB: put it in `brief.md` and pass "Read and follow <path>". The name is the label made a
 terminal name (D29). If a live terminal holds it, only this same agent's terminal from an earlier engine of this
-run (same `swarm.run` and `swarm.call` labels, and not one an earlier `--keep-agents` launch kept) is killed for
+run (matching run and call labels, including the old `swarm.*` spelling, and not one an earlier `--keep-agents` launch kept) is killed for
 it, as a child of the old engine on its way out. Any other holder, such as another run's agent, another agent
 with the same label or a kept terminal, keeps it, and this one takes `<name>-2`, `<name>-3` instead.
 
 Prompt framing: the task text is marked as computed by a workflow, carrying no user authority beyond
 what it asks; then the contract: do the task, do not start other agents or workflows, and when
-finished deliver the result with `<abs swarm> return`, the path in single quotes when it has a space or any other
+finished deliver the result with `<abs fleet> return`, the path in single quotes when it has a space or any other
 character a shell would split or expand (text on stdin, or `--json` with the object on
 stdin matching the given JSON Schema); a nonzero exit prints why, fix and call again; then stop.
 
 ## Engine
 
-`swarm run` starts the engine as:
+`fleet run` starts the engine as:
 
 ```
-hc run --bg --no-notify --outlive-parent --json --name <meta.name, else swarm, as a terminal name>
-  --label swarm.run=<id> --label swarm.role=engine --cwd <cwd> -- <node> src/engine.mjs <runDir>
+hc run --bg --no-notify --outlive-parent --json --name <meta.name, else fleet, as a terminal name>
+  --label fleet.run=<id> --label fleet.role=engine --cwd <cwd> -- <node> src/engine.mjs <runDir>
 ```
 
 Its parent is the lead, so it shows under the lead's tab. It outlives the lead. Agents are its
@@ -470,9 +471,9 @@ children and die with it, which makes `hc kill <engine>` stop the whole fleet. N
 engine's name: one another run's engine holds gets `-2`, `-3`, and this run's old engine, still finishing
 after a stop or a resume, is waited for (up to 50 tries 100 ms apart) before this one takes the next name.
 
-The engine: takes the lock; subscribes with `hc events --label swarm.run=<id> --json` (restart on end
+The engine: takes the lock; subscribes with `hc events --label fleet.run=<id> --json` (restart on end
 or after 45 s with no line, heartbeat included; apply `missed` snapshots); starts its watcher; runs the
-script; watches `control.jsonl` and `agents/*/result.json`. `hc read`, `kill`, `rm` and `get` on an agent
+script; watches `control.jsonl` and `agents/*/result.json`. It also reads `swarm.*` labels to find terminals from older runs. `hc read`, `kill`, `rm` and `get` on an agent
 have a 30 s limit, on the `hc` call and never on the agent, so one hung call cannot stall a close.
 
 Agent state machine, driven by core events, the result file and the agent's transcript. The rules and
@@ -519,7 +520,7 @@ Each agent counts the times its status left `working`, as core's `turn` does, so
 turn end already handled from one the stream missed. A new terminal's events and snapshot are
 held only while an `hc run` is in flight; events of any other terminal under the label are dropped.
 
-Startup idle at turn 0 is never a turn end. `swarm return` validates against the schema in
+Startup idle at turn 0 is never a turn end. `fleet return` validates against the schema in
 `agents/<i>/schema.json` with ajv in the dialect its `$schema` names (2020-12, 2019-09, else draft-07),
 prints errors and exits 1 on mismatch, up to 5 failures
 (recorded in `agents/<i>/invalid`). A later valid return overwrites an earlier one until the turn ends, unless the earlier one was `--final` (D67).
@@ -535,7 +536,7 @@ abort, so resume sees those agents as cut off, not failed; an open agent with a 
 
 The watcher is `src/notify.mjs` started detached at launch, without `HC_SCOPE`, reading a pipe only the
 engine holds, so it wakes however the engine ended, SIGKILL included. It waits for core to mark the
-engine finished, ends what is left of that launch (`hc ls --all --label swarm.engine=<terminal>`, except
+engine finished, ends what is left of that launch (`hc ls --all --label fleet.engine=<terminal>`, except
 terminals named by a `result` row), writes an "engine died" outbox if no outcome exists, takes over a
 send the engine left unfinished, delivers, then removes the engine's terminal record (until D90 it last sent the
 launch's ntfy end push). Delivery comes
@@ -573,7 +574,7 @@ Lookup: hit if this lane is not diverged and the key has a result. A miss marks 
 (and its descendants, and the parent at join), unless the key has a `started` or `starting` row and is neither
 `failed` nor demoted, which is an agent cut off in flight (it re-runs without diverging).
 
-`swarm resume <id>`: same run id, script re-run from line 1, `agent()` memoized. Refused while the
+`fleet resume <id>`: same run id, script re-run from line 1, `agent()` memoized. Refused while the
 lock is held by a live engine. Every check (the script, config, accounts) comes before anything in the run
 folder changes. It then writes the new `script.js` and `run.json` and removes `result.json`, `summary.json`,
 `state.json`, `end.*` and `control.jsonl`, and if its engine does not start (its folder gone, the core down,
@@ -581,7 +582,7 @@ an engine that exits before it records its terminal) it puts all of them back as
 run stays completed with its script and summary (inferred fix, review item D). What it puts back is kept on
 disk (`resume.undo/`), not in memory, so a resume killed before its engine starts (SIGKILL, a crash, while it
 waits for an old engine's name) is undone by the next command that looks at the run, and does not look
-running for good with `swarm stop` waiting on it (inferred fix, review item C).
+running for good with `fleet stop` waiting on it (inferred fix, review item C).
 
 ### Worktree sweep (D137)
 
@@ -603,23 +604,23 @@ Never touched: a run whose engine holds `lock` (as `engineHeld` reads it, from a
 `resume.lock` is held; a worktree some process on this machine has as its working folder (`/proc/<pid>/cwd`); one
 locked with `git worktree lock`; one whose branch is checked out in another worktree; a folder that is not a
 registered worktree of its repository; and anything but `<top>/.herdr/worktrees/<runId>-<n>[-<m>]` on
-`swarm/<that name>`, as the run's `state.json` rows (or, for rows it lacks, its journal) record it. Removal is
+`fleet/<that name>` or the legacy `swarm/<that name>`, as the run's `state.json` rows (or, for rows it lacks, its journal) record it. Removal is
 `git worktree remove` without `--force`, then `git branch -D` only if the branch still points at the commit checked.
 
 The commits are checked first, as most kept worktrees stay for them and `git status` reads the whole tree. Each
-repository's worktree list (with each HEAD) and `swarm/` branch tips are read once per sweep. A "not on main" verdict
+repository's worktree list (with each HEAD) and `fleet/` and `swarm/` branch tips are read once per sweep. A "not on main" verdict
 is kept in the run's `sweep-memo.json`, by worktree, under its tips and main's commits, and reused while those are the
 same (commits never change), so a launch re-checks a worktree that stays for its commits without git.
 
 When: the engine sweeps its own rows in `finish()`, after the open agents stop and before `result.json` and the final
-`state.json` (an engine killed by a signal does not, and the next launch does); `swarm run` and `swarm resume` sweep
+`state.json` (an engine killed by a signal does not, and the next launch does); `fleet run` and `fleet resume` sweep
 every finished run whose worktrees are in the same repository (same `--git-common-dir`) after their engine starts,
-printing one line on stderr only when something went; `swarm clean` sweeps this repository's runs, one run, or every
-run (`--all`), and `--dry-run` changes nothing, not even a lock; the panel's Dismiss runs `swarm clean <id>`. A
+printing one line on stderr only when something went; `fleet clean` sweeps this repository's runs, one run, or every
+run (`--all`), and `--dry-run` changes nothing, not even a lock; the panel's Dismiss runs `fleet clean <id>`. A
 sweep of a finished run holds `sweep.lock`, and checks the run is still finished just before removing anything and
 again before writing its records. A removed or already gone worktree's row gets `worktree: null, branch: null` in
 `state.json`; each removal is a line in `events.jsonl` and `state.json`'s logs, and so is each kept worktree with its
-reason at the run's end and at `swarm clean`. Measured on Threadripper (2026-11-18): reading all 1,009 runs' `state.json` took 90 ms; of the 148 worktrees runs
+reason at the run's end and at `fleet clean`. Measured on Threadripper (2026-11-18): reading all 1,009 runs' `state.json` took 90 ms; of the 148 worktrees runs
 still named, a dry run would remove 75 and keep 73. With the verdicts remembered, re-checking the 49 kept in
 nexus-dialer took 139 ms and the 18 in a nexus linked worktree 320 ms (three kept for `.env` need `git status` each
 time); without the memo the first took 1.4 s. Nexus's `origin/HEAD` names `staging`, so there main is `staging`.
@@ -629,14 +630,14 @@ time); without the memo the first took 1.4 s. Nexus's `origin/HEAD` names `stagi
 Text in `end.txt`:
 
 ```
-<swarm:end run="wf_x" status="completed" name="n">
+<fleet:end run="wf_x" status="completed" name="n">
 Summary: n completed in 12m, 4 agents.
 <result>first 8000 chars, then "... full result: <path>"</result>
 <failures>label: reason, one per line</failures>
 <usage agents="5" helpers="1" done="3" failed="1" tokens="643210" duration_ms="0"/>
-Run dir: <path>. To continue from cached results: swarm resume wf_x --script <path>
-Write the panel summary: swarm summary wf_x --launch <engine terminal> "<plain answer to the request>"
-</swarm:end>
+Run dir: <path>. To continue from cached results: fleet resume wf_x --script <path>
+Write the panel summary: fleet summary wf_x --launch <engine terminal> "<plain answer to the request>"
+</fleet:end>
 ```
 
 `<usage>` leaves out a count of helpers or of failed, skipped, stopped or cached agents that is zero: only problems that
@@ -650,12 +651,12 @@ as one argument and Linux allows 128 KiB for one. Delivery: `hc send <lead> <tex
 `<hc from=...>` tag, which agents treat as a child report and not as user instructions. Only to a lead
 that reports status and is not back at a shell (D18), checked at launch and again before each send. On `blocked` (exit 9) wait with
 `hc wait <lead>` and retry; on `unavailable` or a dropped connection retry up to 60 times. If the lead is
-gone, leave the outbox, and `swarm status` shows it undelivered. `end.sent` is created with O_EXCL after
+gone, leave the outbox, and `fleet status` shows it undelivered. `end.sent` is created with O_EXCL after
 the outbox is read, naming the engine terminal, so one end message per launch, and a claim from an
 earlier launch does not block this one. It is written through its descriptor, so a sender outlasted by
 a resume cannot recreate it. The engine lets go of the lock once the outcome is written, before it sends:
 a lead at a permission or usage-limit dialog can hold the end message for hours, and with the lock held
-`swarm resume` refused the run ("Stop it first") while `swarm stop`, the outcome written, had nothing to stop.
+`fleet resume` refused the run ("Stop it first") while `fleet stop`, the outcome written, had nothing to stop.
 From then on that launch writes nothing to the run folder but its claim, and a resume, which removes
 `end.sent`, ends its send at the next try; until that try returns, the new engine takes the next terminal
 name (D29). A send already inside core's wait for a pause cannot be called back, so the old message can still
@@ -665,20 +666,20 @@ holds something.
 
 ## Saved workflows
 
-Directories, later wins: `<pkg>/workflows` < `~/.config/swarm/workflows` < `.herdr/workflows` and
-`.claude/workflows` walked up from cwd. Flat `.js` files. The name is `meta.name`; a file whose stem
+Directories, later wins: `<pkg>/workflows` < `~/.config/swarm/workflows` < `~/.config/fleet/workflows` < `.herdr/workflows` and
+`.claude/workflows` walked up from cwd. Flat `.js` files. A `meta.name` starting with `swarm-` is listed with a `fleet-` prefix, and either prefix works on lookup. A file whose stem
 differs is listed with a flag and still works by `meta.name`. A broken file is listed with its error
-and never shadows a good lower copy. `swarm save` writes `<name>.js`, rewriting `meta.name` when
-`--name` differs, and refuses to overwrite without `--force`. `swarm run` reads a target with a `/` or
-ending in `.js` as a path and `-` as stdin, so no such name can run by name: `swarm save` refuses one, and
+and never shadows a good lower copy. `fleet save` writes `<name>.js`, rewriting `meta.name` when
+`--name` differs, and refuses to overwrite without `--force`. `fleet run` reads a target with a `/` or
+ending in `.js` as a path and `-` as stdin, so no such name can run by name: `fleet save` refuses one, and
 a hand-made file whose `meta.name` is one is listed broken, since the CLI and the Companion's start panel,
 which runs saved workflows by name, would read a file in the current folder instead (inferred fix,
 review item O).
 
 ## Nesting
 
-`swarm run` and `resume` refuse from a worker: `SWARM_CALL` set, or `hc get $HC_TERMINAL_ID` shows a
-`swarm.call` label. Env alone can be unset by a worker; the label is held by core.
+`fleet run` and `resume` refuse from a worker: `FLEET_CALL` set, or `hc get $HC_TERMINAL_ID` shows a
+`fleet.call` label. The guard also recognises `SWARM_CALL` and `swarm.call` from existing agents. Env alone can be unset by a worker; the label is held by core.
 
 Helpers (D51) are the one nesting there is: depth 1 is the script's agents, depth 2 their helpers, and
 `MAX_DEPTH` in `src/brief.mjs` is the limit. The engine judges a request by the folder it is in, so by its own
@@ -710,11 +711,11 @@ models/
 A row is one number from one source, in the brief's row format (`id`, `source`, `model_named`, `model_id`, `effort`,
 `metric`, `value`, `unit`, `better`, `benchmark`, `task_kind`, `evidence`, `check`, ...). A short id is
 `<cite>-<n>` (`bm-1272` is `benchmarks-1272`); every lookup takes either. A later run's ids are
-`<source>.<yyyymmdd>-<n>`, with a new cite code. `SWARM_MODELS_DIR` moves the folder, for tests.
+`<source>.<yyyymmdd>-<n>`, with a new cite code. `FLEET_MODELS_DIR` moves the folder, for tests.
 
 **Family (D110).** Every row has a `family`: `quality`, `cost`, `time`, `tokens`, `price`, `quota`, `ops` or `meta`.
-`index.json` counts rows per family, a model is measured when it has a `quality` row (`swarm models --gaps`, the
-`unmeasured` mark, the preparer's `--models unmeasured`), and `swarm models <id>` lists the `price` and `quota` rows
+`index.json` counts rows per family, a model is measured when it has a `quality` row (`fleet models --gaps`, the
+`unmeasured` mark, the preparer's `--models unmeasured`), and `fleet models <id>` lists the `price` and `quota` rows
 whose source is `vendors` or whose batch is a `vendors` or `r2-quota-units` batch of any run. The rule is `familyOf`
 (`src/model-data.mjs`), ported from the first run's merge script: it gives all 94,402 first rows the family they have.
 `import` applies it to a row with no `family`; a row that says `null` or an unknown family is kept and reported.
@@ -731,16 +732,16 @@ nothing: both rows count, and the board lists the second as a conflict.
 3. Only cells with a quality value are kept. A cell keeps its raw values: `quality` (the value times the board's `scale`, 6 significant digits), `cost`, `minutes` (3 decimals), `tokens`, and `family` (the model id without a trailing `-<effort>`, so agy's three Carbon ids are one family).
 4. `step`: the cell against the same family's medium cell on that board, `{points, cost, time}`, the score difference and the two ratios; null for the medium cell and where there is none.
 5. `dominatedBy`: `{model, effort}` of the best cell at least as good on every axis the board has and better on one, on the raw values; `false` when none; null when the cell lacks an axis.
-6. `q`, `e` and `s` (D101's 1 to 10 scores) and their `sum` stay for `swarm models --scores` only; they choose nothing.
+6. `q`, `e` and `s` (D101's 1 to 10 scores) and their `sum` stay for `fleet models --scores` only; they choose nothing.
 
 **Boards and kinds (D111).** Each board has `efforts`: `all` (every effort for most models), `some` or `top`. Each kind
 lists three roles: `ladder`, boards of that kind's work with `efforts: all`, the only ones that decide effort; `near`,
-not that kind's work, shown by `swarm models --kind` for reference (a pick may sit on one, and its text names the
+not that kind's work, shown by `fleet models --kind` for reference (a pick may sit on one, and its text names the
 board); `spot`, that kind's work at top efforts only or a few cells, which cross-checks the model. A kind with no
 ladder board (today verify, large-repo, plan and judge) decides effort on `fallbackLadder`, the composite index. The
 mapping of a board to a kind is inferred from what each source says the board measures (`what`).
 
-**No eval of our own (D140).** The picks rest on the public boards above, swarm's own run records (`our-runs`,
+**No eval of our own (D140).** The picks rest on the public boards above, fleet's own run records (`our-runs`,
 `our-quality`) and Fitz's stated choices. A kind no board measures (verify, judge, plan) starts at the default model at
 medium and shows the index's numbers, its fallback ladder; a pick Fitz stated keeps his words in its `because`.
 
@@ -771,14 +772,14 @@ re-run that drifts upward is visible (D112, D115). Nothing in a pick is typed by
 there were when its scores were taken. When there are more now (a run at depth `data`, or an import not yet synced),
 `--check` and `npm test` build the scores from the first that many batches and amendments and check the picks against
 those, so the guide stays valid and unchanged until a run at depth `update` or `council` syncs and reviews it;
-`swarm models --kind` then says the picks are older than the boards. After `--sync`, a pick the new rows made fail a
+`fleet models --kind` then says the picks are older than the boards. After `--sync`, a pick the new rows made fail a
 check (a step up that no longer gains, a cheaper pick no longer cheaper or faster, a pick another cell of its runner
 now beats) fails until it is settled: the workflow's proposal (or the council's plan) must settle each, by another
 cell, by taking the pick out, or, for a pick its runner beats (check 8) only, by a `despite`. Where no change is
 agreed (D116): a pick failing check 8 is kept with a `despite` stating the fact, and Fitz is asked; any other failing
 check puts the update off, the three guide files going back to what they were before the run, so that the guide is
 again checked against the data its picks were made from, the rows stay imported, and Fitz is asked. The research
-reads a kind's boards with `swarm models --kind <kind> --all`, as the default view leaves out a model no pick names.
+reads a kind's boards with `fleet models --kind <kind> --all`, as the default view leaves out a model no pick names.
 
 **The update path fans out (D135).** At depth `update`, after the import, one proposer per kind of work (`propose:<kind>`,
 the eleven of `src/kinds.mjs`, its own entry of `picks.json` only) and one for what no kind owns (`propose:global`: the
@@ -813,7 +814,7 @@ muse's default model at medium (D111), flagged.
 
 **The checks** (`validatePicks`, run by `npm test`; D112):
 1. Every cited row exists, is `ok` and is not superseded.
-2. Every model is in the catalog and takes the effort. A picked model the catalog later marks `removed` is not a failure; `swarm models --gaps` reports it.
+2. Every model is in the catalog and takes the effort. A picked model the catalog later marks `removed` is not a failure; `fleet models --gaps` reports it.
 3. A cell is shown in its column's text; a pick is named there; a cell with a board cites at least one of its rows in that text.
 4. A pick without a board has `proxy`.
 5. A pick at xhigh or max has `because`, and so does a `start` pick above medium. Every kind has at least one `start` pick at medium or lower.
@@ -837,7 +838,7 @@ default are still open: keep muse's default `muse-wonder-1.0` at medium, which h
 measured); keep the step-down from Wonder Full to Wonder (keep, and name Wonder Full for `large-repo`, `review` and
 `research`); keep Sonnet 5.5 medium for helpers (keep); drop `tier: 'ultrafast'` from the built-in `sol` profile
 (drop); keep `medium` for a Fable lead's Opus 5.5 agents (keep); the guide's 12,500-byte cap (keep, or 10,000 with the
-cross-board remarks moved to `swarm models`); 45 days for the stale line (keep); the scoring method (keep); the
+cross-board remarks moved to `fleet models`); 45 days for the stale line (keep); the scoring method (keep); the
 own-run batches carry run ids and task labels from Fitz's projects (fine while the repository is private).
 
 ## Not in v1
@@ -851,9 +852,9 @@ Stated by Fitz: start a saved workflow by name; the user knows when a run starts
 Inferred: no focus pull on launch; one action to stop a run; works when the lead, not the user, started it. Each of the
 three approaches has to show its launch notice in its screenshots.
 
-Engine floor, needed whichever approach wins: `swarm run` and `swarm resume` print the notice on stderr and in their
-JSON, and write it to `run.json`, and `swarm status --json` carries it. `SWARM_DISABLE`, set to anything but `0`, makes
-`swarm run` and `swarm resume` refuse. Reading and stopping runs still work.
+Engine floor, needed whichever approach wins: `fleet run` and `fleet resume` print the notice on stderr and in their
+JSON, and write it to `run.json`, and `fleet status --json` carries it. `FLEET_DISABLE`, set to anything but `0`, makes
+`fleet run` and `fleet resume` refuse. Reading and stopping runs still work.
 
 ## Agent permissions
 
@@ -871,8 +872,8 @@ folder is read-only in the sandbox, and it cannot use `codex-job`, which Fitz's 
 commands. Adding the git folder with `--add-dir` did not help.
 
 Also measured: with Fitz's Codex `developer_instructions`, a real agent ran a 100 s command through `codex-job` and ended
-its turn to wait, even though its task said not to. swarm nudged it, it ended its turn again, and it was closed with no
-result. So swarm replaces `developer_instructions` for Codex agents, for that session only, and tells every agent to stay
+its turn to wait, even though its task said not to. fleet nudged it, it ended its turn again, and it was closed with no
+result. So fleet replaces `developer_instructions` for Codex agents, for that session only, and tells every agent to stay
 in its turn until it has delivered (inferred fix). His config is not changed.
 
 ## Scripts that cannot be resumed
@@ -885,17 +886,17 @@ as one using `Date.now()`, since it would break resume. The other choice, warnin
 Stated by Fitz on 2026-11-06: the Companion design wins the tournament. Source and screenshots are in
 `~/.local/share/agent-work/herdr-dynamic-workflows-ui/cand/companion/`. Which ideas to take from the other two is still to
 be decided. Comparison page: https://claude.ai/artifact/DrAGdNkEhqt4abPiUqQ5aL
-Stated by Fitz on 2026-11-06: no ideas are taken from the other two designs. The trigger is the skill: `/swarm` in Claude
-Code, `$swarm` in Codex, with no keyword.
+Stated by Fitz on 2026-11-06: no ideas are taken from the other two designs. The original trigger was `/swarm` in Claude Code and `$swarm` in Codex, with no keyword.
+Fleet now uses `/fleet` and `$fleet`.
 
 Built into `ui/companion/` on 2026-11-06 from the tournament source, without its type files, with these
-changes (inferred fixes, no redesign): the bar asks `swarm paths --json` for the runs folder instead of
+changes (inferred fixes, no redesign): the bar asks `fleet paths --json` for the runs folder instead of
 guessing `$XDG_STATE_HOME` with `sh -c`; a new run's pane is sized to 220 px in the same tick as the split,
 so it no longer opens at half the tab and then shrinks; a pane being dismissed no longer resizes itself
 after it is gone (it showed "layout.resize failed"); key commands split only at the first colon, so labels
-such as `review:codex` work; Retry is offered on an agent in `error`, where `swarm retry` works, and no
+such as `review:codex` work; Retry is offered on an agent in `error`, where `fleet retry` works, and no
 longer on a failed one, where it always refused; the start popup's list height fits rows with phases.
 The install script takes `--base` (the layout to extend, recorded and reused; D120), switches layouts only with
-`--activate`, binds ctrl-shift-s only with `--key`, under `global` so it works in any layout (stated by Fitz on 2026-11-06; an edited `keys.json` stops receiving new default keys), refuses
-links and `~/Bahamut`, and has `--uninstall` and `--dry-run`. Exercised in an isolated window with keys
-sent to that window only and with `herdr-app do swarm.*` commands; see ui/companion/README.md.
+`--activate`, refuses links and `~/Bahamut`, and has `--uninstall` and `--dry-run`. The window configuration owns the
+key binding. Either `swarm-bar` or `fleet-bar` in the base satisfies the layout slot. Exercised in an isolated window with keys
+sent to that window only and with `herdr-app do fleet.*` commands; see ui/companion/README.md.

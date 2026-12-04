@@ -3,7 +3,7 @@
 For discovery of unknown size (bugs, edge cases, missing tests). Run a finder, keep what is new, and run
 another with the updated list while a round finds anything; stop on a dry round or at a cap you choose.
 Claude Code calls it *loop-until-dry*. Dedupe in plain code, against everything seen, or rejected items
-come back every round. Do not drive the loop from `budget`: it is inert in swarm, so a loop that waits
+come back every round. Do not drive the loop from `budget`: it is inert in fleet, so a loop that waits
 for it to run out never ends.
 
 ```js
