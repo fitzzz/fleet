@@ -171,10 +171,10 @@ test('the skill has a name and a description, runs the command, and install.sh l
   assert.ok(skill.includes('```\nswarm models --summary\n```'));
   const home = tempDir('ms');
   try {
-    const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', SWARM_BIN_DIR: join(home, 'bin'), XDG_CONFIG_HOME: join(home, 'c'), BAHAMUT: join(home, 'Bahamut') };
+    const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', FLEET_BIN_DIR: join(home, 'bin'), XDG_CONFIG_HOME: join(home, 'c'), BAHAMUT: join(home, 'Bahamut') };
     const out = execFileSync('bash', [join(ROOT, 'install.sh'), '--dry-run', '--no-app'], { env, encoding: 'utf8' });
     for (const dir of [join(home, '.claude', 'skills'), join(home, '.codex', 'skills'), join(home, '.gemini', 'config', 'skills')]) {
-      const link = join(dir, 'swarm-model-effectiveness-summary');
+      const link = join(dir, 'fleet-model-effectiveness-summary');
       assert.ok(out.includes(`would link ${link} -> ${join(ROOT, 'skill-model-effectiveness-summary')}`), link);
     }
     assert.equal(existsSync(join(home, '.claude')), false);

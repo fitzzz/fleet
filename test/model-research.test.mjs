@@ -634,9 +634,9 @@ test('the skill has a name and a description, and install.sh links it for each C
   assert.ok(skill.includes('models/research/prepare.mjs') && skill.includes('models/research/model-research.js'));
   const home = tempDir('mr');
   try {
-    const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', SWARM_BIN_DIR: join(home, 'bin'), XDG_CONFIG_HOME: join(home, 'c'), BAHAMUT: join(home, 'Bahamut') };
+    const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', FLEET_BIN_DIR: join(home, 'bin'), XDG_CONFIG_HOME: join(home, 'c'), BAHAMUT: join(home, 'Bahamut') };
     const out = execFileSync('bash', [join(ROOT, 'install.sh'), '--dry-run', '--no-app'], { env, encoding: 'utf8' });
-    for (const link of [join(home, '.claude', 'skills', 'swarm-model-research'), join(home, '.codex', 'skills', 'swarm-model-research'), join(home, '.gemini', 'config', 'skills', 'swarm-model-research')]) {
+    for (const link of [join(home, '.claude', 'skills', 'fleet-model-research'), join(home, '.codex', 'skills', 'fleet-model-research'), join(home, '.gemini', 'config', 'skills', 'fleet-model-research')]) {
       assert.ok(out.includes(`would link ${link} -> ${join(ROOT, 'skill-model-research')}`), link);
     }
     assert.equal(existsSync(join(home, '.claude')), false);

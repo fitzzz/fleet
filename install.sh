@@ -1,122 +1,276 @@
 #!/bin/bash
-# install.sh [--dry-run] [--uninstall] [--no-app | --app-only] [--base LAYOUT] [--activate] [--key]
-# swarm's own setup. It makes, for the person running it:
-#   ~/.local/bin/swarm             link to bin/swarm              ($FLEET_BIN_DIR or $SWARM_BIN_DIR overrides the folder)
-#   ~/.local/bin/fleet             link to bin/fleet, swarm's new name, the same program (D146)
-#   ~/.claude/skills/swarm         link to skill/, so /swarm      ($CLAUDE_CONFIG_DIR overrides ~/.claude)
-#   ~/.codex/skills/swarm          link to skill/, so $swarm      ($CODEX_HOME overrides ~/.codex)
-#   ~/.gemini/config/skills/swarm  link to skill/, for agy leads  (agy's global skills; muse reads ~/.claude/skills)
-#   the same three for skill-model-research/, as swarm-model-research: the skill that re-runs the model research (D106)
-#   and for skill-model-effectiveness-summary/, as swarm-model-effectiveness-summary: the skill that prints its summary (D97)
-#   the Companion UI in the Herdr app home                       ($HERDR_APP_HOME overrides ~/.config/herdr-app)
-#   only when `hostname` is omarchy-threadripper: the nightly model refresh (D89), a systemd user timer at 00:00
-#   (swarm-models-refresh.timer and .service in ~/.config/systemd/user, written from systemd/, enabled now)
-# It changes nothing that is already there and is not its own, and nothing inside ~/Bahamut ($BAHAMUT):
-# it checks every path first and stops before writing if one is taken. --base, --activate and --key go to
-# ui/companion/install.sh, which switches the window's layout only with --activate (D120). --no-app is for a machine that only runs leads, --app-only for one that only
-# has a window on other machines' spaces. --uninstall removes only links that point into this checkout, and the
-# Companion's own files. Restore and removal notes: README.md, "Install".
+# install.sh [--dry-run] [--uninstall | --migrate] [--no-app | --app-only] [--base LAYOUT] [--activate]
+# Installs Fleet's commands in ~/.local/bin, its skills in Claude Code, Codex, and Antigravity, and
+# its Companion in the Herdr app home. --migrate also moves the XDG state and config with legacy
+# symlinks and swaps the nightly model refresh timer on Threadripper. Run it while launches and
+# resumes are paused. --uninstall removes only this installer's files. See README.md, "Install".
 set -euo pipefail
-REPO=$(cd "$(dirname "$0")" && pwd)
-DRY=0 UNINSTALL=0 APP=1 CLI=1 UI=()
+REPO=$(cd "$(dirname "$0")" && pwd -P)
+DRY=0 UNINSTALL=0 MIGRATE=0 APP=1 CLI=1 UI=()
+die() { echo "$*" >&2; exit 1; }
 while [ $# -gt 0 ]; do
   case $1 in
     --dry-run) DRY=1; UI+=(--dry-run); shift ;;
     --uninstall) UNINSTALL=1; UI+=(--uninstall); shift ;;
+    --migrate) MIGRATE=1; shift ;;
     --no-app) APP=0; shift ;;
     --app-only) CLI=0; shift ;;
-    --base) UI+=(--base "$2"); shift 2 ;;
-    --activate) UI+=(--activate); shift ;;
-    --key) UI+=(--key); shift ;;
+    --base) [ $# -ge 2 ] || die "--base needs a layout name"; UI+=(--base "$2"); shift 2 ;;
+    --activate) UI+=("$1"); shift ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
 done
-[ $APP = 1 ] || [ $CLI = 1 ] || { echo "--no-app and --app-only leave nothing to install" >&2; exit 2; }
-if [ $CLI = 0 ]; then
-  if [ $UNINSTALL = 1 ] && [ ! -f "${HERDR_APP_HOME:-$HOME/.config/herdr-app}/layouts/main.json" ]; then exit 0; fi
-  exec "$REPO/ui/companion/install.sh" "${UI[@]}"
+[ $APP = 1 ] || [ $CLI = 1 ] || die "--no-app and --app-only leave nothing to install"
+if [ $MIGRATE = 1 ] && { [ $UNINSTALL = 1 ] || [ $CLI = 0 ]; }; then
+  die "--migrate requires the CLI install and cannot be used with --uninstall"
 fi
 BAHAMUT=$(realpath -m "${BAHAMUT:-$HOME/Bahamut}")
 APP_HOME=${HERDR_APP_HOME:-$HOME/.config/herdr-app}
-# link path -> what it points at
-LINKS=(
-  "${FLEET_BIN_DIR:-${SWARM_BIN_DIR:-$HOME/.local/bin}}/swarm" "$REPO/bin/swarm"
-  "${FLEET_BIN_DIR:-${SWARM_BIN_DIR:-$HOME/.local/bin}}/fleet" "$REPO/bin/fleet"
-  "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/swarm" "$REPO/skill"
-  "${CODEX_HOME:-$HOME/.codex}/skills/swarm" "$REPO/skill"
-  "$HOME/.gemini/config/skills/swarm" "$REPO/skill"
-  "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/swarm-model-research" "$REPO/skill-model-research"
-  "${CODEX_HOME:-$HOME/.codex}/skills/swarm-model-research" "$REPO/skill-model-research"
-  "$HOME/.gemini/config/skills/swarm-model-research" "$REPO/skill-model-research"
-  "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/swarm-model-effectiveness-summary" "$REPO/skill-model-effectiveness-summary"
-  "${CODEX_HOME:-$HOME/.codex}/skills/swarm-model-effectiveness-summary" "$REPO/skill-model-effectiveness-summary"
-  "$HOME/.gemini/config/skills/swarm-model-effectiveness-summary" "$REPO/skill-model-effectiveness-summary"
-)
-# The nightly model refresh runs on Threadripper only, where swarm's main checkout is pushed from.
-UNITS=(swarm-models-refresh.service swarm-models-refresh.timer)
-UNIT_DIR=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
-TIMER_HOST=omarchy-threadripper
-timer_here() { [ "$(hostname)" = "$TIMER_HOST" ]; }
-unit_text() { sed "s|@SWARM@|$REPO|g" "$REPO/systemd/$1"; }
+if [ $CLI = 0 ]; then
+  if [ $UNINSTALL = 1 ] && [ ! -f "$APP_HOME/layouts/main.json" ]; then exit 0; fi
+  exec "$REPO/ui/companion/install.sh" "${UI[@]}" "$APP_HOME"
+fi
+
+STATE_HOME=${XDG_STATE_HOME:-$HOME/.local/state}
+CONFIG_HOME=${XDG_CONFIG_HOME:-$HOME/.config}
+BIN_DIR=${FLEET_BIN_DIR:-${SWARM_BIN_DIR:-$HOME/.local/bin}}
+CLAUDE_SKILLS=${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills
+CODEX_SKILLS=${CODEX_HOME:-$HOME/.codex}/skills
+GEMINI_SKILLS=$HOME/.gemini/config/skills
+LINKS=("$BIN_DIR/fleet" bin/fleet "" "$BIN_DIR/swarm" bin/swarm "")
+for suffix in '' -model-research -model-effectiveness-summary; do
+  skill=skill$suffix
+  for dir in "$CLAUDE_SKILLS" "$CODEX_SKILLS" "$GEMINI_SKILLS"; do
+    LINKS+=("$dir/fleet$suffix" "$skill" "")
+  done
+  for dir in "$CLAUDE_SKILLS" "$CODEX_SKILLS"; do
+    LINKS+=("$dir/swarm$suffix" "skill-swarm$suffix-alias" "$skill")
+  done
+  LINKS+=("$GEMINI_SKILLS/swarm$suffix" "" "$skill")
+done
+
+UNITS=(fleet-models-refresh.service fleet-models-refresh.timer)
+OLD_UNITS=(swarm-models-refresh.service swarm-models-refresh.timer)
+UNIT_DIR=$CONFIG_HOME/systemd/user
+TIMER=0
+if [ "$(hostname)" = omarchy-threadripper ]; then TIMER=1; fi
+
 say() { if [ $DRY = 1 ]; then echo "would $*"; else echo "$*"; fi; }
-inside_bahamut() { case $(realpath -m "$1") in "$BAHAMUT"|"$BAHAMUT"/*) return 0 ;; esac; return 1; }
+present() { [ -e "$1" ] || [ -L "$1" ]; }
+outside_bahamut() {
+  case $(realpath -m -- "$1") in "$BAHAMUT"|"$BAHAMUT"/*) die "refusing: $1 is inside $BAHAMUT" ;; esac
+}
+
+# Resolve relative links and links through the old checkout name, including a dangling link
+# after the checkout has moved and before its compatibility symlink has been created.
+owned_link() {
+  local link=$1 target=$2 resolved raw
+  [ -n "$target" ] && [ -L "$link" ] || return 1
+  resolved=$(realpath -m -- "$link")
+  if [ "$resolved" = "$REPO/$target" ]; then return 0; fi
+  [ "${REPO##*/}" = fleet ] || return 1
+  raw=$(readlink -- "$link")
+  if [[ $raw != /* ]]; then raw=$(dirname -- "$link")/$raw; fi
+  raw=$(realpath -ms -- "$raw")
+  [ "$raw" = "${REPO%/*}/swarm/$target" ] && [ ! -e "${REPO%/*}/swarm" ]
+}
+
+unit_text() {
+  local content escaped
+  content=$(cat "$REPO/systemd/$1")
+  escaped=${REPO//\\/\\\\}
+  escaped=${escaped//\"/\\\"}
+  escaped=${escaped//%/%%}
+  escaped=${escaped//\$/\$\$}
+  printf '%s\n' "${content//@FLEET@/"$escaped"}"
+}
+managed_unit() {
+  [ -f "$1" ] && [ ! -L "$1" ] && head -n 1 -- "$1" | grep -Eq "^# $2-managed([[:space:]:]|$)"
+}
+same_unit() { [ -f "$UNIT_DIR/$1" ] && [ ! -L "$UNIT_DIR/$1" ] && cmp -s "$UNIT_DIR/$1" <(unit_text "$1"); }
+write_unit() {
+  local unit=$1 tmp
+  mkdir -p -- "$UNIT_DIR"
+  tmp=$(mktemp -- "$UNIT_DIR/.$unit.XXXXXX")
+  if unit_text "$unit" > "$tmp" && chmod 644 "$tmp" && mv -T -- "$tmp" "$UNIT_DIR/$unit"; then return 0; fi
+  rm -f -- "$tmp"
+  die "could not write $UNIT_DIR/$unit"
+}
+remove() { say "remove $1"; [ $DRY = 1 ] || rm -- "$1"; }
+companion() { "$REPO/ui/companion/install.sh" "${UI[@]}" "$@" "$APP_HOME"; }
+has_companion() { [ $APP = 1 ] && [ -f "$APP_HOME/layouts/main.json" ]; }
 
 if [ $UNINSTALL = 1 ]; then
-  for ((i = 0; i < ${#LINKS[@]}; i += 2)); do
-    link=${LINKS[i]} to=${LINKS[i+1]}
-    if [ -L "$link" ] && [ "$(readlink "$link")" = "$to" ]; then say "remove $link"; [ $DRY = 1 ] || rm "$link"
-    elif [ -e "$link" ] || [ -L "$link" ]; then echo "leaving $link: it is not this checkout's link"; fi
+  for ((i = 0; i < ${#LINKS[@]}; i += 3)); do
+    link=${LINKS[i]} to=${LINKS[i+1]} old=${LINKS[i+2]}
+    if owned_link "$link" "$to" || owned_link "$link" "$old"; then
+      outside_bahamut "$(dirname -- "$link")"
+      remove "$link"
+    elif present "$link"; then
+      echo "leaving $link (it belongs to another install)"
+    fi
   done
-  if timer_here; then
-    [ $DRY = 1 ] || systemctl --user disable --now swarm-models-refresh.timer 2>/dev/null || true
+  if [ $TIMER = 1 ]; then
+    outside_bahamut "$UNIT_DIR"
+    if same_unit "${UNITS[1]}"; then
+      say "disable ${UNITS[1]}"
+      [ $DRY = 1 ] || systemctl --user disable --now "${UNITS[1]}"
+    fi
     for unit in "${UNITS[@]}"; do
-      if [ -f "$UNIT_DIR/$unit" ] && [ "$(cat "$UNIT_DIR/$unit")" = "$(unit_text "$unit")" ]; then say "remove $UNIT_DIR/$unit"; [ $DRY = 1 ] || rm "$UNIT_DIR/$unit"
-      elif [ -e "$UNIT_DIR/$unit" ]; then echo "leaving $UNIT_DIR/$unit: it is not this checkout's unit"; fi
+      if same_unit "$unit"; then remove "$UNIT_DIR/$unit"
+      elif present "$UNIT_DIR/$unit"; then echo "leaving $UNIT_DIR/$unit (it belongs to another install)"; fi
     done
-    [ $DRY = 1 ] || systemctl --user daemon-reload 2>/dev/null || true
+    [ $DRY = 1 ] || systemctl --user daemon-reload
   fi
-  if [ $APP = 1 ] && [ -f "$APP_HOME/layouts/main.json" ]; then "$REPO/ui/companion/install.sh" "${UI[@]}" "$APP_HOME"; fi
+  if has_companion; then companion; fi
   exit 0
 fi
 
-# Check everything before changing anything.
-for ((i = 0; i < ${#LINKS[@]}; i += 2)); do
-  link=${LINKS[i]} to=${LINKS[i+1]}
-  if inside_bahamut "$(dirname "$link")"; then echo "refusing: $(dirname "$link") is inside $BAHAMUT" >&2; exit 1; fi
-  if [ -L "$link" ] && [ "$(readlink "$link")" = "$to" ]; then continue; fi
-  if [ -e "$link" ] || [ -L "$link" ]; then echo "refusing: $link already exists and is not a link to $to" >&2; exit 1; fi
+for ((i = 0; i < ${#LINKS[@]}; i += 3)); do
+  link=${LINKS[i]} to=${LINKS[i+1]} old=${LINKS[i+2]}
+  if [ -n "$to" ] || owned_link "$link" "$old"; then outside_bahamut "$(dirname -- "$link")"; fi
+  if [ -n "$to" ] && present "$link" && ! owned_link "$link" "$to" && ! owned_link "$link" "$old"; then
+    die "refusing: $link already exists and belongs to another install"
+  fi
 done
-if timer_here; then
+
+OLD_TIMER=0
+if [ $TIMER = 1 ]; then
+  outside_bahamut "$UNIT_DIR"
   for unit in "${UNITS[@]}"; do
-    if [ -e "$UNIT_DIR/$unit" ] && [ "$(cat "$UNIT_DIR/$unit")" != "$(unit_text "$unit")" ] && ! head -1 "$UNIT_DIR/$unit" | grep -q '^# swarm-managed'; then
-      echo "refusing: $UNIT_DIR/$unit already exists and is not swarm's" >&2; exit 1
+    if present "$UNIT_DIR/$unit" && ! same_unit "$unit" && ! managed_unit "$UNIT_DIR/$unit" fleet; then
+      die "refusing: $UNIT_DIR/$unit already exists and belongs to another install"
     fi
   done
+  if present "$UNIT_DIR/${OLD_UNITS[1]}"; then OLD_TIMER=1; fi
+  if [ $MIGRATE = 1 ]; then
+    for unit in "${OLD_UNITS[@]}"; do
+      if present "$UNIT_DIR/$unit" && ! managed_unit "$UNIT_DIR/$unit" swarm; then
+        die "refusing: $UNIT_DIR/$unit belongs to another install"
+      fi
+    done
+  fi
 fi
-command -v hc >/dev/null || echo "note: hc (herdr-core) is not on PATH; swarm needs it to run anything"
-node -e 'process.exit(+process.versions.node.split(".")[0] >= 22 ? 0 : 1)' || { echo "swarm needs Node 22 or later" >&2; exit 1; }
+command -v hc >/dev/null || echo "note: Fleet needs hc (herdr-core) on PATH to run workflows"
+node -e 'process.exit(+process.versions.node.split(".")[0] >= 22 ? 0 : 1)' || die "Fleet needs Node 22 or later"
 
+check_dirs() {
+  local home=$1 old=$1/swarm new=$1/fleet
+  outside_bahamut "$home"
+  if present "$new" && { [ -L "$new" ] || [ ! -d "$new" ]; }; then
+    die "refusing: $new must be a local directory"
+  fi
+  if [ -L "$old" ]; then
+    [ -d "$new" ] && [ "$(realpath -m -- "$old")" = "$(realpath -m -- "$new")" ] ||
+      die "refusing: $old must be a local directory or a link to $new"
+  elif present "$old"; then
+    [ -d "$old" ] || die "refusing: $old must be a local directory"
+    [ ! -e "$new" ] || die "refusing: both $old and $new exist"
+  fi
+}
+
+check_runs() {
+  node --input-type=module - "$REPO" "$STATE_HOME" <<'JS'
+import { existsSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+const [repo, state] = process.argv.slice(2);
+const { engineHeld, lockOwner, pidNamespace, readJson } = await import(pathToFileURL(join(repo, 'src/state.mjs')));
+const currentNamespace = pidNamespace();
+for (const name of ['swarm', 'fleet']) {
+  const root = join(state, name, 'runs');
+  let entries;
+  try {
+    entries = readdirSync(root, { withFileTypes: true });
+  } catch (error) {
+    if (error.code === 'ENOENT') continue;
+    throw error;
+  }
+  for (const entry of entries) {
+    const dir = join(root, entry.name);
+    if (!entry.isDirectory() && !(entry.isSymbolicLink() && statSync(dir, { throwIfNoEntry: false })?.isDirectory())) continue;
+    const namespace = readJson(join(dir, 'run.json'))?.pidNamespace;
+    const resuming = namespace && namespace !== currentNamespace
+      ? existsSync(join(dir, 'resume.lock'))
+      : Boolean(lockOwner(dir, 'resume.lock'));
+    if (engineHeld(dir) || resuming) {
+      console.error(`refusing: ${dir} has a live engine or resume lock; wait for it to finish before migrating`);
+      process.exit(1);
+    }
+  }
+}
+JS
+}
+
+migrate_dir() {
+  local old=$1/swarm new=$1/fleet
+  [ ! -L "$old" ] || return 0
+  if [ -d "$old" ]; then
+    say "move $old to $new"
+    [ $DRY = 1 ] || { mv -nT -- "$old" "$new"; [ ! -d "$old" ] || die "could not move $old to $new"; }
+  elif [ ! -d "$new" ]; then
+    return 0
+  fi
+  say "link $old -> fleet"
+  [ $DRY = 1 ] || ln -sT -- fleet "$old"
+}
+
+if [ $MIGRATE = 1 ]; then
+  check_dirs "$STATE_HOME"
+  check_dirs "$CONFIG_HOME"
+  check_runs
+  if [ $DRY = 0 ] && has_companion; then companion --dry-run >/dev/null; fi
+fi
 if [ ! -d "$REPO/node_modules/acorn" ] || [ ! -d "$REPO/node_modules/ajv" ]; then
-  say "install dependencies with npm ci in $REPO"; [ $DRY = 1 ] || (cd "$REPO" && npm ci --omit=dev --no-audit --no-fund)
+  say "install dependencies with npm ci in $REPO"
+  [ $DRY = 1 ] || (cd "$REPO" && npm ci --omit=dev --no-audit --no-fund)
 fi
-for ((i = 0; i < ${#LINKS[@]}; i += 2)); do
-  link=${LINKS[i]} to=${LINKS[i+1]}
-  [ -L "$link" ] && continue
-  say "link $link -> $to"
-  [ $DRY = 1 ] || { mkdir -p "$(dirname "$link")"; ln -s "$to" "$link"; }
+if [ $MIGRATE = 1 ]; then
+  # Recheck after dependency install and companion preflight, immediately before moving the directories.
+  if [ $DRY = 0 ]; then check_runs; fi
+  migrate_dir "$STATE_HOME"
+  if [ "$(realpath -m -- "$CONFIG_HOME")" != "$(realpath -m -- "$STATE_HOME")" ]; then migrate_dir "$CONFIG_HOME"; fi
+fi
+for ((i = 0; i < ${#LINKS[@]}; i += 3)); do
+  link=${LINKS[i]} to=${LINKS[i+1]} old=${LINKS[i+2]}
+  if [ -z "$to" ]; then
+    if owned_link "$link" "$old"; then remove "$link"; fi
+    continue
+  fi
+  [ -L "$link" ] && [ "$(readlink -- "$link")" = "$REPO/$to" ] && continue
+  say "link $link -> $REPO/$to"
+  if [ $DRY = 0 ]; then
+    mkdir -p -- "$(dirname -- "$link")"
+    if owned_link "$link" "$to" || owned_link "$link" "$old"; then ln -sfnT -- "$REPO/$to" "$link"
+    else ln -sT -- "$REPO/$to" "$link"; fi
+  fi
 done
-if timer_here; then
+if [ $TIMER = 1 ]; then
   for unit in "${UNITS[@]}"; do
-    if [ -f "$UNIT_DIR/$unit" ] && [ "$(cat "$UNIT_DIR/$unit")" = "$(unit_text "$unit")" ]; then continue; fi
+    if same_unit "$unit"; then continue; fi
     say "write $UNIT_DIR/$unit"
-    [ $DRY = 1 ] || { mkdir -p "$UNIT_DIR"; unit_text "$unit" > "$UNIT_DIR/$unit"; }
+    [ $DRY = 1 ] || write_unit "$unit"
   done
-  say "enable swarm-models-refresh.timer (00:00 daily)"
-  [ $DRY = 1 ] || { systemctl --user daemon-reload && systemctl --user enable --now swarm-models-refresh.timer; }
+  if [ $OLD_TIMER = 1 ] && [ $MIGRATE = 0 ]; then
+    echo "run install.sh --migrate to switch the nightly timer to ${UNITS[1]}"
+  else
+    say "enable ${UNITS[1]} (00:00 daily)"
+    [ $DRY = 1 ] || { systemctl --user daemon-reload; systemctl --user enable --now "${UNITS[1]}"; }
+  fi
+  if [ $MIGRATE = 1 ]; then
+    if [ $OLD_TIMER = 1 ]; then
+      say "disable ${OLD_UNITS[1]}"
+      [ $DRY = 1 ] || systemctl --user disable --now "${OLD_UNITS[1]}"
+    fi
+    retired=0
+    for unit in "${OLD_UNITS[@]}"; do
+      if managed_unit "$UNIT_DIR/$unit" swarm; then remove "$UNIT_DIR/$unit"; retired=1; fi
+    done
+    [ $retired = 0 ] || [ $DRY = 1 ] || systemctl --user daemon-reload
+  fi
 fi
-if [ $APP = 0 ]; then exit 0; fi
-if [ -f "$APP_HOME/layouts/main.json" ]; then
-  "$REPO/ui/companion/install.sh" "${UI[@]}" "$APP_HOME"
-else
-  echo "no Herdr app home at $APP_HOME (start herdr-app once, then run this again); the Companion UI was not installed"
+if has_companion; then
+  companion
+elif [ $APP = 1 ]; then
+  echo "no Herdr app home at $APP_HOME (start herdr-app once, then run this again)"
 fi
