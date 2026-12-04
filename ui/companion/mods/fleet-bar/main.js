@@ -1,26 +1,35 @@
-// swarm in the tab bar: the one copy that watches for workflow runs, whoever started them.
+// fleet in the tab bar: the one copy that watches for workflow runs, whoever started them.
 // It watches this computer and every machine with a space in this window; a machine with no
-// swarm on it stays quiet. When a run starts it puts the companion pane (mods/swarm) under the
-// terminal that ran `swarm run`, in that terminal's tab, gives the keyboard back to wherever it
+// fleet on it stays quiet. When a run starts it puts the companion pane (mods/fleet) under the
+// terminal that ran `fleet run`, in that terminal's tab, gives the keyboard back to wherever it
 // was, and, when the person is looking at another tab, posts a notification that goes there.
 // Here it shows "Workflows" to start one. It lists no runs (Fitz, 2026-11-10).
-// Keeps shared "swarm.runs": { key: { machine, tab, pane, name, startedAt, launch, by, mounted, mountedAt, closed, seen, dismissed } }.
+// Keeps shared "fleet.runs": { key: { machine, tab, pane, name, startedAt, launch, by, mounted, mountedAt, closed, seen, dismissed } }.
 // A key is the run's id here, and <machine>/<id> for another machine's run, so two machines cannot collide.
 
 import { View, div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { exec, readTextFile, watchFolder, panes, terminals, spaces, focused, run, theme, shared, setShared, notify, layout, settings, nextCommand } from "herdr";
 
+// An empty Fleet registry still counts as migrated: deleted rows must stay deleted.
+function readRuns() {
+  const runs = shared("fleet.runs");
+  if (runs != null) return runs;
+  const legacy = shared("swarm.runs") ?? {};
+  setShared("fleet.runs", legacy);
+  return legacy;
+}
+
 const FINAL = new Set(["completed", "failed", "killed"]);
 // What a new run's pane needs at first: its header, the launch notice and a few rows.
 const OPEN_PX = 220;
 // A remote folder cannot be watched. Its list is read every 5 s and its live runs' progress at this
-// pace; a machine that has no swarm is asked again only at the slower one.
+// pace; a machine that has no fleet is asked again only at the slower one.
 const REMOTE_PROGRESS_MS = 2000;
 const LOCAL_RETRY_MS = 5000;
 const REMOTE_RETRY_MS = 30000;
 
-// A look at swarm that has not answered by then is given up, so one call that never returns cannot stop
+// A look at fleet that has not answered by then is given up, so one call that never returns cannot stop
 // every later look (on 2026-11-18 one did, and no run got a pane until the app reloaded the mod).
 const LOOK_MS = 90000;
 
@@ -38,9 +47,9 @@ function bounded(cx, work, ms, what) {
   return Promise.race([work, cx.sleep(ms).then(() => { throw new Error(`${what}: no answer in ${ms / 1000} s`); })]);
 }
 
-async function swarmJson(machine, args) {
+async function fleetJson(machine, args) {
   try {
-    const r = await exec("swarm", args, { on: machine });
+    const r = await exec("fleet", args, { on: machine });
     return r.code === 0 ? JSON.parse(r.stdout) : null;
   } catch {
     return null;
@@ -63,7 +72,7 @@ function hasNode(node, id) {
   return node?.id === id || (node?.children ?? []).some((c) => hasNode(c, id));
 }
 
-export default class SwarmBar extends View {
+export default class FleetBar extends View {
   init(_props, cx) {
     this.sources = new Map();
     this.width = null;
@@ -78,7 +87,7 @@ export default class SwarmBar extends View {
     cx.spawn(async (cx) => {
       for (;;) {
         const c = await nextCommand();
-        if (c === "start") run("mod.open", { name: "swarm-start" });
+        if (c === "start") run("mod.open", { name: "fleet-start" });
         if (c === "refresh") await Promise.all(this.here().map((src) => this.refresh(src, cx)));
         const r = c === "open" && this.shownRuns()[0];
         if (r) this.open(r.key);
@@ -89,7 +98,7 @@ export default class SwarmBar extends View {
     const local = this.source(null);
     cx.spawn(async (cx) => {
       for (;;) {
-        // swarm says where its runs are. Until it answers (not installed yet), look again in a while.
+        // fleet says where its runs are. Until it answers (not installed yet), look again in a while.
         if (!local.root) {
           await this.refresh(local, cx);
           if (!local.root) await cx.sleep(LOCAL_RETRY_MS);
@@ -103,7 +112,7 @@ export default class SwarmBar extends View {
           continue;
         }
         await cx.sleep(300);
-        // A new run folder, a result or a lost lock needs `swarm ls`; progress needs only state.json.
+        // A new run folder, a result or a lost lock needs `fleet ls`; progress needs only state.json.
         const known = new Set(local.list.map((r) => r.runId));
         const big = paths.some((p) => p === local.root || !known.has(p.slice(local.root.length + 1).split("/")[0]) || /\/(result\.json|lock|run\.json)$/.test(p));
         if (big) await this.refresh(local, cx);
@@ -132,7 +141,7 @@ export default class SwarmBar extends View {
     if (src.busy) return;
     src.busy = true;
     try {
-      await bounded(cx, this.look(src, cx), LOOK_MS, `swarm on ${src.machine ?? "this computer"}`);
+      await bounded(cx, this.look(src, cx), LOOK_MS, `fleet on ${src.machine ?? "this computer"}`);
     } catch (e) {
       this.failed("look", e);
     } finally {
@@ -140,20 +149,20 @@ export default class SwarmBar extends View {
     }
   }
 
-  // Shared "swarm.bar.error": the last thing that went wrong here, so a bar that shows nothing can be asked why.
+  // Shared "fleet.bar.error": the last thing that went wrong here, so a bar that shows nothing can be asked why.
   failed(where, e) {
     const message = String(e?.message ?? e).slice(0, 500);
-    if (shared("swarm.bar.error")?.message !== message) setShared("swarm.bar.error", { at: Date.now(), where, message });
+    if (shared("fleet.bar.error")?.message !== message) setShared("fleet.bar.error", { at: Date.now(), where, message });
   }
 
   async look(src, cx) {
     if (!src.root) {
       if (Date.now() < src.retryAt) return;
       src.retryAt = Date.now() + (src.machine ? REMOTE_RETRY_MS : LOCAL_RETRY_MS);
-      src.root = (await swarmJson(src.machine, ["paths", "--json"]))?.runs ?? null;
+      src.root = (await fleetJson(src.machine, ["paths", "--json"]))?.runs ?? null;
       if (!src.root) return;
     }
-    const list = await swarmJson(src.machine, ["ls", "--all", "--json"]);
+    const list = await fleetJson(src.machine, ["ls", "--all", "--json"]);
     if (!list) return;
     src.list = list;
     src.before ??= new Set(list.map((r) => r.runId));
@@ -175,14 +184,14 @@ export default class SwarmBar extends View {
   }
 
   reconcile() {
-    const old = shared("swarm.runs") ?? {};
+    const old = readRuns();
     const reg = {};
     const f = focused();
     const tabs = new Set(spaces().flatMap((s) => s.tabs.map((x) => x.id)));
-    const here = new Set(this.here().map((src) => src.machine));
+    const listed = new Set(this.here().filter((src) => src.before !== null).map((src) => src.machine));
     let changed = false;
-    // A machine that is away for now keeps its rows, so nothing opens again when it comes back.
-    for (const [key, e] of Object.entries(old)) if (e.machine && !here.has(e.machine)) reg[key] = e;
+    // Preserve rows for machines whose run list has not arrived, including during cutover.
+    for (const [key, e] of Object.entries(old)) if (!listed.has(e.machine ?? null)) reg[key] = e;
     for (const r of this.runs()) {
       try {
         changed = this.reconcileRun(r, old, reg, f, tabs) || changed;
@@ -192,7 +201,7 @@ export default class SwarmBar extends View {
         this.failed(`run ${r.key}`, err);
       }
     }
-    if (changed || Object.keys(old).length !== Object.keys(reg).length) setShared("swarm.runs", reg);
+    if (changed || Object.keys(old).length !== Object.keys(reg).length) setShared("fleet.runs", reg);
   }
 
   // One run's entry in the registry: made, moved to a resume, mounted, or marked closed or seen. True when it changed.
@@ -210,7 +219,7 @@ export default class SwarmBar extends View {
     } else if (r.startedAt != null && e.launch !== r.startedAt) {
       // launch: the engine's startedAt this entry was made for. A resume keeps the run's id, so it is the
       // same key with a later launch: shown, mounted and announced again, even when it was dismissed, closed
-      // or seen. An entry with no launch yet (made by swarm-start, or before this field) takes the first one.
+      // or seen. An entry with no launch yet (made by fleet-start, or before this field) takes the first one.
       if (e.launch != null) {
         const home = (!e.tab || !tabs.has(e.tab)) && homePane(qualified(r.src.machine, st?.lead));
         if (home) Object.assign(e, { tab: home.tab, pane: home.pane });
@@ -221,7 +230,7 @@ export default class SwarmBar extends View {
       changed = true;
     }
     if (e.tab && !tabs.has(e.tab)) Object.assign(e, { tab: null, pane: null, mounted: false });
-    const panel = e.tab && panes().some((p) => p.mod === "swarm" && p.tab === e.tab);
+    const panel = e.tab && panes().some((p) => (p.mod === "fleet" || p.mod === "swarm") && p.tab === e.tab);
     if (e.tab && !e.mounted && !e.closed) {
       if (!panel) this.mount(e, f);
       Object.assign(e, { mounted: true, mountedAt: Date.now() });
@@ -245,10 +254,10 @@ export default class SwarmBar extends View {
     const pane = panes().find((p) => p.pane === e.pane && p.tab === e.tab) ?? panes().find((p) => p.tab === e.tab && p.terminal);
     if (!pane) return;
     // The tab's id without its machine: props are stored as given, and that machine's own window knows it so.
-    run("pane.split", { direction: "down", pane: pane.pane, mod: "swarm", props: { tab: e.tab.slice(e.tab.indexOf("/") + 1) } });
+    run("pane.split", { direction: "down", pane: pane.pane, mod: "fleet", props: { tab: e.tab.slice(e.tab.indexOf("/") + 1) } });
     // A split starts at half the height. Size it before the next frame, so it opens near its own
     // size and the companion's fit only nudges it.
-    const added = panes().find((p) => p.mod === "swarm" && p.tab === e.tab);
+    const added = panes().find((p) => (p.mod === "fleet" || p.mod === "swarm") && p.tab === e.tab);
     if (added) run("layout.resize", { id: added.pane, px: OPEN_PX });
     run("pane.focus", { pane: pane.pane });
     if (f?.pane) run("pane.focus", { pane: f.pane });
@@ -275,33 +284,33 @@ export default class SwarmBar extends View {
       body: `${st?.lead ? `${qualified(r.src.machine, st.lead)} started it` : "Started outside Herdr"} in ${where}. Click to see ${ended ? "its result" : "it and stop it"}.`,
       level: "info",
       timeout: 15000,
-      action: e.tab ? { name: "tab.select", args: { id: e.tab } } : { name: "swarm-bar.open", args: {} },
+      action: e.tab ? { name: "tab.select", args: { id: e.tab } } : { name: "fleet-bar.open", args: {} },
     });
   }
 
   // Opening a run: go to the run's tab, bringing its pane back if it was closed. A run
   // with no home here (started outside Herdr, or its tab is gone) gets one in this tab.
   open(key) {
-    const reg = { ...(shared("swarm.runs") ?? {}) };
+    const reg = { ...readRuns() };
     const f = focused();
     const e = { ...reg[key] };
     if (!e.tab) Object.assign(e, { tab: f?.tab, pane: f?.pane });
     if (e.tab) run("tab.select", { id: e.tab });
     reg[key] = { ...e, closed: false, mounted: false };
-    setShared("swarm.runs", reg);
+    setShared("fleet.runs", reg);
     this.reconcile();
   }
 
   fit(width) {
     const px = Math.ceil(width / (settings().zoom ?? 1)) + 10;
-    if (this.width === px || !hasNode(layout(), "swarm-bar")) return;
+    if (this.width === px || !hasNode(layout(), "fleet-bar")) return;
     this.width = px;
-    run("layout.resize", { id: "swarm-bar", px });
+    run("layout.resize", { id: "fleet-bar", px });
   }
 
   // Live runs, and ended ones until the person has looked at them in their tab; newest first.
   shownRuns() {
-    const reg = shared("swarm.runs") ?? {};
+    const reg = shared("fleet.runs") ?? {};
     return this.runs().filter((r) => reg[r.key] && !reg[r.key].dismissed && (!FINAL.has(r.status) || !reg[r.key].seen)).sort((a, b) => b.startedAt - a.startedAt);
   }
 
@@ -309,7 +318,7 @@ export default class SwarmBar extends View {
     const t = theme();
     // No run pills: Fitz did not want the runs listed here (2026-11-10). The bar keeps its other work.
     return h_flex()
-      .id("swarm-bar")
+      .id("fleet-bar")
       .size_full()
       .justify_end()
       .items_center()
@@ -319,7 +328,7 @@ export default class SwarmBar extends View {
       .border_color(t.border)
       .child(
         h_flex()
-          .id("swarm-bar-content")
+          .id("fleet-bar-content")
           .flex_none()
           .gap(4)
           .pr(8)
@@ -327,7 +336,7 @@ export default class SwarmBar extends View {
           .on_size_change((size) => this.fit(size.width))
           .child(
             h_flex()
-              .id("swarm-start")
+              .id("fleet-start")
               .h(26)
               .px(8)
               .gap(6)
@@ -338,7 +347,7 @@ export default class SwarmBar extends View {
               .text_color(t.muted)
               .hover((s) => s.bg(t.hover).text_color(t.foreground))
               .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-              .on_click(() => run("mod.open", { name: "swarm-start" }))
+              .on_click(() => run("mod.open", { name: "fleet-start" }))
               .child(div().text_size(10).child("▶"))
               .child("Workflows"),
           ),

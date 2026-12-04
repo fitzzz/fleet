@@ -1,19 +1,28 @@
-// Start a saved workflow by name: a popup over the window (mod.open swarm-start, the
+// Start a saved workflow by name: a popup over the window (mod.open fleet-start, the
 // "Workflows" button in the tab bar, or its key). Type to filter, ↑/↓, Enter to start,
-// Esc to leave. It runs `swarm run <name>` in the focused pane's folder, on that pane's machine
+// Esc to leave. It runs `fleet run <name>` in the focused pane's folder, on that pane's machine
 // (saved workflows are listed from there too); the companion pane then opens under that pane. When that pane is an agent, "Report back" makes it
-// the run's lead, so swarm types the result into it at the end, as if it had started it.
-// Key commands (`swarm-start.<command>`): pick:<name> (filter to it), start, report.
+// the run's lead, so fleet types the result into it at the end, as if it had started it.
+// Key commands (`fleet-start.<command>`): pick:<name> (filter to it), start, report.
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { exec, focused, panes, spaces, props, closeOverlay, theme, home, shared, setShared, nextCommand } from "herdr";
 
+// An empty Fleet registry still counts as migrated: deleted rows must stay deleted.
+function readRuns() {
+  const runs = shared("fleet.runs");
+  if (runs != null) return runs;
+  const legacy = shared("swarm.runs") ?? {};
+  setShared("fleet.runs", legacy);
+  return legacy;
+}
+
 // exec rejects when the program is not there. On another machine that is the likely reason, so say it.
-const notRun = (e, machine) => ({ code: 1, stderr: /cannot (start|run) swarm/.test(String(e)) ? `swarm is not installed on ${machine ?? "this computer"}` : String(e) });
+const notRun = (e, machine) => ({ code: 1, stderr: /cannot (start|run) fleet/.test(String(e)) ? `fleet is not installed on ${machine ?? "this computer"}` : String(e) });
 const short = (p) => (p && p.startsWith(home()) ? "~" + p.slice(home().length) : p ?? "");
 
-export default class SwarmStart extends View {
+export default class FleetStart extends View {
   init(_props, cx) {
     this.saved = [];
     this.broken = [];
@@ -33,7 +42,7 @@ export default class SwarmStart extends View {
     this.input.on("submit", (_e, cx) => this.start(this.rows()[this.at], cx));
     this.input.focus();
     cx.spawn(async (cx) => {
-      const r = await exec("swarm", ["saved", "--json"], { cwd: this.from?.cwd ?? undefined, on: this.machine }).catch((e) => notRun(e, this.machine));
+      const r = await exec("fleet", ["saved", "--json"], { cwd: this.from?.cwd ?? undefined, on: this.machine }).catch((e) => notRun(e, this.machine));
       if (r.code === 0) ({ workflows: this.saved, broken: this.broken } = JSON.parse(r.stdout));
       else this.error = (r.stderr || r.stdout).trim();
       cx.notify();
@@ -63,13 +72,13 @@ export default class SwarmStart extends View {
     if (!w || this.starting) return;
     this.starting = w.name;
     this.error = null;
-    // swarm on that machine knows its terminals by their local ids.
+    // fleet on that machine knows its terminals by their local ids.
     const lead = this.report && this.from?.status ? this.from.terminal.slice(this.from.terminal.indexOf("/") + 1) : null;
     const f = focused();
     cx.spawn(async (cx) => {
-      // HC_TERMINAL_ID is how swarm knows its lead; without "Report back" the run has none.
+      // HC_TERMINAL_ID is how fleet knows its lead; without "Report back" the run has none.
       const env = lead ? [`HC_TERMINAL_ID=${lead}`] : ["-u", "HC_TERMINAL_ID"];
-      const r = await exec("env", [...env, "swarm", "run", w.name], { cwd: this.from?.cwd ?? undefined, on: this.machine }).catch((e) => notRun(e, this.machine));
+      const r = await exec("env", [...env, "fleet", "run", w.name], { cwd: this.from?.cwd ?? undefined, on: this.machine }).catch((e) => notRun(e, this.machine));
       const out = r.code === 0 ? JSON.parse(r.stdout) : null;
       if (!out?.runId) {
         this.starting = null;
@@ -77,9 +86,9 @@ export default class SwarmStart extends View {
         cx.notify();
         return;
       }
-      const reg = { ...(shared("swarm.runs") ?? {}) };
+      const reg = { ...readRuns() };
       reg[this.machine ? `${this.machine}/${out.runId}` : out.runId] = { machine: this.machine, tab: this.from?.tab ?? f?.tab, pane: this.from?.pane ?? null, name: w.name, startedAt: Date.now(), by: "you" };
-      setShared("swarm.runs", reg);
+      setShared("fleet.runs", reg);
       closeOverlay(props().overlay);
     });
   }
@@ -90,7 +99,7 @@ export default class SwarmStart extends View {
     this.at = Math.min(this.at, Math.max(0, rows.length - 1));
     const agent = this.from?.status ? this.from : null;
     return v_flex()
-      .id("swarm-start")
+      .id("fleet-start")
       .track_focus(this.handle)
       .size_full()
       .p(16)
@@ -110,7 +119,7 @@ export default class SwarmStart extends View {
         .child(Input.new(this.input).flex_1().h_full().text_size(13).text_color(t.foreground)))
       .child(
         v_flex()
-          .id("swarm-start-list")
+          .id("fleet-start-list")
           .h(Math.min(400, Math.max(40, rows.reduce((px, w) => px + ((w.phases ?? []).length ? 74 : 56), 0))))
           .flex_none()
           .overflow_y_scrollbar()
@@ -140,10 +149,10 @@ export default class SwarmStart extends View {
         v_flex().gap(6).pt(8).border_t(1).border_color(t.border).text_size(12).text_color(t.muted)
           .child(div().child(`Runs in ${(this.machine ? this.from?.cwd : short(this.from?.cwd)) || "the home folder"}${this.machine ? ` on ${this.machine}` : ""}. Its pane opens under ${this.from ? `${this.from.terminal} in this tab` : "this tab"}.`))
           .when(Boolean(agent), (el) => el.child(
-            h_flex().id("swarm-report").gap(8).items_center().cursor_pointer()
+            h_flex().id("fleet-report").gap(8).items_center().cursor_pointer()
               .on_click((_e, cx) => { this.report = !this.report; cx.notify(); })
               .child(div().w(16).h(16).flex().items_center().justify_center().rounded(4).border_1().border_color(this.report ? t.accent : t.input).bg(this.report ? t.accent : t.background).text_size(11).text_color(t.accent_foreground).child(this.report ? "✓" : ""))
-              .child(`Report back to ${agent.terminal} (${agent.program?.name ?? "the agent in this pane"}): swarm types the result into it when the run ends`))),
+              .child(`Report back to ${agent.terminal} (${agent.program?.name ?? "the agent in this pane"}): fleet types the result into it when the run ends`))),
       );
   }
 }
