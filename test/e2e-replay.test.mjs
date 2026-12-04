@@ -16,7 +16,7 @@ function install(p, name) {
   const runId = made.runs[name];
   const fill = {
     '<PROJECT>': p.dir,
-    '<TESTROOT>': process.env.SWARM_TEST_ROOT,
+    '<TESTROOT>': process.env.FLEET_TEST_ROOT,
     '<PKG_ROOT>': join(import.meta.dirname, '..'),
     '<HC>': execFileSync('sh', ['-c', 'command -v hc'], { encoding: 'utf8' }).trim(),
     '<PIDNS>': readlinkSync('/proc/self/ns/pid'),

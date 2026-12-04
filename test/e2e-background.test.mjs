@@ -1,5 +1,5 @@
 // A Claude agent whose turn ends while its own background command runs (D59). Claude Code starts a new turn
-// when the command ends, so swarm waits for it: no nudge, no failure, and no stall for a quiet transcript.
+// when the command ends, so fleet waits for it: no nudge, no failure, and no stall for a quiet transcript.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -13,7 +13,7 @@ const start = [{ status: 'idle' }, { status: 'working' }];
 // As in run wf_bc26971308cf: a test run in the background, then the turn ends saying it will pick up later.
 const waits = (id) => [...start, { background: id }, { say: "The scoped run is still going; I'll pick up when it finishes." }, { status: 'done' }, { status: 'idle' }];
 const notice = (id) => `<task-notification>\n<task-id>${id}</task-id>\n<tool-use-id>toolu_${id}</tool-use-id>\n<status>completed</status>\n<summary>Background command "sleep 1000" completed (exit code 0)</summary>\n</task-notification>`;
-// As a real agent calls it, in its Bash tool: the timer is off while it runs, as `swarm return --json` with a schema
+// As a real agent calls it, in its Bash tool: the timer is off while it runs, as `fleet return --json` with a schema
 // takes 220 to 390 ms on a loaded machine (measured), most of this file's window.
 const inBash = (step) => [{ toolOpen: 'ret' }, step, { toolClose: 'ret' }];
 const nudges = (path) => (existsSync(path) ? readFileSync(path, 'utf8').split('ended your turn').length - 1 : 0);

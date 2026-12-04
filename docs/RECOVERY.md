@@ -44,51 +44,51 @@ Claude Code resets its timer on stream events. A terminal agent's transcript get
 Measured with real agents on 2026-11-06: two Opus agents writing long essays with no tools went over 10 minutes inside one
 reply and were restarted as stalled, twice each, while working normally.
 
-So when the transcript has been quiet for a quarter of the window, swarm also compares the agent's screen every quarter
+So when the transcript has been quiet for a quarter of the window, fleet also compares the agent's screen every quarter
 window, and a change counts as progress (inferred mapping). A reply being written changes the screen; a frozen process
 does not. A request that hangs while the vendor's spinner keeps drawing is left to the vendor CLI's own request and
 stream timeouts, which is where Claude Code handles it too.
 
-## swarm behaviour
+## fleet behaviour
 
 ### Mirrored (stated by Fitz; the terminal mapping of each row is inferred)
 
 | Case | Detected by | Action | `agent()` |
 |---|---|---|---|
 | Stall | No transcript growth and no screen change for the window, no tool in flight | Save screen, kill terminal, new terminal, same prompt, attempt+1, same key | rejects after 6 attempts |
-| Valid `swarm return` before a stall | `result.json` | Finish normally | value |
+| Valid `fleet return` before a stall | `result.json` | Finish normally | value |
 | Throttled turn | Turn ended, no return, under 50 output tokens | Sleep 45 s, one restart, no stall restarts after | value, or rejects |
 | Terminal API error | Status `error`, or an API error row in the transcript at turn end | Log `[label] failed: ...` | `null` |
 | Usage limit, or login rejected | See Account failover below | Move to the next account. Only when none is left: wait for a reset under 24 h, as Claude Code does, otherwise decline | value, waits, or `null` |
-| `swarm retry` | Control file | Shares the budget of 5 | as above |
-| `swarm skip` | Control file | Kill terminal | `null` |
-| Blocked on a permission prompt | Status `blocked`, kind `permission`, and a screen swarm recognises as Claude Code's or Codex's own prompt | Timer off. Tell the lead the command and the reason, and the two commands that answer it: `swarm approve` (Yes, once) and `swarm deny` (No, and the lead's words go to the agent). With no answer, Claude Code refuses its own prompt at about 2 minutes; swarm refuses any other at `recovery.permissionWaitMs` (5 minutes) and never approves. The agent carries on without the command, and the lead gets a plain notice. See "Permission prompts" | waits, then value |
+| `fleet retry` | Control file | Shares the budget of 5 | as above |
+| `fleet skip` | Control file | Kill terminal | `null` |
+| Blocked on a permission prompt | Status `blocked`, kind `permission`, and a screen fleet recognises as Claude Code's or Codex's own prompt | Timer off. Tell the lead the command and the reason, and the two commands that answer it: `fleet approve` (Yes, once) and `fleet deny` (No, and the lead's words go to the agent). With no answer, Claude Code refuses its own prompt at about 2 minutes; fleet refuses any other at `recovery.permissionWaitMs` (5 minutes) and never approves. The agent carries on without the command, and the lead gets a plain notice. See "Permission prompts" | waits, then value |
 | Blocked, anything else | Status `blocked` | Timer off. Tell the lead which agent and how to answer | waits |
 
-Options: `agent(prompt, {stallMs})`, `SWARM_STALL_MS`, default 600000, 0 disables. Not part of the key. Each attempt's
+Options: `agent(prompt, {stallMs})`, `FLEET_STALL_MS`, default 600000, 0 disables. Not part of the key. Each attempt's
 screen and transcript path are kept in `agents/<i>/attempt-<n>/`. A tool in flight has a window of its own: see "A tool that hangs".
 
 ### Permission prompts (D56)
 
 Stated by Fitz on 2026-11-09: agents should be able to finish their work, and the lead (the agent that invoked
-swarm) should be able to intervene when it sees the command is not a problem. A prompt nobody answers waits 5
+fleet) should be able to intervene when it sees the command is not a problem. A prompt nobody answers waits 5
 minutes, in case the lead does not intervene. Inferred (the lead's reading of what he meant): at the end of that
-wait swarm refuses, never approves, tells the agent to do the job without that command and carry on, logs it, and
+wait fleet refuses, never approves, tells the agent to do the job without that command and carry on, logs it, and
 the lead gets a plain notice. In Claude Code the lead's window is shorter: its own refusal at about 2 minutes cannot
-be moved (D56 has why), so swarm's wait decides only where Claude Code's does not, such as Codex's prompts.
+be moved (D56 has why), so fleet's wait decides only where Claude Code's does not, such as Codex's prompts.
 
-| Vendor | Prompt (measured) | `swarm approve` presses | `swarm deny` presses | Then |
+| Vendor | Prompt (measured) | `fleet approve` presses | `fleet deny` presses | Then |
 |---|---|---|---|---|
 | Claude Code 2.1.321 | "Do you want to proceed? 1. Yes 2. No", its reason above, "Esc to cancel · Tab to amend" | `1` | the arrows to No, Tab, then pastes the reason into "No, and tell Claude what to do differently" and presses Enter | the agent carries on in the same turn |
 | Codex 0.167.0 (approvals to a person) | "Would you like to run the following command?", "Reason: ...", "$ <command>", "1. Yes, proceed (y) ... 3. No, and tell Codex what to do differently (esc)" | `y` | `3`, which ends the turn, then the reason as the next message | the agent carries on in a new turn, with no nudge |
 
-`2` or Esc at Claude Code's prompt ends the turn ("Interrupted · What should Claude do instead?"), so swarm never
-uses them. Before any key swarm reads the screen again and answers only the same prompt it told the lead about; after
+`2` or Esc at Claude Code's prompt ends the turn ("Interrupted · What should Claude do instead?"), so fleet never
+uses them. Before any key fleet reads the screen again and answers only the same prompt it told the lead about; after
 the keys it checks that the agent is no longer blocked. Each step's failure is reported to the lead's command with
-nothing more pressed. A prompt that ends without swarm (Claude Code's own refusal, a person at the terminal) ends
-it on the row as well, so a later `swarm approve` or `swarm deny` fails saying what happened.
+nothing more pressed. A prompt that ends without fleet (Claude Code's own refusal, a person at the terminal) ends
+it on the row as well, so a later `fleet approve` or `fleet deny` fails saying what happened.
 
-### Added, because swarm agents are separate processes (inferred)
+### Added, because fleet agents are separate processes (inferred)
 
 Claude Code's agents cannot die on their own, so these have no original.
 
@@ -96,7 +96,7 @@ Claude Code's agents cannot die on their own, so these have no original.
 |---|---|
 | Terminal finished or lost with no return | Resume the same conversation in a new terminal, sharing the budget of 5. Falls back to a fresh start if the resume fails. Was: `null` at once |
 | `hc run` fails to start an agent | Restart, sharing the budget |
-| Engine killed | Children die with it. The lead hears from core that its child ended, to be confirmed by test. `swarm resume` replays |
+| Engine killed | Children die with it. The lead hears from core that its child ended, to be confirmed by test. `fleet resume` replays |
 | Agent returned, engine died before journaling | Resume takes the valid `result.json` instead of paying again. Was: deleted at attempt start |
 | Core restarts | Resubscribe, apply `missed`, treat the rest as lost |
 
@@ -106,7 +106,7 @@ Claude Code's agents cannot die on their own, so these have no original.
   the engine or machine was frozen, and the window starts again. A status of `idle` or `done` after `blocked` or `error`,
   with no turn begun, ends the wait and the timer runs again.
 - **Teardown:** a valid return that lands while a terminal is being closed is taken, and no new attempt starts. This goes
-  for a stall, an exit, a throttle and a move, not for `swarm retry`. A skip or retry that arrives then is held and honoured
+  for a stall, an exit, a throttle and a move, not for `fleet retry`. A skip or retry that arrives then is held and honoured
   before anything new starts. The lock wait and the exit check end early for a stop or a held skip or retry, since none of
   them resumes that conversation.
 - **Throttle:** only on the first attempt, as `kd2:2814-2849` evaluates it once. A low turn on a later attempt gets the nudge.
@@ -127,13 +127,13 @@ Claude Code's agents cannot die on their own, so these have no original.
   no original.
 - **Trouble in one agent's transcript** (unreadable file, a row that is not an object) is no growth or a skipped row. It does
   not end the run.
-- **Attempt numbers** go on across `swarm resume`, by agent index, so each launch keeps its own `attempt-<n>/`.
+- **Attempt numbers** go on across `fleet resume`, by agent index, so each launch keeps its own `attempt-<n>/`.
 - **An agent waiting on its helpers (D51, D54):** its stall and tool-stall timers pause only while a helper it asked for
-  has not ended and its `swarm helper` is still waiting, which the command shows by touching `helper-<id>.wait` in the
+  has not ended and its `fleet helper` is still waiting, which the command shows by touching `helper-<id>.wait` in the
   agent's folder every second; a mark older than 30 s (`recovery.helperWaitMs`) does not count. So an agent whose command
   was cut off by its shell's limit, or killed, and which then hangs, is restarted as usual while its helper runs on. Once
   every helper has ended, or the marks are stale, the window starts afresh. A helper with no Claude account left does not
-  wait in `limit`: it fails at once with the earliest reset in its reason. `swarm retry` on the agent skips its unsettled
+  wait in `limit`: it fails at once with the earliest reset in its reason. `fleet retry` on the agent skips its unsettled
   helpers and forgets every answer that was not delivered; delivered ones are kept. A retry, a skip and a stop read the
   transcript once more before the terminal goes, so tokens written since the last poll count.
 - **Attention messages to the lead:** one sender per run. A message is dropped if it no longer holds when the lead can take text, what
@@ -146,7 +146,7 @@ Stated by Fitz on 2026-11-07: this hole is closed, which overrides "recovery mir
 be mirrored on purpose: the stall timer is off in a tool, so a hung tool made an unattended run wait forever. The rest of this
 section is measured or inferred, as marked.
 
-`agent(prompt, {toolStallMs})`, `SWARM_TOOL_STALL_MS`, default 1800000 (30 minutes, stated by Fitz on 2026-11-07; the reasoning below is inferred), 0 switches it off. Not
+`agent(prompt, {toolStallMs})`, `FLEET_TOOL_STALL_MS`, default 1800000 (30 minutes, stated by Fitz on 2026-11-07; the reasoning below is inferred), 0 switches it off. Not
 part of the key. If nothing has happened for that long while a tool is in flight, the agent goes the way of a stall: save the
 screen, kill the terminal, new terminal, same prompt, attempt+1, same budget of 5. The log says `[stall] agent "x" stalled (no
 progress for <n>ms in a tool)`, and after 6 attempts `agent()` rejects naming it. A valid return is taken instead. A tool
@@ -206,7 +206,7 @@ Both were started with env `AGENT_ACCOUNTS_ID=B AGENT_ACCOUNTS_REQUIRED=1` (the 
 rather than falling back to another login. The process env showed account B's credentials folder (Claude) or home
 (Codex). Codex's status line read "weekly 86% left", matching that account's 14% used.
 
-Hazards handled by `~/Bahamut/experiences/agent-accounts/agent_accounts/rotation.py`, which swarm must also handle:
+Hazards handled by `~/Bahamut/experiences/agent-accounts/agent_accounts/rotation.py`, which fleet must also handle:
 confirm the old process exited; wait for the Codex lock at `<CODEX_SQLITE_HOME>/thread-writer-locks/<thread>.lock` to be
 free in `/proc/locks`; a Codex home new to the session hook may show a "needs review" prompt (not seen in the probe).
 
@@ -225,7 +225,7 @@ empty turn. The real test has to cover that.
 
 ### Behaviour
 
-- **Plan:** `swarm run x.js --accounts claude=<id>,<id> --accounts codex=<id>,<id>`. The first id is the primary, the
+- **Plan:** `fleet run x.js --accounts claude=<id>,<id> --accounts codex=<id>,<id>`. The first id is the primary, the
   rest are fallbacks in order. Default from `accounts` in `config.json`. Stored in `run.json`, so a resume keeps it.
   Ids are full agent-accounts ids such as `claude:fitimb@gmail.com`.
 - **At launch:** read `agent-accounts list --json`. An unknown id, the wrong provider, or a `:main` alias is an error.
@@ -237,7 +237,7 @@ empty turn. The real test has to cover that.
 - **On a limit or login signal in a running agent:** mark the account exhausted for this run until its reset, kill the
   terminal, confirm exit, wait for the Codex lock, start a new terminal on the next account with the resume argv
   above. Prompt: "Your session moved to another account because of a usage limit. Continue where you left off, and deliver your
-  result with the same command." Same attempt number, so `swarm return` still matches, and no use of the budget of 5.
+  result with the same command." Same attempt number, so `fleet return` still matches, and no use of the budget of 5.
   Log `[label] moved from <a> to <b>: <reason>`. An agent never returns to an account it has left in this attempt.
 - **Marks on an account:** a later row never shortens a known reset, and a row with no reset replaces nothing that still
   stands, since agents can hit different limits on one account. A known reset replaces not knowing. A rejected login stays
@@ -265,7 +265,7 @@ empty turn. The real test has to cover that.
   `[label] failed:` and return `null`.
 - **Row fields:** add `account` and `moves` to each agent row in `state.json`, and `accounts` to `run.json`.
 - **Resume argv:** every flag the agent started with, except a Claude `--session-id`, which becomes `--resume`.
-- **The lead is never moved** (stated by Fitz, 2026-11-06). It is not swarm's child. Its end message waits in the outbox as it does for any lead that
+- **The lead is never moved** (stated by Fitz, 2026-11-06). It is not fleet's child. Its end message waits in the outbox as it does for any lead that
   cannot take text.
 
 - **The list:** every read has a limit of 30 s. At launch a failed read refuses the run. The launch's list goes to the engine
@@ -288,14 +288,14 @@ empty turn. The real test has to cover that.
 - **Custom runners** stay on their own login under a plan, with one log line, since `agent-accounts run` starts the vendor's
   program (inferred).
 
-Automatic rotation was disabled by Fitz on 2026-10-28 for the refresh service (`~/Bahamut/AGENTS.md`). swarm moves
-only its own agents, and only under a plan given for that run. Bahamut needs no change: swarm only calls the CLI.
-`swarm` finds it at `SWARM_AGENT_ACCOUNTS`, else `agent-accounts` on `PATH`.
+Automatic rotation was disabled by Fitz on 2026-10-28 for the refresh service (`~/Bahamut/AGENTS.md`). fleet moves
+only its own agents, and only under a plan given for that run. Bahamut needs no change: fleet only calls the CLI.
+`fleet` finds it at `FLEET_AGENT_ACCOUNTS`, else `agent-accounts` on `PATH`.
 
 ## On the proxy's pool (D66)
 
 With `"accounts": "pool"` agents run as the bare vendor program, which reaches CLIProxyAPI through its own settings,
-and each provider's pool counts as one account (`<provider>:native` inside swarm). Evidence:
+and each provider's pool counts as one account (`<provider>:native` inside fleet). Evidence:
 `~/.local/share/agent-work/bahamut-cliproxy-migration-plan-20261110/swarm-evidence/` (real sessions through the
 proxy, and fixtures through an isolated proxy with two fake API-key upstreams, not live OAuth quota).
 
@@ -308,8 +308,8 @@ pool stays on it if the config goes back (Fitz, 2026-11-10).
 | Vendor | Seen | Not seen, so inferred or unknown |
 |---|---|---|
 | Proxy, HTTP | First 429 forwards the last upstream's body (Claude `rate_limit_error`; Codex `usage_limit_reached` with `resets_at`). While every account cools: Claude `rate_limit_error` "All credentials for model M are cooling down (...) (reset after 2m8s)", Codex `code: model_cooldown`, `reset_seconds`. `Retry-After` 128 and 120, not always the upstream's own | Live OAuth quota through the proxy |
-| Claude session `.jsonl` | Each 429 retry is a `system`/`api_error` row: `error.status: 429`, the body in `error.message`, `rateLimits: null`, `retryAttempt` of `maxRetries: 10`; delays 31 s, 20 s, so `Retry-After` is not honoured. These rows are transcript growth, so no stall | The row after the tenth retry. Native limit rows are `isApiErrorMessage`, `error: "rate_limit"`, `apiErrorStatus: 429` (all ~280 real ones); swarm takes that row as the limit, and on the pool also one with `apiErrorStatus: 429` or the proxy's "cooling down" words, whatever its `error`. Its text is unknown, so a reset is read from "reset after", else from the last retry row's |
-| Codex rollout | Normal turns: every `rate_limits` field null (no rate-limit headers through the proxy), so neither `rate_limit_reached_type` nor a window at 100% ever fires. Natively, a usage limit ends the turn with `task_complete.error` `{message: "You’ve hit your usage limit. ... try again at Nov 4th, 2026 7:56 PM.", codex_error_info: "usage_limit_exceeded"}` (18 real rows); `codex exec` through the proxy printed the same message for the forwarded `usage_limit_reached` body | No rollout through the proxy was kept (the fixture ran `--ephemeral`). What Codex writes for `model_cooldown`, a 429 that is not `usage_limit_reached`, is unknown: swarm also takes a turn error with `http_status_code` 429 in its `codex_error_info`, "429 Too Many Requests" or the proxy's words in its message, as a limit |
+| Claude session `.jsonl` | Each 429 retry is a `system`/`api_error` row: `error.status: 429`, the body in `error.message`, `rateLimits: null`, `retryAttempt` of `maxRetries: 10`; delays 31 s, 20 s, so `Retry-After` is not honoured. These rows are transcript growth, so no stall | The row after the tenth retry. Native limit rows are `isApiErrorMessage`, `error: "rate_limit"`, `apiErrorStatus: 429` (all ~280 real ones); fleet takes that row as the limit, and on the pool also one with `apiErrorStatus: 429` or the proxy's "cooling down" words, whatever its `error`. Its text is unknown, so a reset is read from "reset after", else from the last retry row's |
+| Codex rollout | Normal turns: every `rate_limits` field null (no rate-limit headers through the proxy), so neither `rate_limit_reached_type` nor a window at 100% ever fires. Natively, a usage limit ends the turn with `task_complete.error` `{message: "You’ve hit your usage limit. ... try again at Nov 4th, 2026 7:56 PM.", codex_error_info: "usage_limit_exceeded"}` (18 real rows); `codex exec` through the proxy printed the same message for the forwarded `usage_limit_reached` body | No rollout through the proxy was kept (the fixture ran `--ephemeral`). What Codex writes for `model_cooldown`, a 429 that is not `usage_limit_reached`, is unknown: fleet also takes a turn error with `http_status_code` 429 in its `codex_error_info`, "429 Too Many Requests" or the proxy's words in its message, as a limit |
 
 Model, tokens and tool tracking read the real proxy sessions (`claude-normal.jsonl`, `codex-normal.jsonl`) the same
 as native ones: model, output and context tokens, tool calls opened and closed. One difference: the proxy session's
@@ -321,7 +321,7 @@ exactly as before.
 
 ### Waiting
 
-On a limit swarm runs the status command (default `~/Bahamut/bin/cliproxy-pool-status --json`, schema 1), once per
+On a limit fleet runs the status command (default `~/Bahamut/bin/cliproxy-pool-status --json`, schema 1), once per
 limit, with no `--model`: `providers` then counts only what stops a whole account, and `models[<id>]` adds a
 model's own cooldowns. With `--model` its `models` is empty. The model is the one the transcript says ran, since the
 status keys full ids and an agent may ask for `haiku`.
@@ -348,7 +348,7 @@ through `agent-accounts run` (`realtest/probe_tier6.py`): `codex:krisblaku@gmail
 `default`, and each one's `models_cache.json` lists only `fast`. Codex warns at startup that the tier "will be omitted
 from requests" and carries on. `admin@go.nexus` (`promax`) and the other accounts were not probed.
 
-The launcher and flag spelling are not at fault. swarm reads `thread_settings_applied` from the rollout, sets `tierApplied`
+The launcher and flag spelling are not at fault. fleet reads `thread_settings_applied` from the rollout, sets `tierApplied`
 on the row, and flags a difference. A move from a `promax` account to a `pro` one drops the tier the same way, and is
 flagged the same way. Nothing holds an agent back for it. The flag names the transcript and the tier it reports, not a cause, and says the transcript may
 not be the agent's when its model or effort differs from what was asked too (D64): in wf_74b4ff9f1957 the tier was read from

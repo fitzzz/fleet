@@ -1,4 +1,4 @@
-// A permission prompt's identity (D117): what swarm checks before pressing anything is the whole command, with a muse
+// A permission prompt's identity (D117): what fleet checks before pressing anything is the whole command, with a muse
 // prompt's stage, never the text shortened for the lead to read. Found by a review (Astra, A9): two muse prompts whose
 // commands share their first 2,000 characters read as the same prompt, whatever their ending or stage.
 import assert from 'node:assert/strict';

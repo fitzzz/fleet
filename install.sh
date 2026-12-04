@@ -1,7 +1,7 @@
 #!/bin/bash
 # install.sh [--dry-run] [--uninstall | --migrate] [--no-app | --app-only] [--base LAYOUT] [--activate]
 # Installs Fleet's commands in ~/.local/bin, its skills in Claude Code, Codex, and Antigravity, and
-# its Companion in the Herdr app home. --migrate also moves the XDG state and config with legacy
+# its Companion in the Herdr app home. --migrate also moves the XDG state with legacy
 # symlinks and swaps the nightly model refresh timer on Threadripper. Run it while launches and
 # resumes are paused. --uninstall removes only this installer's files. See README.md, "Install".
 set -euo pipefail
@@ -217,7 +217,9 @@ migrate_dir() {
 
 if [ $MIGRATE = 1 ]; then
   check_dirs "$STATE_HOME"
-  check_dirs "$CONFIG_HOME"
+  if [ "$(realpath -m -- "$CONFIG_HOME")" = "$(realpath -m -- "$STATE_HOME")" ]; then
+    die "state and configuration share a directory; state cannot be moved independently"
+  fi
   check_runs
   if [ $DRY = 0 ] && has_companion; then companion --dry-run >/dev/null; fi
 fi
@@ -229,7 +231,7 @@ if [ $MIGRATE = 1 ]; then
   # Recheck after dependency install and companion preflight, immediately before moving the directories.
   if [ $DRY = 0 ]; then check_runs; fi
   migrate_dir "$STATE_HOME"
-  if [ "$(realpath -m -- "$CONFIG_HOME")" != "$(realpath -m -- "$STATE_HOME")" ]; then migrate_dir "$CONFIG_HOME"; fi
+  echo "leaving configuration in $CONFIG_HOME untouched; Fleet also reads the legacy config and saved workflows"
 fi
 for ((i = 0; i < ${#LINKS[@]}; i += 3)); do
   link=${LINKS[i]} to=${LINKS[i+1]} old=${LINKS[i+2]}

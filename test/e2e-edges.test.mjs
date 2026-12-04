@@ -48,7 +48,7 @@ function setup(accounts, recovery = {}) {
 // hc read sits still for a moment after raising a flag, which holds a teardown open for the test.
 function slowRead(p, seconds = 1.5) {
   const flag = p.scratch('reading');
-  return { flag, env: { SWARM_HC: hcWrapper(p, `if [ "$1" = read ]; then touch ${lit(flag)}; sleep ${seconds}; fi`) } };
+  return { flag, env: { FLEET_HC: hcWrapper(p, `if [ "$1" = read ]; then touch ${lit(flag)}; sleep ${seconds}; fi`) } };
 }
 
 // A status other than working, with no turn begun
@@ -203,7 +203,7 @@ test('a move waits for the old process to end: an agent still writing never over
   const beats = p.scratch('beats');
   const stamp = p.scratch('stamp');
   const lateKill = hcWrapper(p, 'case "$1" in kill|rm) (sleep 2; hc "$1" "$2") >/dev/null 2>&1 & exit 0;; esac');
-  const env = { env: { ...fake.env, SWARM_HC: lateKill } };
+  const env = { env: { ...fake.env, FLEET_HC: lateKill } };
   const scenario = { byAccount: { [A]: [...start, { ignoreHup: true }, { beatFile: beats }, { say: 'x' }, { sleep: 100 }, { limit: 'weekly' }, { freeze: true }], [B]: [{ stampTo: stamp }, { status: 'working' }, { return: 'moved' }, { status: 'done' }] } };
   const { result, state } = await finished(await launch(p, one(scenario, { stallMs: 10000 }), ['--accounts', `claude=${A},${B}`], env), QUICK);
   assert.equal(result.value, 'moved');
@@ -252,7 +252,7 @@ test('text on the screen that only mentions a review is not the hook prompt: not
 test('the transcript path of an attempt is kept even when its terminal can no longer be read', TIMEOUT, async () => {
   const p = project({ vendors: true });
   const gone = hcWrapper(p, 'if [ "$1" = read ]; then echo \'{"error":{"kind":"not_found","message":"gone"}}\' >&2; exit 3; fi');
-  const launched = await launch(p, one({ attempts: { 1: frozen, 2: returns('second') } }), [], { env: { SWARM_HC: gone } });
+  const launched = await launch(p, one({ attempts: { 1: frozen, 2: returns('second') } }), [], { env: { FLEET_HC: gone } });
   await finished(launched, QUICK);
   const path = readFileSync(join(launched.runDir, 'agents', '0', 'attempt-1', 'transcript-path.txt'), 'utf8').trim();
   assert.match(path, /\.jsonl$/);
@@ -279,7 +279,7 @@ test('fleet resume goes on counting attempts, so an earlier launch keeps its evi
   assert.equal(readFileSync(join(attempt1, 'transcript-path.txt'), 'utf8'), pathBefore);
 });
 
-test('SWARM_STALL_MS on fleet resume replaces the window', TIMEOUT, async () => {
+test('FLEET_STALL_MS on fleet resume replaces the window', TIMEOUT, async () => {
   const p = project({ vendors: true });
   const scenario = { attempts: { 1: frozen, 2: frozen, 3: returns('third') } };
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor(scenario))}, { label: 'x' });`);
@@ -287,7 +287,7 @@ test('SWARM_STALL_MS on fleet resume replaces the window', TIMEOUT, async () => 
   assert.equal((await p.run(['stop', launched.runId])).code, 0);
   // Attempt 3 starts and calls `fleet return` under this window, which takes 100 to 260 ms on a loaded machine (measured);
   // the run's own window is the default 600000.
-  const out = await p.run(['resume', launched.runId], { env: { SWARM_STALL_MS: '1000' } });
+  const out = await p.run(['resume', launched.runId], { env: { FLEET_STALL_MS: '1000' } });
   assert.equal(out.code, 0, out.stderr);
   const resumed = await finished(JSON.parse(out.stdout), QUICK);
   assert.equal(resumed.result.value, 'third');

@@ -1,4 +1,4 @@
-// Claude Code's PermissionRequest hook (D127), behind runners.<name>.permissionHook (off by default): `swarm
+// Claude Code's PermissionRequest hook (D127), behind runners.<name>.permissionHook (off by default): `fleet
 // permission-hook` hands the request to the engine, which joins it to the prompt it read off the screen by tool and
 // command, and the lead's answer goes back through the hook. The fake Claude runs the hook it is given in --settings
 // beside its dialog, as D123 measured: the dialog shows and hc says blocked while the hook holds.
@@ -12,7 +12,7 @@ import { tempDir } from './tmp.mjs';
 
 const TIMEOUT = { timeout: 180000 };
 const lit = (value) => JSON.stringify(value);
-const SWARM = join(import.meta.dirname, '..', 'bin', 'swarm');
+const FLEET = join(import.meta.dirname, '..', 'bin', 'fleet');
 const COMMAND = 'rm -rf "$OUT"/probe';
 const EVENT = { hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: COMMAND, description: 'Remove the probe output' } };
 const REQUEST = /^permission-([0-9a-f]{32})\.json$/;
@@ -37,7 +37,7 @@ const leftovers = (launched) => [
 const diag = (launched, log) => `LOGS ${logs(launched).join(' | ')}\nOUT ${existsSync(log) ? readFileSync(log, 'utf8') : ''}`;
 
 for (const op of ['approve', 'deny']) {
-  test(`claude hook: swarm ${op} goes through the hook, one notice, no key is pressed, and an answer the agent plants is ignored`, TIMEOUT, async () => {
+  test(`claude hook: fleet ${op} goes through the hook, one notice, no key is pressed, and an answer the agent plants is ignored`, TIMEOUT, async () => {
     const p = project({ vendors: true, permissionHook: true });
     const { log, source } = claudeAsking(p);
     const launched = await launch(p, source);
@@ -67,7 +67,7 @@ for (const op of ['approve', 'deny']) {
   });
 }
 
-test('claude hook: with no answer in recovery.permissionWaitMs swarm refuses it through the hook', TIMEOUT, async () => {
+test('claude hook: with no answer in recovery.permissionWaitMs fleet refuses it through the hook', TIMEOUT, async () => {
   const p = project({ vendors: true, permissionHook: true, recovery: { permissionWaitMs: 2500 } });
   const { log, source } = claudeAsking(p);
   const launched = await launch(p, source);
@@ -82,11 +82,11 @@ test('claude hook: with no answer in recovery.permissionWaitMs swarm refuses it 
 // A loaded machine: the engine looks at the terminal, and the agent leaves the dialog, returns and ends, and the run
 // stops, before what it saw comes back. hc's status and screen here come back 0.6 s late while they still show the
 // prompt. The status the engine itself heard while answering says the prompt went.
-test('claude hook: an answer the hook gave counts when the agent moves on and the run ends before swarm looks again', TIMEOUT, async () => {
+test('claude hook: an answer the hook gave counts when the agent moves on and the run ends before fleet looks again', TIMEOUT, async () => {
   const p = project({ vendors: true, permissionHook: true });
   const stale = hcWrapper(p, `if [ "$1" = get ] || [ "$1" = read ]; then out=$(hc "$@"); code=$?; case "$out" in *'"blocked"'*|*'Do you want to proceed?'*) sleep 0.6;; esac; printf '%s\\n' "$out"; exit $code; fi`);
   const { log, source } = claudeAsking(p);
-  const launched = await launch(p, source, [], { env: { SWARM_HC: stale } });
+  const launched = await launch(p, source, [], { env: { FLEET_HC: stale } });
   await pending(launched);
   await joined(launched);
   const answered = await p.run(['approve', launched.runId, '0']);
@@ -321,7 +321,7 @@ for (const [what, first, second] of [
   ['one that differs only in quoted white space', "rm -rf '/tmp/a b'", "rm -rf '/tmp/ab'"],
   ['one with a long common start', `echo ${'y'.repeat(1500)} one`, `echo ${'y'.repeat(1500)} two`],
 ]) {
-  test(`claude hook: a dialog swarm never saw go, followed by ${what}, is reconciled, and the new prompt is answered through its own hook`, TIMEOUT, async () => {
+  test(`claude hook: a dialog fleet never saw go, followed by ${what}, is reconciled, and the new prompt is answered through its own hook`, TIMEOUT, async () => {
     const p = project({ vendors: true, permissionHook: true });
     const log = p.scratch('outcome.jsonl');
     const steps = [{ status: 'idle' }, { status: 'working' },
@@ -402,7 +402,7 @@ test('claude hook: with the switch off, permission files an agent writes are ign
   assert.ok(!existsSync(join(launched.runDir, 'permission-answers')));
 });
 
-test('claude hook: an earlier launch\'s request with folders where swarm\'s files would go is removed, and the run carries on', TIMEOUT, async () => {
+test('claude hook: an earlier launch\'s request with folders where fleet\'s files would go is removed, and the run carries on', TIMEOUT, async () => {
   const p = project({ vendors: true, permissionHook: true });
   const steps = [{ status: 'idle' }, { status: 'working' }, { hook: { event: EVENT, staleTerminal: 't-earlier', staleFolders: true } }, { sleep: 1500 }, { return: 'carried on' }, { status: 'done' }];
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor(steps))}, ${lit({ profile: 'cl', label: 'asker' })});`);
@@ -432,7 +432,7 @@ function hookAlone(answerFor, { linkFolder = false, args = [] } = {}) {
   mkdirSync(join(runDir, 'agents'), { recursive: true });
   if (linkFolder) symlinkSync(real, join(runDir, 'agents', '0'));
   else mkdirSync(join(runDir, 'agents', '0'));
-  const env = { ...process.env, SWARM_RUN_DIR: runDir, SWARM_CALL: '0', SWARM_ATTEMPT: '1', HC_TERMINAL_ID: 't-hook' };
+  const env = { ...process.env, FLEET_RUN_DIR: runDir, FLEET_CALL: '0', FLEET_ATTEMPT: '1', HC_TERMINAL_ID: 't-hook' };
   return new Promise((done) => {
     let request = null;
     const look = setInterval(() => {
@@ -444,7 +444,7 @@ function hookAlone(answerFor, { linkFolder = false, args = [] } = {}) {
       const answer = answerFor(request.id);
       if (answer) writeFileSync(join(runDir, 'permission-answers', `0-${request.id}.json`), JSON.stringify(answer));
     }, 100);
-    const child = execFile(SWARM, ['permission-hook', ...args], { env }, (err, stdout) => {
+    const child = execFile(FLEET, ['permission-hook', ...args], { env }, (err, stdout) => {
       clearInterval(look);
       done({ code: err ? err.code ?? err.signal : 0, stdout, request, runDir, real });
     });
@@ -491,15 +491,15 @@ test('permission hook: an agent folder that is a link is never written through',
 
 test('permission hook: outside a workflow agent it prints nothing and exits 0, so the vendor\'s own dialog stays', TIMEOUT, async () => {
   const env = { ...process.env };
-  for (const name of ['SWARM_RUN_DIR', 'SWARM_CALL', 'SWARM_ATTEMPT']) delete env[name];
+  for (const name of ['FLEET_RUN_DIR', 'FLEET_CALL', 'FLEET_ATTEMPT']) delete env[name];
   const out = await new Promise((done) => {
-    const child = execFile(SWARM, ['permission-hook'], { env }, (err, stdout, stderr) => done({ code: err ? err.code : 0, stdout, stderr }));
+    const child = execFile(FLEET, ['permission-hook'], { env }, (err, stdout, stderr) => done({ code: err ? err.code : 0, stdout, stderr }));
     child.stdin.end(JSON.stringify(EVENT));
   });
   assert.deepEqual(out, { code: 0, stdout: '', stderr: '' });
 });
 
-test('fake claude: more than one --settings is refused, as swarm gives one', TIMEOUT, async () => {
+test('fake claude: more than one --settings is refused, as fleet gives one', TIMEOUT, async () => {
   const out = await new Promise((done) => execFile(process.execPath, [FAKE, '--as', 'claude', '--fake-root', tempDir('fake-settings-'), '--session-id', '00000000-0000-4000-8000-000000000000', '--settings', '{}', '--settings', '{}', '--', '[]'], (err, stdout) => done({ code: err ? err.code : 0, stdout })));
   assert.equal(out.code, 1);
   assert.match(out.stdout, /takes one --settings/);

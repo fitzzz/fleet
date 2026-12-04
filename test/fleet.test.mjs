@@ -14,7 +14,7 @@ import { processesUnder } from '../src/progress.mjs';
 import { tempDir } from './tmp.mjs';
 
 const test = (name, body) => nodeTest(name, { timeout: 60000 }, body);
-process.env.SWARM_HC = join(import.meta.dirname, 'stub-hc.mjs');
+process.env.FLEET_HC = join(import.meta.dirname, 'stub-hc.mjs');
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const until = async (check, what) => {
   for (let waited = 0; !check(); waited += 10) {
@@ -37,7 +37,7 @@ function harness(rules = {}, { config = {}, pool } = {}) {
   const write = (r) => writeFileSync(join(dir, 'rules.json'), JSON.stringify(r));
   write({ ...BASE, ...rules });
   // Per fleet, because tests in this file run one at a time.
-  process.env.SWARM_STUB = dir;
+  process.env.FLEET_STUB = dir;
   const logs = [];
   const fleet = new Fleet({
     run: { id: 'wf_abcdef123456', cwd: dir },

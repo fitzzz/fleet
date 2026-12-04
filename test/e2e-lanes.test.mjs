@@ -36,7 +36,7 @@ return [both, many];`);
   assert.ok(!state.logs.some((l) => FLAG.test(l.message)), JSON.stringify(state.logs));
 });
 
-test('lanes: each start journals the key its own was chained from, and swarm status --json shows it per row', TIMEOUT, async () => {
+test('lanes: each start journals the key its own was chained from, and fleet status --json shows it per row', TIMEOUT, async () => {
   const p = project({ vendors: true });
   const launched = await launch(p, `${META()}await agent(${lit(promptFor(returns('a')))}, { label: 'a' });
 return await agent(${lit(promptFor(returns('b')))}, { label: 'b' });`);

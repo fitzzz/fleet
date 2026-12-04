@@ -31,12 +31,12 @@ test('npm test neither reaches nor stops a core named by HC_SOCKET', TIMEOUT, as
   const { pid } = await hcJson(['server', 'status'], { env: core });
   const socket = join(core.XDG_RUNTIME_DIR, 'herdr-core', `${core.HC_SESSION}.sock`);
   const out = spawnSync(process.execPath, [RUN, 'stub-only-none'], {
-    env: { ...process.env, HC_SOCKET: socket, SWARM_TEST_BASE: p.dir },
+    env: { ...process.env, HC_SOCKET: socket, FLEET_TEST_BASE: p.dir },
     encoding: 'utf8',
   });
   assert.match(out.stderr, /no test file matches/);
   const again = spawnSync(process.execPath, [RUN, 'unit'], {
-    env: { ...process.env, HC_SOCKET: socket, SWARM_TEST_BASE: p.dir },
+    env: { ...process.env, HC_SOCKET: socket, FLEET_TEST_BASE: p.dir },
     encoding: 'utf8',
   });
   assert.equal(again.status, 0, again.stderr);
@@ -46,7 +46,7 @@ test('npm test neither reaches nor stops a core named by HC_SOCKET', TIMEOUT, as
 
 test('SIGHUP to npm test still stops its core and removes its directory', TIMEOUT, async () => {
   const p = project();
-  const child = spawn(process.execPath, [RUN, 'e2e-lifecycle'], { env: { ...process.env, SWARM_TEST_BASE: p.dir }, stdio: 'ignore' });
+  const child = spawn(process.execPath, [RUN, 'e2e-lifecycle'], { env: { ...process.env, FLEET_TEST_BASE: p.dir }, stdio: 'ignore' });
   const ended = new Promise((done) => child.on('close', done));
   const root = await until(() => readdirSync(p.dir).find((f) => f.startsWith('hft')), 'its root');
   await until(() => existsSync(join(p.dir, root, 'r', 'herdr-core')), 'its core');

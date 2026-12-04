@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { processStart } from '../src/state.mjs';
 import { tempDir } from './tmp.mjs';
 
-const SWARM = join(dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'swarm');
+const FLEET = join(dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'fleet');
 const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const commit = (cwd, message) => git(cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', message);
 const write = (path, text = 'x\n') => {
@@ -31,11 +31,11 @@ async function setup() {
   git(repo, 'add', '.');
   commit(repo, 'first');
   const runId = `wf_${String(serial++).padStart(12, '0')}`;
-  const runDir = join(root, 'st', 'swarm', 'runs', runId);
+  const runDir = join(root, 'st', 'fleet', 'runs', runId);
   mkdirSync(runDir, { recursive: true });
   writeFileSync(join(runDir, 'run.json'), JSON.stringify({ id: runId, cwd: repo }));
   const agents = [];
-  // A worktree as swarm makes one for agent i, with its row in the run's state.json.
+  // A worktree as fleet makes one for agent i, with its row in the run's state.json.
   const worktree = (i, prefix = 'fleet') => {
     const path = join(repo, '.herdr', 'worktrees', `${runId}-${i}`);
     const branch = `${prefix}/${runId}-${i}`;
@@ -199,9 +199,9 @@ test('a launch sweeps only runs of its own repository', async () => {
   assert.equal(mine[0].outcomes[0].action, 'removed');
 });
 
-const swarm = (args, env, cwd) => new Promise((done) => execFile(SWARM, args, { env: { ...process.env, ...env }, cwd }, (err, stdout, stderr) => done({ code: err ? err.code : 0, stdout, stderr })));
+const fleet = (args, env, cwd) => new Promise((done) => execFile(FLEET, args, { env: { ...process.env, ...env }, cwd }, (err, stdout, stderr) => done({ code: err ? err.code : 0, stdout, stderr })));
 
-test('swarm clean --dry-run changes nothing; swarm clean then removes and prints what it kept', async () => {
+test('fleet clean --dry-run changes nothing; fleet clean then removes and prints what it kept', async () => {
   const s = await setup();
   const merged = s.worktree(0);
   write(join(merged.path, 'w.txt'));
@@ -213,7 +213,7 @@ test('swarm clean --dry-run changes nothing; swarm clean then removes and prints
   const before = readFileSync(join(s.runDir, 'state.json'), 'utf8');
   const env = { XDG_STATE_HOME: process.env.XDG_STATE_HOME };
 
-  const dry = await swarm(['clean', '--dry-run', '--json'], env, s.repo);
+  const dry = await fleet(['clean', '--dry-run', '--json'], env, s.repo);
   assert.equal(dry.code, 0, dry.stderr);
   const plan = JSON.parse(dry.stdout);
   assert.equal(plan.dryRun, true);
@@ -225,16 +225,16 @@ test('swarm clean --dry-run changes nothing; swarm clean then removes and prints
   assert.equal(existsSync(join(s.runDir, 'events.jsonl')), false);
   assert.equal(existsSync(join(s.runDir, 'sweep.lock')), false);
 
-  const text = await swarm(['clean'], env, s.repo);
+  const text = await fleet(['clean'], env, s.repo);
   assert.equal(text.code, 0, text.stderr);
   assert.match(text.stdout, new RegExp(`^removed +${s.runId} agent0 +${merged.path}`, 'm'));
   assert.match(text.stdout, new RegExp(`^kept +${s.runId} agent1 .*an untracked file: draft\\.txt`, 'm'));
   assert.equal(existsSync(merged.path), false);
   assert.deepEqual(s.branches(), [dirty.branch]);
 
-  const again = await swarm(['clean', s.runId], env, s.root);
+  const again = await fleet(['clean', s.runId], env, s.root);
   assert.match(again.stdout, /^kept .*agent1/m);
-  const outside = await swarm(['clean'], env, s.root);
+  const outside = await fleet(['clean'], env, s.root);
   assert.equal(outside.code, 1);
   assert.match(outside.stderr, /not in a git repository; name a run, or use --all/);
 });

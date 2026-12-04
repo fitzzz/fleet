@@ -52,7 +52,7 @@ function fixture(t, host = 'omarchy-threadripper') {
   return { home, state, config, appHome, fakeBin, unitDir, installBin, claude, codex, gemini, log, file, link, setup, install };
 }
 
-test('dry-run previews the state, config, skills, and timer migration without changing them', (t) => {
+test('dry-run previews the state, skills, and timer migration without changing them', (t) => {
   const f = fixture(t);
   f.file(join(f.state, 'swarm/runs/wf_example/run.json'), '{}');
   f.file(join(f.config, 'swarm/config.json'), '{}');
@@ -62,7 +62,7 @@ test('dry-run previews the state, config, skills, and timer migration without ch
 
   const out = f.install('--dry-run', '--migrate', '--no-app');
   assert.ok(out.includes(`would move ${f.state}/swarm to ${f.state}/fleet`));
-  assert.ok(out.includes(`would move ${f.config}/swarm to ${f.config}/fleet`));
+  assert.ok(out.includes(`leaving configuration in ${f.config} untouched`));
   assert.ok(out.includes(`would remove ${geminiOld}`));
   assert.ok(out.includes(`would enable ${newTimer}`));
   assert.ok(out.includes(`would disable ${oldTimer}`));
@@ -94,8 +94,9 @@ test('migration keeps historical paths and stowed config links and relinks all t
   f.install('--migrate', '--no-app');
   assert.equal(statSync(join(f.state, 'fleet/runs/wf_example')).ino, oldIno);
   assert.equal(readFileSync(join(run, 'run.json'), 'utf8'), '{"name":"old run"}');
-  for (const home of [f.state, f.config]) assert.equal(readlinkSync(join(home, 'swarm')), 'fleet');
-  assert.equal(readlinkSync(join(f.config, 'fleet/config.json')), '../../Bahamut/settings.json');
+  assert.equal(readlinkSync(join(f.state, 'swarm')), 'fleet');
+  assert.equal(existsSync(join(f.config, 'fleet')), false);
+  assert.equal(readlinkSync(config), '../../Bahamut/settings.json');
   assert.equal(readFileSync(config, 'utf8'), '{"concurrency":4}');
   for (const bin of ['fleet', 'swarm']) assert.equal(readlinkSync(join(f.installBin, bin)), join(repo, 'bin', bin));
   for (const suffix of ['', '-model-research', '-model-effectiveness-summary']) {
@@ -144,16 +145,16 @@ test('destination conflicts stop migration and a retry repairs an interrupted re
   const f = fixture(t, 'omarchy-office');
   f.file(join(f.state, 'swarm/runs/wf_example/run.json'), '{}');
   f.file(join(f.config, 'swarm/config.json'), '{}');
-  f.file(join(f.config, 'fleet/config.json'), '{"concurrency":4}');
+  f.file(join(f.state, 'fleet/runs/wf_other/run.json'), '{}');
   const result = f.setup('--migrate', '--no-app');
   assert.equal(result.status, 1);
   assert.match(result.stderr, /both .* exist/);
-  assert.equal(existsSync(join(f.state, 'fleet')), false);
+  assert.ok(existsSync(join(f.state, 'swarm/runs/wf_example/run.json')));
   assert.equal(existsSync(f.installBin), false);
 
-  rmSync(join(f.config, 'swarm'), { recursive: true });
+  rmSync(join(f.state, 'swarm'), { recursive: true });
   f.install('--migrate', '--no-app');
-  assert.equal(readlinkSync(join(f.config, 'swarm')), 'fleet');
+  assert.equal(readlinkSync(join(f.state, 'swarm')), 'fleet');
   assert.equal(existsSync(f.log), false);
 });
 
@@ -207,7 +208,7 @@ test('migration preflights foreign unit and skill collisions and Bahamut paths',
   rmSync(dirname(foreignSkill), { recursive: true });
   f.file(join(f.home, 'Bahamut', 'config.json'), '{}');
   f.link(join(f.config, 'swarm'), join(f.home, 'Bahamut'));
-  assert.match(f.setup('--migrate', '--no-app').stderr, /must be a local directory or a link/);
-  assert.equal(existsSync(f.log), false);
-  assert.equal(existsSync(join(f.state, 'fleet')), false);
+  f.install('--migrate', '--no-app');
+  assert.equal(readlinkSync(join(f.config, 'swarm')), join(f.home, 'Bahamut'));
+  assert.equal(existsSync(join(f.config, 'fleet')), false);
 });

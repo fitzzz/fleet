@@ -18,22 +18,23 @@ if (!chosen.length) {
 
 // A unix socket path must stay under 107 bytes, so this root has to be short.
 const scratch = `/tmp/claude-${process.getuid()}`;
-const base = process.env.SWARM_TEST_BASE ?? (existsSync(scratch) ? scratch : tmpdir());
+const base = process.env.FLEET_TEST_BASE ?? process.env.SWARM_TEST_BASE ?? (existsSync(scratch) ? scratch : tmpdir());
 const root = mkdtempSync(join(base, 'hft'));
 chmodSync(root, 0o700);
 const session = `hft${process.pid}`;
 const dirs = { XDG_RUNTIME_DIR: join(root, 'r'), XDG_STATE_HOME: join(root, 's'), XDG_DATA_HOME: join(root, 'd'), XDG_CONFIG_HOME: join(root, 'c') };
 for (const dir of Object.values(dirs)) mkdirSync(dir, { mode: 0o700 });
 
-const env = { ...process.env, ...dirs, HC_SESSION: session, SWARM_TEST_ROOT: root };
+const env = { ...process.env, ...dirs, HC_SESSION: session };
 for (const name of ['CODEX_THREAD_ID', 'HC_SOCKET', 'HC_TERMINAL_ID', 'HC_TERMINAL_SOCKET', 'HC_SCOPE', 'SWARM_CALL', 'SWARM_RUN_DIR', 'SWARM_ATTEMPT', 'SWARM_HC', 'SWARM_STALL_MS', 'SWARM_TOOL_STALL_MS', 'SWARM_NTFY', 'SWARM_AGENT_ACCOUNTS', 'AGENT_ACCOUNTS_ID', 'AGENT_ACCOUNTS_REQUIRED',
-  // A Claude or muse swarm worker running npm test has its own memory switches (D69); the fake agents must not inherit them.
+  // A Claude or muse fleet worker running npm test has its own memory switches (D69); the fake agents must not inherit them.
   'CLAUDE_CODE_DISABLE_AUTO_MEMORY', 'CLAUDE_CODE_DISABLE_ORG_MEMORY', 'MUSE_EXPERIMENTAL_MEMORY']) delete env[name];
 // The same settings under fleet's name (D146), which agents are given beside the SWARM_ ones and which win over them.
 for (const name of Object.keys(env)) if (name.startsWith('FLEET_')) delete env[name];
+env.FLEET_TEST_ROOT = root;
 // A run uses agent-accounts by default, found on PATH. Tests never reach the person's real one: this
 // stand-in comes first and lists nothing, so runs fall back to the native login. A test that wants
-// accounts sets SWARM_AGENT_ACCOUNTS to its own fake.
+// accounts sets FLEET_AGENT_ACCOUNTS to its own fake.
 mkdirSync(join(root, 'bin'));
 writeFileSync(join(root, 'bin', 'agent-accounts'), '#!/bin/sh\necho "the real agent-accounts is not used in tests" >&2\nexit 1\n', { mode: 0o755 });
 env.PATH = `${join(root, 'bin')}${delimiter}${env.PATH}`;

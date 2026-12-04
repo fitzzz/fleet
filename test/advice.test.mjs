@@ -16,16 +16,16 @@ import { TOPICS } from '../src/skill-pages.mjs';
 import { tempDir } from './tmp.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
-const SWARM = join(ROOT, 'bin', 'fleet');
+const FLEET = join(ROOT, 'bin', 'fleet');
 const MODELS = join(ROOT, 'models');
 const PICKS = JSON.parse(readFileSync(join(MODELS, 'picks.json'), 'utf8'));
 const CATALOG = readCatalog(join(MODELS, 'catalog.json'));
 const scratch = () => tempDir('adv');
 
 const fleet = (args, env = {}) => {
-  const childEnv = { ...process.env, SWARM_MODELS_DIR: MODELS, ...env };
-  for (const name of ['MUSE_SESSION_ID', 'SWARM_MODEL_CATALOG']) delete childEnv[name];
-  return spawnSync(SWARM, args, { env: childEnv, encoding: 'utf8', cwd: ROOT });
+  const childEnv = { ...process.env, FLEET_MODELS_DIR: MODELS, ...env };
+  for (const name of ['MUSE_SESSION_ID', 'FLEET_MODEL_CATALOG']) delete childEnv[name];
+  return spawnSync(FLEET, args, { env: childEnv, encoding: 'utf8', cwd: ROOT });
 };
 const META = "export const meta = { name: 't', description: 'd' };\n";
 const script = (body) => `${META}${body}\n`;
@@ -100,11 +100,11 @@ test('one renderer: a part missing or not renderable is named in every view, nev
   try {
     cpSync(MODELS, dir, { recursive: true, filter: (src) => !src.includes(`${join(MODELS, 'data')}`) && !src.includes(join(MODELS, 'research')) });
     writeFileSync(join(dir, 'picks.json'), JSON.stringify(p));
-    const byKind = fleet(['models', '--kind', 'review'], { SWARM_MODELS_DIR: dir });
+    const byKind = fleet(['models', '--kind', 'review'], { FLEET_MODELS_DIR: dir });
     assert.equal(byKind.status, 0, byKind.stderr);
     assert.match(byKind.stdout, /\n {2}Step up when a miss is costly: not shown \(stepUp does not render: .*\)\n/);
     assert.match(byKind.stdout, /\n {2}Evidence: not shown \(no evidence\)\n/);
-    const checked = check("await agent('a', { kind: 'review' });", { env: { SWARM_MODELS_DIR: dir } });
+    const checked = check("await agent('a', { kind: 'review' });", { env: { FLEET_MODELS_DIR: dir } });
     assert.equal(checked.status, 0);
     assert.match(checked.stderr, /kind review \(line 2\): Start here: First and in loops: .* Step up when a miss is costly: not shown \(stepUp does not render: /);
   } finally {
@@ -114,7 +114,7 @@ test('one renderer: a part missing or not renderable is named in every view, nev
 
 test('fleet models --kind --json is what it was before the shared renderer', () => {
   const fixtures = join(ROOT, 'test', 'fixtures', 'models-v2');
-  const json = fleet(['models', '--kind', 'review', '--json'], { SWARM_MODELS_DIR: fixtures });
+  const json = fleet(['models', '--kind', 'review', '--json'], { FLEET_MODELS_DIR: fixtures });
   assert.equal(json.status, 0, json.stderr);
   // Recorded from main 2bfe40b's bin/swarm on the same fixture data.
   assert.equal(json.stdout, readFileSync(join(fixtures, 'models-kind-review.json'), 'utf8'));
@@ -248,7 +248,7 @@ test('check advice: another vendor\'s runner points to its page; the lead\'s own
 test('check advice: with no model data each kind says so and names its lookup; nothing is refused', () => {
   assert.deepEqual(advise("await agent('a', { kind: 'review', effort: 'max', model: 'claude-opus-5-5' });", { picks: null, lead: 'claude' }),
     ["kind review (line 2): no model picks to show here (models/picks.json is missing, unreadable or has no review row, so fleet --skill models review cannot show them either); the guide's picks for every kind, as last written: fleet --skill models"]);
-  const out = check("await agent('a', { kind: 'review' });", { env: { SWARM_MODELS_DIR: join(ROOT, 'no-such-folder') } });
+  const out = check("await agent('a', { kind: 'review' });", { env: { FLEET_MODELS_DIR: join(ROOT, 'no-such-folder') } });
   assert.equal(out.status, 0, out.stderr);
   assert.match(out.stderr, /\n- kind review \(line 2\): no model picks to show here .*: fleet --skill models\n/);
 });

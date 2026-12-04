@@ -286,7 +286,7 @@ test('a spawn that fails once starts on the next try', TIMEOUT, async () => {
   const p = project();
   const once = p.scratch('failed-once');
   const wrapper = hcWrapper(p, `if [ "$1" = run ] && [ ! -e ${JSON.stringify(once)} ]; then for a in "$@"; do case "$a" in fleet.call=*) touch ${JSON.stringify(once)}; echo '{"error":{"kind":"unavailable","message":"not now"}}' >&2; exit 3;; esac; done; fi`);
-  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(returns('started')))});`, [], { env: { SWARM_HC: wrapper } });
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(returns('started')))});`, [], { env: { FLEET_HC: wrapper } });
   const { result, state } = await finished(launched);
   assert.equal(result.value, 'started');
   assert.equal(state.agents[0].attempt, 2);
@@ -415,7 +415,7 @@ test('an engine that exits before it records its terminal leaves a failed run: s
   const wrapper = hcWrapper(p, 'if [ "$1" = run ]; then for last; do :; done; case "$last" in */runs/wf_*) mkdir -p "$last/lock/x";; esac; fi');
   const path = p.script('x.js', `${META()}return 1;`);
   for (const flags of [[], ['--wait']]) {
-    const out = await p.run(['run', path, ...flags], { env: { SWARM_HC: wrapper } });
+    const out = await p.run(['run', path, ...flags], { env: { FLEET_HC: wrapper } });
     assert.equal(out.code, 1, flags.join(' '));
     assert.match(out.stderr, /the engine exited before it started/);
     assert.match(out.stderr, /EISDIR|ENOTEMPTY|ENOTDIR|lock/);
@@ -452,7 +452,7 @@ test('a SIGKILLed engine leaves no lock behind, so from another pid namespace th
 test('a hung hc read does not hold the slot forever', { timeout: 240000 }, async () => {
   const p = project();
   const wrapper = hcWrapper(p, 'if [ "$1" = read ]; then exec sleep 600; fi');
-  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(returns('x')))});`, [], { env: { SWARM_HC: wrapper } });
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(returns('x')))});`, [], { env: { FLEET_HC: wrapper } });
   const { result } = await finished(launched, 120000);
   assert.equal(result.value, 'x');
 });
@@ -519,7 +519,7 @@ test('the promise of a stopped agent never settles', TIMEOUT, async () => {
 test('skip during starting takes effect once the terminal is known', TIMEOUT, async () => {
   const p = project();
   const wrapper = hcWrapper(p, 'if [ "$1" = run ]; then for a in "$@"; do case "$a" in fleet.call=*) sleep 1.5; break;; esac; done; fi');
-  const launched = await launch(p, `${META()}return { v: await agent(${lit(promptFor(forever))}) };`, [], { env: { SWARM_HC: wrapper } });
+  const launched = await launch(p, `${META()}return { v: await agent(${lit(promptFor(forever))}) };`, [], { env: { FLEET_HC: wrapper } });
   await rowWhen(launched, 0, 'starting');
   assert.equal((await p.run(['skip', launched.runId, '0'])).code, 0);
   const { result, state } = await finished(launched, 30000);

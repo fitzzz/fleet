@@ -235,7 +235,7 @@ test('agy permission prompts are read for what they ask and why, approved by 1 a
   assert.deepEqual(approveKeys(file), ['1']);
   assert.deepEqual(codexDenyKeys(file), ['3']);
   assert.equal(readPermissionPrompt(AGY_FILE_PROMPT, 'agy').command, 'Read: /etc/hostname');
-  // Not one swarm knows: anything else in the Yes or No place.
+  // Not one fleet knows: anything else in the Yes or No place.
   assert.equal(readPermissionPrompt(AGY_FILE_PROMPT.replace('3. No, deny access', '3. Maybe'), 'agy'), null);
   assert.equal(readPermissionPrompt(AGY_FILE_PROMPT.replace('esc to cancel', ''), 'agy'), null);
   assert.equal(readPermissionPrompt(AGY_FILE_PROMPT, 'codex'), null);

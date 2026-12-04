@@ -141,7 +141,7 @@ test('Re-run refuses a lead waiting for an answer before any key; once /fleet is
     const rerun = async (rules) => {
       writeFileSync(join(stub, 'rules.json'), JSON.stringify(rules));
       writeFileSync(join(stub, 'calls.log'), '');
-      const out = await p.run(['rerun', runId], { env: { SWARM_HC: join(import.meta.dirname, 'stub-hc.mjs'), SWARM_STUB: stub } });
+      const out = await p.run(['rerun', runId], { env: { FLEET_HC: join(import.meta.dirname, 'stub-hc.mjs'), FLEET_STUB: stub } });
       return { out, typed: readFileSync(join(stub, 'calls.log'), 'utf8').split('\n').filter((l) => /^(keys|send|wait) /.test(l)) };
     };
     // Seen blocked: no key at all, since a key could answer its dialog.

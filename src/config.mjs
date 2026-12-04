@@ -13,7 +13,6 @@ import { appDir, configHome } from './state.mjs';
 
 export const PKG_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const FLEET_BIN = join(PKG_ROOT, 'bin', 'fleet');
-export const SWARM_BIN = join(PKG_ROOT, 'bin', 'swarm');
 // A path as an agent types it into a shell: as it is when nothing in it needs quoting, else in single quotes.
 export const shellWord = (text) => (/^[\w/.,:@%+=-]+$/.test(text) ? text : `'${text.replace(/'/g, "'\\''")}'`);
 // How an agent calls fleet. agy runs its agents' commands with its login shell's PATH, whatever PATH it is started with

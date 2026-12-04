@@ -101,7 +101,7 @@ test('an asker being skipped starts none of its queued helpers, though a running
   const wrapper = hcWrapper(p, `if [ "$1" = kill ] && [ -e ${slow} ] && [ "$2" = "$(cat ${slow})" ]; then touch ${slow}.dying; sleep 3; fi`);
   // Both wait: the two requests can arrive in either order, and whichever is helper-1 has to still be running.
   const asks = ask(asking(returns('a', { waitFile: go }), { tag: 'a' }), asking(returns('b', { waitFile: go }), { tag: 'b' }));
-  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(turn(asks)))}, { label: 'asker', helpers: 1 });`, [], { env: { SWARM_HC: wrapper } });
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(turn(asks)))}, { label: 'asker', helpers: 1 });`, [], { env: { FLEET_HC: wrapper } });
   await helperAt(launched, 'asker/helper-1', 'working');
   writeFileSync(slow, readState(launched.runDir).agents[0].terminal);
   assert.equal((await p.run(['skip', launched.runId, '0'])).code, 0);
@@ -175,7 +175,7 @@ test('a helper that stalls starts over, and one whose terminal ends resumes: bot
   const p = project({ vendors: true });
   const stalls = asking({ attempts: { 1: [...start, { say: 'x' }, { freeze: true }], 2: returns('after a stall') } }, { tag: 'stalls' });
   const exits = asking({ fresh: [...start, { say: 'x' }, { exit: 0 }], resume: [{ status: 'working' }, { return: 'after an exit' }, { status: 'done' }] }, { tag: 'exits' });
-  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(turn(ask(stalls, exits))))}, { profile: 'fake', label: 'asker', helpers: true });`, [], { env: { SWARM_STALL_MS: '1500' } });
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(turn(ask(stalls, exits))))}, { profile: 'fake', label: 'asker', helpers: true });`, [], { env: { FLEET_STALL_MS: '1500' } });
   const { result, state } = await finished(launched);
   assert.equal(result.value, 'after a stall\nafter an exit');
   assert.deepEqual(helperRows(state).map((a) => a.state), ['done', 'done']);

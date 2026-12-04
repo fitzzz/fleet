@@ -1,4 +1,4 @@
-// Permission prompts (D56): the lead answers with swarm approve or deny, swarm refuses one nobody answers, and a late
+// Permission prompts (D56): the lead answers with fleet approve or deny, fleet refuses one nobody answers, and a late
 // answer fails cleanly. The fake agent draws and answers the prompts as the real Claude Code, Codex, agy and muse do.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -24,7 +24,7 @@ const attention = (launched) => (existsSync(join(launched.runDir, 'attention.txt
 for (const vendor of ['claude', 'codex', 'agy', 'muse']) {
   // muse's prompt gives no reason (D71).
   const reasoned = vendor !== 'muse';
-  test(`${vendor}: the lead is told the command and the reason, and swarm approve answers Yes once`, TIMEOUT, async () => {
+  test(`${vendor}: the lead is told the command and the reason, and fleet approve answers Yes once`, TIMEOUT, async () => {
     const p = project({ vendors: true });
     const { log, source } = asking(p, vendor);
     const launched = await launch(p, source);
@@ -53,7 +53,7 @@ for (const vendor of ['claude', 'codex', 'agy', 'muse']) {
     assert.notEqual(late.code, 0);
   });
 
-  test(`${vendor}: swarm deny passes the reason on and the agent carries on`, TIMEOUT, async () => {
+  test(`${vendor}: fleet deny passes the reason on and the agent carries on`, TIMEOUT, async () => {
     const p = project({ vendors: true });
     const { log, source } = asking(p, vendor);
     const launched = await launch(p, source);
@@ -71,7 +71,7 @@ for (const vendor of ['claude', 'codex', 'agy', 'muse']) {
     assert.equal(state.agents[0].lastPermission.outcome, 'refused by the lead');
   });
 
-  test(`${vendor}: with no answer in recovery.permissionWaitMs swarm refuses it, never approves, and the lead gets a plain notice`, TIMEOUT, async () => {
+  test(`${vendor}: with no answer in recovery.permissionWaitMs fleet refuses it, never approves, and the lead gets a plain notice`, TIMEOUT, async () => {
     const p = project({ vendors: true, recovery: { permissionWaitMs: 1500 } });
     const { log, source } = asking(p, vendor);
     const launched = await launch(p, source);
@@ -106,7 +106,7 @@ test('claude: when Claude Code refuses it by itself first, the lead is told plai
   assert.match(told, /"asker": no answer in 2 s, so Claude Code refused OUT=.* itself; it carried on\./);
 });
 
-test('a blocked agent swarm does not recognise keeps the old message, and approve and deny refuse it', TIMEOUT, async () => {
+test('a blocked agent fleet does not recognise keeps the old message, and approve and deny refuse it', TIMEOUT, async () => {
   const p = project({ vendors: true });
   const gate = p.scratch('gate');
   const steps = [{ status: 'idle' }, { status: 'working' }, { status: 'blocked', kind: 'permission', msg: 'may I?' }, { waitFile: gate }, { status: 'working' }, { return: 'x' }, { status: 'done' }];
@@ -140,7 +140,7 @@ test('muse: a stage prompt names its stage; each stage is approved on its own, t
   const first = await pending(launched);
   assert.equal(first.command, `${STAGED}\n(stage 1 of 2, which runs ["cat"])`);
   assert.equal((await p.run(['approve', launched.runId, '0'])).code, 0);
-  // Stage 2 is drawn at once with no status change: swarm looks again and asks again, never on stage 1's answer.
+  // Stage 2 is drawn at once with no status change: fleet looks again and asks again, never on stage 1's answer.
   const second = await until(() => readState(launched.runDir)?.agents[0]?.permission?.command?.endsWith('(stage 2 of 2, which runs ["wc","-c","/tmp/probe.txt"])') && readState(launched.runDir).agents[0].permission, 'the second stage to be asked');
   assert.notEqual(second.id, first.id);
   await until(() => attention(launched).split('state="permission"').length === 3, 'a notice for each stage');
@@ -150,7 +150,7 @@ test('muse: a stage prompt names its stage; each stage is approved on its own, t
   assert.deepEqual(readLines(log).map((r) => r.outcome), ['stage 1 allowed', 'approved']);
 });
 
-test('muse: swarm deny on a stage prompt presses Esc to abort the command, then sends the reason, and the agent carries on', TIMEOUT, async () => {
+test('muse: fleet deny on a stage prompt presses Esc to abort the command, then sends the reason, and the agent carries on', TIMEOUT, async () => {
   const p = project({ vendors: true });
   const { log, source } = asking(p, 'muse', { command: STAGED, stages: STAGES });
   const launched = await launch(p, source);

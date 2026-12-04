@@ -11,16 +11,16 @@ import { tempDir } from './tmp.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const SWARM = join(here, '..', 'bin', 'swarm');
-const FLEET = join(here, '..', 'bin', 'fleet');
+export const FLEET = join(here, '..', 'bin', 'fleet');
 export const FAKE = join(here, 'fake-agent.mjs');
 const FAKE_ACCOUNTS = join(here, 'fake-agent-accounts');
 
-const ROOT = process.env.SWARM_TEST_ROOT;
+const ROOT = process.env.FLEET_TEST_ROOT;
 function refuseUnlessIsolated() {
   const problems = [];
   // HC_SOCKET beats HC_SESSION and XDG_RUNTIME_DIR, so with it set hc would reach some other core.
   for (const name of ['HC_TERMINAL_ID', 'HC_TERMINAL_SOCKET', 'HC_SCOPE', 'HC_SOCKET']) if (process.env[name]) problems.push(`${name} must be unset`);
-  if (!ROOT) problems.push('SWARM_TEST_ROOT is not set');
+  if (!ROOT) problems.push('FLEET_TEST_ROOT is not set');
   if (!process.env.HC_SESSION?.startsWith('hft')) problems.push('HC_SESSION must be a test session');
   for (const name of ['XDG_RUNTIME_DIR', 'XDG_STATE_HOME', 'XDG_DATA_HOME', 'XDG_CONFIG_HOME']) {
     const value = process.env[name];
@@ -33,7 +33,7 @@ refuseUnlessIsolated();
 
 export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
-export function swarm(args, { env = {}, input, cwd } = {}) {
+export function fleet(args, { env = {}, input, cwd } = {}) {
   return new Promise((resolve) => {
     const child = execFile(FLEET, args, { env: { ...process.env, ...env }, cwd, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
       resolve({ code: err ? (err.code ?? 1) : 0, stdout, stderr });
@@ -57,7 +57,7 @@ export async function hcJson(args, options) {
 
 let serial = 0;
 
-// A project dir plus its own swarm state and config, so tests in one file do not see each other's runs.
+// A project dir plus its own fleet state and config, so tests in one file do not see each other's runs.
 export function project({ config = {}, runnerArgs = [], vendors = false, recovery = {}, permissionHook = false, legacyPaths = false } = {}) {
   const dir = tempDir(`p${process.pid}-${serial++}-`);
   const cfg = join(dir, 'cfg');
@@ -99,11 +99,11 @@ export function project({ config = {}, runnerArgs = [], vendors = false, recover
       writeFileSync(path, source);
       return path;
     },
-    run: (args, options = {}) => swarm(args, { cwd: work, ...options, env: { ...env, ...options.env } }),
+    run: (args, options = {}) => fleet(args, { cwd: work, ...options, env: { ...env, ...options.env } }),
   };
 }
 
-// A fake agent-accounts for this project, with SWARM_AGENT_ACCOUNTS to reach it. The list follows SCHEMA.md.
+// A fake agent-accounts for this project, with FLEET_AGENT_ACCOUNTS to reach it. The list follows SCHEMA.md.
 export function fakeAccounts(p, accounts, { defaults } = {}) {
   const dir = join(p.dir, 'accounts');
   mkdirSync(dir, { recursive: true });
@@ -138,7 +138,7 @@ export function fakeAccounts(p, accounts, { defaults } = {}) {
       mkdirSync(join(dir, 'refuse'), { recursive: true });
       writeFileSync(join(dir, 'refuse', id), text);
     },
-    env: { SWARM_AGENT_ACCOUNTS: path },
+    env: { FLEET_AGENT_ACCOUNTS: path },
     runs: () => readLines(join(dir, 'runs.jsonl')),
     asked: () => (existsSync(join(dir, 'asked.log')) ? readFileSync(join(dir, 'asked.log'), 'utf8').trim().split('\n') : []),
     listed: () => existsSync(join(dir, 'calls.log')),
@@ -163,7 +163,7 @@ export const promptFor = (steps, tag = '') => scenario(steps) + (tag ? ` ${tag}`
 export async function launch(p, source, flags = [], options = {}) {
   const path = p.script(`s${serial++}.js`, source);
   const out = await p.run(['run', path, ...flags], options);
-  if (out.code !== 0) throw new Error(`swarm run failed: ${out.stderr}`);
+  if (out.code !== 0) throw new Error(`fleet run failed: ${out.stderr}`);
   return JSON.parse(out.stdout);
 }
 
@@ -224,7 +224,7 @@ export const eventsChildOf = (launched) => {
   return Number(kids.find((k) => k.includes(' events ')).split(' ')[0]);
 };
 
-// A lead that looks like Claude Code or Codex to swarm: their records, under the project's fake root.
+// A lead that looks like Claude Code or Codex to fleet: their records, under the project's fake root.
 export async function startVendorLead(p, as, steps) {
   const vendorArgs = as === 'claude' ? ['--session-id', randomUUID()] : [];
   const argv = ['env', `XDG_CONFIG_HOME=${p.env.XDG_CONFIG_HOME}`, `XDG_STATE_HOME=${p.env.XDG_STATE_HOME}`,
@@ -232,7 +232,7 @@ export async function startVendorLead(p, as, steps) {
   return (await hcJson(['run', '--bg', '--no-notify', '--cwd', p.work, '--', ...argv])).address;
 }
 
-// A lead swarm types into: node run as `claude`, known by its program name as a Claude Code with no record
+// A lead fleet types into: node run as `claude`, known by its program name as a Claude Code with no record
 // here is (terminalVendor). Through a link, not a shell's `exec -a`: hc notices a new foreground a moment
 // late, and until then it would read as that shell. `plain` is the fake agent as itself, a program that
 // reports status but is neither CLI (D18).
@@ -303,11 +303,11 @@ export async function ntfyStub() {
     });
   });
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
-  const url = `http://127.0.0.1:${server.address().port}/swarm-test`;
+  const url = `http://127.0.0.1:${server.address().port}/fleet-test`;
   return {
     url,
     requests,
-    env: { SWARM_NTFY: url },
+    env: { FLEET_NTFY: url },
     close: () => new Promise((done) => {
       server.closeAllConnections();
       server.close(() => done());
@@ -321,5 +321,5 @@ export async function deadUrl() {
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   const { port } = server.address();
   await new Promise((done) => server.close(done));
-  return `http://127.0.0.1:${port}/swarm-test`;
+  return `http://127.0.0.1:${port}/fleet-test`;
 }

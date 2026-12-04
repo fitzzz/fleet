@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { META, SWARM, enginePid, finished, hcJson, launch, launchClosed, agentTerminals, endsIn, project, promptFor, readJournal, readState, returns, rowWhen, sleep, startLead, turn, typedSoFar, until } from './harness.mjs';
+import { META, FLEET, enginePid, finished, hcJson, launch, launchClosed, agentTerminals, endsIn, project, promptFor, readJournal, readState, returns, rowWhen, sleep, startLead, turn, typedSoFar, until } from './harness.mjs';
 
 const TIMEOUT = { timeout: 180000 };
 const lit = (value) => JSON.stringify(value);
@@ -256,7 +256,7 @@ test('watch follows a live run until it ends', TIMEOUT, async () => {
   const steps = turn({ waitFile: gate }, { status: 'working', msg: 'second stretch' }, { waitFile: finish }, { return: 'x' });
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor(steps))});`);
   await rowWhen(launched, 0, 'working');
-  const watching = spawn(SWARM, ['watch', launched.runId], { env: { ...process.env, ...p.env }, cwd: p.work, stdio: ['ignore', 'pipe', 'ignore'] });
+  const watching = spawn(FLEET, ['watch', launched.runId], { env: { ...process.env, ...p.env }, cwd: p.work, stdio: ['ignore', 'pipe', 'ignore'] });
   let stdout = '';
   watching.stdout.on('data', (chunk) => { stdout += chunk; });
   const ended = new Promise((done) => watching.once('close', done));
@@ -426,7 +426,7 @@ test('every command takes --help, -h and fleet help <command>, from the options 
   assert.equal(commands.length, 24, commands.join(' '));
   for (const name of commands) {
     // Switched off, as in a sandbox, help still answers: it runs before the command does.
-    const help = await p.run([name, '--help'], { env: { SWARM_DISABLE: '1' } });
+    const help = await p.run([name, '--help'], { env: { FLEET_DISABLE: '1' } });
     assert.equal(help.code, 0, `${name}: ${help.stderr}`);
     const usage = help.stdout.split('\n')[0];
     assert.match(usage, new RegExp(`^usage: fleet ${name}\\b`));
@@ -452,17 +452,17 @@ test('every command takes --help, -h and fleet help <command>, from the options 
   assert.equal((await p.run(['help', 'run', 'resume'])).code, 1);
 });
 
-test('SWARM_DISABLE makes run and resume refuse, and leaves everything else working', TIMEOUT, async () => {
+test('FLEET_DISABLE makes run and resume refuse, and leaves everything else working', TIMEOUT, async () => {
   const p = project();
   const path = p.script('off.js', `${META('off-run')}return await agent(${lit(promptFor(returns('x')))});`);
-  const refused = await p.run(['run', path], { env: { SWARM_DISABLE: '1' } });
+  const refused = await p.run(['run', path], { env: { FLEET_DISABLE: '1' } });
   assert.notEqual(refused.code, 0);
-  assert.match(refused.stderr, /SWARM_DISABLE/);
-  const launched = await launch(p, `${META('off-run')}return await agent(${lit(promptFor(returns('x')))});`, [], { env: { SWARM_DISABLE: '0' } });
+  assert.match(refused.stderr, /FLEET_DISABLE/);
+  const launched = await launch(p, `${META('off-run')}return await agent(${lit(promptFor(returns('x')))});`, [], { env: { FLEET_DISABLE: '0' } });
   await finished(launched);
-  const resumed = await p.run(['resume', launched.runId], { env: { SWARM_DISABLE: '1' } });
+  const resumed = await p.run(['resume', launched.runId], { env: { FLEET_DISABLE: '1' } });
   assert.notEqual(resumed.code, 0);
-  assert.match(resumed.stderr, /SWARM_DISABLE/);
-  const status = await p.run(['status', launched.runId], { env: { SWARM_DISABLE: '1' } });
+  assert.match(resumed.stderr, /FLEET_DISABLE/);
+  const status = await p.run(['status', launched.runId], { env: { FLEET_DISABLE: '1' } });
   assert.equal(status.code, 0);
 });

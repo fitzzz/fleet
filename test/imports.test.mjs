@@ -1,4 +1,4 @@
-// What `swarm` loads on every call. Every agent's `swarm return` and every lead's `swarm status` load src/cli.mjs, so a
+// What `fleet` loads on every call. Every agent's `fleet return` and every lead's `fleet status` load src/cli.mjs, so a
 // half-edited Fleet in the live checkout must not be able to stop them (AGENTS.md, 2026-11-11): nothing cli.mjs imports,
 // directly or through another module, is agents.mjs (Astra council plan, step 1.3). Only the run process needs it.
 import assert from 'node:assert/strict';
@@ -20,7 +20,7 @@ function staticImports(file, seen = new Map()) {
   return seen;
 }
 
-test('swarm\'s CLI does not load agents.mjs, directly or through another module', () => {
+test('fleet\'s CLI does not load agents.mjs, directly or through another module', () => {
   const graph = staticImports(join(ROOT, 'src', 'cli.mjs'));
   const agents = join(ROOT, 'src', 'agents.mjs');
   assert.ok(graph.has(join(ROOT, 'src', 'config.mjs')) && graph.has(join(ROOT, 'src', 'brief.mjs')), 'the walk follows imports');

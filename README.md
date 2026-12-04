@@ -66,8 +66,8 @@ Claude Code reads `~/.claude/skills` and a project's `.claude/skills`. The Compa
 [ui/companion/README.md](ui/companion/README.md).
 
 To migrate an existing installation, run `./install.sh --dry-run --migrate` to preview the changes.
-Run `./install.sh --migrate` when no workflow is running to move state and configuration to the Fleet paths and leave
-compatibility symlinks. On Threadripper the migration also switches the model refresh timer.
+Run `./install.sh --migrate` when no workflow is running to move state and leave a compatibility symlink.
+Configuration stays in place. Fleet reads legacy config and saved workflows. On Threadripper the migration also switches the model refresh timer.
 
 To restore on another machine: clone this repository and run `./install.sh` again; it is idempotent.
 To update the UI after a pull, run it again. To remove everything it made:

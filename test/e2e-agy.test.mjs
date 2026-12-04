@@ -31,7 +31,7 @@ test('agy: an agent runs as fleet-worker in auto mode, returns, and its row has 
   assert.match(start.argv[start.argv.indexOf('--log-file') + 1], new RegExp(`^${dir}/agy-1-\\d+\\.log$`));
   assert.match(readFileSync(join(dir, '.agents', 'agents', 'fleet-worker.md'), 'utf8'), /^---\nname: fleet-worker\n[\s\S]*inheritMcp: false\n[\s\S]*hooks: \[\]\n---\n/);
   assert.equal(readJournal(launched.runDir).find((r) => r.type === 'result').ranModel, 'gemini-3.8-flash-low');
-  // swarm status shows them too, as the panel does.
+  // fleet status shows them too, as the panel does.
   assert.match((await p.run(['status', launched.runId])).stdout, /\n {3}0 done {6}agy {5}#1 g  gemini-3\.8-flash-low  1040 tokens\n/);
 });
 
@@ -105,7 +105,7 @@ test('agy: a model agy does not know runs its default; the row has the model tha
 });
 
 // As an agy agent with no network ended (live run wf_077f38cdbdbd): the error row, and the same words as its status.
-test('agy: an error row that every continue meets fails the agent with its words, and swarm status says them once', TIMEOUT, async () => {
+test('agy: an error row that every continue meets fails the agent with its words, and fleet status says them once', TIMEOUT, async () => {
   const p = project({ vendors: true });
   const words = 'failed to construct executor: plan model not specified; you must specify a valid model';
   const steps = [{ status: 'idle' }, { status: 'working' }, { apiError: 'agy', text: words }, { status: 'error', msg: words }];
@@ -166,7 +166,7 @@ test('agy: a sign-in shown for a moment at the start tells the lead nothing, one
   assert.doesNotMatch(told, /agent="blip"/);
 });
 
-test('agy: an agent calls swarm through node\'s own path, in its brief and its allow rules, as agy\'s shell has no node (D83)', TIMEOUT, async () => {
+test('agy: an agent calls fleet through node\'s own path, in its brief and its allow rules, as agy\'s shell has no node (D83)', TIMEOUT, async () => {
   const p = project({ vendors: true });
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor(returns('ok')))}, { profile: 'ag', label: 'n', helpers: true });`);
   const { result } = await finished(launched);

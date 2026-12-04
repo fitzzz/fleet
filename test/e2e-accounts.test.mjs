@@ -308,7 +308,7 @@ test('a bad plan is refused at launch', TIMEOUT, async () => {
   await refused(['--accounts', 'claude=claude:main'], /mutable alias/);
   await refused(['--accounts', 'grok=grok:x'], /unknown provider "grok"/);
   await refused(['--accounts', 'claude'], /--accounts must look like/);
-  const missing = await p.run(['run', script, '--accounts', `claude=${A}`], { env: { SWARM_AGENT_ACCOUNTS: '/nonexistent/agent-accounts' } });
+  const missing = await p.run(['run', script, '--accounts', `claude=${A}`], { env: { FLEET_AGENT_ACCOUNTS: '/nonexistent/agent-accounts' } });
   assert.equal(missing.code, 1);
   assert.match(missing.stderr, /list --json failed/);
   assert.equal(existsSync(p.runsRoot) ? readdirSync(p.runsRoot).length : 0, 0, 'nothing was started');
@@ -395,7 +395,7 @@ test('accounts in config.json is the default; --accounts replaces it provider by
 test('no agent-accounts: the native login, argv as it always was, said once in the log and the notice', TIMEOUT, async () => {
   const p = project({ vendors: true });
   const accountSeen = p.scratch('account');
-  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(returns('native', { account: accountSeen })))}, { stallMs: 10000 });`, [], { env: { SWARM_AGENT_ACCOUNTS: join(p.dir, 'no-such-agent-accounts') } });
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(returns('native', { account: accountSeen })))}, { stallMs: 10000 });`, [], { env: { FLEET_AGENT_ACCOUNTS: join(p.dir, 'no-such-agent-accounts') } });
   const { result, state } = await finished(launched);
   assert.equal(result.value, 'native');
   assert.equal(state.agents[0].account, null);
@@ -440,7 +440,7 @@ test('a provider agent-accounts has no account for uses its native login', TIMEO
 
 test('a limit on the native login with no known reset declines', TIMEOUT, async () => {
   const p = project({ vendors: true });
-  const { result, state } = await finished(await launch(p, `${META()}return { v: await agent(${lit(promptFor([...start, { limit: 'model' }]))}, { label: 'x', stallMs: 10000 }) };`, [], { env: { SWARM_AGENT_ACCOUNTS: join(p.dir, 'none') } }));
+  const { result, state } = await finished(await launch(p, `${META()}return { v: await agent(${lit(promptFor([...start, { limit: 'model' }]))}, { label: 'x', stallMs: 10000 }) };`, [], { env: { FLEET_AGENT_ACCOUNTS: join(p.dir, 'none') } }));
   assert.deepEqual(result.value, { v: null });
   assert.ok(logged(state, /\[x\] failed: usage limit/));
 });

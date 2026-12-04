@@ -1,5 +1,5 @@
 // Temp folders for tests. Every one is removed when its test file's tests end, pass or fail, so none is left behind
-// (2026-11-13: leftovers filled /tmp's inodes). Under npm test they sit in the run's own root (SWARM_TEST_ROOT), which
+// (2026-11-13: leftovers filled /tmp's inodes). Under npm test they sit in the run's own root (FLEET_TEST_ROOT), which
 // test/run.mjs also removes; a test file run any other way puts them in the system's temp folder and still removes them.
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,7 +13,7 @@ after(() => {
 });
 
 export function tempDir(prefix) {
-  const dir = mkdtempSync(join(process.env.SWARM_TEST_ROOT ?? tmpdir(), prefix));
+  const dir = mkdtempSync(join(process.env.FLEET_TEST_ROOT ?? tmpdir(), prefix));
   made.add(dir);
   return dir;
 }

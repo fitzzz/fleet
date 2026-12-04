@@ -146,22 +146,22 @@ test('stallMs 0 switches the timer off for that agent', TIMEOUT, async () => {
   assert.equal(state.agents[0].attempt, 1);
 });
 
-test('SWARM_STALL_MS sets the window, opts.stallMs beats it, and 0 there switches it off', TIMEOUT, async () => {
+test('FLEET_STALL_MS sets the window, opts.stallMs beats it, and 0 there switches it off', TIMEOUT, async () => {
   const p = project({ vendors: true });
   // Attempt 2 starts and calls `fleet return` under this window too, which takes 100 to 260 ms on a loaded machine
   // (measured), so the window is 1000 ms, against a default of 600000.
-  const short = await finished(await launch(p, `${META()}return await agent(${lit(promptFor({ attempts: { 1: frozen, 2: returns('env window') } }))});`, [], { env: { SWARM_STALL_MS: '1000' } }));
+  const short = await finished(await launch(p, `${META()}return await agent(${lit(promptFor({ attempts: { 1: frozen, 2: returns('env window') } }))});`, [], { env: { FLEET_STALL_MS: '1000' } }));
   assert.equal(short.result.value, 'env window');
   assert.ok(logged(short.state, /\[stall\] agent "agent-0" stalled \(no progress for 1000ms\)/), JSON.stringify(short.state.logs));
   const [a, b] = short.journal.filter((r) => r.type === 'started');
   assert.ok(b.at - a.at >= 1000, `restarted after ${b.at - a.at} ms`);
-  const beaten = await finished(await launch(p, one([...start, { sleep: 500 }, { return: 'opts won' }, { status: 'done' }], { stallMs: 0 }), [], { env: { SWARM_STALL_MS: '150' } }));
+  const beaten = await finished(await launch(p, one([...start, { sleep: 500 }, { return: 'opts won' }, { status: 'done' }], { stallMs: 0 }), [], { env: { FLEET_STALL_MS: '150' } }));
   assert.equal(beaten.state.agents[0].attempt, 1);
-  const off = await finished(await launch(p, `${META()}return await agent(${lit(promptFor([...start, { sleep: 500 }, { return: 'off' }, { status: 'done' }]))});`, [], { env: { SWARM_STALL_MS: '0' } }));
+  const off = await finished(await launch(p, `${META()}return await agent(${lit(promptFor([...start, { sleep: 500 }, { return: 'off' }, { status: 'done' }]))});`, [], { env: { FLEET_STALL_MS: '0' } }));
   assert.equal(off.state.agents[0].attempt, 1);
-  const bad = await p.run(['run', p.script('bad.js', `${META()}return 1;`)], { env: { SWARM_STALL_MS: 'soon' } });
+  const bad = await p.run(['run', p.script('bad.js', `${META()}return 1;`)], { env: { FLEET_STALL_MS: 'soon' } });
   assert.equal(bad.code, 1);
-  assert.match(bad.stderr, /SWARM_STALL_MS must be/);
+  assert.match(bad.stderr, /FLEET_STALL_MS must be/);
 });
 
 // A tool that hangs (RECOVERY.md). The stall timer is off in a tool; this second window is not.
@@ -333,15 +333,15 @@ test('a tool waiting on a permission answer is not a stuck tool', TIMEOUT, async
   assert.equal(state.agents[0].attempt, 1);
 });
 
-test('SWARM_TOOL_STALL_MS sets the window, opts.toolStallMs beats it, and a bad one is refused', TIMEOUT, async () => {
+test('FLEET_TOOL_STALL_MS sets the window, opts.toolStallMs beats it, and a bad one is refused', TIMEOUT, async () => {
   const p = project({ vendors: true });
-  const short = await finished(await launch(p, `${META()}return await agent(${lit(promptFor({ attempts: { 1: stuckTool, 2: returns('env window') } }))});`, [], { env: { SWARM_TOOL_STALL_MS: '150' } }));
+  const short = await finished(await launch(p, `${META()}return await agent(${lit(promptFor({ attempts: { 1: stuckTool, 2: returns('env window') } }))});`, [], { env: { FLEET_TOOL_STALL_MS: '150' } }));
   assert.equal(short.result.value, 'env window');
-  const beaten = await finished(await launch(p, one(inTool({ sleep: 500 }), { toolStallMs: 0 }), [], { env: { SWARM_TOOL_STALL_MS: '150' } }));
+  const beaten = await finished(await launch(p, one(inTool({ sleep: 500 }), { toolStallMs: 0 }), [], { env: { FLEET_TOOL_STALL_MS: '150' } }));
   assert.equal(beaten.state.agents[0].attempt, 1);
-  const bad = await p.run(['run', p.script('bad.js', `${META()}return 1;`)], { env: { SWARM_TOOL_STALL_MS: 'soon' } });
+  const bad = await p.run(['run', p.script('bad.js', `${META()}return 1;`)], { env: { FLEET_TOOL_STALL_MS: 'soon' } });
   assert.equal(bad.code, 1);
-  assert.match(bad.stderr, /SWARM_TOOL_STALL_MS must be/);
+  assert.match(bad.stderr, /FLEET_TOOL_STALL_MS must be/);
   const badOption = await finished(await launch(p, `${META()}return await agent('x', { toolStallMs: -1 }).catch((e) => e.message);`));
   assert.match(badOption.result.value, /toolStallMs must be a number/);
 });

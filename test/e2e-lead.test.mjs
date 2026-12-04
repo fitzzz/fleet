@@ -18,7 +18,7 @@ const TWO = `${META()}return [await agent(${lit(promptFor(returns('a')))}), awai
 test('a Fable lead that runs fleet itself gets Opus agents at medium, Sol for a codex runner, and is told so', TIMEOUT, async () => {
   const p = project({ vendors: true });
   const log = p.scratch('lead.log');
-  const lead = await startVendorLead(p, 'claude', [{ status: 'idle' }, { status: 'working' }, { model: 'claude-fable-5-1' }, { swarmRun: p.script('two.js', TWO), logTo: log }, { status: 'done' }]);
+  const lead = await startVendorLead(p, 'claude', [{ status: 'idle' }, { status: 'working' }, { model: 'claude-fable-5-1' }, { fleetRun: p.script('two.js', TWO), logTo: log }, { status: 'done' }]);
   await until(() => existsSync(log), 'the lead to run fleet');
   const out = JSON.parse(readFileSync(log, 'utf8'));
   assert.equal(out.code, 0, out.stderr);
@@ -45,7 +45,7 @@ for (const [as, switched, agents] of [['agy', { model: 'x', label: 'Gemini 4 Car
     const log = p.scratch('lead.log');
     const input = p.scratch('input.log');
     const one = `${META()}return await agent(${lit(promptFor(returns('a')))});`;
-    const lead = await startVendorLead(p, as, [{ logInput: input }, { status: 'idle' }, { status: 'working' }, switched, { swarmRun: p.script('one.js', one), logTo: log }, { status: 'done' }]);
+    const lead = await startVendorLead(p, as, [{ logInput: input }, { status: 'idle' }, { status: 'working' }, switched, { fleetRun: p.script('one.js', one), logTo: log }, { status: 'done' }]);
     await until(() => existsSync(log), 'the lead to run fleet');
     const out = JSON.parse(readFileSync(log, 'utf8'));
     assert.equal(out.code, 0, out.stderr);

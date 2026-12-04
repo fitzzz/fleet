@@ -4,10 +4,9 @@ import { mkdirSync, readFileSync, renameSync, rmdirSync, symlinkSync, writeFileS
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { sweep } from '../src/notify.mjs';
-import { META, SWARM, agentTerminals, finished, hc, hcJson, launch, project, promptFor, readJournal, returns, startedSinceResume, until } from './harness.mjs';
+import { FLEET, META, SWARM, agentTerminals, finished, hc, hcJson, project, promptFor, readJournal, returns, startedSinceResume, until } from './harness.mjs';
 
 const TIMEOUT = { timeout: 180000 };
-const FLEET = join(import.meta.dirname, '..', 'bin', 'fleet');
 const lit = (value) => JSON.stringify(value);
 
 const runBin = (bin, args, { env = {}, input = '', cwd } = {}) => new Promise((resolve) => {

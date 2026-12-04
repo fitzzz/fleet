@@ -1,5 +1,5 @@
 // Prompts with no status (D95). Run wf_39b22f7c2699: five Claude builders, each in a worktree nested in a linked worktree,
-// sat at Claude Code's "Allow external CLAUDE.md file imports?", which sets no status, so swarm saw nothing and restarted
+// sat at Claude Code's "Allow external CLAUDE.md file imports?", which sets no status, so fleet saw nothing and restarted
 // each six times over an hour. Now that dialog is answered No; a worktree agent does not load the outer CLAUDE.md files
 // that bring it on; and any other prompt sitting on a quiet screen is told to the lead as blocked, not restarted.
 import assert from 'node:assert/strict';
@@ -17,7 +17,7 @@ const IMPORTS = [RULE, '  Allow external CLAUDE.md file imports?',
   '  External imports:', '    /home/x/.herdr/worktrees/swarm/model-guide-v2/AGENTS.md',
   '  Important: Only use Claude Code with files you trust. Accessing untrusted files may pose security risks https://code.claude.com/docs/en/security',
   '  ❯ No, disable external imports', '    Yes, allow external imports', '  Enter to confirm · Esc to cancel'];
-// Another dialog swarm does not know, as a real screen showed it (run wf_4a24d3140bc4).
+// Another dialog fleet does not know, as a real screen showed it (run wf_4a24d3140bc4).
 const SWITCH = [RULE, '  Switch model?', '  This conversation will continue on Opus 5.5.', '  ❯ 1. Yes, switch to Opus 5.5', '    2. No, go back', '  Enter to confirm · Esc to cancel'];
 const after = (log, dialogLines) => [{ dialog: { lines: dialogLines, logTo: log } }, { status: 'idle' }, { status: 'working' }, { return: 'went on' }, { status: 'done' }];
 const attention = (launched) => (existsSync(join(launched.runDir, 'attention.txt')) ? readFileSync(join(launched.runDir, 'attention.txt'), 'utf8') : '');

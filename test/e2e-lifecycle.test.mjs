@@ -156,7 +156,7 @@ test('fleet stop ends a spinning script when its first hc kill hangs', TIMEOUT, 
   const once = p.scratch('kill-hung');
   const launched = await launch(p, `${META()}while (true) {}`);
   await until(() => existsSync(join(launched.runDir, 'lock')), 'the engine');
-  const env = { SWARM_HC: hcWrapper(p, `if [ "$1" = kill ] && [ ! -e ${once} ]; then touch ${once}; exec sleep 600; fi`) };
+  const env = { FLEET_HC: hcWrapper(p, `if [ "$1" = kill ] && [ ! -e ${once} ]; then touch ${once}; exec sleep 600; fi`) };
   const stopped = await p.run(['stop', launched.runId, '--json'], { env });
   assert.equal(stopped.code, 0, stopped.stderr);
   assert.equal(existsSync(once), true);
@@ -167,7 +167,7 @@ test('the end message still goes when the watcher\'s sweep listing hangs', TIMEO
   const p = project();
   const input = p.scratch('lead.log');
   const lead = await startLead(p, [{ logInput: input }, { status: 'idle' }]);
-  const env = { HC_TERMINAL_ID: lead, SWARM_HC: hcWrapper(p, 'if [ "$1" = ls ]; then case "$*" in *fleet.engine=*) exec sleep 600;; esac; fi') };
+  const env = { HC_TERMINAL_ID: lead, FLEET_HC: hcWrapper(p, 'if [ "$1" = ls ]; then case "$*" in *fleet.engine=*) exec sleep 600;; esac; fi') };
   const launched = await launch(p, fleetScript, ['--concurrency', '2'], { env });
   await until(() => readState(launched.runDir)?.agents.filter((a) => a.state === 'working').length === 2, 'working');
   await hc(['kill', engineOf(launched)]);
@@ -185,7 +185,7 @@ test('a blocked lead is retried until it can take the text', TIMEOUT, async () =
   const lead = await startLead(p, [{ logInput: input }, { status: 'blocked', kind: 'permission' }, { waitFile: gate }, { status: 'idle' }]);
   // Each send's answer from core, so the test can see one come back refused.
   const sends = p.scratch('sends.log');
-  const env = { HC_TERMINAL_ID: lead, SWARM_HC: hcWrapper(p, `if [ "$1" = send ]; then hc "$@"; code=$?; echo $code >> ${JSON.stringify(sends)}; exit $code; fi`) };
+  const env = { HC_TERMINAL_ID: lead, FLEET_HC: hcWrapper(p, `if [ "$1" = send ]; then hc "$@"; code=$?; echo $code >> ${JSON.stringify(sends)}; exit $code; fi`) };
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor(returns('later')))});`, [], { env });
   await until(() => readState(launched.runDir)?.status === 'completed', 'completed');
   const refused = await until(() => existsSync(sends) && readFileSync(sends, 'utf8').trim().split('\n')[0], 'a send to be answered', 30000);
@@ -252,7 +252,7 @@ test('a stop while the end message is still on its way types it into the lead on
   const lead = await startLead(p, [{ logInput: input }, { status: 'idle' }]);
   // The end message is typed, and its sender is still busy past the 5 s after which fleet stop used to
   // kill the engine. The watcher then saw a send in flight and typed it again (seen in herdr-app).
-  const env = { HC_TERMINAL_ID: lead, SWARM_HC: hcWrapper(p, 'if [ "$1" = send ]; then hc "$@"; code=$?; sleep 7; exit $code; fi') };
+  const env = { HC_TERMINAL_ID: lead, FLEET_HC: hcWrapper(p, 'if [ "$1" = send ]; then hc "$@"; code=$?; sleep 7; exit $code; fi') };
   const launched = await launch(p, fleetScript, ['--concurrency', '2'], { env });
   await until(() => readState(launched.runDir)?.agents.filter((a) => a.state === 'working').length === 2, 'working');
   const out = await p.run(['stop', launched.runId], { env });
@@ -317,10 +317,10 @@ test('a lead still blocked when the run ends does not hold the run: a resume tak
 test('a nested run is refused from a worker, by env and by label', TIMEOUT, async () => {
   const p = project();
   const path = p.script('n.js', `${META()}return 1;`);
-  const byEnv = await p.run(['run', path], { env: { SWARM_CALL: '4' } });
+  const byEnv = await p.run(['run', path], { env: { FLEET_CALL: '4' } });
   assert.equal(byEnv.code, 1);
   assert.match(byEnv.stderr, /not available from a workflow agent/);
-  assert.equal((await p.run(['resume', 'wf_aaaaaaaaaaaa'], { env: { SWARM_CALL: '4' } })).code, 1);
+  assert.equal((await p.run(['resume', 'wf_aaaaaaaaaaaa'], { env: { FLEET_CALL: '4' } })).code, 1);
 
   for (const prefix of ['fleet', 'swarm']) {
     const labelled = await hcJson(['run', '--bg', '--no-notify', '--label', `${prefix}.call=2`, '--', 'sleep', '600']);
@@ -338,7 +338,7 @@ test('a real worker cannot start a run, even after unsetting its env', TIMEOUT, 
   const p = project();
   const log = p.scratch('nested.log');
   const inner = p.script('inner.js', `${META('inner')}return 1;`);
-  const steps = turn({ swarmRun: inner, logTo: log }, { swarmRun: inner, dropEnv: true, logTo: log }, { return: 'done' });
+  const steps = turn({ fleetRun: inner, logTo: log }, { fleetRun: inner, dropEnv: true, logTo: log }, { return: 'done' });
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor(steps))});`);
   assert.equal((await finished(launched)).result.value, 'done');
   const [byEnv, byLabel] = readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
@@ -390,7 +390,7 @@ test('fleet return --final stands for its attempt; without it a later return sti
   const p = project();
   const runDir = p.scratch('run');
   const call = (n) => join(runDir, 'agents', String(n));
-  const ret = (n, attempt, text, ...flags) => p.run(['return', ...flags], { input: text, env: { SWARM_RUN_DIR: runDir, SWARM_CALL: String(n), SWARM_ATTEMPT: String(attempt) } });
+  const ret = (n, attempt, text, ...flags) => p.run(['return', ...flags], { input: text, env: { FLEET_RUN_DIR: runDir, FLEET_CALL: String(n), FLEET_ATTEMPT: String(attempt) } });
   const stored = (n) => JSON.parse(readFileSync(join(call(n), 'result.json'), 'utf8'));
   for (const n of [0, 1]) mkdirSync(call(n), { recursive: true });
 

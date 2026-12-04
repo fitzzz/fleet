@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { META, SWARM, agentTerminals as agentTerminalsOf, engineOf, finished, hc, hcWrapper, launch, launchClosed, project, promptFor, readJournal, readState, returns, rowWhen, startedSinceResume, statesOf, turn, until } from './harness.mjs';
+import { META, FLEET, agentTerminals as agentTerminalsOf, engineOf, finished, hc, hcWrapper, launch, launchClosed, project, promptFor, readJournal, readState, returns, rowWhen, startedSinceResume, statesOf, turn, until } from './harness.mjs';
 
 const TIMEOUT = { timeout: 180000 };
 const lit = (value) => JSON.stringify(value);
@@ -116,7 +116,7 @@ test('two resumes at once: one starts the run, the other is refused and leaves t
   await rowWhen(launched, 0, 'working');
   assert.equal((await p.run(['stop', launched.runId])).code, 0);
   // A slow engine start, so both resumes are inside the moment before the first engine holds the lock.
-  const env = { SWARM_HC: hcWrapper(p, 'if [ "$1" = run ]; then sleep 1; fi') };
+  const env = { FLEET_HC: hcWrapper(p, 'if [ "$1" = run ]; then sleep 1; fi') };
   const outs = await Promise.all([p.run(['resume', launched.runId], { env }), p.run(['resume', launched.runId], { env })]);
   assert.deepEqual(outs.map((o) => o.code).sort(), [0, 1], outs.map((o) => o.stderr).join('\n'));
   assert.match(outs.find((o) => o.code === 1).stderr, /being resumed already|held by a live engine/);
@@ -429,8 +429,8 @@ test('a resume killed before its engine starts leaves the run as it was, and fle
   const before = files();
   // The engine's start never answers, as when a resume waits for an old engine's name, and the resume is killed there.
   const held = p.scratch('held');
-  const env = { SWARM_HC: hcWrapper(p, `if [ "$1" = run ]; then echo $$ > ${held}; exec sleep 600; fi`) };
-  const resuming = spawn(SWARM, ['resume', launched.runId, '--script', p.script('y.js', `${META('second')}return 'other';`)], { cwd: p.work, env: { ...process.env, ...p.env, ...env }, stdio: 'ignore' });
+  const env = { FLEET_HC: hcWrapper(p, `if [ "$1" = run ]; then echo $$ > ${held}; exec sleep 600; fi`) };
+  const resuming = spawn(FLEET, ['resume', launched.runId, '--script', p.script('y.js', `${META('second')}return 'other';`)], { cwd: p.work, env: { ...process.env, ...p.env, ...env }, stdio: 'ignore' });
   const exited = new Promise((done) => resuming.on('exit', done));
   await until(() => existsSync(held) && readFileSync(held, 'utf8').trim(), 'the resume to start its engine');
   assert.equal(existsSync(join(launched.runDir, 'result.json')), false, 'the run was reset');
@@ -450,7 +450,7 @@ test('a resume killed before its engine starts leaves the run as it was, and fle
 
   // Killed again, and found this time by the next resume, which starts from the run as it was.
   rmSync(held);
-  const again = spawn(SWARM, ['resume', launched.runId], { cwd: p.work, env: { ...process.env, ...p.env, ...env }, stdio: 'ignore' });
+  const again = spawn(FLEET, ['resume', launched.runId], { cwd: p.work, env: { ...process.env, ...p.env, ...env }, stdio: 'ignore' });
   const gone = new Promise((done) => again.on('exit', done));
   await until(() => existsSync(held) && readFileSync(held, 'utf8').trim(), 'the second resume to start its engine');
   again.kill('SIGKILL');

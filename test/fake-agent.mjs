@@ -66,8 +66,8 @@ const now = () => new Date().toISOString();
 // Where the transcript goes, and whether this start carries on an existing conversation.
 const vendor = { resumed: false, id: null, path: null, fd: null };
 if (as === 'claude') {
-  // swarm gives a Claude agent all its settings in one --settings (D127): a second would leave one of them unread.
-  if (argv.filter((word) => word === '--settings').length > 1) refuse('this fake claude takes one --settings, as swarm gives it');
+  // fleet gives a Claude agent all its settings in one --settings (D127): a second would leave one of them unread.
+  if (argv.filter((word) => word === '--settings').length > 1) refuse('this fake claude takes one --settings, as fleet gives it');
   const projects = join(root, '.claude', 'projects');
   const resumeId = flag('--resume');
   vendor.id = resumeId ?? flag('--session-id');
@@ -178,7 +178,7 @@ function choose(node) {
   if (node.byAccount && account in node.byAccount) return choose(node.byAccount[account]);
   if (vendor.resumed && node.resumes) return choose(node.resumes[Math.min(resumeCount(), node.resumes.length) - 1]);
   if (vendor.resumed && node.resume) return choose(node.resume);
-  if (node.attempts) return choose(node.attempts[process.env.SWARM_ATTEMPT]);
+  if (node.attempts) return choose(node.attempts[process.env.FLEET_ATTEMPT]);
   return choose(node.fresh ?? []);
 }
 const steps = choose(parsed);
@@ -230,7 +230,7 @@ let museSeq = 0;
 const museRecord = (payload_type, payload) => ({ schema_version: 1, id: randomUUID(), stream: { kind: 'session', id: vendor.id }, sequence: museSeq++, recorded_at: Date.now() * 1000, record_type: 'event', payload_type, payload });
 const museWrite = (...records) => (records.length === 1 ? write(records[0]) : write({ retained_frame: null, children: records.map((r) => ({ record_json: JSON.stringify(r) })) }));
 const museRun = (event) => museRecord('runtime.session', { kind: 'run', run_id: 'run-1', event });
-// swarm gives muse its model as `-c model="<id>"` (D124).
+// fleet gives muse its model as `-c model="<id>"` (D124).
 const museConfigModel = () => argv.flatMap((word, i) => (argv[i - 1] === '-c' && word.startsWith('model=') ? [JSON.parse(word.slice(6))] : []))[0] ?? null;
 const museModel = (tokens) => museRun({ kind: 'model_completed', model: museConfigModel() ?? flag('--model') ?? 'muse-wonder-1.0', usage: { input_tokens: 900, cached_tokens: 100, cache_read_tokens: 100, output_tokens: tokens, reasoning_tokens: 1 } });
 const museEffect = (kind, call_id, extra = {}) => museRecord(`tool_batch.effect.${kind}`, { kind: 'tool_batch_effect', run_id: 'run-1', record: { kind, call_id, task_id: `task-${call_id}`, tool_name: 'bash', ...extra } });
@@ -380,15 +380,15 @@ function claudeHook() {
   return hook;
 }
 
-// A permission hook, as a vendor runs one (step 2.4): swarm permission-hook with the event on stdin. What it printed
+// A permission hook, as a vendor runs one (step 2.4): fleet permission-hook with the event on stdin. What it printed
 // and its exit code go to logTo. killAfter (ms) ends it with that signal first (killSignal, SIGTERM by default), as a
 // person's Esc or a crash would. staleTerminal writes a request as if an earlier launch had left it, and does not wait.
 async function runHook({ event, logTo = null, killAfter = null, killSignal = 'SIGTERM', staleTerminal = null, staleFolders = false, background = false }) {
   if (staleTerminal) {
-    const dir = join(process.env.SWARM_RUN_DIR, 'agents', process.env.SWARM_CALL);
+    const dir = join(process.env.FLEET_RUN_DIR, 'agents', process.env.FLEET_CALL);
     // staleFolders: folders where the engine's files for it would go, as an agent could make them.
-    if (staleFolders) for (const path of [join(process.env.SWARM_RUN_DIR, 'permission-answers', `${process.env.SWARM_CALL}-${STALE_HOOK}.done`), join(process.env.SWARM_RUN_DIR, 'permission-answers', `${process.env.SWARM_CALL}-${STALE_HOOK}.json.taken`)]) mkdirSync(path, { recursive: true });
-    writeFileSync(join(dir, `permission-${STALE_HOOK}.json`), JSON.stringify({ attempt: Number(process.env.SWARM_ATTEMPT), terminal: staleTerminal, at: Date.now(), event }));
+    if (staleFolders) for (const path of [join(process.env.FLEET_RUN_DIR, 'permission-answers', `${process.env.FLEET_CALL}-${STALE_HOOK}.done`), join(process.env.FLEET_RUN_DIR, 'permission-answers', `${process.env.FLEET_CALL}-${STALE_HOOK}.json.taken`)]) mkdirSync(path, { recursive: true });
+    writeFileSync(join(dir, `permission-${STALE_HOOK}.json`), JSON.stringify({ attempt: Number(process.env.FLEET_ATTEMPT), terminal: staleTerminal, at: Date.now(), event }));
     return;
   }
   const outcome = new Promise((done) => {
@@ -425,9 +425,9 @@ async function dialog({ lines, accept = ['\r'], logTo = null }) {
 // For Claude's hook (D127): hookCommand is the command its event names, when it is not the dialog's (a forged or replaced
 // request); hookIgnored leaves the dialog up whatever the hook says, as Claude Code does for a hook it no longer waits
 // on; hookSignal sends {signal} to the hook's process group {after} ms in (SIGKILL: killed outright; SIGSTOP: hung).
-// quiet: a Yes reports no status after it, as when swarm misses the dialog going before the next one.
+// quiet: a Yes reports no status after it, as when fleet misses the dialog going before the next one.
 // forgedRequest: the hook starts before the dialog, and its request file, once written, is made to name the dialog's
-// command while the hook keeps its own event (hookCommand): a request replaced before swarm joins it.
+// command while the hook keeps its own event (hookCommand): a request replaced before fleet joins it.
 // heldHook {holdMs}: instead of the settings hook, one of its own (a sleep process stands for it) that takes the lead's
 // answer and then neither prints nor acknowledges it, and is killed holdMs later: a hook paused between take and output.
 async function permissionPrompt({ vendor = as ?? 'claude', command = 'rm -f "$OUT"/*', reason = 'Dangerous rm operation on possibly-empty variable path', autoBlockMs = null, logTo = null, stages = null, redraw = null, hookCommand = null, hookIgnored = false, hookSignal = null, quiet = false, forgedRequest = false, heldHook = null }) {
@@ -528,7 +528,7 @@ async function permissionPrompt({ vendor = as ?? 'claude', command = 'rm -f "$OU
   // The PermissionRequest hook it was given in --settings, run beside its dialog as Claude Code does (D123): its allow
   // runs the command, its deny's message goes to the model in the same turn; Esc and the safety check's own refusal end
   // it with SIGTERM; a Yes leaves it running, and what it says later is ignored.
-  const agentDir = join(process.env.SWARM_RUN_DIR ?? '', 'agents', process.env.SWARM_CALL ?? '');
+  const agentDir = join(process.env.FLEET_RUN_DIR ?? '', 'agents', process.env.FLEET_CALL ?? '');
   const event = { hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: hookCommand ?? command, description: 'Run it' } };
   let hook = null;
   if (!heldHook) {
@@ -547,8 +547,8 @@ async function permissionPrompt({ vendor = as ?? 'claude', command = 'rm -f "$OU
     process.on('exit', () => child.kill('SIGKILL'));
     const stat = readFileSync(`/proc/${child.pid}/stat`, 'utf8');
     const id = randomBytes(16).toString('hex');
-    const answer = join(process.env.SWARM_RUN_DIR, 'permission-answers', `${process.env.SWARM_CALL}-${id}.json`);
-    const request = { attempt: Number(process.env.SWARM_ATTEMPT), terminal: process.env.HC_TERMINAL_ID ?? null, at: Date.now(), pid: child.pid, start: stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19], event };
+    const answer = join(process.env.FLEET_RUN_DIR, 'permission-answers', `${process.env.FLEET_CALL}-${id}.json`);
+    const request = { attempt: Number(process.env.FLEET_ATTEMPT), terminal: process.env.HC_TERMINAL_ID ?? null, at: Date.now(), pid: child.pid, start: stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19], event };
     writeFileSync(join(agentDir, `.held-${id}.tmp`), JSON.stringify(request));
     renameSync(join(agentDir, `.held-${id}.tmp`), join(agentDir, `permission-${id}.json`));
     (async () => {
@@ -632,18 +632,18 @@ async function run(step) {
   // A shell command in the agent's folder, as an agent that merges another's branch runs one (D137's tests).
   else if ('sh' in step) await new Promise((done) => execFile('sh', ['-c', step.sh], done));
   else if ('waitLine' in step) await nextLine();
-  else if ('swarmRun' in step) {
+  else if ('fleetRun' in step) {
     const env = { ...process.env };
     if (step.dropEnv) {
       delete env.SWARM_CALL;
       delete env.FLEET_CALL;
     }
     const outcome = await new Promise((done) => {
-      execFile(FLEET, ['run', step.swarmRun], { env }, (err, stdout, stderr) => done({ code: err ? err.code : 0, stdout, stderr }));
+      execFile(FLEET, ['run', step.fleetRun], { env }, (err, stdout, stderr) => done({ code: err ? err.code : 0, stdout, stderr }));
     });
     appendFileSync(step.logTo, `${JSON.stringify(outcome)}\n`);
   }
-  // `swarm helper`, each question at once, as an agent with helpers asks them. Every outcome goes to logTo; with
+  // `fleet helper`, each question at once, as an agent with helpers asks them. Every outcome goes to logTo; with
   // returnAnswers the answers, or ERR and the reason, are this agent's own result, one per line. With noWait the
   // agent goes on to its next step while they run.
   else if ('askHelpers' in step) {

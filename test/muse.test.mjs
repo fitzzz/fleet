@@ -187,7 +187,7 @@ test('a muse approval prompt is read once its keys are live, approved by y and r
   assert.equal(readPermissionPrompt(MUSE_PROMPT.replace('Change approval defaults in /permissions', ''), 'muse'), null);
   assert.equal(readPermissionPrompt(MUSE_PROMPT, 'codex'), null);
   // A command it can be told to always allow has that option too, and its No moves to 3; always is never pressed.
-  const three = readPermissionPrompt(MUSE_PROMPT.replace('  2. No, and tell Muse Code', "  2. Always allow outside the sandbox in this workspace: /x/bin/swarm run ... (p)\n  3. No, and tell Muse Code"), 'muse');
+  const three = readPermissionPrompt(MUSE_PROMPT.replace('  2. No, and tell Muse Code', "  2. Always allow outside the sandbox in this workspace: /x/bin/fleet run ... (p)\n  3. No, and tell Muse Code"), 'muse');
   assert.deepEqual(approveKeys(three), ['y']);
   assert.deepEqual(codexDenyKeys(three), ['3']);
   // A long command's middle rows are left out on the screen; what shows is kept, the note is not.
@@ -240,7 +240,7 @@ test('a muse stage prompt is read with its stage, approved by y for that stage a
   // An always option, as its binary has one (allow_local_prefix), is never what approve or deny press.
   const always = readPermissionPrompt(STAGE_LIVE.replace('  2. Abort the entire command (esc)', '  2. Always allow outside the sandbox in this workspace: /x/bin/cat (p)\n  3. Abort the entire command (esc)'), 'muse');
   assert.deepEqual([approveKeys(always), codexDenyKeys(always)], [['y'], ['esc']]);
-  // Without its stage line, or with only one of its two options, it is not a prompt swarm knows.
+  // Without its stage line, or with only one of its two options, it is not a prompt fleet knows.
   assert.equal(readPermissionPrompt(STAGE_LIVE.replace('  Stage 1/3\n', ''), 'muse'), null);
   assert.equal(readPermissionPrompt(STAGE_LIVE.replace('  2. Abort the entire command (esc)\n', ''), 'muse'), null);
 });

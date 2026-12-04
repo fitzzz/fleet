@@ -12,7 +12,7 @@ const TIMEOUT = { timeout: 180000 };
 const lit = (value) => JSON.stringify(value);
 const broken = [{ status: 'idle' }, { sleep: 30 }, { status: 'working' }, { status: 'error', msg: 'it broke' }];
 
-test('a run sends no push: not at its start, its phases, its end or its lead\'s summary, with ntfy set in the config or SWARM_NTFY', TIMEOUT, async (t) => {
+test('a run sends no push: not at its start, its phases, its end or its lead\'s summary, with ntfy set in the config or FLEET_NTFY', TIMEOUT, async (t) => {
   const stub = await ntfyStub();
   t.after(stub.close);
   const p = project({ config: { ntfy: { url: stub.url } } });
@@ -38,10 +38,10 @@ return await agent(${lit(promptFor(returns('C')))}, { label: 'c' });`;
   assert.deepEqual(readdirSync(launched.runDir).filter((name) => name.startsWith('ntfy-end.')), []);
 });
 
-test('the alert route: ntfyUrl reads SWARM_NTFY before ntfy.url, and push sends one POST, its UTF-8 title as RFC 2047, and says why one failed', TIMEOUT, async (t) => {
+test('the alert route: ntfyUrl reads FLEET_NTFY before ntfy.url, and push sends one POST, its UTF-8 title as RFC 2047, and says why one failed', TIMEOUT, async (t) => {
   assert.equal(ntfyUrl({ ntfy: { url: ' https://ntfy.example/a ' } }, {}), 'https://ntfy.example/a');
-  assert.equal(ntfyUrl({ ntfy: { url: 'https://ntfy.example/a' } }, { SWARM_NTFY: 'https://ntfy.example/b' }), 'https://ntfy.example/b');
-  assert.equal(ntfyUrl({ ntfy: { url: 'https://ntfy.example/a' } }, { SWARM_NTFY: '' }), null, 'an empty SWARM_NTFY turns it off');
+  assert.equal(ntfyUrl({ ntfy: { url: 'https://ntfy.example/a' } }, { FLEET_NTFY: 'https://ntfy.example/b' }), 'https://ntfy.example/b');
+  assert.equal(ntfyUrl({ ntfy: { url: 'https://ntfy.example/a' } }, { FLEET_NTFY: '' }), null, 'an empty FLEET_NTFY turns it off');
   assert.equal(ntfyUrl({}, {}), null);
   const stub = await ntfyStub();
   t.after(stub.close);

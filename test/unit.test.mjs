@@ -58,7 +58,7 @@ test('codex argv is exact and has --add-dir for its own agent folder, not the ru
   ]);
 });
 
-// D51: helpers are swarm agents, so neither vendor's own subagents are on, and an agent with helpers may run the command.
+// D51: helpers are fleet agents, so neither vendor's own subagents are on, and an agent with helpers may run the command.
 test('claude argv with helpers allows fleet helper as well as fleet return; codex argv switches its subagents off', () => {
   const resolved = resolveProfile({ profile: 'opus' }, config);
   const argv = buildRunnerArgv(resolved, {}, config, { fleet: '/x/fleet', runDir: '/r', prompt: 'p', helpers: true });
@@ -211,7 +211,7 @@ test('the frame marks computed text and names the exact return command', () => {
   assert.doesNotMatch(framePrompt('y', { fleet: '/x/fleet' }), /--json/);
 });
 
-test('the return command still runs when swarm sits in a path with spaces or quotes', async () => {
+test('the return command still runs when fleet sits in a path with spaces or quotes', async () => {
   const { execFileSync } = await import('node:child_process');
   const root = tempDir('spaced-');
   const bin = join(root, "my tools's", 'bin');
@@ -653,8 +653,8 @@ function deliverCase(rules) {
   const dir = tempDir('deliver-');
   writeFileSync(join(dir, 'rules.json'), JSON.stringify(rules));
   writeFileSync(join(dir, 'end.txt'), 'the text');
-  process.env.SWARM_HC = STUB;
-  process.env.SWARM_STUB = dir;
+  process.env.FLEET_HC = STUB;
+  process.env.FLEET_STUB = dir;
   const sends = () => (existsSync(join(dir, 'calls.log')) ? readFileSync(join(dir, 'calls.log'), 'utf8') : '').split('\n').filter((l) => l.startsWith('send ')).length;
   const status = () => endStatus(dir, { lead: 't1' });
   const claim = () => JSON.parse(readFileSync(join(dir, 'end.sent'), 'utf8'));
@@ -825,12 +825,12 @@ test('hc: a control call with a limit is ended and reported, not left hanging', 
   const hung = join(dir, 'hc');
   writeFileSync(hung, '#!/bin/bash\nexec sleep 600\n');
   chmodSync(hung, 0o755);
-  const before = process.env.SWARM_HC;
-  process.env.SWARM_HC = hung;
+  const before = process.env.FLEET_HC;
+  process.env.FLEET_HC = hung;
   try {
     await assert.rejects(hc(['read', 't1'], { limitMs: 100 }), (e) => e.kind === 'timeout');
   } finally {
-    process.env.SWARM_HC = before;
+    process.env.FLEET_HC = before;
   }
 });
 
@@ -840,8 +840,8 @@ test('events: a stream with no line, heartbeat included, is restarted', async ()
   const quiet = join(dir, 'hc');
   writeFileSync(quiet, `#!/bin/bash\necho x >> ${count}\nexec sleep 600\n`);
   chmodSync(quiet, 0o755);
-  const before = process.env.SWARM_HC;
-  process.env.SWARM_HC = quiet;
+  const before = process.env.FLEET_HC;
+  process.env.FLEET_HC = quiet;
   const stream = followEvents('l=v', { onEvent() {}, onSnapshot() {} }, { quietMs: 200 });
   try {
     for (let waited = 0; !(existsSync(count) && readFileSync(count, 'utf8').trim().split('\n').length >= 2); waited += 20) {
@@ -850,7 +850,7 @@ test('events: a stream with no line, heartbeat included, is restarted', async ()
     }
   } finally {
     stream.stop();
-    process.env.SWARM_HC = before;
+    process.env.FLEET_HC = before;
   }
 });
 
@@ -2026,7 +2026,7 @@ test('findCodexRollout: no turn begun yet is not shown to be its own; a sandbox 
   const dir = tempDir('rollouts-');
   const since = Date.parse('2026-11-10T00:52:58.000Z');
   const cwd = '/home/p/repo';
-  const agentDir = '/home/p/.local/state/swarm/runs/wf_x/agents/0';
+  const agentDir = '/home/p/.local/state/fleet/runs/wf_x/agents/0';
   const early = fakeRollout(dir, { id: '01a1c2f1-0000-7000-8000-000000000001', at: '2026-11-10T00:52:59.000Z', cwd, turn: false });
   const fds = [openSync(early, 'r')];
   try {
@@ -2250,7 +2250,7 @@ test('tier words map to what Codex calls them', () => {
 });
 
 test('transcript: the tier Codex actually applied is read from the rollout', () => {
-  const dir = tempDir('swarm-tier-');
+  const dir = tempDir('fleet-tier-');
   const path = join(dir, 'r.jsonl');
   writeFileSync(path, `${JSON.stringify({ type: 'event_msg', payload: { type: 'thread_settings_applied', thread_settings: { service_tier: 'default' } } })}\n`);
   const watch = new TranscriptWatch('codex', path);
@@ -2372,10 +2372,10 @@ test('transcript: every Claude row is work, and the first row with a time says w
 });
 
 test('a Codex lead is the one pane showing the most of its prompt and command, and a tie is no answer', () => {
-  const prompt = '$swarm Tournament: have one Claude and two Codex agents each write a paragraph';
-  const marks = codexLeadMarks(prompt, 'swarm run /work/tournament.js');
+  const prompt = '$fleet Tournament: have one Claude and two Codex agents each write a paragraph';
+  const marks = codexLeadMarks(prompt, 'fleet run /work/tournament.js');
   // A pane wraps long lines and indents them; the command is whole, the prompt only its start.
-  const lead = { address: 't1', text: '> $swarm Tournament: have one Claude and\n  two Codex agents each write a paragraph\n• Running swarm run\n  /work/tournament.js --request x' };
+  const lead = { address: 't1', text: '> $fleet Tournament: have one Claude and\n  two Codex agents each write a paragraph\n• Running fleet run\n  /work/tournament.js --request x' };
   const samePrompt = { address: 't2', text: `> ${prompt}` };
   const stranger = { address: 't3', text: '> something else' };
   assert.equal(pickCodexLead([lead, samePrompt, stranger], marks), 't1');
@@ -2386,7 +2386,7 @@ test('a Codex lead is the one pane showing the most of its prompt and command, a
   assert.equal(pickCodexLead([stranger], []), null);
   // Too short to say whose it is.
   assert.deepEqual(codexLeadMarks('yes', null), []);
-  assert.deepEqual(codexLeadMarks(null, 'swarm run '), []);
+  assert.deepEqual(codexLeadMarks(null, 'fleet run '), []);
 });
 
 // Permission prompts (D56). The screens are cut from what real agents showed: Claude Code 2.1.321 (Haiku low, auto

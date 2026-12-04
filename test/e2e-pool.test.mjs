@@ -31,7 +31,7 @@ function poolProject({ config = {}, ...options } = {}) {
   return {
     p,
     accountsCalls: () => (existsSync(join(p.dir, 'agent-accounts.calls')) ? readFileSync(join(p.dir, 'agent-accounts.calls'), 'utf8') : ''),
-    env: { env: { SWARM_AGENT_ACCOUNTS: accounts } },
+    env: { env: { FLEET_AGENT_ACCOUNTS: accounts } },
     setStatus: (doc) => writeFileSync(join(p.dir, 'pool-status.json'), JSON.stringify(doc)),
     statusCalls: () => (existsSync(join(p.dir, 'pool-status.calls')) ? readFileSync(join(p.dir, 'pool-status.calls'), 'utf8').trim().split('\n') : []),
   };
@@ -597,19 +597,19 @@ test('named accounts: a missing or failing launcher, and a launcher refusal in i
   const { p, fake, env } = named([{ id: A }, { id: X }]);
   const script = p.script('s.js', `${META()}return { v: await ${one('r', 'never')} };`);
   // Missing: named outright and not there, or not on PATH. Each is 'not found', not a list that failed (round 3).
-  const missing = await p.run(['run', script, ...NAMED], { env: { SWARM_AGENT_ACCOUNTS: join(p.dir, 'no-such', 'agent-accounts') } });
+  const missing = await p.run(['run', script, ...NAMED], { env: { FLEET_AGENT_ACCOUNTS: join(p.dir, 'no-such', 'agent-accounts') } });
   assert.notEqual(missing.code, 0);
   assert.equal(missing.stderr, 'fleet: the account launcher was not found\n');
   const nodeDir = dirname(process.execPath);
   assert.ok(!existsSync(join(nodeDir, 'agent-accounts')), 'the PATH below must not hold a launcher');
-  const offPath = await p.run(['run', script, ...NAMED], { env: { SWARM_AGENT_ACCOUNTS: '', PATH: nodeDir } });
+  const offPath = await p.run(['run', script, ...NAMED], { env: { FLEET_AGENT_ACCOUNTS: '', PATH: nodeDir } });
   assert.notEqual(offPath.code, 0);
   assert.equal(offPath.stderr, 'fleet: the account launcher was not found\n');
   const broken = join(p.dir, 'broken', 'agent-accounts');
   mkdirSync(join(p.dir, 'broken'));
   writeFileSync(broken, '#!/bin/sh\necho "agent-accounts: the cache is locked" >&2\nexit 1\n');
   chmodSync(broken, 0o755);
-  const failing = await p.run(['run', script, ...NAMED], { env: { SWARM_AGENT_ACCOUNTS: broken } });
+  const failing = await p.run(['run', script, ...NAMED], { env: { FLEET_AGENT_ACCOUNTS: broken } });
   assert.notEqual(failing.code, 0);
   assert.match(failing.stderr, /the account launcher's list could not be read: failed: the account launcher: the cache is locked/);
   neutral(failing.stderr);
@@ -826,7 +826,7 @@ let cx;
 try { cx = await agent(${lit(promptFor(returns('never')))}, { label: 'cx', profile: 'cx', model: 'gpt-6.1-terra', effort: 'low', stallMs: 10000 }); } catch (e) { cx = 'threw: ' + e.message; }
 return { g, cx };`, NAMED, env);
   await until(() => fake.runs().length === 1, 'g to start');
-  rmSync(fake.env.SWARM_AGENT_ACCOUNTS);
+  rmSync(fake.env.FLEET_AGENT_ACCOUNTS);
   writeFileSync(gate, 'go');
   const { result, state } = await finished(launched);
   assert.deepEqual(result.value, { g: 'g', cx: null });
@@ -877,13 +877,13 @@ test('named accounts: a cached asker whose helper result names no account, or on
   }
 });
 
-// D119, round 4: SWARM_AGENT_ACCOUNTS given as a bare name is looked up on PATH, as running it would be.
+// D119, round 4: FLEET_AGENT_ACCOUNTS given as a bare name is looked up on PATH, as running it would be.
 test('named accounts: a launcher named by a bare name is found on PATH', TIMEOUT, async () => {
   const { p, fake } = named([{ id: A }, { id: X }]);
-  const env = { env: { SWARM_AGENT_ACCOUNTS: 'agent-accounts', PATH: `${dirname(fake.env.SWARM_AGENT_ACCOUNTS)}:${process.env.PATH}` } };
+  const env = { env: { FLEET_AGENT_ACCOUNTS: 'agent-accounts', PATH: `${dirname(fake.env.FLEET_AGENT_ACCOUNTS)}:${process.env.PATH}` } };
   const launched = await launch(p, `${META()}return await ${one('a', 'found')};`, NAMED, env);
   const { result } = await finished(launched);
   assert.equal(result.value, 'found');
-  assert.equal(runJson(launched).agentAccountsPath, fake.env.SWARM_AGENT_ACCOUNTS);
+  assert.equal(runJson(launched).agentAccountsPath, fake.env.FLEET_AGENT_ACCOUNTS);
   assert.deepEqual(fake.runs().map((r) => r.account), [A]);
 });

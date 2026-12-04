@@ -125,13 +125,13 @@ test('readPicks: null when picks.json is missing, broken or not schema 2, and th
   const v1 = tempDir('kinds-');
   writeFileSync(join(v1, 'picks.json'), JSON.stringify({ schema: 1, kinds: [{ kind: 'review', weak: { cells: [] } }] }));
   assert.equal(readPicks(v1), null);
-  const prior = process.env.SWARM_MODELS_DIR;
-  process.env.SWARM_MODELS_DIR = FIXTURE;
+  const prior = process.env.FLEET_MODELS_DIR;
+  process.env.FLEET_MODELS_DIR = FIXTURE;
   try {
     assert.deepEqual(readPicks(), picks);
   } finally {
-    if (prior === undefined) delete process.env.SWARM_MODELS_DIR;
-    else process.env.SWARM_MODELS_DIR = prior;
+    if (prior === undefined) delete process.env.FLEET_MODELS_DIR;
+    else process.env.FLEET_MODELS_DIR = prior;
   }
 });
 
@@ -140,7 +140,7 @@ test('kind is not part of the cache key', () => {
   assert.equal(canonicalOpts({ kind: 'implement' }, resolved), canonicalOpts({}, resolved));
 });
 
-// The engine is started by the hc core with the core's own environment, so SWARM_MODELS_DIR set here does not reach it:
+// The engine is started by the hc core with the core's own environment, so FLEET_MODELS_DIR set here does not reach it:
 // it reads this checkout's models/picks.json. So the lines a run must log are what kindFlag gives for that file (the
 // lines themselves are checked on the fixture above), and the run checks that each is logged once per kind, model and
 // effort and that a pick and a step without a kind log none.

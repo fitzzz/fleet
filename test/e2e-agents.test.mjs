@@ -77,7 +77,7 @@ try {
   assert.match(result.value, /no valid return after 5 invalid returns/);
   assert.equal(state.agents[0].state, 'failed');
   assert.equal(readFileSync(join(launched.runDir, 'agents', '0', 'invalid'), 'utf8').trim().split('\n').length, 5);
-  const sixth = await p.run(['return', '--json'], { input: '{"x":1}', env: { SWARM_RUN_DIR: launched.runDir, SWARM_CALL: '0', SWARM_ATTEMPT: '1' } });
+  const sixth = await p.run(['return', '--json'], { input: '{"x":1}', env: { FLEET_RUN_DIR: launched.runDir, FLEET_CALL: '0', FLEET_ATTEMPT: '1' } });
   assert.equal(sixth.code, 1);
   assert.match(sixth.stderr, /5 invalid returns: this agent has been failed/);
 });

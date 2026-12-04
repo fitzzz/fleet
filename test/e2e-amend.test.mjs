@@ -151,8 +151,8 @@ test('a hand-over whose resume fails is taken back: the run carries on with its 
   const gate = p.scratch('gate');
   const marker = p.scratch('no-engine');
   // From the marker on, no new engine can start, so the resume the hand-over runs fails after its checks.
-  const SWARM_HC = hcWrapper(p, `if [ "$1" = run ] && [ -e ${JSON.stringify(marker)} ]; then case "$*" in *role=engine*) echo '{"error":{"kind":"unavailable","message":"not now"}}' >&2; exit 3;; esac; fi`);
-  const launched = await launch(p, script(gate), [], { env: { SWARM_HC } });
+  const FLEET_HC = hcWrapper(p, `if [ "$1" = run ] && [ -e ${JSON.stringify(marker)} ]; then case "$*" in *role=engine*) echo '{"error":{"kind":"unavailable","message":"not now"}}' >&2; exit 3;; esac; fi`);
+  const launched = await launch(p, script(gate), [], { env: { FLEET_HC } });
   await rowWhen(launched, 1, 'working');
   const first = engineOf(launched);
   writeFileSync(marker, '');

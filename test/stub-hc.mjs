@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Stands in for hc where a test needs exact control. Every call is logged to $SWARM_STUB/calls.log.
-// $SWARM_STUB/rules.json maps a command word to a list of answers, used in order, the last repeating:
+// Stands in for hc where a test needs exact control. Every call is logged to $FLEET_STUB/calls.log.
+// $FLEET_STUB/rules.json maps a command word to a list of answers, used in order, the last repeating:
 // {"out": <JSON printed on stdout>} or {"kind": "<hc error kind>"}; add "waitFile": path to hold the reply.
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const dir = process.env.SWARM_STUB;
+const dir = process.env.FLEET_STUB;
 const [command, ...rest] = process.argv.slice(2);
 const log = join(dir, 'calls.log');
 const earlier = existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter((l) => l.startsWith(`${command} `)).length : 0;
