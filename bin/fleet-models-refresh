@@ -1,0 +1,3 @@
+#!/usr/bin/env node
+// The nightly model refresh under fleet's name (D146); bin/swarm-models-refresh stays, as the installed timer runs it.
+import './swarm-models-refresh';

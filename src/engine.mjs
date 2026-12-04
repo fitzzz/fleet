@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
+import { closeSync, openSync } from 'node:fs';
 import { readFileSync, appendFileSync, watch, existsSync, writeFileSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AccountPool } from './accounts.mjs';
 import { Fleet, harvestResults } from './agents.mjs';
@@ -8,14 +9,16 @@ import { loadConfig } from './config.mjs';
 import { followEvents } from './hc.mjs';
 import { Journal, fold, readRows } from './journal.mjs';
 import { Lanes } from './keys.mjs';
+import { ScriptError, amendPrefix, checkScript } from './meta.mjs';
 import { buildEnd, deliver, attentionSender, modelsLine } from './notify.mjs';
 import { runInSandbox } from './sandbox.mjs';
 import { StateWriter, readJson, releaseLock, takeLock, writeJsonAtomic } from './state.mjs';
+import { setBoth } from './env.mjs';
 
 const runDir = process.argv[2];
 const file = (name) => join(runDir, name);
 const run = readJson(file('run.json'));
-if (run.hcPath) process.env.SWARM_HC = run.hcPath;
+if (run.hcPath) setBoth('HC', run.hcPath);
 
 try {
   takeLock(runDir);
@@ -81,6 +84,16 @@ let scriptError = null;
 let resultPreview = null;
 // The script's own words on the outcome, from report(); the last call wins.
 let reportText = null;
+// fleet amend's request while it waits (D147), the folder its scripts and statuses go in, and a phase's place in the
+// run's list (Infinity for one not in it), which --at counts from. See requestAmend.
+let amend = null;
+const amendDir = file('amend');
+const phaseAt = (title) => {
+  // An agent in no phase is before every phase: --at never holds it.
+  if (title === null || title === undefined) return -1;
+  const at = phases.findIndex((p) => p.title === title);
+  return at === -1 ? Infinity : at;
+};
 
 // Once the lock is let go a resume may own the run's files, so a launch that is only sending its end
 // message writes nothing more to them, whatever its script still does.
@@ -177,6 +190,8 @@ const state = new StateWriter(file('state.json'), () => ({
   counts: countRows(),
   tokens: totalTokens(),
   phases: phases.map((p) => ({ ...p })),
+  // A fleet amend waiting for its gate (D147), as fleet status shows it.
+  ...(amend ? { amend: { id: amend.id, at: amend.at, script: amend.script, latched: amend.latched, running: fleet.running(), held: fleet.held() } } : {}),
   agents: fleet.recs.map(({ row }) => ({ ...row })),
   logs: [...logs],
 }));
@@ -212,6 +227,8 @@ const fleet = new Fleet({
         const { index, label, state: word, terminal, attempt, blockedKind, phase } = rec.row;
         addEvent({ type: 'agent', index, label, state: word, terminal, attempt, blockedKind, phase });
         closeMovedPast();
+        // An agent settling may be the last one an amend waits for (D147); after its slot is given back.
+        if (amend) setImmediate(checkAmend);
       }
       markState();
     },
@@ -262,6 +279,8 @@ function writeOutcome(finalStatus, value, error) {
 async function finish(finalStatus, value, error, reason) {
   if (ending) return;
   ending = true;
+  // A stop, or an end the amend did not wait for, ends a waiting amend unapplied (D147).
+  if (amend && !amend.handing) amendStatus(amend.id, { state: 'dropped', reason: `the run ended (${finalStatus}) before it was handed over` });
   decided = { finalStatus, value, error, reason };
   attention.stop();
   const open = await fleet.stopRemaining(reason);
@@ -350,6 +369,9 @@ function readControl() {
     else if (op.op === 'skip' || op.op === 'retry') fleet.control(op);
     // The lead's swarm approve or deny (D56); the command waits for its reply in answers/.
     else if (op.op === 'approve' || op.op === 'deny') fleet.answer(op);
+    // fleet amend and its cancel (D147).
+    else if (op.op === 'amend') requestAmend(op);
+    else if (op.op === 'amend-cancel') cancelAmend(op);
     else log(`control: unknown op ${op.op}`);
   }
 }
@@ -366,6 +388,142 @@ const scriptFailures = () => fleet.failures
   .filter((f) => !echoes.has(f) && !f.helper)
   .map(({ label, reason }) => ({ label, reason }))
   .sort((a, b) => a.label.localeCompare(b.label, 'en', { numeric: true }) || (a.reason < b.reason ? -1 : a.reason > b.reason ? 1 : 0));
+
+// fleet amend (D147). An amend waits at its gate: from the request on (or, with --at, from the first agent of that
+// phase or a later one) no script agent that has not started is started, and every agent already running is left
+// to finish. Once nothing runs, the engine hands the run over: it lets go of the run and starts `resume --script`
+// with the amended script, the same path a person takes, so the new engine replays the cached prefix and every
+// check and undo of a resume applies. It never ends an agent. One that cannot be handed over is put back: the gate
+// opens and this engine carries on as if nothing was asked.
+const amendStatus = (id, value) => {
+  try {
+    writeJsonAtomic(join(amendDir, `${id}.status.json`), { id, at: Date.now(), ...value });
+  } catch (e) {
+    addEvent({ type: 'log', message: `amend ${id}: status not written: ${e.message}` });
+  }
+};
+// The script phases this run has acted on: those with an agent that started or was taken from the cache. A phase
+// whose agents are all still queued, held or not, has cost nothing yet.
+const startedPhases = () => [...new Set(fleet.recs.filter(({ row }) => row.parent === undefined && row.state !== 'queued' && row.phase).map(({ row }) => row.phase))];
+
+function requestAmend(op) {
+  const id = String(op.id ?? '');
+  if (!/^[0-9a-f]{8,64}$/.test(id)) return log(`control: amend with no id ignored`);
+  const refuse = (why) => {
+    log(`amend ${id}: refused: ${why}`);
+    amendStatus(id, { state: 'refused', reason: why });
+  };
+  if (ending) return refuse('the run is ending');
+  if (amend) return refuse(`amend ${amend.id} is already waiting; cancel it first (fleet amend ${run.id} --cancel)`);
+  const script = resolve(runDir, String(op.script ?? ''));
+  if (dirname(script) !== amendDir || !existsSync(script)) return refuse('its script is not in the run\'s amend folder');
+  try {
+    checkScript(readFileSync(script, 'utf8'));
+  } catch (e) {
+    return refuse(e instanceof ScriptError ? e.message : `cannot read its script: ${e.message}`);
+  }
+  const at = typeof op.at === 'string' && op.at ? op.at : null;
+  amend = { id, script, at, force: op.force === true, latched: at === null || phaseAt(currentPhase) >= phaseAt(at), scriptDone: null, handing: false };
+  log(`amend ${id}: waiting for ${at === null ? 'the agents running now' : `phase "${at}"`} to hand over to ${script}; agents not yet started are held, none is ended`);
+  amendStatus(id, { state: 'waiting', at });
+  fleet.hold((rec) => {
+    if (!amend.latched && phaseAt(rec.row.phase) >= phaseAt(amend.at)) amend.latched = true;
+    return amend.latched;
+  });
+  markState();
+  checkAmend();
+}
+
+function cancelAmend(op) {
+  if (!amend || (op.id && op.id !== amend.id)) return log(`control: no amend ${op.id ?? ''} waiting to cancel`);
+  if (amend.handing) return log(`amend ${amend.id}: too late to cancel, the hand-over has begun`);
+  dropAmend('cancelled', 'cancelled');
+}
+
+// The gate opens and the run goes on as it was. A script that ended while the amend waited ends now, as it would have.
+function dropAmend(state, reason) {
+  const { id, scriptDone } = amend;
+  amend = null;
+  log(`amend ${id}: ${reason}`);
+  amendStatus(id, { state, reason });
+  fleet.release();
+  markState();
+  if (scriptDone) host.done(scriptDone.json, scriptDone.error);
+}
+
+function checkAmend() {
+  if (!amend || amend.handing || ending || !amend.latched || fleet.running() > 0) return;
+  // Checked again here, where it is sure: what the run has started by now, against the script as it will run.
+  const oldSource = readFileSync(file('script.js'), 'utf8');
+  let prefix;
+  try {
+    prefix = amendPrefix(oldSource, readFileSync(amend.script, 'utf8'), { started: startedPhases(), at: amend.at });
+  } catch (e) {
+    return dropAmend('refused', `refused: ${e.message}`);
+  }
+  if (!prefix.ok && !amend.force) return dropAmend('refused', `refused: ${prefix.why}${prefix.line ? ` (line ${prefix.line} of the new script)` : ''}; pass --force to run it anyway, at the cost of re-running that work`);
+  handOver(prefix);
+}
+
+// The child is the CLI's own resume, run as a person would, outside this terminal's scope (the core ends every
+// process in it when this engine exits) and as no terminal (so the lead stays the run's lead). This engine waits
+// until the resume has passed every check and taken the run (run.json names no engine, or the new one), then exits:
+// its watcher then sees another launch owns the run and says nothing. A resume that fails before that leaves the
+// run as it was, and this engine takes it back.
+function handOver(prefix) {
+  const { id, script } = amend;
+  amend.handing = true;
+  status = 'amending';
+  log(`amend ${id}: nothing is running; handing over to ${script}${prefix.boundary ? ` from phase "${prefix.boundary}"` : ''}`);
+  journal.append({ type: 'amended', id, from: run.scriptSha256, script, at: amend.at, boundary: prefix.boundary, forced: !prefix.ok });
+  amendStatus(id, { state: 'handing-over' });
+  attention.stop();
+  state.flush();
+  const logPath = join(amendDir, `${id}.log`);
+  const out = openSync(logPath, 'a', 0o600);
+  const { HC_SCOPE, HC_TERMINAL_ID, HC_TERMINAL_SOCKET, CODEX_THREAD_ID, FLEET_CALL, SWARM_CALL, ...env } = process.env;
+  // The run's own state folder, whatever the core's environment says: <state>/<swarm|fleet>/runs/<id>.
+  env.XDG_STATE_HOME = resolve(runDir, '..', '..', '..');
+  const cli = join(dirname(fileURLToPath(import.meta.url)), 'cli.mjs');
+  dropLock();
+  const child = spawn(process.execPath, [cli, 'resume', run.id, '--script', script], { cwd: run.cwd, detached: true, stdio: ['ignore', out, out], env });
+  closeSync(out);
+  let exited = null;
+  child.on('exit', (code) => (exited = code ?? 1));
+  child.on('error', (e) => (exited = `${e.message}`));
+  // Only a new engine that holds the run counts: until then a failed resume puts run.json back, and this one takes over again.
+  const taken = () => {
+    const now = readJson(file('run.json'))?.engineTerminal;
+    return Boolean(now) && now !== engineTerminal;
+  };
+  const poll = setInterval(() => {
+    if (taken()) {
+      clearInterval(poll);
+      child.unref();
+      amendStatus(id, { state: 'handed-over', log: logPath });
+      events.stop();
+      process.exit(0);
+    }
+    if (exited === null) return;
+    clearInterval(poll);
+    takeBack(id, `the resume failed (${exited}): ${readFileSync(logPath, 'utf8').trim().split('\n').slice(-3).join(' / ').slice(0, 600)}`);
+  }, 100);
+}
+
+function takeBack(id, why) {
+  try {
+    takeLock(runDir);
+    lockHeld = true;
+  } catch (e) {
+    // Someone else holds the run now: it is theirs.
+    amendStatus(id, { state: 'failed', reason: `${why}; the run is held by another engine (${e.message})` });
+    process.exit(0);
+  }
+  status = 'running';
+  amend.handing = false;
+  dropAmend('failed', `not handed over: ${why}. The run carries on with its own script`);
+  reportStatus('working');
+}
 
 const timers = new Map();
 let nextTimer = 1;
@@ -404,6 +562,13 @@ const host = {
     phaseCalled = ++phaseCount;
     startPhase(title);
     closeMovedPast();
+    // Where the script is, kept in the journal (D147): fold() passes over it, and fleet amend reads it.
+    if (lockHeld) journal.append({ type: 'phase', title });
+    if (amend && !amend.latched && amend.at !== null && phaseAt(title) >= phaseAt(amend.at)) {
+      amend.latched = true;
+      markState();
+      setImmediate(checkAmend);
+    }
   },
   log,
   setTimeout(fn, ms) {
@@ -419,6 +584,13 @@ const host = {
     timers.delete(id);
   },
   done(json, error) {
+    // An amend still waiting takes over once nothing runs: the new script may go further than this one did (D147).
+    if (amend && !ending) {
+      amend.latched = true;
+      amend.scriptDone = { json, error };
+      markState();
+      return checkAmend();
+    }
     if (error !== null) finish('failed', null, error, 'stopped: the script threw');
     else finish('completed', JSON.parse(json), null, 'stopped: the workflow finished without waiting for it');
   },

@@ -8,7 +8,7 @@ import { PROVIDERS, PlanError, checkPlan, defaultPlan, launcherListFailure, pars
 import { AGY_REFUSED, ConfigError, EFFORTS, SWARM_BIN, swarmCommand, PKG_ROOT, configPath, loadConfig, nameWithSuffix, shellWord, terminalName } from './config.mjs';
 import { MAX_INVALID, compileSchema, helperId } from './brief.mjs';
 import { CONTROL_LIMIT_MS, HcError, coreAnswers, hc, hcJson, socketForbidden } from './hc.mjs';
-import { ScriptError, checkScript, scanAgentModels } from './meta.mjs';
+import { ScriptError, amendPrefix, checkScript, phaseCalls, scanAgentModels } from './meta.mjs';
 import { keptNote, successorMap, successorOf } from './successors.mjs';
 import { CATALOG_PATH, RUNNERS, describeModel, discoverAll, mergeCatalog, modelFlag, readCatalog as readModelCatalog, today, vendorOfModel, writeCatalog } from './models.mjs';
 import { buildSummary, renderSummary } from './model-summary.mjs';
@@ -23,8 +23,11 @@ import { PageError, TOPICS, readSegments, renderAll, renderPage } from './skill-
 import { repoOf, sweepAtLaunch, sweepRuns } from './sweep.mjs';
 import { engineHeld, inOwnDir, lockOwner, pidNamespace, processStart, readJson, releaseDeadLock, releaseLock, runsRoot, takeLock, writeJsonAtomic, writeOwn } from './state.mjs';
 import { hookAsked, hookFits } from './permissions.mjs';
+import { env as fleetEnv, invokedAs } from './env.mjs';
 
 const VERSION = readJson(join(PKG_ROOT, 'package.json')).version;
+// The name this command was run by, fleet or swarm, for its usage and errors (D146).
+const PROG = invokedAs();
 const TERMINAL_STATES = ['done', 'failed', 'skipped', 'stopped', 'cached'];
 
 class UsageError extends Error {}
@@ -62,6 +65,28 @@ const SPECS = {
       json: { type: 'boolean', about: 'with --wait, print result.json (without --wait the output is JSON anyway)' },
     },
     notes: 'A resume keeps what the first launch was given: --request, --args, --cwd, --concurrency, --keep-agents, and where its accounts come from, whatever config.json says now. It takes none of them.',
+  },
+  amend: {
+    args: '<runId>', positionals: 1, about: "edit a running run's phases that have not started: hold new agents, let running ones finish, then carry on with the new script from the cache (D147)",
+    options: {
+      script: { type: 'string', value: 'path', about: 'the amended script (fleet script <runId> --edit-copy makes a copy to edit)' },
+      at: { type: 'string', value: 'PHASE', about: 'hand over at this phase, not now: agents before it run on as they are, and its first agent waits' },
+      force: { type: 'boolean', about: 'accept a change to a phase that has started: its agents whose keys change, and every one after them on their lanes, run again' },
+      cancel: { type: 'boolean', about: 'withdraw the amend that is waiting; held agents start' },
+      wait: { type: 'boolean', about: 'block until the amend is handed over, refused or dropped' },
+      json: JSON_OUT,
+    },
+    notes: [
+      'Nothing running is ended. From the request on (with --at, from that phase on), a script agent that has not started is held',
+      'instead of started; once no agent runs, the run is resumed on the new script with the same run id, so every agent before the first',
+      'change is taken from the cache. Only the phases not yet started may change: the script up to the first phase(\'...\') whose phase',
+      'has no started or cached agent (or up to --at) must read the same, comments and spacing aside, or the amend is refused without',
+      '--force. The new meta.phases replace the run\'s. A run that is not running is changed with resume --script instead.',
+    ].join('\n'),
+  },
+  script: {
+    args: '<runId>', positionals: 1, about: "the path of the script a run is running",
+    options: { 'edit-copy': { type: 'boolean', about: "copy it to the run's amend/draft.js, to edit for fleet amend, and print that path" } },
   },
   ls: { about: 'runs started in this project', options: { all: { type: 'boolean', about: 'runs from every project' }, json: JSON_OUT } },
   clean: {
@@ -140,7 +165,7 @@ const SPECS = {
 
 const args = (argv, name) => {
   const { options = {}, positionals = 0 } = SPECS[name];
-  const see = ` (see: swarm ${name} --help)`;
+  const see = ` (see: ${PROG} ${name} --help)`;
   let parsed;
   try {
     parsed = parseArgs({ args: argv, options, allowPositionals: true, strict: true });
@@ -159,7 +184,7 @@ const wantsHelp = (name, argv) => parseArgs({ args: argv, options: { ...SPECS[na
 const synopsis = (name) => {
   const { args: positional, options = {} } = SPECS[name];
   const flags = Object.entries(options).map(([flag, o]) => `[--${flag}${o.value ? ` ${o.value}` : ''}]${o.multiple ? '...' : ''}`);
-  return ['swarm', name, positional, ...flags].filter(Boolean).join(' ');
+  return [PROG, name, positional, ...flags].filter(Boolean).join(' ');
 };
 
 function commandHelp(name) {
@@ -187,14 +212,15 @@ function findProgram(name, override) {
 
 // The core starts programs with its own environment, so what a launch finds is kept in run.json.
 function windowOption(name, timer) {
-  const value = process.env[name];
+  const value = fleetEnv(name);
   if (value === undefined || value === '') return null;
   const ms = Number(value);
-  if (!Number.isFinite(ms) || ms < 0) fail(`${name} must be a number of milliseconds, 0 to switch the ${timer} off`);
+  // Named as it was set: FLEET_ wins when both are (D146).
+  if (!Number.isFinite(ms) || ms < 0) fail(`${process.env[`FLEET_${name}`] !== undefined ? 'FLEET' : 'SWARM'}_${name} must be a number of milliseconds, 0 to switch the ${timer} off`);
   return ms;
 }
-const stallOption = () => windowOption('SWARM_STALL_MS', 'stall timer');
-const toolStallOption = () => windowOption('SWARM_TOOL_STALL_MS', 'tool timer');
+const stallOption = () => windowOption('STALL_MS', 'stall timer');
+const toolStallOption = () => windowOption('TOOL_STALL_MS', 'tool timer');
 
 // The accounts each provider runs on. A provider named with --accounts or in config.json gets those,
 // checked before anything starts. Any other gets agent-accounts' own choice, read afresh at every
@@ -219,7 +245,7 @@ async function checkedAccounts(given, known, config, { strict = false } = {}) {
   let list = null;
   let why = null;
   try {
-    agentAccountsPath = findProgram('agent-accounts', process.env.SWARM_AGENT_ACCOUNTS || known);
+    agentAccountsPath = findProgram('agent-accounts', fleetEnv('AGENT_ACCOUNTS') || known);
     // A program named outright that is not there is as missing as one not on PATH; a bare name is looked up on PATH,
     // as running it would (D119).
     if (strict) {
@@ -260,16 +286,16 @@ async function settleLead(command) {
 
 async function refuseFromWorker() {
   const refuse = () => fail('swarm run and resume are not available from a workflow agent. Do the work yourself, or return and let the lead decide.');
-  if (process.env.SWARM_CALL) refuse();
+  if (fleetEnv('CALL')) refuse();
   const self = process.env.HC_TERMINAL_ID;
   if (!self) return;
   const record = await hcJson(['get', self]).catch(() => null);
-  if (record?.labels?.['swarm.call'] !== undefined) refuse();
+  if (record?.labels?.['swarm.call'] !== undefined || record?.labels?.['fleet.call'] !== undefined) refuse();
 }
 
 // The off switch. Reading a run still works, so nothing already started is left unseen.
 function refuseIfDisabled() {
-  const value = process.env.SWARM_DISABLE;
+  const value = fleetEnv('DISABLE');
   if (value && value !== '0') fail('swarm is switched off here (SWARM_DISABLE is set), so no workflow was started.');
 }
 
@@ -349,6 +375,9 @@ async function launchEngine(runDir, run, undo = null) {
       '--name', name,
       '--label', `swarm.run=${run.id}`,
       '--label', 'swarm.role=engine',
+      // fleet's names for the same labels (D146); swarm still finds its engine by swarm.*.
+      '--label', `fleet.run=${run.id}`,
+      '--label', 'fleet.role=engine',
       '--cwd', run.cwd,
       // The engine gets this shell's PATH, not herdr-core's, and gives it to its agents (see buildHcRunArgv).
       '--', ...(process.env.PATH ? ['env', `PATH=${process.env.PATH}`] : []), process.execPath, engine, runDir,
@@ -517,7 +546,7 @@ async function cmdRun(argv) {
     concurrency: concurrencyOption(o.concurrency, config),
     keepAgents: Boolean(o['keep-agents']),
     configPath: configPath(),
-    hcPath: findProgram('hc', process.env.SWARM_HC),
+    hcPath: findProgram('hc', fleetEnv('HC')),
     ...checked,
     stallMs,
     toolStallMs,
@@ -733,6 +762,11 @@ function renderRun(view) {
   const lines = [`${view.runId}  ${view.name}  ${view.status}`];
   if (view.error) lines.push(`error: ${view.error}`);
   for (const p of view.phases) lines.push(`phase ${p.state.padEnd(7)} ${p.title}`);
+  if (view.amend) {
+    const { id, at, latched, running, held } = view.amend;
+    const gate = latched ? `${running} running to finish, ${held} held` : `waiting for phase "${at}"`;
+    lines.push(`amend ${id}: ${gate}; then it carries on with ${view.amend.script}`);
+  }
   for (const a of nested(view.agents)) {
     const moves = a.moves?.length ? `moved ${a.moves.length}x: ${a.moves.map((m) => m.from).join(', ')}` : null;
     // The model that ran, else the one asked for, and its tokens as D51 counts them: as the panel shows them.
@@ -998,10 +1032,103 @@ async function cmdAnswer(op, argv) {
   fail(`the engine of run ${id} has not answered in ${ANSWER_WAIT_MS / 1000} s; see swarm status ${id}`);
 }
 
+// fleet amend (D147): checked here against what the run has started, then handed to the engine, which holds new
+// agents, waits for the running ones and resumes the run on the new script. The engine checks it again at the hand-over.
+const AMEND_WAIT_MS = 30000;
+const amendStatusOf = (runDir, id) => readJson(join(runDir, 'amend', `${id}.status.json`));
+// The script phases a run has acted on, as the engine counts them: an agent of it started, or taken from the cache.
+const startedPhasesOf = (view) => [...new Set(view.agents.filter((a) => a.parent === undefined && a.state !== 'queued' && a.phase).map((a) => a.phase))];
+
+async function cmdAmend(argv) {
+  const o = args(argv, 'amend');
+  const id = o._[0];
+  const runDir = runDirOf(id);
+  const view = describe(runDir);
+  if (o.cancel) {
+    if (o.script || o.at || o.force) fail('--cancel takes no other option');
+    if (!view.engineAlive) fail(`run ${id} is not running`);
+    if (!view.amend) fail(`run ${id} has no amend waiting`);
+    appendControl(runDir, { op: 'amend-cancel', id: view.amend.id });
+    for (let waited = 0; waited < AMEND_WAIT_MS; waited += 100) {
+      const status = amendStatusOf(runDir, view.amend.id);
+      if (status && status.state !== 'waiting') {
+        if (o.json) printJson({ runId: id, amend: view.amend.id, ...status });
+        else process.stdout.write(`${id}: amend ${view.amend.id} ${status.state}${status.reason ? `: ${status.reason}` : ''}\n`);
+        return;
+      }
+      await sleep(100);
+    }
+    fail(`the engine of run ${id} has not answered in ${AMEND_WAIT_MS / 1000} s; see ${PROG} status ${id}`);
+  }
+  if (!o.script) fail(`--script is required (${PROG} script ${id} --edit-copy makes a copy of the running script to edit)`);
+  if (!view.engineAlive) fail(`run ${id} is not running, so there is nothing to hand over. Change it with: ${PROG} resume ${id} --script ${o.script}`);
+  if (view.amend) fail(`run ${id} already has amend ${view.amend.id} waiting. Withdraw it first: ${PROG} amend ${id} --cancel`);
+  const path = resolve(o.script);
+  if (!existsSync(path)) fail(`no such script: ${path}`);
+  const source = readFileSync(path, 'utf8');
+  const meta = checkScript(source);
+  const oldSource = readFileSync(join(runDir, 'script.js'), 'utf8');
+  const started = startedPhasesOf(view);
+  const at = o.at ?? null;
+  if (at !== null) {
+    if (started.includes(at)) fail(`phase "${at}" has already started, so it cannot be the hand-over point. Leave out --at to hand over as soon as the running agents finish`);
+    if (!phaseCalls(oldSource).includes(at)) fail(`the running script never calls phase('${at}'), so it cannot hand over there; its phases: ${phaseCalls(oldSource).join(', ') || 'none'}`);
+  }
+  const prefix = amendPrefix(oldSource, source, { started, at });
+  const doneAgents = view.agents.filter((a) => a.parent === undefined && (a.state === 'done' || a.state === 'cached')).length;
+  if (!prefix.ok && !o.force) {
+    fail([
+      `amend refused: ${prefix.why}${prefix.line ? ` (line ${prefix.line} of ${path})` : ''}.`,
+      `Started phases: ${started.join(', ') || 'none'}. With --force it runs anyway, and an agent whose key the change reaches runs again, with every one after it on its lane (up to ${doneAgents} finished agent${doneAgents === 1 ? '' : 's'}).`,
+    ].join('\n'));
+  }
+  const sha = createHash('sha256').update(source).digest('hex');
+  const amendId = `${sha.slice(0, 12)}${randomBytes(4).toString('hex')}`;
+  const dir = join(runDir, 'amend');
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const copy = join(dir, `${amendId}.js`);
+  writeFileSync(copy, source, { mode: 0o600 });
+  appendControl(runDir, { op: 'amend', id: amendId, script: copy, sha, at, force: Boolean(o.force) });
+  // The engine answers at once with waiting or refused; with --wait, also with how it ended.
+  let status = null;
+  const settled = (s) => s && !['waiting', 'handing-over'].includes(s.state);
+  for (let waited = 0; ; waited += 100) {
+    status = amendStatusOf(runDir, amendId);
+    if (o.wait ? settled(status) : status) break;
+    if (!o.wait && waited >= AMEND_WAIT_MS) fail(`the engine of run ${id} has not taken amend ${amendId} in ${AMEND_WAIT_MS / 1000} s; see ${PROG} status ${id}`);
+    // With --wait, a run that ended (and no engine took it over) has nothing left to hand over.
+    if (o.wait && !engineHeld(runDir) && !status?.state?.startsWith('hand') && existsSync(join(runDir, 'result.json'))) {
+      status = amendStatusOf(runDir, amendId) ?? { state: 'dropped', reason: 'the run ended first' };
+      break;
+    }
+    await sleep(100);
+  }
+  const out = { runId: id, amend: amendId, script: copy, name: meta.name, boundary: prefix.boundary, forced: !prefix.ok, at, ...status };
+  if (o.json) printJson(out);
+  else {
+    const where = prefix.boundary ? `from phase "${prefix.boundary}"` : 'with no phase left unstarted';
+    process.stdout.write(`${id}: amend ${amendId} ${status.state}${status.reason ? `: ${status.reason}` : ''} (${where}${!prefix.ok ? ', forced' : ''})\n`);
+  }
+  if (['refused', 'failed', 'dropped'].includes(status.state)) process.exitCode = 1;
+}
+
+function cmdScript(argv) {
+  const o = args(argv, 'script');
+  const runDir = runDirOf(o._[0]);
+  const path = join(runDir, 'script.js');
+  if (!o['edit-copy']) return process.stdout.write(`${path}\n`);
+  const dir = join(runDir, 'amend');
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const draft = join(dir, 'draft.js');
+  if (existsSync(draft)) fail(`${draft} exists: edit it, or remove it for a fresh copy`);
+  copyFileSync(path, draft);
+  process.stdout.write(`${draft}\n`);
+}
+
 // Worker side: deliver the result. Everything it prints is read by the agent that called it.
 function cmdReturn(argv) {
   const o = args(argv, 'return');
-  const { SWARM_RUN_DIR: runDir, SWARM_CALL: call, SWARM_ATTEMPT: attempt } = process.env;
+  const [runDir, call, attempt] = ['RUN_DIR', 'CALL', 'ATTEMPT'].map((name) => fleetEnv(name));
   if (!runDir || !call || !attempt) fail('swarm return works only from inside a workflow agent (SWARM_RUN_DIR, SWARM_CALL and SWARM_ATTEMPT are not set)');
   const dir = join(runDir, 'agents', call);
   const schema = readJson(join(dir, 'schema.json'));
@@ -1052,7 +1179,7 @@ function cmdReturn(argv) {
 // again finds the same helper, so a command cut off by a shell's time limit loses nothing.
 async function cmdHelper(argv) {
   const o = args(argv, 'helper');
-  const { SWARM_RUN_DIR: runDir, SWARM_CALL: call, SWARM_ATTEMPT: attempt } = process.env;
+  const [runDir, call, attempt] = ['RUN_DIR', 'CALL', 'ATTEMPT'].map((name) => fleetEnv(name));
   if (!runDir || !call || !attempt) fail('swarm helper works only from inside a workflow agent (SWARM_RUN_DIR, SWARM_CALL and SWARM_ATTEMPT are not set)');
   if (o.effort !== undefined && !EFFORTS.claude.includes(o.effort)) fail(`unknown effort "${o.effort}". Use one of ${EFFORTS.claude.join(', ')}, or leave it out.`);
   const prompt = readFileSync(0, 'utf8').trim();
@@ -1095,7 +1222,7 @@ async function cmdHelper(argv) {
 // else (no run, input it cannot read, no answer in time, an answer not for this request, a retirement, a signal) prints
 // nothing, writes no ack and exits 0: the vendor's own dialog stays, and swarm answers it with keys as before.
 async function cmdPermissionHook(argv = []) {
-  const { SWARM_RUN_DIR: runDir, SWARM_CALL: call, SWARM_ATTEMPT: attempt } = process.env;
+  const [runDir, call, attempt] = ['RUN_DIR', 'CALL', 'ATTEMPT'].map((name) => fleetEnv(name));
   if (!runDir || !call || !attempt) return;
   const id = randomBytes(16).toString('hex');
   const dir = join(runDir, 'agents', call);
@@ -1584,7 +1711,7 @@ function cmdProfiles(argv) {
 
 // Each command on one line, its summary beside it, or under it when the line is long.
 const USAGE = [
-  `swarm ${VERSION}: dynamic workflows for herdr-core, any agent`,
+  `${PROG} ${VERSION}: dynamic workflows for herdr-core, any agent${PROG === 'fleet' ? ' (swarm is its old name, and still runs it)' : ''}`,
   '',
   ...[...Object.keys(SPECS).map((name) => [synopsis(name), SPECS[name].about]), ['swarm --skill [<topic> | models <kind> | all | --help]', 'authoring reference for agents: the short core, one page of it, one kind\'s model picks, or the full text (all); --help lists the topics and kinds'], ['swarm --version', "swarm's version"]]
     .map(([line, about]) => (line.length < 40 ? `  ${line.padEnd(40)}${about}` : `  ${line}\n  ${' '.repeat(40)}${about}`)),
@@ -1622,6 +1749,8 @@ const COMMANDS = {
   summary: outsideSandbox('summary', cmdSummary),
   stop: outsideSandbox('stop', cmdStop),
   rerun: outsideSandbox('rerun', cmdRerun),
+  amend: outsideSandbox('amend', cmdAmend),
+  script: cmdScript,
   skip: outsideSandbox('skip', (argv) => cmdAgentOp('skip', argv)),
   retry: outsideSandbox('retry', (argv) => cmdAgentOp('retry', argv)),
   approve: outsideSandbox('approve', (argv) => cmdAnswer('approve', argv)),
@@ -1769,6 +1898,6 @@ try {
   else fail(`unknown command "${command}"\n\n${USAGE}`);
 } catch (e) {
   if (!(e instanceof UsageError || e instanceof DataError || e instanceof ScriptError || e instanceof HcError || e instanceof ConfigError || e instanceof PlanError || e.code === 'ENOENT')) throw e;
-  process.stderr.write(`swarm: ${e.message}\n`);
+  process.stderr.write(`${PROG}: ${e.message}\n`);
   process.exitCode = 1;
 }

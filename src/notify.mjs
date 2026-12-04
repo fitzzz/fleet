@@ -6,8 +6,9 @@ import { readRows } from './journal.mjs';
 import { terminalVendor } from './lead.mjs';
 import { readJson, releaseDeadLock } from './state.mjs';
 
-// Any closer of this frame, its sections or hc's frame around it, however spaced or cased.
-const CLOSERS = /<\/(?=\s*(?:swarm:end|swarm:attention|hc|result|failures|error)\b)/gi;
+// Any closer of this frame, its sections or hc's frame around it, however spaced or cased; fleet's names for the
+// frames too (D146), so a result cannot close the frame a lead will read once the tags are renamed.
+const CLOSERS = /<\/(?=\s*(?:swarm:end|swarm:attention|fleet:end|fleet:attention|hc|result|failures|error)\b)/gi;
 const NAME_LIMIT = 200;
 const RESULT_LIMIT = 8000;
 const FAILURES_LIMIT = 40000;

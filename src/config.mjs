@@ -9,10 +9,13 @@ import { CONTROL_LIMIT_MS } from './hc.mjs';
 import { KINDS } from './kinds.mjs';
 import { DEFAULT_EFFORT, FALLBACK_MODELS } from './lead.mjs';
 import { fitToSuccessor } from './successors.mjs';
-import { configHome } from './state.mjs';
+import { appDir, configHome } from './state.mjs';
 
 export const PKG_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const SWARM_BIN = join(PKG_ROOT, 'bin', 'swarm');
+// fleet's own entry (D146). Agents are still told bin/swarm until the prompts switch (phase B): it is the same CLI,
+// and every agent already running calls it by that path.
+export const FLEET_BIN = join(PKG_ROOT, 'bin', 'fleet');
 // A path as an agent types it into a shell: as it is when nothing in it needs quoting, else in single quotes.
 export const shellWord = (text) => (/^[\w/.,:@%+=-]+$/.test(text) ? text : `'${text.replace(/'/g, "'\\''")}'`);
 // How an agent calls swarm. agy runs its agents' commands with its login shell's PATH, whatever PATH it is started with
@@ -90,7 +93,8 @@ const BUILTIN_CONFIG = {
   },
 };
 
-export const configPath = () => join(configHome(), 'swarm', 'config.json');
+// fleet's config folder once it has a config.json, else swarm's (D146; see appDir).
+export const configPath = () => join(appDir(configHome(), 'config.json'), 'config.json');
 
 export class ConfigError extends Error {}
 

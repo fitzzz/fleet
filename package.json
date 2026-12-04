@@ -4,7 +4,7 @@
   "description": "Dynamic workflows for herdr-core: a JavaScript script drives a fleet of live terminal agents of any vendor.",
   "type": "module",
   "license": "MIT",
-  "bin": { "swarm": "bin/swarm" },
+  "bin": { "fleet": "bin/fleet", "swarm": "bin/swarm" },
   "engines": { "node": ">=22" },
   "scripts": { "test": "node test/run.mjs" },
   "dependencies": {

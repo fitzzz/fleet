@@ -134,6 +134,8 @@
   "commands": [
     "run",
     "resume",
+    "amend",
+    "script",
     "ls",
     "clean",
     "status",

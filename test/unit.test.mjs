@@ -114,7 +114,8 @@ test('hc run argv wraps the runner in env and labels it', () => {
   assert.deepEqual(
     buildHcRunArgv({ runId: 'wf_abcdef123456', index: 7, attempt: 2, engineTerminal: 't30', cwd: '/p', runDir: '/r', runnerArgv: ['claude', 'x'] }),
     ['run', '--bg', '--no-notify', '--name', 'agent-7', '--parent', 't30', '--label', 'swarm.run=wf_abcdef123456', '--label', 'swarm.call=7', '--label', 'swarm.engine=t30',
-      '--cwd', '/p', '--', 'env', `PATH=${process.env.PATH}`, 'SWARM_RUN_DIR=/r', 'SWARM_CALL=7', 'SWARM_ATTEMPT=2', 'claude', 'x'],
+      '--label', 'fleet.run=wf_abcdef123456', '--label', 'fleet.call=7', '--label', 'fleet.engine=t30',
+      '--cwd', '/p', '--', 'env', `PATH=${process.env.PATH}`, 'SWARM_RUN_DIR=/r', 'SWARM_CALL=7', 'SWARM_ATTEMPT=2', 'FLEET_RUN_DIR=/r', 'FLEET_CALL=7', 'FLEET_ATTEMPT=2', 'claude', 'x'],
   );
 });
 
@@ -1011,7 +1012,7 @@ test('an account wraps the native argv without its program word, and env carries
   assert.deepEqual(accountArgv('/bin/aa', 'codex', 'codex:b', native), ['/bin/aa', 'run', 'codex', '--account', 'codex:b', '--', 'resume', '--no-daemon', 't', 'p']);
   assert.deepEqual(accountEnv('codex:b'), ['AGENT_ACCOUNTS_ID=codex:b', 'AGENT_ACCOUNTS_REQUIRED=1']);
   const argv = buildHcRunArgv({ runId: 'wf_abcdef123456', index: 0, attempt: 1, engineTerminal: 't', cwd: '/p', runDir: '/r', runnerArgv: ['aa'], env: accountEnv('codex:b') });
-  assert.deepEqual(argv.slice(argv.indexOf('env')), ['env', `PATH=${process.env.PATH}`, 'SWARM_RUN_DIR=/r', 'SWARM_CALL=0', 'SWARM_ATTEMPT=1', 'AGENT_ACCOUNTS_ID=codex:b', 'AGENT_ACCOUNTS_REQUIRED=1', 'aa']);
+  assert.deepEqual(argv.slice(argv.indexOf('env')), ['env', `PATH=${process.env.PATH}`, 'SWARM_RUN_DIR=/r', 'SWARM_CALL=0', 'SWARM_ATTEMPT=1', 'FLEET_RUN_DIR=/r', 'FLEET_CALL=0', 'FLEET_ATTEMPT=1', 'AGENT_ACCOUNTS_ID=codex:b', 'AGENT_ACCOUNTS_REQUIRED=1', 'aa']);
 });
 
 function transcriptFile(rows = []) {

@@ -151,3 +151,5 @@ whole text. How swarm works now is `docs/DESIGN.md`.
 | D143 | [A read-only Codex agent's shell reaches the network](decisions/D143.md) | stated (Fitz, 2026-11-30), measured | 2026-11-30 |
 | D144 | [A read-only Codex agent keeps Codex Apps, for its web search](decisions/D144.md) | stated (Fitz, 2026-11-30), measured | 2026-11-30; replaces part of D143 |
 | D145 | [Workers do not load the person's personal rules](decisions/D145.md) | stated (Fitz, 2026-12-02), measured | 2026-12-02 |
+| D146 | [swarm is renamed fleet, in phases, with the old name kept working](decisions/D146.md) | stated (Fitz, decision 5a of 2026-12-04's wave 1), inferred (the staged plan) | 2026-12-04 |
+| D147 | [fleet amend edits the phases of a running run that have not started](decisions/D147.md) | stated (Fitz, task 2.5 of 2026-12-04's wave 1), inferred (the design) | 2026-12-04 |

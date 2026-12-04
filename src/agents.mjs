@@ -194,6 +194,9 @@ export class Fleet {
   // The synchronous stretch of the script the current agent() call is in, ended by the next microtask (D79).
   #burst = null;
   #helpers = 0;
+  // fleet amend's gate (D147): while set, a script agent it holds is not started, and stays queued, so the run can
+  // come to a point with nothing running and hand over to the amended script without ending anything.
+  #hold = null;
   stopping = false;
 
   // priorTokens: by key, the tokens earlier launches journaled for agents whose result is not reused (D55).
@@ -388,6 +391,28 @@ export class Fleet {
     this.#waiting.push(rec);
     this.#pump();
     return promise;
+  }
+
+  // fleet amend (D147): hold back every script agent `holds(rec)` picks that has not started, release them all, and
+  // how many agents are running now. Agents already running are never held, and never ended by this.
+  hold(holds) {
+    this.#hold = holds;
+  }
+
+  release() {
+    this.#hold = null;
+    for (const rec of this.#waiting) if (rec.row.held) this.#update(rec, { held: false });
+    this.#pump();
+  }
+
+  // Agents that hold a slot: every one started and not yet settled, helpers in their asker's slot too.
+  running() {
+    return this.recs.filter((rec) => rec.holdsSlot).length;
+  }
+
+  // Agents held at the gate.
+  held() {
+    return this.#waiting.filter((rec) => rec.row.held).length;
   }
 
   // One agent's record and its row, at the next index. A helper's row names its parent's index.
@@ -670,6 +695,12 @@ export class Fleet {
     for (let i = 0; !this.stopping && i < this.#waiting.length;) {
       const rec = this.#waiting[i];
       const { parent } = rec;
+      // A helper is never held: the agent it works for is running, and waits on it.
+      if (!parent && this.#hold?.(rec)) {
+        if (!rec.row.held) this.#update(rec, { held: true });
+        i++;
+        continue;
+      }
       const free = this.#active < this.concurrency;
       const lender = !free && parent?.holdsSlot && !parent.lentTo ? parent : null;
       // A helper of an agent whose end is decided would start for nobody; that end skips it (D54).

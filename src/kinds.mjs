@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { env as fleetEnv } from './env.mjs';
 
 export const KINDS = ['plan', 'implement', 'large-repo', 'review', 'verify', 'research', 'extract', 'judge', 'synthesize', 'browser', 'general'];
 
@@ -31,7 +32,7 @@ const PICK_COLUMNS = ['start', 'stepUp', 'cheaper'];
 
 // The measured picks, or null when picks.json is missing, does not parse or is not schema 2 (version 1's columns are
 // not these): a flag source, never a reason to fail.
-export function readPicks(dir = process.env.SWARM_MODELS_DIR || MODELS_DIR) {
+export function readPicks(dir = fleetEnv('MODELS_DIR') || MODELS_DIR) {
   try {
     const picks = JSON.parse(readFileSync(join(dir, 'picks.json'), 'utf8'));
     return picks?.schema === 2 && Array.isArray(picks.kinds) ? picks : null;

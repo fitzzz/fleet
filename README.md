@@ -7,6 +7,9 @@ steer Codex, agy (Google's Antigravity CLI) or muse (Meta's Muse Code) workers a
 Every run has one engine process in its own hc terminal; agents are its children and die with it, so
 `hc kill <engine>` stops the fleet.
 
+swarm is being renamed **fleet** (D146). `fleet` and `swarm` are the same program, and `swarm` keeps working for
+good: every command below runs under either name, and both read `FLEET_*` or `SWARM_*` settings.
+
 ## Install
 
 ```sh
@@ -131,6 +134,8 @@ swarm status <runId>
 swarm watch <runId>
 swarm stop <runId>
 swarm resume <runId> --script hello.js
+swarm script <runId> --edit-copy  # a copy of the running script to edit, for:
+swarm amend <runId> --script <copy>  # edit phases not yet started; nothing running is ended (D147)
 swarm rerun <runId>              # types the run's request into its lead again: /swarm or $swarm <request>
 swarm clean --dry-run            # finished runs' worktrees: which would go (work on main, nothing uncommitted) and which stay, with why
 ```

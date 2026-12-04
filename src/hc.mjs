@@ -3,6 +3,7 @@ import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { env as fleetEnv } from './env.mjs';
 
 export class HcError extends Error {
   constructor(message, kind, code) {
@@ -12,7 +13,7 @@ export class HcError extends Error {
   }
 }
 
-const bin = () => process.env.SWARM_HC || 'hc';
+const bin = () => fleetEnv('HC') || 'hc';
 
 // For control calls that normally take well under a second, so one hung hc cannot stall a close.
 export const CONTROL_LIMIT_MS = 30000;

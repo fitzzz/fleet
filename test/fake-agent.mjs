@@ -634,7 +634,10 @@ async function run(step) {
   else if ('waitLine' in step) await nextLine();
   else if ('swarmRun' in step) {
     const env = { ...process.env };
-    if (step.dropEnv) delete env.SWARM_CALL;
+    if (step.dropEnv) {
+      delete env.SWARM_CALL;
+      delete env.FLEET_CALL;
+    }
     const outcome = await new Promise((done) => {
       execFile(SWARM, ['run', step.swarmRun], { env }, (err, stdout, stderr) => done({ code: err ? err.code : 0, stdout, stderr }));
     });

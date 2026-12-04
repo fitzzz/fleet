@@ -1,7 +1,8 @@
 #!/bin/bash
 # install.sh [--dry-run] [--uninstall] [--no-app | --app-only] [--base LAYOUT] [--activate] [--key]
 # swarm's own setup. It makes, for the person running it:
-#   ~/.local/bin/swarm             link to bin/swarm              ($SWARM_BIN_DIR overrides the folder)
+#   ~/.local/bin/swarm             link to bin/swarm              ($FLEET_BIN_DIR or $SWARM_BIN_DIR overrides the folder)
+#   ~/.local/bin/fleet             link to bin/fleet, swarm's new name, the same program (D146)
 #   ~/.claude/skills/swarm         link to skill/, so /swarm      ($CLAUDE_CONFIG_DIR overrides ~/.claude)
 #   ~/.codex/skills/swarm          link to skill/, so $swarm      ($CODEX_HOME overrides ~/.codex)
 #   ~/.gemini/config/skills/swarm  link to skill/, for agy leads  (agy's global skills; muse reads ~/.claude/skills)
@@ -39,7 +40,8 @@ BAHAMUT=$(realpath -m "${BAHAMUT:-$HOME/Bahamut}")
 APP_HOME=${HERDR_APP_HOME:-$HOME/.config/herdr-app}
 # link path -> what it points at
 LINKS=(
-  "${SWARM_BIN_DIR:-$HOME/.local/bin}/swarm" "$REPO/bin/swarm"
+  "${FLEET_BIN_DIR:-${SWARM_BIN_DIR:-$HOME/.local/bin}}/swarm" "$REPO/bin/swarm"
+  "${FLEET_BIN_DIR:-${SWARM_BIN_DIR:-$HOME/.local/bin}}/fleet" "$REPO/bin/fleet"
   "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/swarm" "$REPO/skill"
   "${CODEX_HOME:-$HOME/.codex}/skills/swarm" "$REPO/skill"
   "$HOME/.gemini/config/skills/swarm" "$REPO/skill"

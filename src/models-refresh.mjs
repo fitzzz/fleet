@@ -9,7 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { loadConfig } from './config.mjs';
 import { discoverAll, mergeCatalog, newsMessage, today } from './models.mjs';
 import { ntfyUrl, push } from './ntfy.mjs';
-import { stateHome } from './state.mjs';
+import { stateDir } from './state.mjs';
+import { bothNames } from './env.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CATALOG = 'models/catalog.json';
@@ -19,14 +20,14 @@ const GUIDE_FILES = ['docs/authoring/models.md', 'docs/AUTHORING.md'];
 const defaults = () => ({
   repo: REPO,
   worktree: join(homedir(), '.herdr', 'worktrees', 'swarm', 'models-nightly'),
-  logFile: join(stateHome(), 'swarm', 'models-refresh.log'),
+  logFile: join(stateDir(), 'models-refresh.log'),
   discover: () => discoverAll(),
   // The catalog's own tests; any other swarm test is the lead's to run.
   test: (cwd) => spawnSync('npm', ['test', '--', 'test/models.test.mjs'], { cwd, encoding: 'utf8' }),
   // The guide in the skill prints each pick as the newest model of its line (D132), so a new catalog can change it:
   // the worktree's own model-guide writes it there, when the worktree has one.
   regen: (cwd) => (existsSync(join(cwd, 'src', 'model-guide.mjs'))
-    ? spawnSync(process.execPath, ['src/model-guide.mjs', '--write'], { cwd, encoding: 'utf8', env: Object.fromEntries(Object.entries(process.env).filter(([k]) => !['SWARM_MODELS_DIR', 'SWARM_MODEL_CATALOG'].includes(k))) })
+    ? spawnSync(process.execPath, ['src/model-guide.mjs', '--write'], { cwd, encoding: 'utf8', env: Object.fromEntries(Object.entries(process.env).filter(([k]) => ![...bothNames('MODELS_DIR'), ...bothNames('MODEL_CATALOG')].includes(k))) })
     : null),
   push: true,
   // Where the news of new models goes: ntfy, which carries critical alerts only (D90).

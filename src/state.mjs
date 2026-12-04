@@ -5,7 +5,13 @@ import { dirname, join } from 'node:path';
 
 export const stateHome = () => process.env.XDG_STATE_HOME || join(homedir(), '.local', 'state');
 export const configHome = () => process.env.XDG_CONFIG_HOME || join(homedir(), '.config');
-export const runsRoot = () => join(stateHome(), 'swarm', 'runs');
+// swarm is being renamed fleet (D146). Its folders keep the old name until a host is migrated, which moves
+// <home>/swarm to <home>/fleet and leaves <home>/swarm as a link to it, so every path an older run.json holds still
+// resolves. Until then the old folder is used. The new one is used only once it holds what it is for (runs/, or
+// config.json), so a stray empty fleet folder never hides a host's 1,895 runs or its config.
+export const appDir = (home, marker) => (existsSync(join(home, 'fleet', marker)) ? join(home, 'fleet') : join(home, 'swarm'));
+export const stateDir = () => appDir(stateHome(), 'runs');
+export const runsRoot = () => join(stateDir(), 'runs');
 
 export function readJson(path, fallback = null) {
   try {

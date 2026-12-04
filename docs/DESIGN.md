@@ -14,7 +14,9 @@ from it; only behaviour is reproduced.
 The short map: where each part of swarm lives. Each `src/` file's opening comment says more.
 
 ```
-bin/swarm              shebang entry, calls src/cli.mjs
+bin/swarm              shebang entry, calls src/cli.mjs; kept for good under the old name (D146)
+bin/fleet              the same entry under the new name (D146)
+bin/fleet-models-refresh  bin/swarm-models-refresh under the new name (D146)
 bin/swarm-models-refresh  the nightly model refresh's entry, calls src/models-refresh.mjs (D89)
 src/cli.mjs            commands
 src/engine.mjs         the run process (one per run, in its own hc terminal)
@@ -35,7 +37,8 @@ src/accounts.mjs       a run's plan of agent-accounts accounts, choosing from it
 src/permissions.mjs    a permission prompt an agent stops at: what it asks, and the keys that answer it (D56, D117)
 src/progress.mjs       what a running agent writes about itself: transcript growth, tools in flight, tokens, limits, errors
 src/hc.mjs             hc wrapper and events stream
-src/meta.mjs           meta parser, determinism scan and the agent() call scan (acorn)
+src/meta.mjs           meta parser, determinism scan, the agent() call scan and fleet amend's prefix guard (acorn, D147)
+src/env.mjs            each setting's two names, FLEET_ and SWARM_, and the name the command was run by (D146)
 src/advice.mjs         swarm check's advice: each kind's picks and the pages a script needs, read from its source (D118)
 src/registry.mjs       saved workflows
 src/state.mjs          state.json batcher

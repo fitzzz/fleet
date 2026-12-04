@@ -21,6 +21,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CATALOG_PATH, readCatalog } from './models.mjs';
 import { fitToSuccessor, successorOf } from './successors.mjs';
 import { CORPUS, HANDBOOK, PageError, readSegments, writeHandbook } from './skill-pages.mjs';
+import { env as fleetEnv } from './env.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -593,7 +594,7 @@ const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
 // state, and `behind` says so. Without the data, the fixture rows.
 export async function checkInputs(picks, guideMd, say = () => {}) {
   const modelData = join(ROOT, 'src', 'model-data.mjs');
-  const dir = process.env.SWARM_MODELS_DIR || join(ROOT, 'models');
+  const dir = fleetEnv('MODELS_DIR') || join(ROOT, 'models');
   const measuresPath = join(dir, 'measures.json');
   let measures = existsSync(measuresPath) ? readJson(measuresPath) : null;
   if (existsSync(modelData) && existsSync(join(dir, 'data', 'MANIFEST.json'))) {
@@ -624,7 +625,7 @@ export async function main(argv = process.argv.slice(2), { out = (s) => process.
     err('usage: node src/model-guide.mjs --write|--check|--sync|--drift [--doc <file holding the model-guide markers>]\n');
     return 2;
   }
-  const dir = process.env.SWARM_MODELS_DIR || join(ROOT, 'models');
+  const dir = fleetEnv('MODELS_DIR') || join(ROOT, 'models');
   const primary = join(CORPUS(ROOT), 'models.md');
   const doc = docAt >= 0 ? resolve(argv[docAt + 1]) : primary;
   // The skill's own models segment, however it is named (a --doc path to it counts): the handbook is regenerated with it.
@@ -649,7 +650,7 @@ export async function main(argv = process.argv.slice(2), { out = (s) => process.
   const guideMd = readFileSync(join(dir, 'guide.md'), 'utf8');
   let picks = readJson(join(dir, 'picks.json'));
   const say = (line) => out(`${line}\n`);
-  const catalog = readCatalog(process.env.SWARM_MODEL_CATALOG || CATALOG_PATH);
+  const catalog = readCatalog(fleetEnv('MODEL_CATALOG') || CATALOG_PATH);
 
   let authoring = readFileSync(doc, 'utf8');
   if (mode === '--sync' || mode === '--drift') {

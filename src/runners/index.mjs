@@ -5,6 +5,7 @@ import { claudeArgv } from './claude.mjs';
 import { codexArgv } from './codex.mjs';
 import { agyArgv } from './agy.mjs';
 import { museArgv } from './muse.mjs';
+import { envWords } from '../env.mjs';
 
 // sessionId names a new Claude conversation. resumeId is the conversation to carry on with; every
 // other flag stays as it was. gitGrant: a Codex agent's linked worktree metadata it may write (D66).
@@ -47,11 +48,16 @@ export function buildHcRunArgv({ runId, index, attempt, engineTerminal, cwd, run
     '--label', `swarm.run=${runId}`,
     '--label', `swarm.call=${index}`,
     '--label', `swarm.engine=${engineTerminal}`,
+    // The same labels under fleet's name (D146): swarm itself still finds its terminals by swarm.*, which every
+    // terminal of a run started before the rename carries; fleet.* is for what reads them after the cutover.
+    '--label', `fleet.run=${runId}`,
+    '--label', `fleet.call=${index}`,
+    '--label', `fleet.engine=${engineTerminal}`,
     '--cwd', cwd,
     '--',
     // herdr-core's own PATH can be the bare one systemd gave it at boot (/usr/local/bin:/usr/bin), with none of mise's
     // shims: agy and muse were then not found (2026-11-29). The agent gets the engine's PATH, which is its lead's.
-    'env', ...(process.env.PATH ? [`PATH=${process.env.PATH}`] : []), `SWARM_RUN_DIR=${runDir}`, `SWARM_CALL=${index}`, `SWARM_ATTEMPT=${attempt}`, ...env,
+    'env', ...(process.env.PATH ? [`PATH=${process.env.PATH}`] : []), ...envWords([['RUN_DIR', runDir], ['CALL', index], ['ATTEMPT', attempt]]), ...env,
     ...runnerArgv,
   ];
 }

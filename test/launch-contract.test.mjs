@@ -2,7 +2,8 @@
 // step 1.1): every vendor's argv in every mode and three custom runners, hc's run argv, resolveProfile's answers and
 // errors, h1: keys, the framed prompt, terminal names and shell words. expected.json was made once by the code before
 // the moves (test/fixtures/launch-contract/compute.mjs); a difference here is a change in behaviour, never a fixture
-// to remake.
+// to remake. One change was made on purpose since (D146): hc's run argv also carries the fleet.* labels and FLEET_*
+// settings beside the swarm.* and SWARM_* ones, every other word in its place.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

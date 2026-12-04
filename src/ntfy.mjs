@@ -1,14 +1,16 @@
 // Push notifications through ntfy, for critical alerts only (D90, stated by Fitz, retiring D46's run pushes): today the
 // nightly model refresh's news of models added or removed (D89). A run sends none. A push is one POST with a short
 // limit, never retried, and a failure is only reported back to the caller.
+import { env as fleetEnv } from './env.mjs';
 
 export const PUSH_LIMIT_MS = 5000;
 const BODY_LIMIT = 400;
 const TITLE_LIMIT = 200;
 
-// Where pushes go: SWARM_NTFY, where an empty value turns them off, else the config's ntfy.url. Absent is off.
+// Where pushes go: FLEET_NTFY or SWARM_NTFY (D146), where an empty value turns them off, else the config's ntfy.url. Absent is off.
 export function ntfyUrl(config, env = process.env) {
-  if (env.SWARM_NTFY !== undefined) return env.SWARM_NTFY.trim() || null;
+  const set = fleetEnv('NTFY', env);
+  if (set !== undefined) return set.trim() || null;
   const url = config.ntfy?.url;
   return typeof url === 'string' && url.trim() ? url.trim() : null;
 }

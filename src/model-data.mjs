@@ -16,11 +16,12 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gunzipSync, gzipSync } from 'node:zlib';
+import { env as fleetEnv } from './env.mjs';
 
 const PKG_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 // The folder with boards.json, measures.json, picks.json, guide.md and data/. Read at each call, so a test can point it elsewhere.
-export const modelsDir = () => process.env.SWARM_MODELS_DIR || join(PKG_ROOT, 'models');
+export const modelsDir = () => fleetEnv('MODELS_DIR') || join(PKG_ROOT, 'models');
 const dataDir = () => join(modelsDir(), 'data');
 
 // The cite code of each batch of the first research run (PLAN section 6.2). A later prefix names its own with --cite.

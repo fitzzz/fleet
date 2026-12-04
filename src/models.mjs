@@ -9,6 +9,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as acorn from 'acorn';
 import { compareVersions, lineOf, newest } from './successors.mjs';
+import { env as fleetEnv } from './env.mjs';
 
 export const CATALOG_PATH = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'models', 'catalog.json');
 export const RUNNERS = ['claude', 'codex', 'agy', 'muse'];
@@ -182,9 +183,9 @@ function must(run, command, args) {
 
 const firstLine = (text) => text.trim().split('\n')[0].trim();
 
-// Where Claude Code's own program is: the `claude` on PATH is a launcher, so it is the mise install, or SWARM_CLAUDE_BINARY.
+// Where Claude Code's own program is: the `claude` on PATH is a launcher, so it is the mise install, or FLEET_CLAUDE_BINARY (SWARM_CLAUDE_BINARY).
 export function claudeBinary(run = sh, env = process.env) {
-  const asked = [env.SWARM_CLAUDE_BINARY];
+  const asked = [fleetEnv('CLAUDE_BINARY', env)];
   const which = run('mise', ['which', 'claude']);
   if (which.status === 0) asked.push(firstLine(which.stdout));
   asked.push(join(homedir(), '.local', 'share', 'mise', 'installs', 'claude', 'latest', 'claude'));
@@ -239,7 +240,7 @@ export function discoverAll({ run = sh, env = process.env, only = RUNNERS } = {}
 }
 
 // --- The catalog: {schema, runners: {<runner>: {command, version, models: {<id>: {...}}}}}.
-export function readCatalog(path = process.env.SWARM_MODEL_CATALOG || CATALOG_PATH) {
+export function readCatalog(path = fleetEnv('MODEL_CATALOG') || CATALOG_PATH) {
   try {
     const doc = JSON.parse(readFileSync(path, 'utf8'));
     return doc?.schema === 1 && doc.runners ? doc : null;

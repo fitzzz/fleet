@@ -4,7 +4,10 @@ import { PKG_ROOT } from './config.mjs';
 import { checkScript, parseScript, renameMeta } from './meta.mjs';
 import { configHome } from './state.mjs';
 
-const userDir = () => join(configHome(), 'swarm', 'workflows');
+// Where `save` writes: fleet's config folder once it exists, else swarm's (D146). Both are read, fleet's last so a
+// workflow of the same name there wins.
+const userDir = () => join(existsSync(join(configHome(), 'fleet')) ? join(configHome(), 'fleet') : join(configHome(), 'swarm'), 'workflows');
+const userDirs = () => [join(configHome(), 'swarm', 'workflows'), join(configHome(), 'fleet', 'workflows')];
 
 // What `swarm run` reads as a script's path, never as a saved workflow's name. `-` is stdin.
 export const readsAsPath = (target) => target.includes('/') || target.endsWith('.js');
@@ -15,7 +18,7 @@ const NOT_A_NAME = 'swarm run reads it as a file path or stdin, so it cannot run
 function searchDirs(cwd) {
   const dirs = [
     { dir: join(PKG_ROOT, 'workflows'), source: 'builtin' },
-    { dir: userDir(), source: 'user' },
+    ...[...new Set(userDirs())].map((dir) => ({ dir, source: 'user' })),
   ];
   const chain = [];
   for (let d = cwd; ; d = dirname(d)) {

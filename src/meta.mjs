@@ -220,3 +220,97 @@ export function scanAgentModels(source) {
   });
   return found;
 }
+
+// fleet amend's guard (D147): which part of a script a run has already acted on, and whether a new script leaves it
+// as it was. A run's agents are keyed by a chain of their prompts and options in script order (keys.mjs), so an edit
+// before the first phase the run has not started could change the key of an agent whose result is kept, and that
+// agent, and every one after it on its lane, would run again. An edit from that phase on changes only work not done.
+//
+// The comparison is of the two scripts' syntax, read in source order, with comments, white space, quotes and the
+// meta export left out (meta.phases may change), up to the boundary: the first phase('<title>') call, in source order,
+// whose title is not among `started` (or the one `at` names). A script whose phases are called from a function
+// declared below its caller is compared in source order all the same, so an edit to that function counts as before
+// the boundary when it lies above it in the file and after it when below: the guard is a check on the text, not a
+// proof about what runs. A script with no phase the run has not started has no boundary: any change is to work done.
+const SKIP_KEYS = new Set(['start', 'end', 'loc', 'range', 'raw']);
+
+const isPhaseCall = (node) => node.type === 'CallExpression' && node.callee.type === 'Identifier' && node.callee.name === 'phase' && literalText(node.arguments[0]) !== null;
+
+// The syntax of the script after meta, one token per node and primitive field, each with its line, until `stop` says
+// a node is the boundary. found is that node, or null when none was.
+function tokensUntil(ast, stop) {
+  const tokens = [];
+  let found = null;
+  const visit = (node) => {
+    if (found) return;
+    if (Array.isArray(node)) {
+      // No length: a list the boundary cuts short (the script's statements) is compared only up to the cut.
+      tokens.push({ t: '[', line: null });
+      for (const item of node) visit(item);
+      if (!found) tokens.push({ t: ']', line: null });
+      return;
+    }
+    if (!node || typeof node.type !== 'string') {
+      tokens.push({ t: node === null ? 'null' : typeof node === 'object' ? 'obj' : JSON.stringify(node), line: null });
+      return;
+    }
+    if (stop(node)) {
+      found = node;
+      return;
+    }
+    const line = node.loc?.start.line ?? null;
+    tokens.push({ t: node.type, line });
+    for (const key of Object.keys(node)) {
+      if (SKIP_KEYS.has(key) || key === 'type') continue;
+      const value = node[key];
+      // A template's text: cooked, as a string literal's value is compared rather than its quotes.
+      if (key === 'value' && node.type === 'TemplateElement') tokens.push({ t: `${key}=${JSON.stringify(value.cooked)}`, line });
+      else if (key === 'regex') tokens.push({ t: `regex=${value.pattern}/${value.flags}`, line });
+      else if (key === 'value' && node.type === 'Literal' && node.regex) continue;
+      else if (key === 'bigint') tokens.push({ t: `bigint=${value}`, line });
+      else if (value !== null && typeof value === 'object') {
+        tokens.push({ t: key, line });
+        visit(value);
+      } else tokens.push({ t: `${key}=${typeof value === 'bigint' ? `${value}n` : JSON.stringify(value)}`, line });
+      if (found) return;
+    }
+  };
+  visit(ast.body.slice(1));
+  return { tokens, found };
+}
+
+// Every phase('<title>') call's title, in source order, once each.
+export function phaseCalls(source) {
+  const { ast } = parseScript(source);
+  const titles = [];
+  walk(ast.body.slice(1), (node) => {
+    if (isPhaseCall(node)) {
+      const title = literalText(node.arguments[0]);
+      if (!titles.includes(title)) titles.push(title);
+    }
+  });
+  return titles;
+}
+
+// { ok, boundary, why, line }: boundary is the phase compared up to (null: the whole script), why says what differs,
+// line is where in the new script it first differs.
+export function amendPrefix(oldSource, newSource, { started = [], at = null } = {}) {
+  const done = new Set(started);
+  const oldAst = parseScript(oldSource).ast;
+  const newAst = parseScript(newSource).ast;
+  const boundaryOf = (node) => isPhaseCall(node) && (at === null ? !done.has(literalText(node.arguments[0])) : literalText(node.arguments[0]) === at);
+  const before = tokensUntil(oldAst, boundaryOf);
+  const boundary = before.found ? literalText(before.found.arguments[0]) : null;
+  if (at !== null && boundary === null) return { ok: false, boundary: at, why: `the running script has no phase('${at}') call`, line: null };
+  const after = tokensUntil(newAst, boundary === null ? () => false : (node) => isPhaseCall(node) && literalText(node.arguments[0]) === boundary);
+  if (boundary !== null && !after.found) return { ok: false, boundary, why: `the new script has no phase('${boundary}') call`, line: null };
+  const a = before.tokens;
+  const b = after.tokens;
+  const n = Math.min(a.length, b.length);
+  let i = 0;
+  while (i < n && a[i].t === b[i].t) i++;
+  if (i === a.length && i === b.length) return { ok: true, boundary, why: null, line: null };
+  const line = b.slice(0, i + 1).reverse().find((tok) => tok.line !== null)?.line ?? null;
+  const where = boundary === null ? 'every phase has started, so any change is to work already done' : `it changes the script before phase('${boundary}'), the first phase not started`;
+  return { ok: false, boundary, why: where, line };
+}

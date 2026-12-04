@@ -423,7 +423,7 @@ test('every command takes --help, -h and swarm help <command>, from the options 
   const top = await p.run(['--help']);
   assert.equal(top.code, 0);
   const commands = [...top.stdout.matchAll(/^ {2}swarm ([a-z]+)\b/gm)].map((m) => m[1]);
-  assert.equal(commands.length, 22, commands.join(' '));
+  assert.equal(commands.length, 24, commands.join(' '));
   for (const name of commands) {
     // Switched off, as in a sandbox, help still answers: it runs before the command does.
     const help = await p.run([name, '--help'], { env: { SWARM_DISABLE: '1' } });
