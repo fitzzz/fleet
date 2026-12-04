@@ -36,7 +36,7 @@ export const KINDS = ['plan', 'implement', 'large-repo', 'review', 'verify', 're
 const CHECKS = ['ok', 'wrong', 'unverifiable', 'unchecked'];
 
 // What a row's number is about. index.json counts rows per family, and the lookups read it: a model is measured when
-// it has a `quality` row, and `swarm models <id>` lists its `price` and `quota` rows.
+// it has a `quality` row, and `fleet models <id>` lists its `price` and `quota` rows.
 export const FAMILIES = ['quality', 'cost', 'time', 'tokens', 'price', 'quota', 'ops', 'meta'];
 
 // The family of a row, from its metric and unit: the rule the first research run's merge used (its merge_rows.py),

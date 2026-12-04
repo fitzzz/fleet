@@ -1,4 +1,4 @@
-// The model effectiveness summary (D97): `swarm models --summary` over the committed data, the shape of its two
+// The model effectiveness summary (D97): `fleet models --summary` over the committed data, the shape of its two
 // tables on a small fixture, and the skill install.sh links.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -8,15 +8,16 @@ import { test } from 'node:test';
 import { currentPicks, num, values } from '../src/model-guide.mjs';
 import { readCatalog } from '../src/models.mjs';
 import { AREAS, buildSummary, familyOf, renderSummary, withoutCitations } from '../src/model-summary.mjs';
+import { bothNames } from '../src/env.mjs';
 import { tempDir } from './tmp.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
-const SWARM = join(ROOT, 'bin', 'swarm');
+const FLEET = join(ROOT, 'bin', 'fleet');
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
 const summary = (...more) => {
   const env = { ...process.env };
-  for (const key of ['SWARM_MODELS_DIR', 'SWARM_MODEL_CATALOG', 'MUSE_SESSION_ID']) delete env[key];
-  return spawnSync(SWARM, ['models', '--summary', ...more], { env, encoding: 'utf8' });
+  for (const key of [...bothNames('MODELS_DIR'), ...bothNames('MODEL_CATALOG'), 'MUSE_SESSION_ID']) delete env[key];
+  return spawnSync(FLEET, ['models', '--summary', ...more], { env, encoding: 'utf8' });
 };
 const ok = (got) => {
   assert.equal(got.status, 0, got.stderr);
@@ -34,7 +35,7 @@ const tableAfter = (text, heading) => {
   return { head: rows[0], body: rows.slice(2) };
 };
 
-test('swarm models --summary prints both tables from the committed picks and measures: every kind, every measured family', () => {
+test('fleet models --summary prints both tables from the committed picks and measures: every kind, every measured family', () => {
   const picks = readJson(join(ROOT, 'models', 'picks.json'));
   const measures = readJson(join(ROOT, 'models', 'measures.json'));
   const out = ok(summary());
@@ -50,7 +51,7 @@ test('swarm models --summary prints both tables from the committed picks and mea
   for (const r of areas.body) assert.equal(r.length, 5, r[0]);
   // Each start pick's values, as the guide prints them ({i:v} or {i:b}), are in its area's Start cell. A start
   // that prints only its score has no full values to carry. Plan's start prints its measured place this way (D130).
-  // The picks are as swarm shows them (D132): one moved to a measured successor carries the successor's own values.
+  // The picks are as fleet shows them (D132): one moved to a measured successor carries the successor's own values.
   const shown = currentPicks(picks, readCatalog(join(ROOT, 'models', 'catalog.json')), measures);
   shown.kinds.forEach((k, i) => {
     assert.ok(areas.body[i][0].includes(`(${k.evidence.strength}`), k.kind);
@@ -90,7 +91,7 @@ test('swarm models --summary prints both tables from the committed picks and mea
   assert.equal(new Set(json.models.map((m) => m.family)).size, json.models.length);
 });
 
-test('swarm models --summary takes no other lookup', () => {
+test('fleet models --summary takes no other lookup', () => {
   const both = summary('--kind', 'general');
   assert.equal(both.status, 1);
   assert.match(both.stderr, /give one of --summary, --kind, --row, --gaps or a model id, not --summary and --kind/);
@@ -166,9 +167,9 @@ test('a citation in parentheses is left out, and other parentheses are kept', ()
 test('the skill has a name and a description, runs the command, and install.sh links it for each CLI', () => {
   const skill = readFileSync(join(ROOT, 'skill-model-effectiveness-summary', 'SKILL.md'), 'utf8');
   const front = /^---\n([\s\S]*?)\n---\n/.exec(skill)?.[1] ?? '';
-  assert.match(front, /^name: swarm-model-effectiveness-summary$/m);
+  assert.match(front, /^name: fleet-model-effectiveness-summary$/m);
   assert.match(front, /^description: \S.{40,}$/m);
-  assert.ok(skill.includes('```\nswarm models --summary\n```'));
+  assert.ok(skill.includes('```\nfleet models --summary\n```'));
   const home = tempDir('ms');
   try {
     const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', FLEET_BIN_DIR: join(home, 'bin'), XDG_CONFIG_HOME: join(home, 'c'), BAHAMUT: join(home, 'Bahamut') };
@@ -177,6 +178,7 @@ test('the skill has a name and a description, runs the command, and install.sh l
       const link = join(dir, 'fleet-model-effectiveness-summary');
       assert.ok(out.includes(`would link ${link} -> ${join(ROOT, 'skill-model-effectiveness-summary')}`), link);
     }
+    assert.ok(!out.includes(`would link ${join(home, '.gemini', 'config', 'skills', 'swarm-model-effectiveness-summary')}`));
     assert.equal(existsSync(join(home, '.claude')), false);
   } finally {
     rmSync(home, { recursive: true, force: true });

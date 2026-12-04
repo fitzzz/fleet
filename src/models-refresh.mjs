@@ -4,25 +4,31 @@
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { loadConfig } from './config.mjs';
+import { dirname, join } from 'node:path';
+import { loadConfig, PKG_ROOT } from './config.mjs';
 import { discoverAll, mergeCatalog, newsMessage, today } from './models.mjs';
 import { ntfyUrl, push } from './ntfy.mjs';
 import { stateDir } from './state.mjs';
 import { bothNames } from './env.mjs';
 
-const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CATALOG = 'models/catalog.json';
 const BRANCH = 'models-nightly';
 const GUIDE_FILES = ['docs/authoring/models.md', 'docs/AUTHORING.md'];
 
+function nightlyWorktree() {
+  const root = join(homedir(), '.herdr', 'worktrees');
+  const current = join(root, 'fleet', BRANCH);
+  const legacy = join(root, 'swarm', BRANCH);
+  // An existing checkout can still hold the nightly branch. Reuse it until it is moved or removed.
+  return !existsSync(current) && existsSync(legacy) ? legacy : current;
+}
+
 const defaults = () => ({
-  repo: REPO,
-  worktree: join(homedir(), '.herdr', 'worktrees', 'swarm', 'models-nightly'),
+  repo: PKG_ROOT,
+  worktree: nightlyWorktree(),
   logFile: join(stateDir(), 'models-refresh.log'),
   discover: () => discoverAll(),
-  // The catalog's own tests; any other swarm test is the lead's to run.
+  // The catalog's own tests; any other Fleet test is the lead's to run.
   test: (cwd) => spawnSync('npm', ['test', '--', 'test/models.test.mjs'], { cwd, encoding: 'utf8' }),
   // The guide in the skill prints each pick as the newest model of its line (D132), so a new catalog can change it:
   // the worktree's own model-guide writes it there, when the worktree has one.
@@ -43,7 +49,7 @@ async function tell(o, news, log) {
     log(`no ntfy push: ${e.message}`);
     return;
   }
-  const why = url ? await o.notify(url, news) : 'no ntfy url (SWARM_NTFY, or ntfy.url in config.json)';
+  const why = url ? await o.notify(url, news) : 'no ntfy url (FLEET_NTFY, or ntfy.url in config.json)';
   log(why === null ? `ntfy push sent: ${news.title}: ${news.body.replace(/\n/g, ' | ')}` : `ntfy push not sent: ${why}: ${news.title}`);
 }
 

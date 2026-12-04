@@ -12,7 +12,7 @@ Each pick's cell:
   Cheaper: none
   Does not pay: none listed
 
-No board measures verify at every effort. Effort is decided on the composite index: swarm models --kind general.
+No board measures verify at every effort. Effort is decided on the composite index: fleet models --kind general.
 
 Bug Hunt (bughunt): finding and fixing planted bugs in two production repositories. Not this kind of work: shown for reference, decides nothing. Score in bugs of 105, dollars and minutes per run. 88 cells.
   2 or 3 runs a cell; repeat runs of one cell differ by up to 12 bugs.
@@ -54,7 +54,7 @@ Bug Hunt (bughunt): finding and fixing planted bugs in two production repositori
   gpt-6.1-terra           high    9.7    $0.56    13m      bm-1527 bm-1529 bm-1528
   gpt-6.1-terra           xhigh   11.3   $0.75    16m      bm-1521 bm-1523 bm-1522
   gpt-6.1-terra           max     40.7   $3.88    37m      bm-1254 bm-1256 bm-1255  pick
-  51 more cell(s), of models the guide does not name or swarm does not offer: --all shows them.
+  51 more cell(s), of models the guide does not name or fleet does not offer: --all shows them.
   conflict: gemini-4-argon-high high planted bugs fixed: bm-1257 used, r2b-4936 differs
   conflict: gemini-4-argon-high high wall time per run: bm-1258 used, r2b-4938 differs
   conflict: gemini-4-argon-high high estimated or billed cost per run: bm-1259 used, r2b-4939 differs

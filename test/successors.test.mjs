@@ -16,7 +16,7 @@ import { compareVersions, fitToSuccessor, lineOf, newest, successorMap, successo
 import { tempDir } from './tmp.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
-const SWARM = join(ROOT, 'bin', 'fleet');
+const FLEET = join(ROOT, 'bin', 'fleet');
 const REAL = readCatalog(join(ROOT, 'models', 'catalog.json'));
 const PICKS = JSON.parse(readFileSync(join(ROOT, 'models', 'picks.json'), 'utf8'));
 process.env.GIT_AUTHOR_NAME = process.env.GIT_COMMITTER_NAME = 'fleet test';
@@ -228,9 +228,9 @@ test('fleet check says a newer model exists for a model a script names', () => {
     for (const board of Object.values(measures.boards)) board.cells = board.cells.filter((c) => !c.model.startsWith('gpt-6.2-'));
     writeFileSync(join(models, 'measures.json'), JSON.stringify(measures));
     writeFileSync(join(models, 'picks.json'), JSON.stringify(predecessorPicks()));
-    const env = { ...process.env, SWARM_MODELS_DIR: models };
-    for (const name of ['SWARM_MODEL_CATALOG', 'MUSE_SESSION_ID']) delete env[name];
-    const out = spawnSync(SWARM, ['check', path], { env, encoding: 'utf8' });
+    const env = { ...process.env, FLEET_MODELS_DIR: models };
+    for (const name of ['FLEET_MODEL_CATALOG', 'MUSE_SESSION_ID']) delete env[name];
+    const out = spawnSync(FLEET, ['check', path], { env, encoding: 'utf8' });
     assert.equal(out.status, 0, out.stderr);
     assert.match(out.stderr, /line 2: model gpt-6\.1-sol is kept as named; a newer model of its line is listed: gpt-6\.2-sol/);
     assert.match(out.stderr, /unmeasured successor of `gpt-6\.1-sol`/);

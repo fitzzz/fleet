@@ -14,17 +14,17 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import * as acorn from 'acorn';
-import { AGY_LEVEL, AGY_REFUSED, EFFORTS } from '../../src/config.mjs';
+import { AGY_LEVEL, AGY_REFUSED, EFFORTS, PKG_ROOT } from '../../src/config.mjs';
 import { readPicks } from '../../src/kinds.mjs';
+import { modelsDir } from '../../src/model-data.mjs';
 import { currentPicks } from '../../src/model-guide.mjs';
 import { RUNNERS, readCatalog, today, vendorOfModel } from '../../src/models.mjs';
 import { runsRoot } from '../../src/state.mjs';
 
-export const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+export const REPO = PKG_ROOT;
 export const SCRIPT = join(REPO, 'models', 'research', 'model-research.js');
 export const TEMPLATE = join(REPO, 'models', 'research', 'BRIEF.template.md');
 export const DEPTHS = ['data', 'update', 'council'];
-const modelsDir = () => process.env.SWARM_MODELS_DIR || join(REPO, 'models');
 
 // A pure literal (the roles), as a value; anything else is a refusal.
 function literal(node) {
@@ -50,7 +50,7 @@ export function scriptDefaults(source = readFileSync(SCRIPT, 'utf8')) {
   return { roles: literal(roles.init), sources: sources.init.elements.map(keyOf), rolesRange: [roles.start, roles.end] };
 }
 
-// The models swarm offers (as plain `swarm models` lists them), each as {id, runner, name, efforts}.
+// The models fleet offers (as plain `fleet models` lists them), each as {id, runner, name, efforts}.
 function offered(catalog) {
   const out = [];
   for (const runner of RUNNERS) {
@@ -97,7 +97,7 @@ function coauthorOf(opts, catalog, role) {
   return `Claude ${name} <noreply@anthropic.com>`;
 }
 
-// Every step's options from the picks as swarm uses them (currentPicks: D132's newer models, `keep` kept), the
+// Every step's options from the picks as fleet uses them (currentPicks: D132's newer models, `keep` kept), the
 // fallback where the picks have no such cell, and --roles where given. { roles, from }: `from` says, per step, the picks
 // line, "fallback: ..." or "given with --roles".
 export function resolveRoles(spec, picks, catalog, given = {}) {
@@ -165,7 +165,7 @@ export function prepare({ catalog, manifest, index, picks = readPicks(modelsDir(
     options: { work: { type: 'string' }, models: { type: 'string' }, depth: { type: 'string' }, sources: { type: 'string' }, date: { type: 'string' }, roles: { type: 'string' } },
     allowPositionals: false,
   });
-  if (!o.work) throw new Error('--work <dir> is required: the research folder (agent-work own swarm-model-research-<date>)');
+  if (!o.work) throw new Error('--work <dir> is required: the research folder (agent-work own fleet-model-research-<date>)');
   const depth = o.depth ?? 'update';
   if (!DEPTHS.includes(depth)) throw new Error(`unknown depth "${depth}". Known: ${DEPTHS.join(', ')}`);
   const sources = o.sources ? list(o.sources) : defaults.sources;
@@ -173,7 +173,7 @@ export function prepare({ catalog, manifest, index, picks = readPicks(modelsDir(
   if (unknownSource.length || !sources.length) throw new Error(`unknown source "${unknownSource.join(', ')}". Known: ${defaults.sources.join(', ')}`);
   const runDate = o.date ?? date;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(runDate)) throw new Error(`--date must be YYYY-MM-DD, not "${runDate}"`);
-  if (!catalog) throw new Error('no model catalog (models/catalog.json, or SWARM_MODEL_CATALOG)');
+  if (!catalog) throw new Error('no model catalog (models/catalog.json, or FLEET_MODEL_CATALOG)');
   const given = o.roles ? JSON.parse(o.roles) : {};
   const unknownRole = Object.keys(given).filter((k) => !(k in defaults.roles));
   if (unknownRole.length) throw new Error(`unknown role "${unknownRole.join(', ')}". Known: ${Object.keys(defaults.roles).join(', ')}`);
@@ -189,7 +189,7 @@ export function prepare({ catalog, manifest, index, picks = readPicks(modelsDir(
     const asked = list(o.models);
     const known = Object.fromEntries(RUNNERS.flatMap((runner) => Object.entries(catalog.runners?.[runner]?.models ?? {}).map(([id, m]) => [id, { id, runner, name: m.name ?? id, efforts: m.efforts.filter((e) => EFFORTS[runner].includes(e)) }])));
     const unknown = asked.filter((id) => !known[id]);
-    if (unknown.length) throw new Error(`not in the model catalog: ${unknown.join(', ')} (swarm models --all lists every id)`);
+    if (unknown.length) throw new Error(`not in the model catalog: ${unknown.join(', ')} (fleet models --all lists every id)`);
     models = asked.map((id) => known[id]);
   } else {
     if (!manifest) throw new Error('no models/data/MANIFEST.json, so nothing says how new the data is; name the models with --models');
