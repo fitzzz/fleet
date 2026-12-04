@@ -1,5 +1,5 @@
-// swarm rerun: the panel's Re-run sends the run's request to its lead again, as `/swarm <request>` to Claude
-// Code and `$swarm <request>` to Codex, and never types into a terminal that may be a shell.
+// fleet rerun: the panel's Re-run sends the run's request to its lead again, as `/fleet <request>` to Claude
+// Code and `$fleet <request>` to Codex, and never types into a terminal that may be a shell.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -30,8 +30,8 @@ const typedSince = async (lead, input, mark) => {
   return readFileSync(input, 'utf8').slice(mark);
 };
 
-// agy takes /swarm pasted with the request, as Codex its $swarm; muse, as Claude Code, gets /swarm as keys (D72).
-for (const [as, prefix] of [['claude', '/swarm '], ['codex', '$swarm '], ['agy', '/swarm '], ['muse', '/swarm ']]) {
+// agy takes /fleet pasted with the request, as Codex its $fleet; muse, as Claude Code, gets /fleet as keys (D72).
+for (const [as, prefix] of [['claude', '/fleet '], ['codex', '$fleet '], ['agy', '/fleet '], ['muse', '/fleet ']]) {
   test(`Re-run types ${prefix.trim()} and the request into a ${as} lead, a request of several lines as one message`, TIMEOUT, async () => {
     const p = project({ vendors: true });
     const input = p.scratch('lead.log');
@@ -44,9 +44,9 @@ for (const [as, prefix] of [['claude', '/swarm '], ['codex', '$swarm '], ['agy',
     const out = await p.run(['rerun', runId, '--json'], { env: { HC_TERMINAL_ID: other } });
     assert.equal(out.code, 0, out.stderr);
     assert.deepEqual(JSON.parse(out.stdout), { runId, lead, vendor: as, text: `${prefix}${REQUEST}` });
-    // One paste, its newlines inside it, then one Enter: one submitted message. Claude Code gets /swarm as keys
+    // One paste, its newlines inside it, then one Enter: one submitted message. Claude Code gets /fleet as keys
     // and only the request pasted: it reads a long paste as plain text, not as a command.
-    const typed = as === 'claude' || as === 'muse' ? `/swarm \x1b[200~${REQUEST}\x1b[201~\r` : `\x1b[200~${prefix}${REQUEST}\x1b[201~\r`;
+    const typed = as === 'claude' || as === 'muse' ? `/fleet \x1b[200~${REQUEST}\x1b[201~\r` : `\x1b[200~${prefix}${REQUEST}\x1b[201~\r`;
     assert.equal(await typedSince(lead, input, mark), `${typed}${F12}`);
     await hc(['kill', lead]);
     await hc(['kill', other]);
@@ -77,7 +77,7 @@ test('Re-run types nothing into a lead that has quit back to its shell', TIMEOUT
   assert.equal((await hc(['send', shell, `touch ${mark}`])).code, 0);
   await until(() => existsSync(mark), 'the shell to run a later command');
   assert.equal(existsSync(pwned), false);
-  assert.doesNotMatch((await hc(['read', shell])).stdout, /swarm fix it/);
+  assert.doesNotMatch((await hc(['read', shell])).stdout, /fleet fix it/);
   await hc(['kill', shell]);
 });
 
@@ -127,7 +127,7 @@ test('a lead whose vendor keeps no record here is told by its program name', asy
   }
 });
 
-test('Re-run refuses a lead waiting for an answer before any key; once /swarm is typed, its request always follows', async () => {
+test('Re-run refuses a lead waiting for an answer before any key; once /fleet is typed, its request always follows', async () => {
   const p = project();
   const stub = p.scratch('stub');
   mkdirSync(stub);
@@ -149,21 +149,21 @@ test('Re-run refuses a lead waiting for an answer before any key; once /swarm is
     assert.equal(out.code, 1);
     assert.match(out.stderr, /cannot re-run wf_blocked1: its lead t9 is waiting for an answer\. Answer it, then re-run/);
     assert.deepEqual(typed, []);
-    // Blocked by the time the text goes, with /swarm already typed: it waits for the dialog to be answered
-    // and then sends the request, rather than leave /swarm to start the skill with the person's next message.
+    // Blocked by the time the text goes, with /fleet already typed: it waits for the dialog to be answered
+    // and then sends the request, rather than leave /fleet to start the skill with the person's next message.
     ({ out, typed } = await rerun({ get: [{ out: lead }], send: [{ kind: 'blocked', code: 9 }, { out: {} }] }));
     assert.equal(out.code, 0, out.stderr);
     assert.deepEqual(typed, [
-      'keys ["t9","/","s","w","a","r","m","space"]',
+      'keys ["t9","/","f","l","e","e","t","space"]',
       'send ["t9","fix it"]',
       'wait ["t9"]',
       'send ["t9","fix it"]',
     ]);
-    // A lead that is gone by then: it says /swarm is left in the input box.
+    // A lead that is gone by then: it says /fleet is left in the input box.
     ({ out, typed } = await rerun({ get: [{ out: lead }, { out: lead }, { kind: 'not_found' }], send: [{ kind: 'blocked', code: 9 }] }));
     assert.equal(out.code, 1);
-    assert.match(out.stderr, /cannot re-run wf_blocked1: the request was not sent \(stub: not_found\), but "\/swarm " was typed into t9 and is still in its input box: clear it before typing there/);
-    assert.deepEqual(typed, ['keys ["t9","/","s","w","a","r","m","space"]', 'send ["t9","fix it"]', 'wait ["t9"]']);
+    assert.match(out.stderr, /cannot re-run wf_blocked1: the request was not sent \(stub: not_found\), but "\/fleet " was typed into t9 and is still in its input box: clear it before typing there/);
+    assert.deepEqual(typed, ['keys ["t9","/","f","l","e","e","t","space"]', 'send ["t9","fix it"]', 'wait ["t9"]']);
   } finally {
     claude.kill();
   }

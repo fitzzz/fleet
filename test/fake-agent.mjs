@@ -12,7 +12,7 @@ import { appendFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirS
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const SWARM = join(dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'swarm');
+const FLEET = join(dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'fleet');
 const argv = process.argv.slice(2);
 const flag = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : null);
 const as = flag('--as');
@@ -336,7 +336,7 @@ async function callReturn(step) {
   const input = step.raw ?? (typeof step.return === 'string' ? step.return : JSON.stringify(step.return));
   const args = ['return', ...(json || step.json ? ['--json'] : [])];
   const outcome = await new Promise((done) => {
-    const child = execFile(SWARM, args, (err, stdout, stderr) => done({ code: err ? err.code : 0, stdout, stderr }));
+    const child = execFile(FLEET, args, (err, stdout, stderr) => done({ code: err ? err.code : 0, stdout, stderr }));
     child.stdin.end(input);
   });
   if (step.logTo) appendFileSync(step.logTo, `${JSON.stringify(outcome)}\n`);
@@ -392,7 +392,7 @@ async function runHook({ event, logTo = null, killAfter = null, killSignal = 'SI
     return;
   }
   const outcome = new Promise((done) => {
-    const child = execFile(SWARM, ['permission-hook'], (err, stdout) => done({ code: err ? err.code ?? err.signal : 0, stdout }));
+    const child = execFile(FLEET, ['permission-hook'], (err, stdout) => done({ code: err ? err.code ?? err.signal : 0, stdout }));
     child.stdin.end(JSON.stringify(event));
     if (killAfter !== null) setTimeout(() => child.kill(killSignal), killAfter);
   }).then((ended) => logTo && appendFileSync(logTo, `${JSON.stringify(ended)}\n`));
@@ -639,7 +639,7 @@ async function run(step) {
       delete env.FLEET_CALL;
     }
     const outcome = await new Promise((done) => {
-      execFile(SWARM, ['run', step.swarmRun], { env }, (err, stdout, stderr) => done({ code: err ? err.code : 0, stdout, stderr }));
+      execFile(FLEET, ['run', step.swarmRun], { env }, (err, stdout, stderr) => done({ code: err ? err.code : 0, stdout, stderr }));
     });
     appendFileSync(step.logTo, `${JSON.stringify(outcome)}\n`);
   }
@@ -651,7 +651,7 @@ async function run(step) {
     // killAfter cuts a command off, as a shell's time limit does.
     const asking = Promise.all(step.askHelpers.map(({ prompt: given, steps: asked, tag, effort, killAfter }) => new Promise((done) => {
       const question = given ?? `SCENARIO<<${JSON.stringify(asked)}>>${tag ? ` ${tag}` : ''}`;
-      const child = execFile(SWARM, ['helper', ...(effort ? ['--effort', effort] : [])], (err, stdout, stderr) => done({ code: err ? err.code ?? err.signal : 0, stdout, stderr }));
+      const child = execFile(FLEET, ['helper', ...(effort ? ['--effort', effort] : [])], (err, stdout, stderr) => done({ code: err ? err.code ?? err.signal : 0, stdout, stderr }));
       child.stdin.end(question);
       if (killAfter) setTimeout(() => child.kill('SIGKILL'), killAfter);
     })));

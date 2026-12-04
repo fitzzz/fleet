@@ -6,13 +6,13 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { META, finished, launch, project, promptFor, readJournal, readLines, returns, turn } from './harness.mjs';
-import { swarmCommand } from '../src/config.mjs';
+import { fleetCommand } from '../src/config.mjs';
 
 const TIMEOUT = { timeout: 180000 };
 const lit = (value) => JSON.stringify(value);
 const starts = (p) => readLines(join(p.dir, 'argv.jsonl')).filter((s) => s.as === 'agy' && !s.argv.includes('-p'));
 
-test('agy: an agent runs as swarm-worker in auto mode, returns, and its row has agy\'s tokens and the model that ran', TIMEOUT, async () => {
+test('agy: an agent runs as fleet-worker in auto mode, returns, and its row has agy\'s tokens and the model that ran', TIMEOUT, async () => {
   const p = project({ vendors: true });
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor(returns('hello', { say: 'reading', tokens: 40 })))}, { model: 'gemini-3.8-flash-low', label: 'g' });`);
   const { result, state } = await finished(launched);
@@ -26,10 +26,10 @@ test('agy: an agent runs as swarm-worker in auto mode, returns, and its row has 
   const [start] = starts(p);
   const dir = join(launched.runDir, 'agents', '0');
   assert.deepEqual(start.argv.slice(start.argv.indexOf('--mode'), start.argv.indexOf('--mode') + 2), ['--mode', 'auto']);
-  assert.equal(start.argv[start.argv.indexOf('--agent') + 1], 'swarm-worker');
+  assert.equal(start.argv[start.argv.indexOf('--agent') + 1], 'fleet-worker');
   assert.ok(start.argv.includes(dir), 'its own folder is added');
   assert.match(start.argv[start.argv.indexOf('--log-file') + 1], new RegExp(`^${dir}/agy-1-\\d+\\.log$`));
-  assert.match(readFileSync(join(dir, '.agents', 'agents', 'swarm-worker.md'), 'utf8'), /^---\nname: swarm-worker\n[\s\S]*inheritMcp: false\n[\s\S]*hooks: \[\]\n---\n/);
+  assert.match(readFileSync(join(dir, '.agents', 'agents', 'fleet-worker.md'), 'utf8'), /^---\nname: fleet-worker\n[\s\S]*inheritMcp: false\n[\s\S]*hooks: \[\]\n---\n/);
   assert.equal(readJournal(launched.runDir).find((r) => r.type === 'result').ranModel, 'gemini-3.8-flash-low');
   // swarm status shows them too, as the panel does.
   assert.match((await p.run(['status', launched.runId])).stdout, /\n {3}0 done {6}agy {5}#1 g  gemini-3\.8-flash-low  1040 tokens\n/);
@@ -171,10 +171,10 @@ test('agy: an agent calls swarm through node\'s own path, in its brief and its a
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor(returns('ok')))}, { profile: 'ag', label: 'n', helpers: true });`);
   const { result } = await finished(launched);
   assert.equal(result.value, 'ok');
-  const command = swarmCommand('agy');
+  const command = fleetCommand('agy');
   assert.ok(command.startsWith(`${process.execPath} `), command);
   const brief = readFileSync(join(launched.runDir, 'agents', '0', 'brief.md'), 'utf8');
-  assert.ok(brief.includes(`${command} return <<'SWARM_EOF'`) && brief.includes(`${command} helper <<'SWARM_EOF'`), brief);
+  assert.ok(brief.includes(`${command} return <<'FLEET_EOF'`) && brief.includes(`${command} helper <<'FLEET_EOF'`), brief);
   const start = readLines(join(p.dir, 'argv.jsonl')).find((s) => s.as === 'agy');
   const allow = JSON.parse(start.argv[start.argv.indexOf('--settings') + 1]).permissions.allow;
   assert.deepEqual(allow.filter((rule) => rule.startsWith('command(')), [`command(${command} return)`, `command(${command} helper)`]);

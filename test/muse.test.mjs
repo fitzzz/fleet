@@ -21,7 +21,7 @@ test('muse runner: built in as kind muse, its own efforts and login, and a muse 
   assert.equal(runnerProvider('muse', config.runners.muse), 'muse');
   assert.deepEqual(EFFORTS.muse, ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
   // Not ultra (D80).
-  assert.throws(() => resolveProfile({ runner: 'muse', effort: 'ultra' }, config), /effort "ultra" is not used in swarm: muse's ultra/);
+  assert.throws(() => resolveProfile({ runner: 'muse', effort: 'ultra' }, config), /effort "ultra" is not used in fleet: muse's ultra/);
   assert.equal(resolveProfile({ model: 'muse-ember-1.0' }, config).runner, 'muse');
   // Stated by Fitz, 2026-11-11: muse-wonder-1.0 at medium.
   assert.deepEqual(resolveProfile({ runner: 'muse' }, config), { runner: 'muse', model: 'muse-wonder-1.0', effort: 'medium', tier: undefined, permissions: undefined });

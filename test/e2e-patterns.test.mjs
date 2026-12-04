@@ -69,10 +69,10 @@ test('the core\'s example passes swarm check as printed, and runs: both answers,
     const runDir = /^run dir: (.+)$/m.exec(status.stdout)[1];
     assert.equal(runDir, skipped.launched.runDir);
     const end = readFileSync(join(runDir, 'end.txt'), 'utf8');
-    assert.match(end, /^<swarm:end run="wf_\w+" status="completed"/);
+    assert.match(end, /^<fleet:end run="wf_\w+" status="completed"/);
     assert.match(end, /\nModels: \d+ /);
     assert.match(end, /<usage [^>]*\bskipped="1"/);
-    const command = /^Write the panel summary: swarm (summary .+) "<plain answer to the request>"$/m.exec(end)[1].split(' ');
+    const command = /^Write the panel summary: fleet (summary .+) "<plain answer to the request>"$/m.exec(end)[1].split(' ');
     const summary = await p.run([...command, 'One view answered; the other was skipped.']);
     assert.equal(summary.code, 0, summary.stderr);
     assert.equal(JSON.parse(readFileSync(join(runDir, 'summary.json'), 'utf8')).text, 'One view answered; the other was skipped.');

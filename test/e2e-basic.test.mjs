@@ -18,7 +18,7 @@ test('the request, report() and the lead summary: kept where the panel reads the
   assert.deepEqual(result.value, { a: 'A', b: null });
   // The same rows failures() gives the script (an agent's failure once, without its slot's echo).
   assert.deepEqual(result.distinctFailures, [{ label: 'parallel[1]', reason: 'unknown runner "nope". Known: claude, codex, agy, muse, fake' }]);
-  assert.match(readFileSync(join(launched.runDir, 'end.txt'), 'utf8'), new RegExp(`Write the panel summary: swarm summary ${launched.runId} `));
+  assert.match(readFileSync(join(launched.runDir, 'end.txt'), 'utf8'), new RegExp(`Write the panel summary: fleet summary ${launched.runId} `));
 
   const short = await p.run(['summary', launched.runId, 'Yes: both checks pass.']);
   assert.equal(short.code, 0, short.stderr);
@@ -410,7 +410,7 @@ test('a launch says what started and how to stop it, in its output and in run.js
   assert.equal(out.stderr.includes(run.notice), true);
   assert.match(run.notice, /notice-run/);
   assert.match(run.notice, /a test workflow/);
-  assert.match(run.notice, new RegExp(`swarm stop ${launched.runId}`));
+  assert.match(run.notice, new RegExp(`fleet stop ${launched.runId}`));
   assert.match(run.notice, /Accounts: claude native login; codex native login/);
   assert.match(run.notice, /Lead: /);
   await finished(launched);

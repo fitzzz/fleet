@@ -40,7 +40,7 @@ test('a Fable lead that runs swarm itself gets Opus agents at medium, Sol for a 
 // D72: agy and muse leads. agy's model is in the log it holds open, a /model switch logged as its label; muse's in the
 // session it holds open. An agy lead's agents get its model's family at medium; muse's full model steps down.
 for (const [as, switched, agents] of [['agy', { model: 'x', label: 'Gemini 4 Carbon (High)' }, 'gemini-4-carbon-medium'], ['muse', { model: 'muse-wonder-full-1.0' }, 'muse-wonder-1.0']]) {
-  test(`an ${as} lead that runs swarm itself is found, its agents step down, and <swarm:end> is typed into it`, TIMEOUT, async () => {
+  test(`an ${as} lead that runs swarm itself is found, its agents step down, and <fleet:end> is typed into it`, TIMEOUT, async () => {
     const p = project({ vendors: true });
     const log = p.scratch('lead.log');
     const input = p.scratch('input.log');
@@ -55,7 +55,7 @@ for (const [as, switched, agents] of [['agy', { model: 'x', label: 'Gemini 4 Car
     assert.equal(launched.notify, true);
     const { state } = await finished(launched);
     assert.deepEqual(rowsOf(state), [{ runner: as, model: agents, effort: 'medium', tier: null }]);
-    await until(() => existsSync(input) && readFileSync(input, 'utf8').includes(`<swarm:end run="${launched.runId}"`), 'the end message in the lead');
+    await until(() => existsSync(input) && readFileSync(input, 'utf8').includes(`<fleet:end run="${launched.runId}"`), 'the end message in the lead');
     await hc(['kill', lead]);
   });
 }
@@ -312,7 +312,7 @@ return parallel([() => codex(1), () => codex(2), () => codex(3), () => claude(1)
   const line = 'Models: 3 gpt-6.1-terra low, 1 claude-haiku-5-5 low';
   const end = readFileSync(join(launched.runDir, 'end.txt'), 'utf8');
   assert.ok(end.split('\n').includes(line), end);
-  assert.ok(end.indexOf(line) < end.indexOf('</swarm:end>'));
+  assert.ok(end.indexOf(line) < end.indexOf('</fleet:end>'));
   assert.equal(first.state.agents.find((a) => a.label === 'c1').ranModel, 'claude-haiku-5-5');
 
   // Cached agents still say what they ran on, and a model the vendor switched to wins over the one asked for.

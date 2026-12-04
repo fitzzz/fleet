@@ -203,7 +203,7 @@ test('plan exhausted: agents wait in state limit for the earliest reset, then ca
     assert.ok(wait, JSON.stringify(state.logs));
     assert.ok(Date.parse(wait.message.split('waiting until ')[1]) >= Date.parse(resetsAt), wait.message);
   }
-  await until(() => existsSync(input) && readFileSync(input, 'utf8').includes('swarm:end'), 'the end end message');
+  await until(() => existsSync(input) && readFileSync(input, 'utf8').includes('fleet:end'), 'the end end message');
   const typed = readFileSync(input, 'utf8');
   assert.equal(typed.split('state="limit"').length - 1, 0, typed);
   assert.equal(existsSync(join(launched.runDir, 'attention.txt')), false);

@@ -234,7 +234,7 @@ test('pool: a resume keeps where its run\'s accounts came from, whatever the con
   const kept = await carryOn(fresh);
   assert.equal(runJson(fresh).accountSource, 'pool');
   assert.equal(kept.state.accountSource, 'pool');
-  assert.match(runJson(fresh).notice, /^swarm resumed workflow[\s\S]*Accounts: claude and codex on the pool, which picks the account for each request$/m);
+  assert.match(runJson(fresh).notice, /^fleet resumed workflow[\s\S]*Accounts: claude and codex on the pool, which picks the account for each request$/m);
 });
 
 // D77: run wf_c27ca1d429f4, where the proxy restarted under three Codex agents. Each turn ended with Codex's error,

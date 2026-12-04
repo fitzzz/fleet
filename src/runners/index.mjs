@@ -1,6 +1,6 @@
-// What swarm runs for an agent: the runner's argv, each vendor's from its own file and a custom runner's here, and hc's
+// What fleet runs for an agent: the runner's argv, each vendor's from its own file and a custom runner's here, and hc's
 // run argv around it. Moved verbatim from agents.mjs (Astra council plan, step 1.4).
-import { SWARM_BIN, runnerKind } from '../config.mjs';
+import { FLEET_BIN, runnerKind } from '../config.mjs';
 import { claudeArgv } from './claude.mjs';
 import { codexArgv } from './codex.mjs';
 import { agyArgv } from './agy.mjs';
@@ -11,7 +11,7 @@ import { envWords } from '../env.mjs';
 // other flag stays as it was. gitGrant: a Codex agent's linked worktree metadata it may write (D66).
 // logFile: where an agy agent's log goes, which names its conversation (D70).
 
-export function buildRunnerArgv(resolved, opts, config, { swarm = SWARM_BIN, runDir, agentDir = runDir, cwd = null, mcpServers = [], claudeMdExcludes = [], prompt, sessionId = null, resumeId = null, helpers = false, gitGrant = null, logFile = null }) {
+export function buildRunnerArgv(resolved, opts, config, { fleet = FLEET_BIN, runDir, agentDir = runDir, cwd = null, mcpServers = [], claudeMdExcludes = [], prompt, sessionId = null, resumeId = null, helpers = false, gitGrant = null, logFile = null }) {
   const def = config.runners[resolved.runner];
   const start = [...def.command, ...(def.args ?? [])];
   const kind = runnerKind(resolved.runner, def);
@@ -19,9 +19,9 @@ export function buildRunnerArgv(resolved, opts, config, { swarm = SWARM_BIN, run
   const codexStart = resumeId ? [start[0], 'resume', ...start.slice(1)] : start;
   const codexThread = resumeId ? [resumeId] : [];
   const bypass = resolved.permissions === 'bypass';
-  if (kind === 'claude') return claudeArgv({ start, resolved, opts, bypass, claudeSession, swarm, cwd, agentDir, mcpServers, claudeMdExcludes, helpers, hook: permissionHookFor(resolved, opts, config), prompt });
+  if (kind === 'claude') return claudeArgv({ start, resolved, opts, bypass, claudeSession, fleet, cwd, agentDir, mcpServers, claudeMdExcludes, helpers, hook: permissionHookFor(resolved, opts, config), prompt });
   if (kind === 'codex') return codexArgv({ codexStart, resolved, opts, bypass, codexThread, cwd, agentDir, mcpServers, gitGrant, prompt });
-  if (kind === 'agy') return agyArgv({ start, resolved, opts, bypass, swarm, cwd, agentDir, gitGrant, logFile, helpers, resumeId, prompt });
+  if (kind === 'agy') return agyArgv({ start, resolved, opts, bypass, fleet, cwd, agentDir, gitGrant, logFile, helpers, resumeId, prompt });
   if (kind === 'muse') return museArgv({ start, resolved, opts, bypass, resumeId, prompt });
   if (def.transcript === 'claude') return [...start, ...claudeSession, prompt];
   if (def.transcript === 'codex') return [...codexStart, ...codexThread, prompt];
@@ -31,7 +31,7 @@ export function buildRunnerArgv(resolved, opts, config, { swarm = SWARM_BIN, run
 // A Claude agent's permission hook (D127): the run's permissionWaitMs, passed to the hook on its command line so it waits
 // what the engine does, and its time limit (s), which outlasts the hook's own wait (permissionWaitMs and 30 s), so the
 // hook always ends first. null for an agent not given one: another vendor, a runner without permissionHook, or a
-// readOnly agent, whose settings swarm leaves as they were.
+// readOnly agent, whose settings fleet leaves as they were.
 export function permissionHookFor(resolved, opts, config) {
   const def = config.runners[resolved.runner];
   if (runnerKind(resolved.runner, def) !== 'claude' || def.permissionHook !== true || opts.readOnly) return null;
@@ -45,11 +45,6 @@ export function buildHcRunArgv({ runId, index, attempt, engineTerminal, cwd, run
     '--name', name,
     '--parent', engineTerminal,
     ...(keepAgents ? ['--outlive-parent'] : []),
-    '--label', `swarm.run=${runId}`,
-    '--label', `swarm.call=${index}`,
-    '--label', `swarm.engine=${engineTerminal}`,
-    // The same labels under fleet's name (D146): swarm itself still finds its terminals by swarm.*, which every
-    // terminal of a run started before the rename carries; fleet.* is for what reads them after the cutover.
     '--label', `fleet.run=${runId}`,
     '--label', `fleet.call=${index}`,
     '--label', `fleet.engine=${engineTerminal}`,

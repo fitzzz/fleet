@@ -35,12 +35,12 @@ test('an agent that fails for good while the run goes on: the lead is told once 
 ]);`, [], { env: { HC_TERMINAL_ID: lead } });
   await until(() => count(input, 'failed') === 2, 'both failed notices');
   const typed = readFileSync(input, 'utf8');
-  const notice = (label) => typed.slice(typed.indexOf(`agent="${label}" state="failed"`), typed.indexOf('</swarm:attention>', typed.indexOf(`agent="${label}" state="failed"`)));
-  assert.match(typed, new RegExp(`<swarm:attention run="${launched.runId}" agent="build:x" state="failed">\nAgent "build:x" \\(index 0\\) failed, and swarm will not restart it: API Error: Connection lost mid-response\\. \\(still failing after 5 continues in a row\\)\n`));
-  assert.match(notice('build:x'), /\nThe script got null for it\. swarm retry does not take a failed agent\. /);
-  assert.ok(notice('build:x').includes(`To run it again: swarm stop ${launched.runId}, then swarm resume ${launched.runId}; `), notice('build:x'));
+  const notice = (label) => typed.slice(typed.indexOf(`agent="${label}" state="failed"`), typed.indexOf('</fleet:attention>', typed.indexOf(`agent="${label}" state="failed"`)));
+  assert.match(typed, new RegExp(`<fleet:attention run="${launched.runId}" agent="build:x" state="failed">\nAgent "build:x" \\(index 0\\) failed, and fleet will not restart it: API Error: Connection lost mid-response\\. \\(still failing after 5 continues in a row\\)\n`));
+  assert.match(notice('build:x'), /\nThe script got null for it\. fleet retry does not take a failed agent\. /);
+  assert.ok(notice('build:x').includes(`To run it again: fleet stop ${launched.runId}, then fleet resume ${launched.runId}; `), notice('build:x'));
   assert.ok(notice('build:x').endsWith(`What it left: ${join(launched.runDir, 'agents', '0')}\n`), notice('build:x'));
-  assert.match(notice('stuck'), /Agent "stuck" \(index 1\) failed, and swarm will not restart it: agent stalled on all 6 attempts/);
+  assert.match(notice('stuck'), /Agent "stuck" \(index 1\) failed, and fleet will not restart it: agent stalled on all 6 attempts/);
   assert.match(notice('stuck'), /\nThe script's agent\(\) call threw with this reason \(a parallel\(\) or pipeline\(\) slot gets null\)\. /);
   writeFileSync(gate, 'go');
   const { result } = await finished(launched);
@@ -93,7 +93,7 @@ test('a helper that fails is its asker\'s to handle: no notice to the lead', TIM
   const ask = { askHelpers: [{ steps: [...start, { limit: 'model' }] }], returnAnswers: true };
   const launched = await launch(p, `${META()}return await agent(${lit(promptFor(turn(ask)))}, { profile: 'fake', label: 'asker', helpers: true });`, ['--accounts', `claude=${A}`], { env: fake.env });
   const { result, state } = await finished(launched);
-  assert.match(result.value, /^ERR swarm: no answer, because the helper failed/);
+  assert.match(result.value, /^ERR fleet: no answer, because the helper failed/);
   assert.equal(state.agents[1].state, 'failed');
   assert.equal(count(attentionTxt(launched), 'failed'), 0);
 });
@@ -125,7 +125,7 @@ test('a long usage-limit wait is told once per provider, however many models wai
   await until(() => endsIn(input) === 1, 'the end message');
   const typed = readFileSync(input, 'utf8');
   assert.equal(count(input, 'limit'), 1, typed);
-  assert.match(typed, new RegExp(`<swarm:attention run="${launched.runId}" state="limit" provider="claude">\nNo claude account is left in this run, so its agents wait until \\S+Z, \\d+ s in all, and then carry on\\. Agent "(one|two)" was the first\\. To drop one: swarm skip ${launched.runId} <index>\\.\n</swarm:attention>`));
+  assert.match(typed, new RegExp(`<fleet:attention run="${launched.runId}" state="limit" provider="claude">\nNo claude account is left in this run, so its agents wait until \\S+Z, \\d+ s in all, and then carry on\\. Agent "(one|two)" was the first\\. To drop one: fleet skip ${launched.runId} <index>\\.\n</fleet:attention>`));
   assert.equal(count(attentionTxt(launched), 'limit'), 1);
   await hc(['kill', lead]);
 });
@@ -150,7 +150,7 @@ test('no account left and nothing to wait for: the lead is told once per provide
   const typed = readFileSync(input, 'utf8');
   assert.equal(count(input, 'limit'), 1, typed);
   assert.equal(count(input, 'failed'), 0, typed);
-  assert.match(typed, new RegExp(`state="limit" provider="claude">\nNo claude account is left in this run, and swarm will not wait for it: no account left and no known reset\\. Agent "(one|two)" \\(index [01]\\) failed for it and the script got null, as does any other claude agent that finds no account to start on\\. Tell the user; once one can start, swarm stop ${launched.runId} and then swarm resume ${launched.runId} run the failed agents again\\.\n</swarm:attention>`));
+  assert.match(typed, new RegExp(`state="limit" provider="claude">\nNo claude account is left in this run, and fleet will not wait for it: no account left and no known reset\\. Agent "(one|two)" \\(index [01]\\) failed for it and the script got null, as does any other claude agent that finds no account to start on\\. Tell the user; once one can start, fleet stop ${launched.runId} and then fleet resume ${launched.runId} run the failed agents again\\.\n</fleet:attention>`));
   await hc(['kill', lead]);
 });
 

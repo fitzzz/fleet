@@ -5,7 +5,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { shellWord } from '../config.mjs';
 
-// What a readOnly agent runs with, all of it measured against real agents (see `swarm --skill readonly`, from
+// What a readOnly agent runs with, all of it measured against real agents (see `fleet --skill readonly`, from
 // docs/authoring/readonly.md):
 // - Claude: only these built-in tools, and Claude Code's own sandbox around Bash. Bash cannot leave the
 //   sandbox, and with no working sandbox Claude refuses to start. The sandbox lets Bash write to the
@@ -77,7 +77,7 @@ export function outerClaudeMd(worktree, top) {
 }
 
 // Claude Code's part of buildRunnerArgv (see runners/index.mjs).
-export function claudeArgv({ start, resolved, opts, bypass, claudeSession, swarm, cwd, agentDir, mcpServers, claudeMdExcludes, helpers, hook = null, prompt }) {
+export function claudeArgv({ start, resolved, opts, bypass, claudeSession, fleet, cwd, agentDir, mcpServers, claudeMdExcludes, helpers, hook = null, prompt }) {
   return [
     ...start,
     ...(resolved.model ? ['--model', resolved.model] : []),
@@ -90,16 +90,16 @@ export function claudeArgv({ start, resolved, opts, bypass, claudeSession, swarm
     // whatever the folder's settings say, and the person's own servers and plugins stay on (measured). And a worktree
     // agent's outer CLAUDE.md files (see outerClaudeMd), which would otherwise ask about their imports (D95).
     // With runners.claude.permissionHook (step 2.5, off by default), also a PermissionRequest hook that hands Claude
-    // Code's permission request to the lead through swarm permission-hook (D123): in the same one object, never a
+    // Code's permission request to the lead through fleet permission-hook (D123): in the same one object, never a
     // second --settings. It fires only where Claude Code would show its dialog. A readOnly agent, helpers among them,
     // keeps the screen.
     ...(!opts.readOnly && (mcpServers.length || claudeMdExcludes.length || hook) ? ['--settings', JSON.stringify({
       ...(mcpServers.length ? { disabledMcpjsonServers: mcpServers.map((server) => server.name) } : {}),
       ...(claudeMdExcludes.length ? { claudeMdExcludes } : {}),
-      ...(hook ? { hooks: { PermissionRequest: [{ matcher: '*', hooks: [{ type: 'command', command: `${shellWord(swarm)} permission-hook ${hook.waitMs}`, timeout: hook.timeout }] }] } } : {}),
+      ...(hook ? { hooks: { PermissionRequest: [{ matcher: '*', hooks: [{ type: 'command', command: `${shellWord(fleet)} permission-hook ${hook.waitMs}`, timeout: hook.timeout }] }] } } : {}),
     })] : []),
     // The command as the prompt spells it, and the path as it is, should Claude match the words.
-    '--allowedTools', ...new Set((helpers ? ['return', 'helper'] : ['return']).flatMap((command) => [`Bash(${shellWord(swarm)} ${command}:*)`, `Bash(${swarm} ${command}:*)`])),
+    '--allowedTools', ...new Set((helpers ? ['return', 'helper'] : ['return']).flatMap((command) => [`Bash(${shellWord(fleet)} ${command}:*)`, `Bash(${fleet} ${command}:*)`])),
     // AskUserQuestion: nobody is watching this agent. Claude Code denies it to its subagents too.
     '--disallowedTools', 'Agent', 'Workflow', 'AskUserQuestion',
     // Both flags above are variadic: without -- they swallow the prompt and Claude sits at turn 0.

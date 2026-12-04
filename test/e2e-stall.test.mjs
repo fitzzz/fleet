@@ -400,7 +400,7 @@ test('blocked: no restart, and the lead is told once per blocked spell how to an
     { status: 'working' }, { status: 'blocked', kind: 'question' }, { waitFile: gate2 }, { status: 'working' }, { return: 'answered' }, { status: 'done' }];
   const launched = await launch(p, one(steps, { label: 'asker' }), [], { env: { HC_TERMINAL_ID: lead } });
   const row = await rowWhen(launched, 0, 'blocked');
-  await until(() => existsSync(input) && readFileSync(input, 'utf8').includes('swarm:attention') && existsSync(repeated), 'the attention message');
+  await until(() => existsSync(input) && readFileSync(input, 'utf8').includes('fleet:attention') && existsSync(repeated), 'the attention message');
   const first = readFileSync(input, 'utf8');
   assert.match(first, new RegExp(`terminal="${row.terminal}"`));
   assert.match(first, /Agent "asker"/);
@@ -408,15 +408,15 @@ test('blocked: no restart, and the lead is told once per blocked spell how to an
   assert.match(first, new RegExp(`hc send --force ${row.terminal} `));
   assert.match(first, /Bash wants to run/);
   writeFileSync(gate, 'go');
-  await until(() => readFileSync(input, 'utf8').split('<swarm:attention ').length === 3, 'the second attention message');
+  await until(() => readFileSync(input, 'utf8').split('<fleet:attention ').length === 3, 'the second attention message');
   writeFileSync(gate2, 'go');
   const { result, state } = await finished(launched);
   assert.equal(result.value, 'answered');
   assert.equal(state.agents[0].attempt, 1);
   await until(() => endsIn(input) === 1, 'the end end message');
   // One for each spell: the repeated report in the first spell added none.
-  assert.equal(readFileSync(join(launched.runDir, 'attention.txt'), 'utf8').split('<swarm:attention ').length - 1, 2);
-  assert.equal(readFileSync(input, 'utf8').split('<swarm:attention ').length - 1, 2);
+  assert.equal(readFileSync(join(launched.runDir, 'attention.txt'), 'utf8').split('<fleet:attention ').length - 1, 2);
+  assert.equal(readFileSync(input, 'utf8').split('<fleet:attention ').length - 1, 2);
   await hc(['kill', lead]);
 });
 
@@ -427,7 +427,7 @@ test('blocked with no lead to tell still leaves the attention message in attenti
   const { result } = await finished(launched);
   assert.equal(result.value, 'x');
   const kept = readFileSync(join(launched.runDir, 'attention.txt'), 'utf8');
-  assert.equal(kept.split('<swarm:attention ').length - 1, 1);
+  assert.equal(kept.split('<fleet:attention ').length - 1, 1);
   assert.match(kept, /Agent "asker" \(index 0\) is blocked/);
 });
 

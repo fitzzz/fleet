@@ -58,7 +58,7 @@ export function buildEnd({ run, runDir, status, value, error, failures, usage, m
   const shortName = escapeClosers(run.name.slice(0, NAME_LIMIT));
   const verb = status === 'killed' ? 'was stopped after' : `${status} in`;
   const pointer = join(runDir, 'result.json');
-  const lines = [`<swarm:end run="${run.id}" status="${status}" name="${shortName.replace(/"/g, '&quot;')}">`];
+  const lines = [`<fleet:end run="${run.id}" status="${status}" name="${shortName.replace(/"/g, '&quot;')}">`];
   lines.push(`Summary: ${shortName} ${verb} ${humanDuration(usage.duration_ms)}, ${usage.agents} agents.`);
   if (models) lines.push(escapeClosers(models));
   if (error && error !== 'stopped') lines.push(`<error>${escapeClosers(error.slice(0, RESULT_LIMIT))}</error>`);
@@ -70,10 +70,10 @@ export function buildEnd({ run, runDir, status, value, error, failures, usage, m
   const closing = [
     // Only what happened: a problem that did not is not reported (Fitz, 2026-11-06).
     `<usage ${['agents', 'helpers', 'done', 'failed', 'skipped', 'stopped', 'cached', 'tokens'].filter((k) => k === 'agents' || usage[k]).map((k) => `${k}="${usage[k]}"`).join(' ')} duration_ms="${usage.duration_ms}"/>`,
-    `Run dir: ${runDir}. To continue from cached results: swarm resume ${run.id} --script ${join(runDir, 'script.js')}`,
+    `Run dir: ${runDir}. To continue from cached results: fleet resume ${run.id} --script ${join(runDir, 'script.js')}`,
     // Named, so a summary of this launch that arrives after a resume is not taken for the resumed run's.
-    `Write the panel summary: swarm summary ${run.id}${run.engineTerminal ? ` --launch ${run.engineTerminal}` : ''} "<plain answer to the request>"`,
-    '</swarm:end>',
+    `Write the panel summary: fleet summary ${run.id}${run.engineTerminal ? ` --launch ${run.engineTerminal}` : ''} "<plain answer to the request>"`,
+    '</fleet:end>',
   ];
   if (failures.length) {
     const text = escapeClosers(failures.map((f) => `${f.label}: ${f.reason}`).join('\n').slice(0, FAILURES_LIMIT));
@@ -266,10 +266,12 @@ export function endStatus(runDir, run) {
 // journaled result says --keep-agents kept. A resumed engine's agents carry a different address.
 export async function sweep(runDir, engine) {
   const kept = new Set(readRows(join(runDir, 'journal.jsonl')).filter((r) => r.type === 'result').map((r) => r.terminal));
-  const { terminals } = await hcJson(['ls', '--all', '--label', `swarm.engine=${engine}`], { limitMs: CONTROL_LIMIT_MS });
-  await Promise.all(terminals.filter((t) => !kept.has(t.address)).map(async (t) => {
-    await hc(['kill', t.address], { limitMs: CONTROL_LIMIT_MS }).catch(() => {});
-    await hc(['rm', t.address], { limitMs: CONTROL_LIMIT_MS }).catch(() => {});
+  const lists = await Promise.all(['fleet', 'swarm'].map((prefix) =>
+    hcJson(['ls', '--all', '--label', `${prefix}.engine=${engine}`], { limitMs: CONTROL_LIMIT_MS })));
+  const addresses = new Set(lists.flatMap(({ terminals }) => terminals.map((t) => t.address)));
+  await Promise.all([...addresses].filter((address) => !kept.has(address)).map(async (address) => {
+    await hc(['kill', address], { limitMs: CONTROL_LIMIT_MS }).catch(() => {});
+    await hc(['rm', address], { limitMs: CONTROL_LIMIT_MS }).catch(() => {});
   }));
 }
 
@@ -315,7 +317,7 @@ async function engineFinished(engine) {
 // hc kill escalates to SIGKILL within a second, too short for the engine to do it either.
 async function afterEngine(runDir, engine, pid) {
   // Left by an engine that could not release it. From another pid namespace (a Codex lead's sandbox)
-  // the lock file is all swarm can read, so one left behind would show the run live for good.
+  // the lock file is all fleet can read, so one left behind would show the run live for good.
   releaseDeadLock(runDir, pid);
   // A stop of the core ends the engine first; give it a moment to take its socket down too.
   await pause(250);

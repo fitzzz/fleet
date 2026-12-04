@@ -34,8 +34,8 @@ for (const vendor of ['claude', 'codex', 'agy', 'muse']) {
     await until(() => attention(launched).includes('state="permission"'), 'the attention message');
     const told = attention(launched);
     assert.ok(told.includes(COMMAND), told);
-    assert.match(told, new RegExp(`swarm approve ${launched.runId} 0`));
-    assert.match(told, new RegExp(`swarm deny ${launched.runId} 0`));
+    assert.match(told, new RegExp(`fleet approve ${launched.runId} 0`));
+    assert.match(told, new RegExp(`fleet deny ${launched.runId} 0`));
     if (reasoned) assert.match(told, /Dangerous rm operation/);
     const status = await p.run(['status', launched.runId]);
     assert.match(status.stdout, /asks to run/);
@@ -82,7 +82,7 @@ for (const vendor of ['claude', 'codex', 'agy', 'muse']) {
     assert.match(only.text, /Nobody answered this permission prompt in 2 s, so it was refused/);
     assert.match(attention(launched), /"asker": no answer in 2 s, refused OUT=/);
     assert.ok(state.logs.some((l) => /flagged: no answer in 2 s to the permission prompt/.test(l.message)), JSON.stringify(state.logs));
-    assert.equal(state.agents[0].lastPermission.outcome, 'refused by swarm after 2 s with no answer');
+    assert.equal(state.agents[0].lastPermission.outcome, 'refused by fleet after 2 s with no answer');
   });
 }
 
@@ -114,7 +114,7 @@ test('a blocked agent swarm does not recognise keeps the old message, and approv
   await until(() => attention(launched).includes('state="blocked"'), 'the attention message');
   assert.match(attention(launched), /hc send --force/);
   // Its screen is kept for whoever reads a new prompt layout later, and the run says where (2.1 of the Astra plan).
-  const kept = await until(() => readState(launched.runDir)?.logs.map((l) => /asker: flagged: a permission prompt swarm could not read; its screen is kept at (\S+)$/.exec(l.message)).find(Boolean), 'the flagged line');
+  const kept = await until(() => readState(launched.runDir)?.logs.map((l) => /asker: flagged: a permission prompt fleet could not read; its screen is kept at (\S+)$/.exec(l.message)).find(Boolean), 'the flagged line');
   assert.equal(kept[1], join(launched.runDir, 'agents', '0', 'attempt-1', 'unread-prompt-1.txt'));
   assert.ok(existsSync(kept[1]), 'the kept screen is there');
   assert.doesNotMatch(attention(launched), /could not read/, 'the lead gets the plain blocked message, as before');

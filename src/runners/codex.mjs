@@ -11,7 +11,7 @@ import { CONTROL_LIMIT_MS } from '../hc.mjs';
 // A workflow agent's turn is its whole life. Settings that send long commands to a job runner which
 // reports back later would end it early: seen with a real Codex agent, whose developer instructions
 // outranked the task's words. So the agent gets these instead, for this session only.
-// What a readOnly agent runs with, all of it measured against real agents (see `swarm --skill readonly`, from
+// What a readOnly agent runs with, all of it measured against real agents (see `fleet --skill readonly`, from
 // docs/authoring/readonly.md):
 // - Codex: a permissions profile, because --sandbox read-only ignores --add-dir and the agent could
 //   not deliver. Approval is off, since an approved command leaves the sandbox.
@@ -20,11 +20,11 @@ import { CONTROL_LIMIT_MS } from '../hc.mjs';
 //   these features, and every server it lists is switched off by name. `.enabled=false` alone is not
 //   enough for a server from the folder's own .codex/config.toml: Codex then refuses to start, so each
 //   gets a whole stand-in entry of its own transport. Hooks are off too: they run outside the sandbox.
-const CODEX_READ_ONLY_PROFILE = 'swarm-read-only';
+const CODEX_READ_ONLY_PROFILE = 'fleet-read-only';
 // Apps stay on (Fitz, 2026-11-30: web search for read-only Codex agents): Codex's web search is an app tool, and an app acts
 // on its own service, never on local files.
 export const CODEX_READ_ONLY_OFF = ['plugins', 'computer_use', 'browser_use', 'hooks'].flatMap((feature) => ['--disable', feature]);
-// Codex's own subagents, for every Codex agent: an agent's helpers are swarm agents in terminals of their own (D51).
+// Codex's own subagents, for every Codex agent: an agent's helpers are fleet agents in terminals of their own (D51).
 // multi_agent is on by default in Codex 0.167; multi_agent_v2 is off by default and a person's config can turn it on.
 const CODEX_NO_SUBAGENTS = ['multi_agent', 'multi_agent_v2'].flatMap((feature) => ['--disable', feature]);
 // Codex's memories (D69): with the feature on, a session loads and writes memories under its Codex home that sessions

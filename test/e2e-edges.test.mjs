@@ -558,7 +558,7 @@ test('a null row in one agent\'s transcript does not end the run', TIMEOUT, asyn
 // ends cannot be called back, and would land once the lead frees up.
 const attentionCount = (launched) => {
   const path = join(launched.runDir, 'attention.txt');
-  return existsSync(path) ? readFileSync(path, 'utf8').split('<swarm:attention ').length - 1 : 0;
+  return existsSync(path) ? readFileSync(path, 'utf8').split('<fleet:attention ').length - 1 : 0;
 };
 const blockedLead = async (p, input, gate) => {
   const lead = await startLead(p, [{ logInput: input }, { status: 'blocked', kind: 'permission' }, { waitFile: gate }, { status: 'idle' }]);
@@ -585,13 +585,13 @@ test('attention messages that no longer hold are dropped: a lead that frees up a
   writeFileSync(gate, 'go');
   const engine = JSON.parse(readFileSync(join(launched.runDir, 'run.json'), 'utf8')).engineTerminal;
   await finished(launched, QUICK);
-  await until(() => existsSync(input) && readFileSync(input, 'utf8').includes('swarm:end'), 'the end end message');
+  await until(() => existsSync(input) && readFileSync(input, 'utf8').includes('fleet:end'), 'the end end message');
   await launchClosed(engine);
   await typedSoFar(lead, input);
   const typed = readFileSync(input, 'utf8');
-  assert.equal(typed.split('<swarm:attention ').length - 1, 0, typed);
-  assert.equal(typed.split('<swarm:end ').length - 1, 1, typed);
-  assert.equal(readFileSync(join(launched.runDir, 'attention.txt'), 'utf8').split('<swarm:attention ').length - 1, 2, 'attention.txt is the full record');
+  assert.equal(typed.split('<fleet:attention ').length - 1, 0, typed);
+  assert.equal(typed.split('<fleet:end ').length - 1, 1, typed);
+  assert.equal(readFileSync(join(launched.runDir, 'attention.txt'), 'utf8').split('<fleet:attention ').length - 1, 2, 'attention.txt is the full record');
   await hc(['kill', lead]);
 });
 
@@ -608,8 +608,8 @@ test('attention messages that still hold when the lead frees up arrive as one me
   ]);`, [], { env: { HC_TERMINAL_ID: lead } });
   await until(() => attentionCount(launched) === 2, 'both attention messages');
   writeFileSync(gate, 'go');
-  await until(() => existsSync(input) && readFileSync(input, 'utf8').split('<swarm:attention ').length === 3, 'the attention messages');
-  assert.match(readFileSync(input, 'utf8'), /<\/swarm:attention>\n<swarm:attention /);
+  await until(() => existsSync(input) && readFileSync(input, 'utf8').split('<fleet:attention ').length === 3, 'the attention messages');
+  assert.match(readFileSync(input, 'utf8'), /<\/fleet:attention>\n<fleet:attention /);
   writeFileSync(answered, 'go');
   await finished(launched, QUICK);
   await hc(['kill', lead]);

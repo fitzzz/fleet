@@ -1,13 +1,13 @@
 // The inputs whose outputs test/fixtures/launch-contract/expected.json pins (test/launch-contract.test.mjs). The outputs
 // were made once, by the code before item 1 moved anything (Astra council plan, step 1.1), and are never made again by
-// changed code: a difference is a change in what swarm launches, keys or tells an agent, not a fixture to update.
-const SWARM = '/opt/sw arm/bin/swarm';
+// changed code: a difference is a change in what fleet launches, keys or tells an agent, not a fixture to update.
+const FLEET = '/opt/fleet tools/bin/fleet';
 const RUN = '/runs/wf_0123456789ab';
 const AGENT = `${RUN}/agents/0`;
 const CWD = '/work/my repo';
 const PROMPT = 'Do the thing.\nThen say what you did.';
 const SESSION = '00000000-0000-4000-8000-000000000001';
-const base = { swarm: SWARM, runDir: RUN, agentDir: AGENT, cwd: CWD, prompt: PROMPT };
+const base = { fleet: FLEET, runDir: RUN, agentDir: AGENT, cwd: CWD, prompt: PROMPT };
 
 // config: loadConfig of a missing file (the built-in config) with these runners added.
 export const CUSTOM_RUNNERS = {
@@ -124,7 +124,7 @@ export const FRAME_CASES = [
   ['schema', { schema: { type: 'object', required: ['ok'] } }],
   ['readOnly', { readOnly: true }],
   ['readOnly by instruction, helpers', { readOnly: true, byInstruction: true, helpers: { max: 4, effort: 'medium' } }],
-  ['helpers', { helpers: { max: 2, effort: 'low' }, swarm: "'/opt/sw arm/bin/swarm'" }],
+  ['helpers', { helpers: { max: 2, effort: 'low' }, fleet: "'/opt/fleet tools/bin/fleet'" }],
   ['a helper', { helper: true, readOnly: true }],
 ].map(([name, options]) => ({ name, options, prompt: PROMPT }));
 

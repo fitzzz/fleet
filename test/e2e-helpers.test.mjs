@@ -32,11 +32,11 @@ return { answer, failures: failures() };`);
   assert.equal(state.agents[0].parent, undefined);
   // The asker's brief teaches the command; the helper's says who asked.
   const brief = (i) => readFileSync(join(launched.runDir, 'agents', String(i), 'brief.md'), 'utf8');
-  assert.match(brief(0), /swarm helper <<'SWARM_EOF'/);
+  assert.match(brief(0), /fleet helper <<'FLEET_EOF'/);
   assert.match(brief(0), /Without --effort it runs at medium\. Medium suits a plain lookup/);
   assert.match(brief(0), /Up to 4 run at once/);
   assert.match(brief(1), /^The task below was written by another agent in a workflow/);
-  assert.doesNotMatch(brief(1), /swarm helper/, 'a helper is as deep as agents go, so it is not told about helpers');
+  assert.doesNotMatch(brief(1), /fleet helper/, 'a helper is as deep as agents go, so it is not told about helpers');
   // The Models line counts it; the end message's usage counts it as an agent.
   assert.match(readFileSync(join(launched.runDir, 'end.txt'), 'utf8'), /Models: .*1 claude-sonnet-5-5 medium/);
   assert.equal(result.usage.agents, 2);
@@ -56,7 +56,7 @@ return await parallel([
   () => agent(${lit(promptFor(turn(ask(question('four')))))}, { label: 'plain', helpers: 2 }),
 ]);`);
   const { result, state } = await finished(launched);
-  assert.equal(result.value[0], `one\ntwo\nERR swarm: unknown effort "ultra". Use one of low, medium, high, xhigh, max, or leave it out.`);
+  assert.equal(result.value[0], `one\ntwo\nERR fleet: unknown effort "ultra". Use one of low, medium, high, xhigh, max, or leave it out.`);
   assert.equal(result.value[1], 'four');
   const efforts = Object.fromEntries(helperRows(state).map((a) => [a.promptPreview.match(/>> (\w)$/)?.[1] ?? 'plain', a.effort]));
   assert.deepEqual(efforts, { a: 'high', b: 'xhigh', plain: 'medium' });
@@ -86,9 +86,9 @@ return await parallel([
   () => agent(${lit(promptFor(turn(ask(nested))))}, { label: 'top', helpers: true }),
 ]);`);
   const { result, state } = await finished(launched);
-  assert.match(result.value[0], /^ERR swarm: no helper started: this agent has no helpers: its workflow did not give it any\. Do the work yourself\.$/);
+  assert.match(result.value[0], /^ERR fleet: no helper started: this agent has no helpers: its workflow did not give it any\. Do the work yourself\.$/);
   // The helper's own answer is the refusal it got, passed back up as text.
-  assert.match(result.value[1], /^ERR swarm: no helper started: this agent is at depth 2 and swarm allows 2, so a helper cannot start a helper/);
+  assert.match(result.value[1], /^ERR fleet: no helper started: this agent is at depth 2 and fleet allows 2, so a helper cannot start a helper/);
   assert.deepEqual(helperRows(state).map((a) => [a.label, a.depth, a.state]), [['top/helper-1', 2, 'done']]);
 });
 
@@ -111,7 +111,7 @@ return { answer, failures: failures() };`);
   const skipped = await p.run(['skip', launched.runId, String(helper.index)]);
   assert.equal(skipped.code, 0, skipped.stderr);
   const { result, state } = await finished(launched);
-  assert.equal(result.value.answer, 'ERR swarm: no answer, because the helper was skipped: it was skipped, by a person or because the agent that asked ended. Do that part yourself.');
+  assert.equal(result.value.answer, 'ERR fleet: no answer, because the helper was skipped: it was skipped, by a person or because the agent that asked ended. Do that part yourself.');
   assert.deepEqual(result.value.failures, []);
   assert.equal(state.agents[helper.index].state, 'skipped');
 });
@@ -191,7 +191,7 @@ return await parallel([
   const helper = starts.find((s) => s.as === 'claude' && s.argv.includes('--tools'));
   const codex = starts.find((s) => s.as === 'codex' && !s.argv.includes('mcp'));
   const allowed = (argv) => argv.slice(argv.indexOf('--allowedTools') + 1, argv.indexOf('--disallowedTools'));
-  assert.ok(allowed(claude.argv).some((a) => /^Bash\(.*swarm helper:\*\)$/.test(a)), claude.argv.join(' '));
+  assert.ok(allowed(claude.argv).some((a) => /^Bash\(.*fleet helper:\*\)$/.test(a)), claude.argv.join(' '));
   assert.ok(!allowed(helper.argv).some((a) => /helper/.test(a)), 'a helper is not allowed to ask for one');
   assert.equal(helper.argv[helper.argv.indexOf('--model') + 1], 'claude-sonnet-5-5');
   assert.ok(codex.argv.join(' ').includes('--disable multi_agent --disable multi_agent_v2'), codex.argv.join(' '));

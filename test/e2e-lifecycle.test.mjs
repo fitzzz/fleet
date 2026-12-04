@@ -94,7 +94,7 @@ test('nothing is typed into a lead that has quit back to its shell: agent text c
   const { end } = JSON.parse((await p.run(['status', launched.runId, '--json'])).stdout);
   assert.equal(end.state, 'undelivered');
   assert.match(end.reason, /back at a shell \(bash\)/);
-  assert.doesNotMatch((await hc(['read', shell])).stdout, /swarm:end/);
+  assert.doesNotMatch((await hc(['read', shell])).stdout, /fleet:end/);
   await hc(['kill', shell]);
 });
 
@@ -167,7 +167,7 @@ test('the end message still goes when the watcher\'s sweep listing hangs', TIMEO
   const p = project();
   const input = p.scratch('lead.log');
   const lead = await startLead(p, [{ logInput: input }, { status: 'idle' }]);
-  const env = { HC_TERMINAL_ID: lead, SWARM_HC: hcWrapper(p, 'if [ "$1" = ls ]; then case "$*" in *swarm.engine=*) exec sleep 600;; esac; fi') };
+  const env = { HC_TERMINAL_ID: lead, SWARM_HC: hcWrapper(p, 'if [ "$1" = ls ]; then case "$*" in *fleet.engine=*) exec sleep 600;; esac; fi') };
   const launched = await launch(p, fleetScript, ['--concurrency', '2'], { env });
   await until(() => readState(launched.runDir)?.agents.filter((a) => a.state === 'working').length === 2, 'working');
   await hc(['kill', engineOf(launched)]);
@@ -322,14 +322,16 @@ test('a nested run is refused from a worker, by env and by label', TIMEOUT, asyn
   assert.match(byEnv.stderr, /not available from a workflow agent/);
   assert.equal((await p.run(['resume', 'wf_aaaaaaaaaaaa'], { env: { SWARM_CALL: '4' } })).code, 1);
 
-  const labelled = await hcJson(['run', '--bg', '--no-notify', '--label', 'swarm.call=2', '--', 'sleep', '600']);
-  const byLabel = await p.run(['run', path], { env: { HC_TERMINAL_ID: labelled.address } });
-  assert.equal(byLabel.code, 1);
-  assert.match(byLabel.stderr, /not available from a workflow agent/);
-  const resume = await p.run(['resume', 'wf_aaaaaaaaaaaa'], { env: { HC_TERMINAL_ID: labelled.address } });
-  assert.equal(resume.code, 1);
-  assert.match(resume.stderr, /not available from a workflow agent/);
-  await hc(['kill', labelled.address]);
+  for (const prefix of ['fleet', 'swarm']) {
+    const labelled = await hcJson(['run', '--bg', '--no-notify', '--label', `${prefix}.call=2`, '--', 'sleep', '600']);
+    const byLabel = await p.run(['run', path], { env: { HC_TERMINAL_ID: labelled.address } });
+    assert.equal(byLabel.code, 1);
+    assert.match(byLabel.stderr, /not available from a workflow agent/);
+    const resume = await p.run(['resume', 'wf_aaaaaaaaaaaa'], { env: { HC_TERMINAL_ID: labelled.address } });
+    assert.equal(resume.code, 1);
+    assert.match(resume.stderr, /not available from a workflow agent/);
+    await hc(['kill', labelled.address]);
+  }
 });
 
 test('a real worker cannot start a run, even after unsetting its env', TIMEOUT, async () => {

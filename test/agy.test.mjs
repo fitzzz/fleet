@@ -6,7 +6,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { ownUsageReset } from '../src/agents.mjs';
-import { EFFORTS, PKG_ROOT, loadConfig, resolveProfile, runnerProvider, swarmCommand } from '../src/config.mjs';
+import { EFFORTS, PKG_ROOT, loadConfig, resolveProfile, runnerProvider, fleetCommand } from '../src/config.mjs';
 import { buildRunnerArgv } from '../src/runners/index.mjs';
 import { AGY_AGENT } from '../src/runners/agy.mjs';
 import { approveKeys, codexDenyKeys, readPermissionPrompt } from '../src/permissions.mjs';
@@ -34,7 +34,7 @@ test('agy runner: built in as kind agy with its own efforts, its own login, and 
 
 test('agy runner: its Claude and GPT models are refused, and so is an effort its model id contradicts', () => {
   for (const model of ['claude-opus-5-5-high', 'claude-sonnet-5-5-low', 'gpt-oss-120b-medium']) {
-    assert.throws(() => resolveProfile({ runner: 'agy', model }, config), /is not run on agy: swarm runs Claude models on the claude runner and GPT models on the codex runner/);
+    assert.throws(() => resolveProfile({ runner: 'agy', model }, config), /is not run on agy: fleet runs Claude models on the claude runner and GPT models on the codex runner/);
   }
   assert.throws(() => resolveProfile({ runner: 'agy', model: 'gemini-4-carbon-low', effort: 'high' }, config), /has effort low in its name; effort "high" cannot be asked/);
   assert.throws(() => resolveProfile({ runner: 'agy', model: 'gemini-4-carbon', effort: 'ultra' }, config), /unknown effort "ultra" for agy/);
@@ -45,7 +45,7 @@ test('agy runner: its Claude and GPT models are refused, and so is an effort its
 
 const settingsOf = (argv) => JSON.parse(argv[argv.indexOf('--settings') + 1]);
 
-test('agy argv: auto mode, its own folder, its log, the swarm-worker agent, settings for this session only, prompt last', () => {
+test('agy argv: auto mode, its own folder, its log, the fleet-worker agent, settings for this session only, prompt last', () => {
   const resolved = resolveProfile({ runner: 'agy', model: 'gemini-3.8-flash-low' }, config);
   const argv = buildRunnerArgv(resolved, {}, config, { runDir: '/r', agentDir: '/r/agents/0', cwd: '/w', prompt: 'p', logFile: '/r/agents/0/agy-1-5.log' });
   assert.deepEqual(argv.slice(0, -2).filter((a, i, all) => all[i - 1] !== '--settings'), [
@@ -57,14 +57,14 @@ test('agy argv: auto mode, its own folder, its log, the swarm-worker agent, sett
   assert.deepEqual(settings.trustedWorkspaces, ['/w']);
   assert.equal(settings.artifactReviewPolicy, 'always-proceed');
   assert.deepEqual(settings.permissions.allow.slice(0, 2), [`read_file(${PKG_ROOT})`, `read_file(${join(process.execPath, '..', '..')})`]);
-  assert.ok(settings.permissions.allow.includes(`command(${swarmCommand('agy')} return)`));
+  assert.ok(settings.permissions.allow.includes(`command(${fleetCommand('agy')} return)`));
   assert.ok(!settings.permissions.allow.some((a) => a.includes('helper')));
   assert.equal(settings.permissions.deny, undefined);
   // A bare family gets --effort; a resume names its conversation; helpers are allowed when it has them.
   const bare = buildRunnerArgv(resolveProfile({ runner: 'agy', model: 'gemini-4-carbon', effort: 'high' }, config), {}, config, { runDir: '/r', agentDir: '/r/agents/0', cwd: '/w', prompt: 'p', resumeId: 'c0730f50-0000-4000-8000-000000000000', helpers: true });
   assert.deepEqual(bare.slice(1, 5), ['--model', 'gemini-4-carbon', '--effort', 'high']);
   assert.deepEqual(bare.slice(-4), ['--conversation', 'c0730f50-0000-4000-8000-000000000000', '-i', 'p']);
-  assert.ok(settingsOf(bare).permissions.allow.includes(`command(${swarmCommand('agy')} helper)`));
+  assert.ok(settingsOf(bare).permissions.allow.includes(`command(${fleetCommand('agy')} helper)`));
   // bypass skips its prompts; a git grant is one more folder.
   const bypass = buildRunnerArgv({ ...resolved, permissions: 'bypass' }, {}, config, { runDir: '/r', agentDir: '/r/agents/0', cwd: '/w', prompt: 'p', gitGrant: '/repo/.git/worktrees/x' });
   assert.ok(bypass.includes('--dangerously-skip-permissions'));

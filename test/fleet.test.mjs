@@ -407,7 +407,7 @@ test('a dying child of the previous engine is killed for its name', async () => 
 test('a name another run or another agent holds is never killed for: the new terminal gets a suffix', async () => {
   const { fleet, calls, write } = harness();
   write({ ...BASE, run: [{ kind: 'name_taken' }, { kind: 'name_taken' }, { out: { address: 't2' } }], get: [
-    { out: { address: 't9', state: 'live', labels: { 'swarm.run': 'wf_otherrun0000', 'swarm.call': '0' } } },
+    { out: { address: 't9', state: 'live', labels: { 'fleet.run': 'wf_otherrun0000', 'fleet.call': '0' } } },
     { out: { address: 't10', state: 'live', labels: { 'swarm.run': 'wf_abcdef123456', 'swarm.call': '3' } } },
   ] });
   fleet.call('p', { label: 'propose:opus' }, false);
@@ -650,15 +650,15 @@ test('the agent() cap: the lead is told once at 90% and once at the first refuse
   assert.deepEqual(told, []);
   fleet.call('p9', {}, false);
   assert.equal(told.length, 1);
-  assert.equal(told[0], `<swarm:attention run="wf_abcdef123456" state="agent-cap">
+  assert.equal(told[0], `<fleet:attention run="wf_abcdef123456" state="agent-cap">
 This run has made 9 of the 10 agent() calls one launch may make, cached ones included. Every call past 10 fails at once: agent() throws "more than 10 agent() calls in one run", and a parallel() or pipeline() slot gets null.
-A resume does not reset the count: it runs the script from the start, and every cached call counts again. Work past the cap needs a new run (swarm run) for what is left.
-</swarm:attention>`);
+A resume does not reset the count: it runs the script from the start, and every cached call counts again. Work past the cap needs a new run (fleet run) for what is left.
+</fleet:attention>`);
   fleet.call('p10', {}, false);
   assert.equal(told.length, 1);
   assert.throws(() => fleet.call('p11', {}, false), /more than 10 agent\(\) calls/);
   assert.equal(told.length, 2);
-  assert.match(told[1], /^<swarm:attention run="wf_abcdef123456" state="agent-cap">\nThis run has made all 10 agent\(\) calls one launch may make, cached ones included, and refused the next\. Every agent\(\) call from now on fails at once: .* The agents already started carry on\.\nA resume does not reset the count/);
+  assert.match(told[1], /^<fleet:attention run="wf_abcdef123456" state="agent-cap">\nThis run has made all 10 agent\(\) calls one launch may make, cached ones included, and refused the next\. Every agent\(\) call from now on fails at once: .* The agents already started carry on\.\nA resume does not reset the count/);
   assert.throws(() => fleet.call('p12', {}, false), /more than 10 agent\(\) calls/);
   assert.equal(told.length, 2);
 });

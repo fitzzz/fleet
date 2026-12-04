@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { PlanError, accountArgv, checkPlan, launcherRefusal, neutralText, poolReset, qualify, accountEnv, writerLockClear } from './accounts.mjs';
-import { CONTROL_LIMIT_MS, HcError, hc, hcJson } from './hc.mjs';
+import { CONTROL_LIMIT_MS, HcError, hc, hcJson, terminalLabel } from './hc.mjs';
 import { agentKey, canonicalOpts, helperKey } from './keys.mjs';
 import { TranscriptWatch, agyHome, agyTranscript, findMuseSession, museHome, readAgyLog, claudeProjectsDir, codexSqliteHome, codexThreadId, findClaudeTranscript, findCodexRollout, processesUnder, secondsSinceBoot, toolWorked } from './progress.mjs';
 import { modelFlag, readCatalog as readModelCatalog } from './models.mjs';
@@ -14,7 +14,7 @@ import { approveKeys, claudeAmending, claudeDenyMoves, claudeExternalImports, cl
 import { inOwnDir, ownDir, pidAlive, readJson, writeJsonAtomic, writeOwn } from './state.mjs';
 import { git, gitOk, hasChanges } from './git.mjs';
 import { Sweep, keptLine, removedLine } from './sweep.mjs';
-import { ACCOUNT_VENDORS, EFFORTS, HELPER, IGNORED_OPTS, MAX_CALLS, MAX_HELPERS, TIERS, checkOpts, helperSettings, nameWithSuffix, resolveProfile, runnerKind, runnerProvider, swarmCommand, terminalName } from './config.mjs';
+import { ACCOUNT_VENDORS, EFFORTS, HELPER, IGNORED_OPTS, MAX_CALLS, MAX_HELPERS, TIERS, checkOpts, helperSettings, nameWithSuffix, resolveProfile, runnerKind, runnerProvider, fleetCommand, terminalName } from './config.mjs';
 import { MAX_DEPTH, MAX_INVALID, compileSchema, framePrompt, helperId } from './brief.mjs';
 import { claudeFolderServers, outerClaudeMd, personalClaudeMd } from './runners/claude.mjs';
 import { CODEX_READ_ONLY_OFF, atHookReview, codexPermissionsChosen, codexTrustArgs, codexWorktreeGrant, folderHooks, onlyHerdrHooks, serverName, serverShape } from './runners/codex.mjs';
@@ -31,7 +31,7 @@ export const MAX_RESTARTS = 5;
 export const DEFAULT_STALL_MS = 600000;
 export const DEFAULT_TOOL_STALL_MS = 1800000;
 const HELPER_REQUEST = /^helper-([0-9a-f]{16})\.json$/;
-// A request from an agent's permission hook (swarm permission-hook, D127).
+// A request from an agent's permission hook (fleet permission-hook, D127).
 const PERMISSION_REQUEST = /^permission-([0-9a-f]{32})\.json$/;
 const THROTTLED_UNDER_TOKENS = 50;
 // How often at most an agent's changing token count is journaled (D55).
@@ -221,13 +221,13 @@ export class Fleet {
   call(prompt, rawOpts, detail) {
     checkOpts(rawOpts);
     for (const key of IGNORED_OPTS) {
-      if (rawOpts[key] !== undefined) this.hooks.log(`agent(): ${key} has no effect in swarm`);
+      if (rawOpts[key] !== undefined) this.hooks.log(`agent(): ${key} has no effect in fleet`);
     }
     const resolved = resolveProfile(rawOpts, this.config);
     // A model the runner's catalog does not have is flagged, never refused (D89, G48): said once per model.
     const unknown = runnerKind(resolved.runner, this.config.runners[resolved.runner]) === 'custom' ? null : modelFlag(this.modelCatalog ??= readModelCatalog(), runnerKind(resolved.runner, this.config.runners[resolved.runner]), resolved.model);
     if (unknown) this.#logOnce(`agent(): ${unknown}`);
-    // D132: a model swarm chose is the newest of its line; one the call names is kept, and said once.
+    // D132: a model fleet chose is the newest of its line; one the call names is kept, and said once.
     const modelKind = runnerKind(resolved.runner, this.config.runners[resolved.runner]);
     const kept = rawOpts.model !== undefined ? this.config.successors?.[modelKind]?.[resolved.model] : null;
     if (resolved.successorOf) this.#logOnce(`agent(): ${resolved.model} runs where ${rawOpts.profile !== undefined ? `profile ${rawOpts.profile} names` : 'the default is'} ${resolved.successorOf}: the newer model of its line (D132)${resolved.successorNotes ? `; ${resolved.successorNotes.join('; ')}` : ''}`);
@@ -235,7 +235,7 @@ export class Fleet {
     // A model and effort models/picks.json measures as weak for the step's kind, or a browser step above medium: flagged,
     // never refused (D105, G48); said once per kind, model and effort.
     if (rawOpts.kind) {
-      // The picks as swarm prints them, each moved to the newest model of its line (D132).
+      // The picks as fleet prints them, each moved to the newest model of its line (D132).
       this.#picks ??= { picks: currentPicks(readPicks(), this.modelCatalog ??= readModelCatalog()) };
       const weak = kindFlag(this.#picks.picks, this.modelCatalog ??= readModelCatalog(), rawOpts.kind, resolved.model, resolved.effort);
       if (weak) this.#logOnce(`agent(): ${weak}`);
@@ -432,7 +432,7 @@ export class Fleet {
       restarts: 0, reasons: [], throttled: false, continues: 0, continuesInAll: 0, missingLive: false, left: new Map(), accountId: null, sessionId: null, conversation: null, refusal: null,
       watch: null, located: false, locating: null, grew: false, resumed: false, lastProgress: 0, lastGrowth: 0, lastPoll: 0, pollEvery: 0, pollTimer: null,
       errorTimer: null, blockedTold: false, wake: null, listing: null,
-      // A permission prompt on its screen that swarm recognised (D56), its timer, and whether swarm is answering it now.
+      // A permission prompt on its screen that fleet recognised (D56), its timer, and whether fleet is answering it now.
       ask: null, askTimer: null, answering: false, deniedTurn: false,
       // What it asked of helpers, by request id; how many it has asked for, how many run now, and the one in its slot.
       // askedKeys: the same, by helper key, so one question asked with and without its effort named gets one helper.
@@ -503,7 +503,7 @@ export class Fleet {
     rec.resolve(stored.value);
   }
 
-  // `swarm helper` in an agent wrote helper-<id>.json in that agent's own folder (D51). Who asks is the folder the
+  // `fleet helper` in an agent wrote helper-<id>.json in that agent's own folder (D51). Who asks is the folder the
   // request is in, so its depth is the engine's own record of it, never anything the agent says. The same
   // question at the same effort gets the same helper, so asking again after a command was cut off picks up its
   // answer. A refusal is answered at once, before anything starts.
@@ -526,13 +526,13 @@ export class Fleet {
     }
     // The agent can write this file itself, so nothing in it is used before it is checked (D53).
     if (typeof request.prompt !== 'string' || (request.effort != null && typeof request.effort !== 'string')) {
-      return refuse('the request was not written by swarm helper. Run swarm helper with your question on stdin.');
+      return refuse('the request was not written by fleet helper. Run fleet helper with your question on stdin.');
     }
     const prompt = request.prompt.trim();
     const effort = request.effort ?? parent.helpers?.effort ?? HELPER.effort;
-    if (parent.depth >= MAX_DEPTH) return refuse(`this agent is at depth ${parent.depth} and swarm allows ${MAX_DEPTH}, so a helper cannot start a helper. Do the work yourself.`);
+    if (parent.depth >= MAX_DEPTH) return refuse(`this agent is at depth ${parent.depth} and fleet allows ${MAX_DEPTH}, so a helper cannot start a helper. Do the work yourself.`);
     if (!parent.helpers) return refuse('this agent has no helpers: its workflow did not give it any. Do the work yourself.');
-    if (!prompt || helperId(prompt, request.effort ?? null) !== id) return refuse('the request was not written by swarm helper. Run swarm helper with your question on stdin.');
+    if (!prompt || helperId(prompt, request.effort ?? null) !== id) return refuse('the request was not written by fleet helper. Run fleet helper with your question on stdin.');
     if (!EFFORTS.claude.includes(effort)) return refuse(`unknown effort "${effort}". A helper takes ${EFFORTS.claude.join(', ')}.`);
     const helperRunner = this.#helperRunnerProblem();
     if (helperRunner) return refuse(`no helper can start: ${helperRunner}. Do the work yourself.`);
@@ -627,7 +627,7 @@ export class Fleet {
     }
   }
 
-  // Written into the asking agent's own folder, where `swarm helper` waits for it.
+  // Written into the asking agent's own folder, where `fleet helper` waits for it.
   #answer(parent, id, answer) {
     try {
       writeOwn(this.#dir(parent), `helper-${id}.answer.json`, JSON.stringify(answer));
@@ -636,7 +636,7 @@ export class Fleet {
     }
   }
 
-  // Whether this agent is waiting on a helper, not stalled: one it asked for has yet to settle, and its `swarm
+  // Whether this agent is waiting on a helper, not stalled: one it asked for has yet to settle, and its `fleet
   // helper` is still waiting for that answer, which it shows by touching helper-<id>.wait (D54). An agent whose
   // command was cut off, and which then hung, gets its stall timers back.
   #helping(rec) {
@@ -674,7 +674,7 @@ export class Fleet {
     if (opts.sandbox !== undefined && opts.sandbox !== 'read-only') throw new Error(`agent(): readOnly cannot be combined with sandbox: '${opts.sandbox}'`);
     const kind = runnerKind(resolved.runner, this.config.runners[resolved.runner]);
     if (kind === 'custom') this.#logOnce(`flagged: readOnly has no effect on custom runner ${resolved.runner}, so its agents can write`);
-    // Stated by Fitz on 2026-11-11: no muse permission profile lets `swarm return` write while the rest is read-only, so
+    // Stated by Fitz on 2026-11-11: no muse permission profile lets `fleet return` write while the rest is read-only, so
     // the agent runs with normal permissions and its brief says it is read-only (D71).
     if (kind === 'muse') this.#logOnce(`flagged: readOnly on ${resolved.runner} is by instruction only: its agents' brief says they are read-only, and nothing stops them writing`);
     // Both deny writes to the working folder, and the deny beats the agent folder's allow.
@@ -948,18 +948,18 @@ export class Fleet {
     spell.end = Math.max(spell.end, until ?? now);
     const own = !ACCOUNT_VENDORS.includes(rec.provider);
     const told = own ? `${rec.accountKey}'s own login is at a usage limit` : this.#pooled(rec) ? `The ${rec.accountKey} pool is at a usage limit` : `No ${rec.accountKey} account is left in this run`;
-    const head = `<swarm:attention run="${this.run.id}" state="limit" provider="${rec.accountKey}">`;
+    const head = `<fleet:attention run="${this.run.id}" state="limit" provider="${rec.accountKey}">`;
     if (declined) {
       rec.failTold = true;
       if (spell.declinedTold) return;
       spell.declinedTold = true;
-      this.hooks.tellLead(`${head}\n${told}, and swarm will not wait for it: ${declined}. Agent "${escapeNotice(rec.row.label)}" (index ${rec.index}) failed for it and the script got null, as does any other ${rec.accountKey} agent that finds no account to start on. Tell the user; once one can start, swarm stop ${this.run.id} and then swarm resume ${this.run.id} run the failed agents again.\n</swarm:attention>`);
+      this.hooks.tellLead(`${head}\n${told}, and fleet will not wait for it: ${declined}. Agent "${escapeNotice(rec.row.label)}" (index ${rec.index}) failed for it and the script got null, as does any other ${rec.accountKey} agent that finds no account to start on. Tell the user; once one can start, fleet stop ${this.run.id} and then fleet resume ${this.run.id} run the failed agents again.\n</fleet:attention>`);
       return;
     }
     const length = spell.end - spell.start;
     if (spell.waitTold || length < this.config.recovery.limitNoticeMs) return;
     spell.waitTold = true;
-    this.hooks.tellLead(`${head}\n${told}, so its agents wait until ${new Date(spell.end).toISOString()}, ${minutes(length)} in all, and then carry on. Agent "${escapeNotice(spell.first)}" was the first. To drop one: swarm skip ${this.run.id} <index>.\n</swarm:attention>`, () => this.recs.some((r) => r.row.state === 'limit' && r.accountKey === rec.accountKey));
+    this.hooks.tellLead(`${head}\n${told}, so its agents wait until ${new Date(spell.end).toISOString()}, ${minutes(length)} in all, and then carry on. Agent "${escapeNotice(spell.first)}" was the first. To drop one: fleet skip ${this.run.id} <index>.\n</fleet:attention>`, () => this.recs.some((r) => r.row.state === 'limit' && r.accountKey === rec.accountKey));
   }
 
   // Time between terminals, which a skip or a retry cuts short. Null when the agent is done with,
@@ -1105,7 +1105,7 @@ export class Fleet {
     // Off while a tool runs or the agent waits on someone, and it starts afresh when that ends.
     // Waiting on its own helpers is not a stall: its command sits idle until one answers (D51).
     const paused = frozen || rec.row.state === 'blocked' || rec.row.state === 'error' || this.#helping(rec);
-    // A prompt on its screen that swarm told the lead of (D95): looked at again until it moves.
+    // A prompt on its screen that fleet told the lead of (D95): looked at again until it moves.
     if (rec.screenPrompt) this.#sampleScreen(rec, now);
     if (paused || inTool) rec.lastProgress = now;
     else if (rec.stallMs > 0 && now - rec.lastProgress >= rec.stallMs) this.#stalled(rec);
@@ -1213,7 +1213,7 @@ export class Fleet {
     rec.blockedTold = true;
     const what = prompt.question || prompt.options[0];
     this.#update(rec, { state: 'blocked', blockedKind: 'prompt', statusMsg: what });
-    this.hooks.log(`${rec.row.label}: flagged: its screen sits on a prompt swarm does not know ("${what}": ${prompt.options.join(' / ')}); told the lead, not restarted`);
+    this.hooks.log(`${rec.row.label}: flagged: its screen sits on a prompt fleet does not know ("${what}": ${prompt.options.join(' / ')}); told the lead, not restarted`);
     this.#tellBlocked(rec);
   }
 
@@ -1373,7 +1373,7 @@ export class Fleet {
     });
   }
 
-  // The budget of 5 restarts that stalls, exits, failed starts and swarm retry share.
+  // The budget of 5 restarts that stalls, exits, failed starts and fleet retry share.
   async #restart(rec, why, start = {}) {
     if (this.stopping) return;
     rec.reasons.push(why);
@@ -1600,7 +1600,7 @@ export class Fleet {
     let prompt = start.resumePrompt;
     if (!known) {
       const kind = runnerKind(rec.resolved.runner, this.config.runners[rec.resolved.runner]);
-      const framed = framePrompt(rec.prompt, { schema: rec.opts.schema, swarm: swarmCommand(kind), readOnly: rec.opts.readOnly, byInstruction: kind === 'muse', helpers: canHelp(rec), helper: Boolean(rec.parent) });
+      const framed = framePrompt(rec.prompt, { schema: rec.opts.schema, fleet: fleetCommand(kind), readOnly: rec.opts.readOnly, byInstruction: kind === 'muse', helpers: canHelp(rec), helper: Boolean(rec.parent) });
       writeOwn(dir, 'brief.md', framed);
       prompt = Buffer.byteLength(framed) > MAX_ARGV_PROMPT ? `Read and follow ${join(dir, 'brief.md')}` : framed;
     }
@@ -1620,7 +1620,7 @@ export class Fleet {
     rec.agyLog = kind === 'agy' ? join(dir, `agy-${rec.attempt}-${Date.now()}.log`) : null;
     if (kind === 'agy') writeOwn(ownDir(join(ownDir(join(dir, '.agents')), 'agents')), `${AGY_AGENT}.md`, AGY_AGENT_DEFINITION);
     const claudeMdExcludes = kind !== 'claude' ? [] : [personalClaudeMd(), ...(rec.row.worktree && rec.top ? outerClaudeMd(rec.row.worktree, rec.top) : [])];
-    // A launch given the permission hook (D127) is the only kind whose permission files swarm reads; their state is this
+    // A launch given the permission hook (D127) is the only kind whose permission files fleet reads; their state is this
     // launch's own. Helpers are readOnly, so never given it.
     rec.hookWired = permissionHookFor(rec.resolved, rec.opts, this.config) !== null;
     clearInterval(rec.hookTimer);
@@ -1661,7 +1661,7 @@ export class Fleet {
         // Only this same agent's terminal from the previous engine, on its way out, is ended for its name.
         // Anything else keeps it: another run's agent, another agent with the same label, or a terminal
         // --keep-agents kept from an earlier launch.
-        const ours = holder?.labels?.['swarm.run'] === this.run.id && holder.labels['swarm.call'] === String(rec.index) && !this.kept.has(holder.address);
+        const ours = terminalLabel(holder, 'run') === this.run.id && terminalLabel(holder, 'call') === String(rec.index) && !this.kept.has(holder.address);
         if (holder && !ours) name = nameWithSuffix(base, ++suffix);
         else {
           await hc(['kill', name], { limitMs: CONTROL_LIMIT_MS }).catch(() => {});
@@ -1696,7 +1696,7 @@ export class Fleet {
   // where no folder's config applies; a server listed differently in the agent's folder is the folder's.
   // The folder is listed at every start, since agents can change its files during a run. A listing that
   // fails stops the start, which is retried: an agent must not start with these still on. A listing has
-  // the limit of any list swarm reads, and a skip, retry or stop ends the agent's own one at once. The
+  // the limit of any list fleet reads, and a skip, retry or stop ends the agent's own one at once. The
   // person's, shared by agents, ends only for a stop.
   async #codexMcpServers(rec, def, account, cwd) {
     rec.listing = new AbortController();
@@ -1845,7 +1845,7 @@ export class Fleet {
         this.#askHelper(rec, id);
       } catch (e) {
         this.hooks.log(`${rec.row.label}: refused helper request ${id}: ${e.message}`);
-        this.#refuseHelper(rec, id, 'the request could not be read. Run swarm helper with your question on stdin.');
+        this.#refuseHelper(rec, id, 'the request could not be read. Run fleet helper with your question on stdin.');
       }
     };
     // A permission request is the agent's to write too: whatever one throws drops that request only (D127).
@@ -1999,7 +1999,7 @@ export class Fleet {
     else rec.resolve(value);
   }
 
-  // A script's agent that failed after all of swarm's own restarts, moves and continues: the lead hears of it now,
+  // A script's agent that failed after all of fleet's own restarts, moves and continues: the lead hears of it now,
   // not only in the end message (D84). Not a helper's, which is its asker's (D51), nor in a run whose meta says its
   // script handles failures itself. A failure the script then ends on is never typed: the run's end, a few
   // microtasks on, stops the sender before its first hc call returns, and the end message carries it.
@@ -2007,10 +2007,10 @@ export class Fleet {
     if (rec.parent || rec.failTold || this.stopping || this.run.handlesFailures) return;
     const label = escapeNotice(rec.row.label);
     const got = rejected ? 'The script\'s agent() call threw with this reason (a parallel() or pipeline() slot gets null)' : 'The script got null for it';
-    this.hooks.tellLead(`<swarm:attention run="${this.run.id}" agent="${label}" state="failed">
-Agent "${label}" (index ${rec.index}) failed, and swarm will not restart it: ${escapeBody(rec.row.error)}
-${got}. swarm retry does not take a failed agent. To run it again: swarm stop ${this.run.id}, then swarm resume ${this.run.id}; that ends the agents still running and runs them again, runs this one again with what follows it in its lane, and takes what has returned from the cache. Or do its part yourself, or tell the user. What it left: ${this.#dir(rec)}
-</swarm:attention>`);
+    this.hooks.tellLead(`<fleet:attention run="${this.run.id}" agent="${label}" state="failed">
+Agent "${label}" (index ${rec.index}) failed, and fleet will not restart it: ${escapeBody(rec.row.error)}
+${got}. fleet retry does not take a failed agent. To run it again: fleet stop ${this.run.id}, then fleet resume ${this.run.id}; that ends the agents still running and runs them again, runs this one again with what follows it in its lane, and takes what has returned from the cache. Or do its part yourself, or tell the user. What it left: ${this.#dir(rec)}
+</fleet:attention>`);
   }
 
   // The script's agent() cap (D85): once when this launch reaches CAP_NEAR of it, once at the first call refused for it.
@@ -2021,10 +2021,10 @@ ${got}. swarm retry does not take a failed agent. To run it again: swarm stop ${
     const made = refused
       ? `has made all ${maxCalls} agent() calls one launch may make, cached ones included, and refused the next. Every agent() call from now on`
       : `has made ${this.#calls} of the ${maxCalls} agent() calls one launch may make, cached ones included. Every call past ${maxCalls}`;
-    this.hooks.tellLead(`<swarm:attention run="${this.run.id}" state="agent-cap">
+    this.hooks.tellLead(`<fleet:attention run="${this.run.id}" state="agent-cap">
 This run ${made} fails at once: agent() throws "more than ${maxCalls} agent() calls in one run", and a parallel() or pipeline() slot gets null.${refused ? ' The agents already started carry on.' : ''}
-A resume does not reset the count: it runs the script from the start, and every cached call counts again. Work past the cap needs a new run (swarm run) for what is left.
-</swarm:attention>`);
+A resume does not reset the count: it runs the script from the start, and every cached call counts again. Work past the cap needs a new run (fleet run) for what is left.
+</fleet:attention>`);
   }
 
   async #teardown(rec, { capture = true, force = false, confirm = false } = {}) {
@@ -2146,7 +2146,7 @@ A resume does not reset the count: it runs the script from the start, and every 
       try {
         screen = readFileSync(join(this.#dir(rec), 'screen.txt'), 'utf8').trimEnd();
       } catch {}
-      const flagged = 'flagged: no swarm return after the nudge; the value is captured screen text';
+      const flagged = 'flagged: no fleet return after the nudge; the value is captured screen text';
       this.hooks.log(`${rec.row.label}: ${flagged}`);
       this.journal.append({
         type: 'result', key: rec.key, index: rec.index, attempt: rec.attempt, value: screen, flagged, terminal: rec.terminal,
@@ -2159,7 +2159,7 @@ A resume does not reset the count: it runs the script from the start, and every 
   }
 
   async #sendNudge(rec) {
-    const command = `${swarmCommand(runnerKind(rec.resolved.runner, this.config.runners[rec.resolved.runner]))} return${rec.validate ? ' --json' : ''}`;
+    const command = `${fleetCommand(runnerKind(rec.resolved.runner, this.config.runners[rec.resolved.runner]))} return${rec.validate ? ' --json' : ''}`;
     const what = rec.validate ? `the JSON object matching the schema in ${join(this.#dir(rec), 'schema.json')}` : 'your result as text';
     const text = `You ended your turn without delivering a result. Run this command now with ${what} on stdin: ${command}`;
     const attempt = rec.attempt;
@@ -2190,7 +2190,7 @@ A resume does not reset the count: it runs the script from the start, and every 
     const msg = status.msg ?? '';
     if (word !== 'blocked') {
       rec.blockedTold = false;
-      // Off a prompt swarm did not answer: Claude Code's own refusal when nobody answers, or a person at its terminal.
+      // Off a prompt fleet did not answer: Claude Code's own refusal when nobody answers, or a person at its terminal.
       if (rec.ask && !rec.answering) this.#askGone(rec);
       // Off it while the lead's answer is out to its hook: the delivery under way counts it as the prompt leaving
       // (the agent can move on and end, and the run stop, before that delivery looks again).
@@ -2223,7 +2223,7 @@ A resume does not reset the count: it runs the script from the start, and every 
     } else if ((word === 'done' || word === 'idle') && rec.armed) {
       // Startup idle at turn 0 never gets here: nothing armed it.
       rec.armed = false;
-      // Codex ends its turn at "No, and tell Codex what to do differently"; the reason swarm sends next carries it on.
+      // Codex ends its turn at "No, and tell Codex what to do differently"; the reason fleet sends next carries it on.
       // A muse turn that ends before its refusal's reason lands is carried on by that reason too.
       if (rec.deniedTurn || rec.reasonPending) return;
       this.#turnEnded(rec);
@@ -2237,13 +2237,13 @@ A resume does not reset the count: it runs the script from the start, and every 
   #tellBlocked(rec, { terminal, blockedKind, statusMsg } = rec.row) {
     const label = escapeNotice(rec.row.label);
     const why = [blockedKind, statusMsg].filter(Boolean).map(escapeNotice).join(': ');
-    this.hooks.tellLead(`<swarm:attention run="${this.run.id}" agent="${label}" terminal="${terminal}" state="blocked">
+    this.hooks.tellLead(`<fleet:attention run="${this.run.id}" agent="${label}" terminal="${terminal}" state="blocked">
 Agent "${label}" (index ${rec.index}) is blocked in terminal ${terminal}${why ? ` (${why})` : ''}. Its stall timer is off until it moves.
-Look at it: hc read ${terminal}. Answer it: hc send --force ${terminal} "<answer>", or hc keys ${terminal} <keys>. Drop it: swarm skip ${this.run.id} ${rec.index}.
-</swarm:attention>`, () => rec.row.state === 'blocked' && rec.terminal === terminal);
+Look at it: hc read ${terminal}. Answer it: hc send --force ${terminal} "<answer>", or hc keys ${terminal} <keys>. Drop it: fleet skip ${this.run.id} ${rec.index}.
+</fleet:attention>`, () => rec.row.state === 'blocked' && rec.terminal === terminal);
   }
 
-  // Keeps the screen of a permission prompt swarm could not read in the attempt's folder, numbered for the agent,
+  // Keeps the screen of a permission prompt fleet could not read in the attempt's folder, numbered for the agent,
   // and flags it once per prompt (D122). The lead's message is the plain blocked one, as before.
   #keepUnreadPrompt(rec, screen) {
     rec.unreadPrompts = (rec.unreadPrompts ?? 0) + 1;
@@ -2251,13 +2251,13 @@ Look at it: hc read ${terminal}. Answer it: hc send --force ${terminal} "<answer
     const name = `unread-prompt-${rec.unreadPrompts}.txt`;
     try {
       writeOwn(ownDir(attemptDir), name, screen);
-      this.hooks.log(`${rec.row.label}: flagged: a permission prompt swarm could not read; its screen is kept at ${join(attemptDir, name)}`);
+      this.hooks.log(`${rec.row.label}: flagged: a permission prompt fleet could not read; its screen is kept at ${join(attemptDir, name)}`);
     } catch (e) {
-      this.hooks.log(`${rec.row.label}: flagged: a permission prompt swarm could not read; its screen could not be kept: ${e.message}`);
+      this.hooks.log(`${rec.row.label}: flagged: a permission prompt fleet could not read; its screen could not be kept: ${e.message}`);
     }
   }
 
-  // A blocked agent: a permission prompt swarm recognises on its screen gets the lead's approve or deny, with a
+  // A blocked agent: a permission prompt fleet recognises on its screen gets the lead's approve or deny, with a
   // timer (D56). Anything else gets the plain attention message, as before. The screen can trail the status, so it is
   // read a few times.
   async #seeBlocked(rec, status) {
@@ -2285,7 +2285,7 @@ Look at it: hc read ${terminal}. Answer it: hc send --force ${terminal} "<answer
       // vendor's update can change the prompt's layout and nothing else would show what it looked like.
       if (!prompt && screen !== null && still()) this.#keepUnreadPrompt(rec, screen);
     }
-    // Not a prompt swarm knows: the plain message, as it was when the agent turned blocked. The sender drops it if
+    // Not a prompt fleet knows: the plain message, as it was when the agent turned blocked. The sender drops it if
     // the agent has moved on by the time the lead can take text; attention.txt keeps it either way.
     if (!prompt) return same() && this.#tellBlocked(rec, seen);
     if (!still() || rec.answering) return;
@@ -2315,14 +2315,14 @@ Look at it: hc read ${terminal}. Answer it: hc send --force ${terminal} "<answer
     const by = vendor === 'claude' ? 'Claude Code says' : 'Its reason';
     const deadline = blocksAt !== null && blocksAt < waitUntil
       ? `Claude Code refuses it by itself at about ${clock(blocksAt)} (in ${minutes(blocksAt - now)}) if nobody answers.`
-      : `With no answer by ${clock(waitUntil)} (${minutes(waitMs)}), swarm refuses it and the agent carries on without it.`;
-    this.hooks.tellLead(`<swarm:attention run="${this.run.id}" agent="${label}" terminal="${terminal}" state="permission">
+      : `With no answer by ${clock(waitUntil)} (${minutes(waitMs)}), fleet refuses it and the agent carries on without it.`;
+    this.hooks.tellLead(`<fleet:attention run="${this.run.id}" agent="${label}" terminal="${terminal}" state="permission">
 Agent "${label}" (index ${rec.index}) asks to run${tool ? ` (${escapeNotice(tool)})` : ''}:
 ${escapeBody(command)}
-${reason ? `${by}: ${escapeBody(reason)}\n` : ''}Approve it: swarm approve ${this.run.id} ${rec.index}
-Refuse it: swarm deny ${this.run.id} ${rec.index} "<what to do instead>"
+${reason ? `${by}: ${escapeBody(reason)}\n` : ''}Approve it: fleet approve ${this.run.id} ${rec.index}
+Refuse it: fleet deny ${this.run.id} ${rec.index} "<what to do instead>"
 ${deadline} Its stall timer is off until then.
-</swarm:attention>`, () => rec.ask?.id === id);
+</fleet:attention>`, () => rec.ask?.id === id);
     this.#joinHook(rec);
   }
 
@@ -2333,7 +2333,7 @@ ${deadline} Its stall timer is off until then.
     clearTimeout(rec.askTimer);
     rec.askTimer = null;
     rec.ask = null;
-    // Closed while its hook had the answer (the agent can end before swarm reads the hook's ack): given only if the hook
+    // Closed while its hook had the answer (the agent can end before fleet reads the hook's ack): given only if the hook
     // acknowledged it.
     if (ask.offered && !ask.taken) Object.assign(ask, { held: ask.offered, heldBehavior: ask.offeredBehavior });
     if (ask.held) this.#settleHeld(rec, ask);
@@ -2342,7 +2342,7 @@ ${deadline} Its stall timer is off until then.
     this.#update(rec, { permission: null, lastPermission: { id: ask.id, command: ask.command, outcome: ask.taken ?? outcome, at: Date.now() } });
   }
 
-  // The prompt went without swarm: Claude Code refused it itself at its own deadline, or someone answered it there.
+  // The prompt went without fleet: Claude Code refused it itself at its own deadline, or someone answered it there.
   #askGone(rec) {
     const ask = rec.ask;
     const late = ask.blocksAt !== null && Date.now() >= ask.blocksAt - 3000;
@@ -2352,10 +2352,10 @@ ${deadline} Its stall timer is off until then.
     const label = escapeNotice(rec.row.label);
     const text = late ? `"${label}": no answer in ${minutes(ask.blocksAt - ask.since)}, so Claude Code refused ${escapeBody(firstLine(ask.command))} itself; it carried on.`
       : `"${label}": its prompt for ${escapeBody(firstLine(ask.command))} was answered in its terminal; it carried on.`;
-    this.hooks.tellLead(`<swarm:attention run="${this.run.id}" agent="${label}" terminal="${rec.terminal}" state="permission-ended">\n${text}\n</swarm:attention>`, () => true);
+    this.hooks.tellLead(`<fleet:attention run="${this.run.id}" agent="${label}" terminal="${rec.terminal}" state="permission-ended">\n${text}\n</fleet:attention>`, () => true);
   }
 
-  // Nobody answered in recovery.permissionWaitMs: swarm refuses it, never approves, and the agent carries on without it.
+  // Nobody answered in recovery.permissionWaitMs: fleet refuses it, never approves, and the agent carries on without it.
   async #askTimedOut(rec, id) {
     const ask = rec.ask;
     if (ask?.id !== id || rec.closing || this.stopping) return;
@@ -2363,10 +2363,10 @@ ${deadline} Its stall timer is off until then.
     if (rec.answering || ask.held) return this.#refuseAgain(rec, id);
     const waited = minutes(this.config.recovery.permissionWaitMs);
     this.hooks.log(`${rec.row.label}: flagged: no answer in ${waited} to the permission prompt for ${firstLine(ask.command)}; refusing it`);
-    const result = await this.#answerPrompt(rec, 'deny', `Nobody answered this permission prompt in ${waited}, so it was refused.`, `refused by swarm after ${waited} with no answer`);
+    const result = await this.#answerPrompt(rec, 'deny', `Nobody answered this permission prompt in ${waited}, so it was refused.`, `refused by fleet after ${waited} with no answer`);
     const label = escapeNotice(rec.row.label);
     if (result.ok) {
-      this.hooks.tellLead(`<swarm:attention run="${this.run.id}" agent="${label}" terminal="${rec.terminal}" state="permission-ended">\n"${label}": no answer in ${waited}, refused ${escapeBody(firstLine(ask.command))}; it carried on.\n</swarm:attention>`, () => true);
+      this.hooks.tellLead(`<fleet:attention run="${this.run.id}" agent="${label}" terminal="${rec.terminal}" state="permission-ended">\n"${label}": no answer in ${waited}, refused ${escapeBody(firstLine(ask.command))}; it carried on.\n</fleet:attention>`, () => true);
     } else {
       this.hooks.log(`${rec.row.label}: ${result.error}`);
       // Still the same prompt: a refusal that did not land is tried again (the next try goes by keys where its hook
@@ -2383,7 +2383,7 @@ ${deadline} Its stall timer is off until then.
     rec.askTimer.unref?.();
   }
 
-  // The lead's swarm approve or deny, from the control file. The reply goes to the waiting command in answers/.
+  // The lead's fleet approve or deny, from the control file. The reply goes to the waiting command in answers/.
   async answer({ op, index, id, reply, reason = null }) {
     const write = (answer) => {
       try {
@@ -2491,7 +2491,7 @@ ${deadline} Its stall timer is off until then.
             // Taken by a hook that lives and has not said it used it: it still may. Nothing else goes to this prompt
             // until it acknowledges or ends (#watchHooks).
             Object.assign(ask, { held: outcome, heldBehavior: behavior });
-            return fail(`agent ${rec.index}'s hook took the answer but has not said it gave it, so whether the prompt for ${what} was answered is not known. Look at it: hc read ${terminal}. swarm sends that prompt nothing else until its hook ends`);
+            return fail(`agent ${rec.index}'s hook took the answer but has not said it gave it, so whether the prompt for ${what} was answered is not known. Look at it: hc read ${terminal}. fleet sends that prompt nothing else until its hook ends`);
           }
         }
         rmSync(this.#hookDone(rec, id), { force: true });
@@ -2582,7 +2582,7 @@ ${deadline} Its stall timer is off until then.
   }
 
   // A request from the agent's permission hook (D127), or, with its file gone, the hook that wrote it ending. Only an
-  // agent launched with the hook has any (rec.hookWired): every other agent's permission files are nothing to swarm. A
+  // agent launched with the hook has any (rec.hookWired): every other agent's permission files are nothing to fleet. A
   // request never opens a prompt of its own: Claude Code shows its dialog while the hook waits (D123), and the prompt
   // read off the screen is the lead's to answer, with its own text and deadline. A request joins that prompt when its
   // tool and command are exactly the prompt's (#joinHook), and the lead's answer then goes back through the hook. Each
@@ -2745,7 +2745,7 @@ ${deadline} Its stall timer is off until then.
     for (const path of [join(this.#dir(rec), `permission-${id}.json`), answer, `${answer}.taken`, `${answer}.withdrawn`, this.#hookDone(rec, id)]) dropFile(path);
   }
 
-  // A hook's ask, on a blocked status or snapshot that may follow a dialog swarm never saw go (D127): the screen and
+  // A hook's ask, on a blocked status or snapshot that may follow a dialog fleet never saw go (D127): the screen and
   // that status say which prompt is up. Another one, or a blocked kind that is no permission prompt, means the first
   // was answered in its terminal; what is up now is taken as any blocked agent's is.
   async #recheckAsk(rec, status) {
@@ -2807,7 +2807,7 @@ ${deadline} Its stall timer is off until then.
         const code = refusable ? exitCode : (await hcJson(['get', rec.terminal], { limitMs: CONTROL_LIMIT_MS }).catch(() => null))?.exit_code;
         if (code === 127) {
           const named = /^env: ['‘]?([^'’:\n]+)['’]?: No such file or directory/m.exec(this.#screenText(rec))?.[1] ?? this.config.runners[rec.resolved.runner]?.command?.[0];
-          return this.#endFailed(rec, `the program ${named} was not found on the agent's PATH (${process.env.PATH}); install it there or give the runner's command as an absolute path in swarm's config`);
+          return this.#endFailed(rec, `the program ${named} was not found on the agent's PATH (${process.env.PATH}); install it there or give the runner's command as an absolute path in fleet's config`);
         }
       }
       if (await this.#endForRestart(rec)) return;

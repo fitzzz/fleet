@@ -37,7 +37,7 @@ test('no return gets exactly one nudge, naming the command, then the return is a
   assert.equal(result.value, 'after the nudge');
   const typed = readFileSync(input, 'utf8');
   assert.equal(typed.split('ended your turn').length - 1, 1);
-  assert.match(typed, /bin\/swarm return/);
+  assert.match(typed, /bin\/fleet return/);
   assert.ok(state.logs.some((l) => /nudged/.test(l.message)));
   assert.equal(state.agents[0].error, null);
 });
@@ -89,7 +89,7 @@ test('a text agent with no return gives flagged screen text', TIMEOUT, async () 
   const { result, state, journal } = await finished(launched);
   assert.match(result.value, /this is on the screen/);
   assert.equal(result.status, 'completed');
-  assert.match(state.agents[0].error, /^flagged: no swarm return/);
+  assert.match(state.agents[0].error, /^flagged: no fleet return/);
   assert.ok(state.logs.some((l) => /talker: flagged/.test(l.message)));
   assert.ok(journal.some((r) => r.type === 'result' && r.flagged));
   assert.ok(existsSync(join(launched.runDir, 'agents', '0', 'screen.txt')));

@@ -5,7 +5,8 @@ import { execFile } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { META, SWARM, agentTerminals, finished, hc, hcJson, launch, project, promptFor, readJournal, returns, startedSinceResume } from './harness.mjs';
+import { sweep } from '../src/notify.mjs';
+import { META, SWARM, agentTerminals, finished, hc, hcJson, launch, project, promptFor, readJournal, returns, startedSinceResume, until } from './harness.mjs';
 
 const TIMEOUT = { timeout: 180000 };
 const FLEET = join(import.meta.dirname, '..', 'bin', 'fleet');
@@ -42,7 +43,21 @@ test('return reads FLEET_ settings, SWARM_ ones, and FLEET_ first when both are 
   assert.equal(result('2').attempt, 2);
   const outside = await ret(FLEET, {}, 'x');
   assert.equal(outside.code, 1);
-  assert.match(outside.stderr, /^fleet: swarm return works only from inside a workflow agent/);
+  assert.match(outside.stderr, /^fleet: fleet return works only from inside a workflow agent/);
+});
+
+test('invalid returns show the retry command for the binary the worker used', async () => {
+  const p = project();
+  const runDir = p.scratch('schema-retry');
+  const dir = join(runDir, 'agents', '0');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'schema.json'), '{"type":"object"}');
+  const env = { FLEET_RUN_DIR: runDir, FLEET_CALL: '0', FLEET_ATTEMPT: '1' };
+  for (const bin of [FLEET, SWARM]) {
+    const out = await runBin(bin, ['return', '--json'], { env, input: '0' });
+    assert.equal(out.code, 1);
+    assert.ok(out.stderr.includes(`Fix it and call: ${bin} return --json`), out.stderr);
+  }
 });
 
 test('runs and config stay in swarm\'s folders until fleet\'s hold them; saved workflows are read from both, fleet\'s winning', async () => {
@@ -84,28 +99,44 @@ test('FLEET_DISABLE switches it off as SWARM_DISABLE does', async () => {
   }
 });
 
-test('a run started as fleet gives its agents both names of each setting and both labels, and resumes as swarm from its cache', TIMEOUT, async () => {
+test('a run started as fleet gives its agents both names of each setting and only fleet labels, and resumes as swarm from its cache', TIMEOUT, async () => {
   const p = project();
   const dump = p.scratch('env');
-  const source = `${META()}return await agent(${lit(promptFor([{ sh: `env | grep -E '^(FLEET|SWARM)_(RUN_DIR|CALL|ATTEMPT)=' | sort > ${dump}` }, ...returns('done')]))}, { label: 'a' });`;
+  const release = p.scratch('release');
+  const source = `${META()}return await agent(${lit(promptFor([{ sh: `env | grep -E '^(FLEET|SWARM)_(RUN_DIR|CALL|ATTEMPT)=' | sort > ${dump}; while [ ! -e ${release} ]; do sleep 0.1; done` }, ...returns('done')]))}, { label: 'a' });`;
   // Kept, so its terminal's labels can be read after it returns.
   const out = await runBin(FLEET, ['run', p.script('f.js', source), '--keep-agents'], { env: p.env, cwd: p.work });
   assert.equal(out.code, 0, out.stderr);
   const launched = JSON.parse(out.stdout);
+  let engine;
+  try {
+    engine = await until(async () => {
+      const { terminals } = await hcJson(['ls', '--label', `fleet.run=${launched.runId}`, '--label', 'fleet.role=engine']);
+      if (terminals[0]?.agent === 'fleet') return hcJson(['get', terminals[0].address]);
+    }, 'the engine reporting its Fleet app name', 10000);
+  } finally {
+    writeFileSync(release, '');
+  }
+  assert.equal(engine.labels['swarm.run'], undefined);
+  assert.equal(engine.labels['swarm.role'], undefined);
+  assert.equal(engine.labels['fleet.run'], launched.runId);
+  assert.equal(engine.labels['fleet.role'], 'engine');
   const first = await finished(launched);
   assert.equal(first.result.value, 'done');
   const env = Object.fromEntries(readFileSync(dump, 'utf8').trim().split('\n').map((line) => line.split(/=(.*)/s).slice(0, 2)));
   for (const name of ['RUN_DIR', 'CALL', 'ATTEMPT']) assert.equal(env[`FLEET_${name}`], env[`SWARM_${name}`], name);
   assert.equal(env.SWARM_RUN_DIR, launched.runDir);
-  // Every terminal of the run carries swarm.* (what this version and the last one find it by) and fleet.*.
+  // Only the environment is sent under both prefixes.
   const terminals = await agentTerminals(launched.runId, true);
   assert.ok(terminals.length >= 1);
   for (const { address } of terminals) {
     const t = await hcJson(['get', address]);
-    assert.equal(t.labels['swarm.run'], launched.runId);
+    assert.equal(t.labels['swarm.run'], undefined);
+    assert.equal(t.labels['swarm.call'], undefined);
+    assert.equal(t.labels['swarm.engine'], undefined);
     assert.equal(t.labels['fleet.run'], launched.runId);
-    assert.equal(t.labels['fleet.call'], t.labels['swarm.call']);
-    assert.equal(t.labels['fleet.engine'], t.labels['swarm.engine']);
+    assert.equal(t.labels['fleet.call'], '0');
+    assert.equal(t.labels['fleet.engine'], engine.address);
   }
   // The old name reads and resumes it.
   assert.equal((await p.run(['status', launched.runId])).code, 0);
@@ -115,4 +146,28 @@ test('a run started as fleet gives its agents both names of each setting and bot
   assert.equal(second.result.value, 'done');
   assert.deepEqual(startedSinceResume(readJournal(launched.runDir)), []);
   for (const t of terminals) await hc(['kill', t.address]);
+});
+
+test('cleanup finds legacy-only, current-only and dual-labelled terminals and skips kept results', TIMEOUT, async () => {
+  const p = project();
+  const engine = 'test-fleet-compat-sweep';
+  const spawn = (...prefixes) => hcJson([
+    'run', '--bg', '--no-notify', ...prefixes.flatMap((prefix) => ['--label', `${prefix}.engine=${engine}`]),
+    '--', 'sleep', '600',
+  ]);
+  const [legacy, current, dual, kept] = await Promise.all([
+    spawn('swarm'), spawn('fleet'), spawn('swarm', 'fleet'), spawn('swarm'),
+  ]);
+  const runDir = p.scratch('sweep');
+  mkdirSync(runDir);
+  writeFileSync(join(runDir, 'journal.jsonl'), JSON.stringify({ type: 'result', terminal: kept.address }) + '\n');
+  try {
+    await sweep(runDir, engine);
+    for (const prefix of ['fleet', 'swarm']) {
+      const { terminals } = await hcJson(['ls', '--all', '--label', `${prefix}.engine=${engine}`]);
+      assert.deepEqual(terminals.map(({ address }) => address), prefix === 'swarm' ? [kept.address] : []);
+    }
+  } finally {
+    await Promise.all([legacy, current, dual, kept].map(({ address }) => hc(['kill', address]).catch(() => {})));
+  }
 });

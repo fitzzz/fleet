@@ -50,7 +50,7 @@ test('prompts: another prompt on a quiet screen makes the agent blocked and tell
   const { result, state } = await finished(launched);
   assert.equal(result.value, 'went on');
   assert.equal(claudeStarts(p).length, 1, 'never restarted');
-  assert.ok(state.logs.some((l) => /^switch: flagged: its screen sits on a prompt swarm does not know \("Switch model\?": 1\. Yes, switch to Opus 5\.5 \/ 2\. No, go back\)/.test(l.message)), JSON.stringify(state.logs));
+  assert.ok(state.logs.some((l) => /^switch: flagged: its screen sits on a prompt fleet does not know \("Switch model\?": 1\. Yes, switch to Opus 5\.5 \/ 2\. No, go back\)/.test(l.message)), JSON.stringify(state.logs));
 });
 
 test('prompts: a Claude worktree agent does not load the CLAUDE.md files of the folders its worktree sits in', TIMEOUT, async () => {

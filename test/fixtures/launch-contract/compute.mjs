@@ -25,7 +25,7 @@ export function compute(mod = SRC) {
 }
 
 function computeAll(mod) {
-  const { HELPER, buildHcRunArgv, buildRunnerArgv, framePrompt, loadConfig, nameWithSuffix, resolveProfile, shellWord, swarmCommand, terminalName } = mod;
+  const { HELPER, buildHcRunArgv, buildRunnerArgv, framePrompt, loadConfig, nameWithSuffix, resolveProfile, shellWord, fleetCommand, terminalName } = mod;
   const config = loadConfig(join(PKG_ROOT, 'test', 'fixtures', 'launch-contract', 'no-config.json'));
   config.runners = { ...config.runners, ...CUSTOM_RUNNERS };
   const attempt = (fn) => {
@@ -47,12 +47,12 @@ function computeAll(mod) {
       return [c.name, { canonical, key: agentKey(c.prev, c.prompt, canonical) }];
     })),
     helperKeys: Object.fromEntries(HELPER_KEY_CASES.map((c) => [c.name, helperKey(c.askerKey, c.question, c.askerCwd, { ...HELPER, effort: c.effort ?? HELPER.effort })])),
-    frames: Object.fromEntries(FRAME_CASES.map((c) => [c.name, framePrompt(c.prompt, { swarm: '/opt/sw arm/bin/swarm', ...c.options })])),
+    frames: Object.fromEntries(FRAME_CASES.map((c) => [c.name, framePrompt(c.prompt, { fleet: '/opt/fleet tools/bin/fleet', ...c.options })])),
     names: NAME_CASES.map((text) => terminalName(text, 'agent-0')),
     suffixes: SUFFIX_CASES.map(([base, n]) => nameWithSuffix(base, n)),
     words: WORDS.map(shellWord),
-    swarmCommands: ['claude', 'codex', 'agy', 'muse'].map((kind) => swarmCommand(kind, '/opt/sw arm/bin/swarm')),
-    swarmBin: mod.SWARM_BIN,
+    fleetCommands: ['claude', 'codex', 'agy', 'muse'].map((kind) => fleetCommand(kind, '/opt/fleet tools/bin/fleet')),
+    fleetBin: mod.FLEET_BIN,
   };
   // Longest first: node's own path holds its folder.
   let text = JSON.stringify(out);

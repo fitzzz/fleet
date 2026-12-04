@@ -32,7 +32,7 @@ test('a helper that finds no Claude account left fails at once: its asker hears 
 const answer = await agent(${lit(promptFor(turn(ask(asking([...start, { limit: 'model' }])))))}, { profile: 'fake', label: 'asker', helpers: true });
 return { answer, failures: failures() };`, ['--accounts', `claude=${A}`], { env: fake.env });
   const { result, state } = await finished(launched);
-  assert.match(result.value.answer, /^ERR swarm: no answer, because the helper failed: usage limit: no claude account is left in this run \(the earliest reset is \d{4}-\d\d-\d\dT[\d:.]+Z\), and a helper does not wait\. Do that part yourself\.$/);
+  assert.match(result.value.answer, /^ERR fleet: no answer, because the helper failed: usage limit: no claude account is left in this run \(the earliest reset is \d{4}-\d\d-\d\dT[\d:.]+Z\), and a helper does not wait\. Do that part yourself\.$/);
   assert.deepEqual(result.value.failures, []);
   const [helper] = helperRows(state);
   assert.equal(helper.state, 'failed');

@@ -1,5 +1,5 @@
 // What a call's options and the config file resolve to: the config file and its defaults, profiles, runners and
-// their kinds, efforts and tiers, the options agent() takes, and the paths and words an agent uses to call swarm.
+// their kinds, efforts and tiers, the options agent() takes, and the paths and words an agent uses to call fleet.
 // Nothing here starts a process. Moved verbatim from agents.mjs (Astra council plan, step 1.2).
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -12,17 +12,14 @@ import { fitToSuccessor } from './successors.mjs';
 import { appDir, configHome } from './state.mjs';
 
 export const PKG_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-export const SWARM_BIN = join(PKG_ROOT, 'bin', 'swarm');
-// fleet's own entry (D146). Agents are still told bin/swarm until the prompts switch (phase B): it is the same CLI,
-// and every agent already running calls it by that path.
 export const FLEET_BIN = join(PKG_ROOT, 'bin', 'fleet');
 // A path as an agent types it into a shell: as it is when nothing in it needs quoting, else in single quotes.
 export const shellWord = (text) => (/^[\w/.,:@%+=-]+$/.test(text) ? text : `'${text.replace(/'/g, "'\\''")}'`);
-// How an agent calls swarm. agy runs its agents' commands with its login shell's PATH, whatever PATH it is started with
+// How an agent calls fleet. agy runs its agents' commands with its login shell's PATH, whatever PATH it is started with
 // (measured: a PATH hc kept was gone in agy's shell), and there node is mise's node/latest, a symlink agy's sandbox
-// does not show, so bin/swarm's `env node` failed and every agy agent's first swarm command exited 127 (D83). An agy
+// does not show, so bin/fleet's `env node` failed and every agy agent's first fleet command exited 127 (D83). An agy
 // agent calls node by its own path instead.
-export const swarmCommand = (kind, swarm = SWARM_BIN) => (kind === 'agy' ? `${shellWord(process.execPath)} ${shellWord(swarm)}` : shellWord(swarm));
+export const fleetCommand = (kind, fleet = FLEET_BIN) => (kind === 'agy' ? `${shellWord(process.execPath)} ${shellWord(fleet)}` : shellWord(fleet));
 
 export const MAX_CALLS = 1000;
 
@@ -73,9 +70,9 @@ const BUILTIN_CONFIG = {
   // helperStartMs: an agent's own helpers have started by this long after its first transcript row, and its first
   // command has not. Measured: helpers up to 0.04 s after it, the first command from about 1 s (a row at 1.4 s, less the 0.4 s it can trail).
   // promptLookMs: how often the screen of an agent that has not yet said it is working is looked at for a prompt (D95).
-  // permissionWaitMs: how long a permission prompt waits for the lead's swarm approve or deny before swarm refuses it (D56).
+  // permissionWaitMs: how long a permission prompt waits for the lead's fleet approve or deny before fleet refuses it (D56).
   // backgroundGraceMs: once the background commands an idle agent waits on have all ended, how long Claude Code has to
-  // start its own new turn before swarm takes the turn end as one without a return (D59).
+  // start its own new turn before fleet takes the turn end as one without a return (D59).
   // limitNoticeMs: how long a provider's usage-limit wait must be, in all, before the lead is told of it (D87).
   recovery: { throttleSleepMs: 45000, busyWaitMs: 60000, errorWaitMs: 30000, authSettleMs: 5000, errorGraceMs: 30000, limitMarginMs: 30000, listLimitMs: CONTROL_LIMIT_MS, listMemoMs: 30000, helperStartMs: 500, helperWaitMs: 30000, rolloutFlagMs: 120000, promptLookMs: 15000, permissionWaitMs: 300000, backgroundGraceMs: 10000, limitNoticeMs: 1800000 },
   // How many agent() calls, and how many helpers, one run may start. Tests shrink these; nothing else should need to.
@@ -177,7 +174,7 @@ export function resolveProfile(opts, config) {
   if (!EFFORTS[kind]) throw new Error(`runner "${base.runner}" has unknown kind "${kind}"; use ${Object.keys(EFFORTS).join(', ')} or custom`);
   if (kind === 'agy') {
     if (AGY_REFUSED.test(resolved.model ?? '')) {
-      throw new Error(`model "${resolved.model}" is not run on agy: swarm runs Claude models on the claude runner and GPT models on the codex runner`);
+      throw new Error(`model "${resolved.model}" is not run on agy: fleet runs Claude models on the claude runner and GPT models on the codex runner`);
     }
     // A model id with its level carries its own effort; another one asked for is an error agy itself would stop at.
     const level = AGY_LEVEL.exec(resolved.model ?? '')?.[1];
@@ -185,10 +182,10 @@ export function resolveProfile(opts, config) {
     if (level && asked !== undefined && asked !== level) throw new Error(`model "${resolved.model}" has effort ${level} in its name; effort "${asked}" cannot be asked of it. Name the model without its level to pick one`);
     if (level) resolved.effort = level;
   }
-  // Ultra is not used in swarm (stated by Fitz, 2026-11-12, D80): Codex's "may proactively use multiple agents", which
-  // swarm would not see, count or stop; muse's is the same level, behind a closed experiment (it runs xhigh).
+  // Ultra is not used in fleet (stated by Fitz, 2026-11-12, D80): Codex's "may proactively use multiple agents", which
+  // fleet would not see, count or stop; muse's is the same level, behind a closed experiment (it runs xhigh).
   if (resolved.effort === 'ultra' && (kind === 'codex' || kind === 'muse')) {
-    throw new Error(`effort "ultra" is not used in swarm: ${kind === 'codex' ? 'Codex\'s ultra may start agents of its own, which swarm cannot see, count or stop' : 'muse\'s ultra is the same level, and runs as xhigh today'}. Use max, or run more agents through parallel()`);
+    throw new Error(`effort "ultra" is not used in fleet: ${kind === 'codex' ? 'Codex\'s ultra may start agents of its own, which fleet cannot see, count or stop' : 'muse\'s ultra is the same level, and runs as xhigh today'}. Use max, or run more agents through parallel()`);
   }
   if (resolved.effort !== undefined && !EFFORTS[kind].includes(resolved.effort)) {
     throw new Error(`unknown effort "${resolved.effort}" for ${kind}. Allowed: ${EFFORTS[kind].join(' ')}`);
@@ -205,7 +202,7 @@ export function resolveProfile(opts, config) {
   return toSuccessor(resolved, opts, config, kind);
 }
 
-// A model swarm chose, a profile's, the lead's or the fallback, replaced by the newest of its line as the run's successor
+// A model fleet chose, a profile's, the lead's or the fallback, replaced by the newest of its line as the run's successor
 // map has it (config.successors, read from the catalog at launch, D132), with its effort and tier fitted to what that one
 // offers. A model the call names is kept. `successorOf` and `successorNotes` say what changed, for the run's log.
 function toSuccessor(resolved, opts, config, kind) {
@@ -223,8 +220,8 @@ function toSuccessor(resolved, opts, config, kind) {
 }
 
 // What a terminal is called in Herdr's sidebar. hc allows 1-32 of a-z 0-9 - _ and one live terminal
-// per name, so "propose:Opus" becomes propose-opus, and a name in use gets -2, -3. Only shown: swarm
-// finds its terminals by address and by their swarm.* labels, never by name.
+// per name, so "propose:Opus" becomes propose-opus, and a name in use gets -2, -3. Only shown: fleet
+// finds its terminals by address and by their fleet.* labels, never by name.
 export function terminalName(text, fallback) {
   const clean = (s) => String(s).toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/-{2,}/g, '-').slice(0, 32).replace(/^[-_]+|[-_]+$/g, '');
   return clean(text) || clean(fallback);

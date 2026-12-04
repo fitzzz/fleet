@@ -202,11 +202,11 @@ export async function finished(launched, timeoutMs = 120000) {
   };
 }
 
-// A run's agent terminals, found by label as swarm finds them: the run's terminals less its engines.
+// A run's agent terminals, found by their fleet labels: the run's terminals less its engines.
 export async function agentTerminals(runId, finishedToo = false) {
-  const ls = (...labels) => hcJson(['ls', ...(finishedToo ? ['--all'] : []), '--label', `swarm.run=${runId}`, ...labels.flatMap((l) => ['--label', l])]);
+  const ls = (...labels) => hcJson(['ls', ...(finishedToo ? ['--all'] : []), '--label', `fleet.run=${runId}`, ...labels.flatMap((l) => ['--label', l])]);
   // Engines first: one that exits between the two calls must not read as an agent.
-  const engines = await ls('swarm.role=engine');
+  const engines = await ls('fleet.role=engine');
   const all = await ls();
   const engine = new Set(engines.terminals.map((t) => t.address));
   return all.terminals.filter((t) => !engine.has(t.address));
@@ -260,7 +260,7 @@ export async function typedSoFar(lead, path) {
   await until(() => marks() > before, 'the key to arrive');
 }
 
-export const endsIn = (path) => (existsSync(path) ? readFileSync(path, 'utf8').split('<swarm:end ').length - 1 : 0);
+export const endsIn = (path) => (existsSync(path) ? readFileSync(path, 'utf8').split('<fleet:end ').length - 1 : 0);
 
 // An hc stand-in for one test: the body runs first, then the real hc.
 export function hcWrapper(p, body) {

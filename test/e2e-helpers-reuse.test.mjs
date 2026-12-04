@@ -69,7 +69,7 @@ return { asked, more, fourth };`);
   const { result, state } = await finished(launched);
   assert.equal(result.status, 'completed', result.error);
   const lines = result.value.asked.split('\n');
-  assert.equal(lines.filter((l) => /^ERR swarm: no helper started: this run has started 2 helpers, the most one run may, so no helper can start\. Do the work yourself\.$/.test(l)).length, 1, lines.join('\n'));
+  assert.equal(lines.filter((l) => /^ERR fleet: no helper started: this run has started 2 helpers, the most one run may, so no helper can start\. Do the work yourself\.$/.test(l)).length, 1, lines.join('\n'));
   assert.deepEqual(result.value.more, ['two', 'three']);
   assert.equal(result.value.fourth, 'more than 3 agent() calls in one run');
   assert.equal(state.agents.length, 5);

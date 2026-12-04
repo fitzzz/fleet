@@ -3,10 +3,10 @@
 
 // muse, Meta's Muse Code (D71, all measured with muse 1.4.15 unless said). The folder is trusted for this run only
 // (its .mcp.json servers start: stated by Fitz, 2026-11-10). Approvals go to a person, with muse's own LLM judge off,
-// so a command that leaves its sandbox waits for the lead's swarm approve or deny (D56), as on the other vendors
+// so a command that leaves its sandbox waits for the lead's fleet approve or deny (D56), as on the other vendors
 // (stated by Fitz, 2026-11-11). Its own subagents, workflows, reminder agents and question tool are off: each would
 // start agents or wait for a person. The run's env adds MUSE_EXPERIMENTAL_MEMORY=0 (its memory off, D69) and TMPDIR,
-// which muse's sandbox lets the shell write, as the agent's own folder, so `swarm return` can deliver.
+// which muse's sandbox lets the shell write, as the agent's own folder, so `fleet return` can deliver.
 // The shell's network (D129, measured with muse 1.4.23 in ~/.local/share/agent-work/swarm-research-rows/muse-asks/):
 // muse's default `proxy-only` lets a sandboxed command reach HTTP through its proxy only, so a local database read
 // fails with "Connection refused" and the model asks to run it outside the sandbox, which reaches the lead every

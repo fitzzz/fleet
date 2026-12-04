@@ -1,11 +1,11 @@
-// The agent's side of the contract, shared by the CLI's `swarm return` and `swarm helper` and by the Fleet: the frame
+// The agent's side of the contract, shared by the CLI's `fleet return` and `fleet helper` and by the Fleet: the frame
 // around a task, the schema a result is checked against, a helper request's id, and the limits on both. Moved verbatim
 // from agents.mjs (Astra council plan, step 1.3).
 import { createHash } from 'node:crypto';
 import Ajv from 'ajv';
 import Ajv2019 from 'ajv/dist/2019.js';
 import Ajv2020 from 'ajv/dist/2020.js';
-import { SWARM_BIN, shellWord } from './config.mjs';
+import { FLEET_BIN, shellWord } from './config.mjs';
 
 export const MAX_INVALID = 5;
 
@@ -18,30 +18,30 @@ export const helperId = (prompt, effort) => createHash('sha256').update(`${promp
 
 // helpers: {max, effort} when this agent may ask for helpers. helper: this agent is one, asked for by another agent.
 // byInstruction: a readOnly agent whose vendor cannot be made read-only for it (muse, D71): it is told, not held.
-export function framePrompt(prompt, { schema, swarm = shellWord(SWARM_BIN), readOnly = false, byInstruction = false, helpers = null, helper = false }) {
+export function framePrompt(prompt, { schema, fleet = shellWord(FLEET_BIN), readOnly = false, byInstruction = false, helpers = null, helper = false }) {
   const help = helpers
     ? [
         `- You have helpers: cheaper agents (Claude Sonnet) that read and search for you and answer in text. Use one for a lookup, a search, or reading many files to answer a narrow question, and keep your own effort for the work itself. Ask with:`,
-        `  ${swarm} helper <<'SWARM_EOF'`,
+        `  ${fleet} helper <<'FLEET_EOF'`,
         `  the question, with the paths, names or terms it needs`,
-        `  SWARM_EOF`,
+        `  FLEET_EOF`,
         `  It waits for the answer and prints it. A helper can read but not write, works in your folder, and knows only what your question says. Without --effort it runs at ${helpers.effort}. Medium suits a plain lookup; when the helper has to reason about what it reads, ask for more with --effort high (or xhigh, max). Up to ${helpers.max} run at once. A helper can take minutes: give the command your shell tool's longest timeout, and if it is cut off, run the same command again to pick up the same answer. A nonzero exit says why there is no answer; then do that part yourself.`,
       ]
     : [];
   const deliver = schema
     ? [
         `- When finished, deliver the result as a JSON object on stdin:`,
-        `  ${swarm} return --json <<'SWARM_EOF'`,
+        `  ${fleet} return --json <<'FLEET_EOF'`,
         `  {...}`,
-        `  SWARM_EOF`,
+        `  FLEET_EOF`,
         `  It must match this JSON Schema:`,
         `  ${JSON.stringify(schema)}`,
       ]
     : [
         `- When finished, deliver the result as text on stdin:`,
-        `  ${swarm} return <<'SWARM_EOF'`,
+        `  ${fleet} return <<'FLEET_EOF'`,
         `  your result`,
-        `  SWARM_EOF`,
+        `  FLEET_EOF`,
       ];
   return [
     helper

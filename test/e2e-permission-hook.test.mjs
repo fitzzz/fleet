@@ -76,7 +76,7 @@ test('claude hook: with no answer in recovery.permissionWaitMs swarm refuses it 
   const said = readLines(log).find((r) => 'outcome' in r);
   assert.deepEqual([said.outcome, said.by], ['denied', 'hook'], diag(launched, log));
   assert.match(said.text, /^Nobody answered this permission prompt in 3 s, so it was refused\./);
-  assert.match(state.agents[0].lastPermission.outcome, /^refused by swarm after/);
+  assert.match(state.agents[0].lastPermission.outcome, /^refused by fleet after/);
 });
 
 // A loaded machine: the engine looks at the terminal, and the agent leaves the dialog, returns and ends, and the run
@@ -293,7 +293,7 @@ test('claude hook: a refusal at the deadline that its hung hook never takes is t
   const { result, state } = await finished(launched, 120000);
   assert.equal(result.value, 'carried on');
   assert.deepEqual(outcomes(log).map(([what, by]) => [what, by]), [['denied', 'keys']], diag(launched, log));
-  assert.match(state.agents[0].lastPermission.outcome, /^refused by swarm after/);
+  assert.match(state.agents[0].lastPermission.outcome, /^refused by fleet after/);
   assert.ok(state.logs.some((l) => /hook did not take the answer/.test(l.message)), 'the first refusal did not land');
 });
 

@@ -351,7 +351,7 @@ return { saw: failures(), got: typeof text };`;
   const first = await finished(launched);
   assert.equal(first.result.status, 'completed', first.result.error);
   assert.equal(first.result.value.saw.length, 1);
-  assert.match(first.result.value.saw[0].reason, /^flagged: no swarm return after the nudge/);
+  assert.match(first.result.value.saw[0].reason, /^flagged: no fleet return after the nudge/);
   const second = await finished(await resume(p, launched));
   assert.deepEqual(startedSinceResume(second.journal), []);
   assert.deepEqual(second.result.value, first.result.value);
@@ -471,7 +471,7 @@ test('a summary of an earlier launch, written after a resume, is not taken for t
   await finished(launched);
   const first = engineOf(launched);
   await launchClosed(first);
-  const line = /swarm summary (\S+) --launch (\S+) "/.exec(readFileSync(join(launched.runDir, 'end.txt'), 'utf8'));
+  const line = /fleet summary (\S+) --launch (\S+) "/.exec(readFileSync(join(launched.runDir, 'end.txt'), 'utf8'));
   assert.deepEqual(line.slice(1), [launched.runId, first]);
   rmSync(gate);
   // The resumed run's agent re-runs (a new prompt) and waits.
@@ -487,7 +487,7 @@ test('a summary of an earlier launch, written after a resume, is not taken for t
   writeFileSync(gate, 'go');
   await finished(launched);
   const second = engineOf(launched);
-  assert.match(readFileSync(join(launched.runDir, 'end.txt'), 'utf8'), new RegExp(`swarm summary ${launched.runId} --launch ${second} "`));
+  assert.match(readFileSync(join(launched.runDir, 'end.txt'), 'utf8'), new RegExp(`fleet summary ${launched.runId} --launch ${second} "`));
   assert.equal((await p.run(['summary', launched.runId, '--launch', second, 'The second answer.'])).code, 0);
   assert.equal(JSON.parse((await p.run(['status', launched.runId, '--json'])).stdout).summary, 'The second answer.');
   // Typed by hand, with no launch: this launch's.

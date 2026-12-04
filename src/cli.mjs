@@ -5,9 +5,9 @@ import { cpus } from 'node:os';
 import { basename, delimiter, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { PROVIDERS, PlanError, checkPlan, defaultPlan, launcherListFailure, parsePlanFlags, qualifyPlan, readCatalog } from './accounts.mjs';
-import { AGY_REFUSED, ConfigError, EFFORTS, SWARM_BIN, swarmCommand, PKG_ROOT, configPath, loadConfig, nameWithSuffix, shellWord, terminalName } from './config.mjs';
+import { AGY_REFUSED, ConfigError, EFFORTS, PKG_ROOT, configPath, fleetCommand, loadConfig, nameWithSuffix, terminalName } from './config.mjs';
 import { MAX_INVALID, compileSchema, helperId } from './brief.mjs';
-import { CONTROL_LIMIT_MS, HcError, coreAnswers, hc, hcJson, socketForbidden } from './hc.mjs';
+import { CONTROL_LIMIT_MS, HcError, coreAnswers, hc, hcJson, socketForbidden, terminalLabel } from './hc.mjs';
 import { ScriptError, amendPrefix, checkScript, phaseCalls, scanAgentModels } from './meta.mjs';
 import { keptNote, successorMap, successorOf } from './successors.mjs';
 import { CATALOG_PATH, RUNNERS, describeModel, discoverAll, mergeCatalog, modelFlag, readCatalog as readModelCatalog, today, vendorOfModel, writeCatalog } from './models.mjs';
@@ -115,7 +115,7 @@ const SPECS = {
     options: { launch: { type: 'string', value: 'T', about: 'the launch it answers, as the end message names it; refused once the run was resumed after it' }, json: JSON_OUT },
   },
   stop: { args: '<runId>', positionals: 1, about: 'end every agent; the run is killed and can be resumed', options: { json: JSON_OUT } },
-  rerun: { args: '<runId>', positionals: 1, about: "type the run's request into its lead again (/swarm or $swarm)", options: { json: JSON_OUT } },
+  rerun: { args: '<runId>', positionals: 1, about: "type the run's request into its lead again (/fleet or $fleet)", options: { json: JSON_OUT } },
   skip: { args: '<runId> <index>', positionals: 2, about: 'that agent() returns null' },
   retry: { args: '<runId> <index>', positionals: 2, about: 'restart that agent, with the same key' },
   approve: { args: '<runId> <index>', positionals: 2, about: 'answer Yes, once, to the permission prompt that agent waits on', options: { json: JSON_OUT } },
@@ -275,7 +275,7 @@ async function checkedAccounts(given, known, config, { strict = false } = {}) {
   return { accounts, namedAccounts: named, agentAccountsPath, accountsNote, accountList: list && { accounts: list.accounts, readAt: Date.now() } };
 }
 
-// SWARM_CALL can be unset by a worker; the swarm.call label is held by core.
+// SWARM_CALL can be unset by a worker; the fleet.call label is held by core.
 // Everything below reads its lead from HC_TERMINAL_ID. In a Codex lead's shell it may be missing or another pane's.
 async function settleLead(command) {
   if (!process.env.CODEX_THREAD_ID) return;
@@ -290,7 +290,7 @@ async function refuseFromWorker() {
   const self = process.env.HC_TERMINAL_ID;
   if (!self) return;
   const record = await hcJson(['get', self]).catch(() => null);
-  if (record?.labels?.['swarm.call'] !== undefined || record?.labels?.['fleet.call'] !== undefined) refuse();
+  if (terminalLabel(record, 'call') !== undefined) refuse();
 }
 
 // The off switch. Reading a run still works, so nothing already started is left unseen.
@@ -313,11 +313,11 @@ function launchNotice(run, verb = 'started') {
     return `${p} ${ids[0]} (agent-accounts${ids.length > 1 ? `, then ${ids.length - 1} more` : ''})`;
   }).join('; ');
   return [
-    `swarm ${verb} workflow "${run.name}": ${run.description}`,
+    `fleet ${verb} workflow "${run.name}": ${run.description}`,
     `  Lead: ${run.lead ?? 'none'}. Folder: ${run.cwd}`,
     `  Accounts: ${accounts}`,
     `  Agents default to: ${run.agentDefaults}`,
-    `  Stop it: swarm stop ${run.id}. Follow it: swarm watch ${run.id}`,
+    `  Stop it: fleet stop ${run.id}. Follow it: fleet watch ${run.id}`,
   ].join('\n');
 }
 
@@ -364,8 +364,8 @@ async function launchEngine(runDir, run, undo = null) {
   };
   if (!existsSync(run.cwd)) giveUp(`cannot start the engine: the directory ${run.cwd} does not exist`);
   const engine = join(PKG_ROOT, 'src', 'engine.mjs');
-  // Named after the workflow in Herdr's sidebar; swarm itself finds it by its labels.
-  const base = terminalName(run.name, 'swarm');
+  // Named after the workflow in Herdr's sidebar; fleet finds it by its labels.
+  const base = terminalName(run.name, 'fleet');
   let name = base;
   let suffix = 1;
   let address;
@@ -373,9 +373,6 @@ async function launchEngine(runDir, run, undo = null) {
     const argv = [
       'run', '--bg', '--no-notify', '--outlive-parent',
       '--name', name,
-      '--label', `swarm.run=${run.id}`,
-      '--label', 'swarm.role=engine',
-      // fleet's names for the same labels (D146); swarm still finds its engine by swarm.*.
       '--label', `fleet.run=${run.id}`,
       '--label', 'fleet.role=engine',
       '--cwd', run.cwd,
@@ -391,7 +388,7 @@ async function launchEngine(runDir, run, undo = null) {
       // a send of its end message (hc send waits for a person to pause): then this one takes the next name,
       // as names are only for people (D29). Another run's engine keeps its name.
       const holder = await hcJson(['get', name]).catch(() => null);
-      if (holder && (holder.labels?.['swarm.run'] !== run.id || waits >= 50)) name = nameWithSuffix(base, ++suffix);
+      if (holder && (terminalLabel(holder, 'run') !== run.id || waits >= 50)) name = nameWithSuffix(base, ++suffix);
       else {
         waits++;
         await sleep(100);
@@ -474,10 +471,10 @@ const defaultsJson = (run) => ({ leadModel: run.leadModel, agents: run.agentDefa
 
 // Said to the lead at launch, in the output it reads: Codex's own instructions tell it to set up a watcher otherwise.
 function tellEnd(run) {
-  const follow = `Follow it with: swarm watch ${run.id} or swarm status ${run.id}, never a new launch (--wait is chosen at a launch).`;
-  if (run.notify) process.stderr.write(`swarm: when the run ends, <swarm:end> is typed into this session's terminal (${run.lead}) and starts a new turn. Do not wait for it: no codex-job, no swarm watch, no polling. Carry on, or end your turn.\n`);
-  else if (run.lead) process.stderr.write(`swarm: this terminal's program does not report status or is a shell, so nothing will be typed into it when the run ends. ${follow}\n`);
-  else if (process.env.CODEX_THREAD_ID) process.stderr.write(`swarm: could not tell which terminal this Codex session is in, so nothing will be typed into it when the run ends. ${follow}\n`);
+  const follow = `Follow it with: fleet watch ${run.id} or fleet status ${run.id}, never a new launch (--wait is chosen at a launch).`;
+  if (run.notify) process.stderr.write(`fleet: when the run ends, <fleet:end> is typed into this session's terminal (${run.lead}) and starts a new turn. Do not wait for it: no codex-job, no fleet watch, no polling. Carry on, or end your turn.\n`);
+  else if (run.lead) process.stderr.write(`fleet: this terminal's program does not report status or is a shell, so nothing will be typed into it when the run ends. ${follow}\n`);
+  else if (process.env.CODEX_THREAD_ID) process.stderr.write(`fleet: could not tell which terminal this Codex session is in, so nothing will be typed into it when the run ends. ${follow}\n`);
 }
 
 // The engine records its terminal right after taking the lock, so a known terminal with no
@@ -489,7 +486,7 @@ function engineLost(runDir) {
 async function cmdRun(argv) {
   const o = args(argv, 'run');
   refuseIfDisabled();
-  await settleLead(`swarm run ${o._[0] === '-' ? '' : o._[0]}`);
+  await settleLead(`${PROG} run ${o._[0] === '-' ? '' : o._[0]}`);
   await refuseFromWorker();
   const cwd = resolve(o.cwd ?? process.cwd());
   const config = loadConfig();
@@ -567,7 +564,7 @@ async function cmdRun(argv) {
 async function cmdResume(argv) {
   const o = args(argv, 'resume');
   refuseIfDisabled();
-  await settleLead(`swarm resume ${o._[0]}`);
+  await settleLead(`${PROG} resume ${o._[0]}`);
   await refuseFromWorker();
   const runDir = runDirOf(o._[0]);
   // Held from the check below until the new engine holds the run lock: a second resume in that time
@@ -778,7 +775,7 @@ function renderRun(view) {
       const p = a.permission;
       lines.push(`     ${indent}  asks to run${p.tool ? ` (${p.tool})` : ''}: ${p.command.split('\n').join('\n     ' + indent + '    ')}`);
       if (p.reason) lines.push(`     ${indent}  reason: ${p.reason}`);
-      lines.push(`     ${indent}  answer: swarm approve ${view.runId} ${a.index}  |  swarm deny ${view.runId} ${a.index} "<what to do instead>"`);
+      lines.push(`     ${indent}  answer: fleet approve ${view.runId} ${a.index}  |  fleet deny ${view.runId} ${a.index} "<what to do instead>"`);
     }
   }
   for (const l of view.logs.slice(-10)) lines.push(`log: ${l.message}`);
@@ -800,7 +797,7 @@ async function cmdSummary(argv) {
   const text = o._[1].trim();
   if (!text) fail('swarm summary: the summary is empty');
   const launch = readJson(join(runDir, 'run.json')).engineTerminal ?? null;
-  if (o.launch !== undefined && o.launch !== launch) fail(`swarm summary: run ${o._[0]} was resumed after the launch this summary answers (${o.launch}), so it was not kept. Write one when the resumed run's <swarm:end> arrives.`);
+  if (o.launch !== undefined && o.launch !== launch) fail(`swarm summary: run ${o._[0]} was resumed after the launch this summary answers (${o.launch}), so it was not kept. Write one when the resumed run's <fleet:end> arrives.`);
   writeJsonAtomic(join(runDir, 'summary.json'), { text, at: Date.now(), by: process.env.HC_TERMINAL_ID ?? null, launch });
   const sentences = text.split(/[.!?](\s|$)/).filter((s) => s.trim()).length;
   const long = text.length > SUMMARY_SOFT || sentences > 4;
@@ -921,8 +918,8 @@ async function cmdStop(argv) {
   else process.stdout.write(`${o._[0]} ${status}\n`);
 }
 
-// The person's request sent again, as the lead first got it: `/swarm <request>` to a Claude Code lead,
-// `$swarm <request>` to a Codex one, submitted. The lead writes and runs a fresh workflow; the old script
+// The person's request sent again, as the lead first got it: `/fleet <request>` to a Claude Code lead,
+// `$fleet <request>` to a Codex one, submitted. The lead writes and runs a fresh workflow; the old script
 // is not run again. Nothing is typed into a terminal that may be a shell (notTypable).
 async function cmdRerun(argv) {
   const o = args(argv, 'rerun');
@@ -945,23 +942,23 @@ async function cmdRerun(argv) {
   // hc send refuses a blocked program, but hc keys does not, and a key could answer its dialog.
   if (record.status?.state === 'blocked') waiting();
   // agy and muse take a skill as /<name> in their input box, which loads its text into that message; named in words
-  // it is not loaded, and agy's own built-in plugin called swarm is not what /swarm starts (measured, D72).
-  const prefix = vendor === 'codex' ? '$swarm ' : '/swarm ';
-  // muse, like Claude Code, reads a pasted request of many lines as plain text even with /swarm first (measured, 1.4.15).
+  // it is not loaded, and /fleet leaves agy's built-in /swarm available.
+  const prefix = vendor === 'codex' ? '$fleet ' : '/fleet ';
+  // muse, like Claude Code, reads a pasted request of many lines as plain text even with /fleet first (measured, 1.4.15).
   const typed = vendor === 'claude' || vendor === 'muse';
   // Sent as from no terminal: run from another agent's terminal (one that reports status), hc wraps a send
-  // in its <hc from=...> tag (measured, hc 0.1.19), and the lead would no longer see /swarm or $swarm first.
+  // in its <hc from=...> tag (measured, hc 0.1.19), and the lead would no longer see /fleet or $fleet first.
   delete process.env.HC_TERMINAL_ID;
   if (typed) {
     // Claude Code folds a long paste (10 lines, 1,566 characters) into "[Pasted text]" and submits it as plain
-    // text, so /swarm at its start is not a command and the skill does not load (measured, 2.1.318). Typed as
+    // text, so /fleet at its start is not a command and the skill does not load (measured, 2.1.318). Typed as
     // keys, the command stays a command and the pasted request becomes its arguments, whole.
-    await hc(['keys', run.lead, ...'/swarm'.split(''), 'space']);
-    // From here `/swarm ` sits in the input box, where it would start the skill with the person's next
+    await hc(['keys', run.lead, ...'/fleet'.split(''), 'space']);
+    // From here `/fleet ` sits in the input box, where it would start the skill with the person's next
     // message. So its request goes after it whatever happens meanwhile: a lead that has turned blocked is
     // waited out, as for the end message, and only a lead that can take no text at all ends it.
     const outcome = await sendToLead(run.lead, () => run.request, () => true, { config });
-    if (outcome.state !== 'delivered') fail(`cannot re-run ${id}: the request was not sent (${outcome.reason}), but "/swarm " was typed into ${run.lead} and is still in its input box: clear it before typing there`);
+    if (outcome.state !== 'delivered') fail(`cannot re-run ${id}: the request was not sent (${outcome.reason}), but "/fleet " was typed into ${run.lead} and is still in its input box: clear it before typing there`);
   } else {
     // hc pastes the text in one bracketed paste and then presses Enter once, so a request of several lines is one message.
     await hc(['send', run.lead, `${prefix}${run.request}`]).catch((e) => {
@@ -989,9 +986,9 @@ function cmdAgentOp(op, argv) {
   printJson({ runId: o._[0], index, op });
 }
 
-// The lead's answer to a permission prompt an agent is waiting on (D56): `swarm approve <run> <index>` picks Yes
-// once, `swarm deny <run> <index> [reason]` picks No and passes the reason to the agent, which carries on. Only a
-// prompt swarm recognised on that agent's screen is answered; the engine checks again that it is still the same
+// The lead's answer to a permission prompt an agent is waiting on (D56): `fleet approve <run> <index>` picks Yes
+// once, `fleet deny <run> <index> [reason]` picks No and passes the reason to the agent, which carries on. Only a
+// prompt fleet recognised on that agent's screen is answered; the engine checks again that it is still the same
 // prompt before any key, and says what happened when it is not. Names and arguments are kept stable, since a
 // person may allow these two commands by rule.
 const ANSWER_WAIT_MS = 30000;
@@ -1129,7 +1126,7 @@ function cmdScript(argv) {
 function cmdReturn(argv) {
   const o = args(argv, 'return');
   const [runDir, call, attempt] = ['RUN_DIR', 'CALL', 'ATTEMPT'].map((name) => fleetEnv(name));
-  if (!runDir || !call || !attempt) fail('swarm return works only from inside a workflow agent (SWARM_RUN_DIR, SWARM_CALL and SWARM_ATTEMPT are not set)');
+  if (!runDir || !call || !attempt) fail('fleet return works only from inside a workflow agent (FLEET_RUN_DIR, FLEET_CALL and FLEET_ATTEMPT are missing)');
   const dir = join(runDir, 'agents', call);
   const schema = readJson(join(dir, 'schema.json'));
   // A final return stands for its attempt (D67): a command that delivers for the agent can mark its result so the agent's own
@@ -1156,8 +1153,8 @@ function cmdReturn(argv) {
   if (failures >= MAX_INVALID) fail(`${MAX_INVALID} invalid returns: this agent has been failed. Stop.`);
   const reject = (why) => {
     appendFileSync(invalidPath, `${JSON.stringify(why)}\n`);
-    // Called as `<node> bin/swarm` (an agy agent, D83), argv0 is node's path: the fix is told in the form that worked.
-    fail(`${why}\nInvalid return ${failures + 1} of ${MAX_INVALID}. Fix it and call: ${swarmCommand(process.argv0.includes('/') ? 'agy' : '')} return --json`);
+    // Called as `<node> bin/fleet` (an agy agent, D83), argv0 is node's path: the fix is told in the form that worked.
+    fail(`${why}\nInvalid return ${failures + 1} of ${MAX_INVALID}. Fix it and call: ${fleetCommand(process.argv0.includes('/') ? 'agy' : '', process.argv[1])} return --json`);
   };
   if (!o.json) reject('this agent must return JSON: call with --json and the object on stdin');
   let value;
@@ -1173,14 +1170,14 @@ function cmdReturn(argv) {
   write('json', value);
 }
 
-// Worker side: ask a helper and wait for its answer (D51). Like `swarm return` it only writes in the agent's
+// Worker side: ask a helper and wait for its answer (D51). Like `fleet return` it only writes in the agent's
 // own folder, so it works inside Codex's sandbox and a read-only agent's; the engine watches that folder,
 // decides whether a helper may start, and writes the answer beside the request. Asking the same question
 // again finds the same helper, so a command cut off by a shell's time limit loses nothing.
 async function cmdHelper(argv) {
   const o = args(argv, 'helper');
   const [runDir, call, attempt] = ['RUN_DIR', 'CALL', 'ATTEMPT'].map((name) => fleetEnv(name));
-  if (!runDir || !call || !attempt) fail('swarm helper works only from inside a workflow agent (SWARM_RUN_DIR, SWARM_CALL and SWARM_ATTEMPT are not set)');
+  if (!runDir || !call || !attempt) fail('fleet helper works only from inside a workflow agent (FLEET_RUN_DIR, FLEET_CALL and FLEET_ATTEMPT are missing)');
   if (o.effort !== undefined && !EFFORTS.claude.includes(o.effort)) fail(`unknown effort "${o.effort}". Use one of ${EFFORTS.claude.join(', ')}, or leave it out.`);
   const prompt = readFileSync(0, 'utf8').trim();
   if (!prompt) fail('stdin was empty. Put your question on stdin.');
@@ -1202,7 +1199,7 @@ async function cmdHelper(argv) {
   }
   rmSync(waitPath, { force: true });
   if (answer.status === 'done') {
-    if (answer.flagged) process.stderr.write(`swarm helper: flagged: ${answer.flagged}\n`);
+    if (answer.flagged) process.stderr.write(`fleet helper: flagged: ${answer.flagged}\n`);
     process.stdout.write(`${typeof answer.value === 'string' ? answer.value : JSON.stringify(answer.value)}\n`);
     return;
   }
@@ -1211,7 +1208,7 @@ async function cmdHelper(argv) {
 }
 
 // Worker side, run by a Claude agent's PermissionRequest hook (D127; only with runners.<name>.permissionHook), as
-// `swarm permission-hook <permissionWaitMs>`, the run's own wait as its launch was given it. It hands the request to the
+// `fleet permission-hook <permissionWaitMs>`, the run's own wait as its launch was given it. It hands the request to the
 // engine and prints the lead's answer in the hook's shape. The request goes in the agent's own folder, which the engine
 // watches, written new and renamed in without following a link; it names this process (pid and start), so the engine
 // knows while the hook lives. The engine joins it to the prompt it read off the screen, and the lead's answer comes back

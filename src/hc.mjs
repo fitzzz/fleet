@@ -13,6 +13,9 @@ export class HcError extends Error {
   }
 }
 
+// Read labels from current terminals and from terminals left by earlier versions.
+export const terminalLabel = (terminal, name) => terminal?.labels?.[`fleet.${name}`] ?? terminal?.labels?.[`swarm.${name}`];
+
 const bin = () => fleetEnv('HC') || 'hc';
 
 // For control calls that normally take well under a second, so one hung hc cannot stall a close.

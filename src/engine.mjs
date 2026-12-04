@@ -182,7 +182,7 @@ const state = new StateWriter(file('state.json'), () => ({
   cwd: run.cwd,
   lead: run.lead ?? null,
   engineTerminal,
-  // On the proxy's pool an agent's account is not known to swarm, so the panel leaves it blank (D66).
+  // On the proxy's pool an agent's account is not known to fleet, so the panel leaves it blank (D66).
   ...(run.accountSource === 'pool' ? { accountSource: 'pool' } : {}),
   scriptPath: file('script.js'),
   error: scriptError,
@@ -235,7 +235,8 @@ const fleet = new Fleet({
   },
 });
 
-const events = followEvents(`swarm.run=${run.id}`, {
+// This launch follows the terminals it creates. The sweep reads both label names for older launches.
+const events = followEvents(`fleet.run=${run.id}`, {
   onEvent: (e) => fleet.onEvent(e),
   onSnapshot: (terminals) => fleet.onSnapshot(terminals),
 });
@@ -367,7 +368,7 @@ function readControl() {
     }
     if (op.op === 'stop') finish('killed', null, 'stopped', 'stopped');
     else if (op.op === 'skip' || op.op === 'retry') fleet.control(op);
-    // The lead's swarm approve or deny (D56); the command waits for its reply in answers/.
+    // The lead's fleet approve or deny (D56); the command waits for its reply in answers/.
     else if (op.op === 'approve' || op.op === 'deny') fleet.answer(op);
     // fleet amend and its cancel (D147).
     else if (op.op === 'amend') requestAmend(op);
@@ -598,7 +599,7 @@ const host = {
 
 // hc tags a message with its sender only when both ends have reported a status. Without this
 // the lead would get the end message as bare text, as if a person had typed it.
-const reportStatus = (word) => process.stdout.write(`\x1b]7501;state=${word}:app=swarm\x1b\\`);
+const reportStatus = (word) => process.stdout.write(`\x1b]7501;state=${word}:app=fleet\x1b\\`);
 reportStatus('working');
 
 if (run.accountsNote) log(run.accountsNote);
