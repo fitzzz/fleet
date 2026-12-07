@@ -1,0 +1,45 @@
+---
+read_when: Read when shipping a fleet change or when an install, approval, or operational exception needs someone to act.
+paths:
+  - ".ai/guidelines/**"
+  - "install.sh"
+  - "ui/companion/install.sh"
+  - "systemd/**"
+  - "src/models-refresh.mjs"
+  - "docs/authoring/core.md"
+checks:
+  - "package.json"
+  - "test/companion-install.test.mjs"
+  - "test/install-migrate.test.mjs"
+  - "test/models.test.mjs"
+---
+
+# Human-in-the-loop ledger
+
+A change that carries out a decision Fitz stated, or fixes a verified bug, and passes `npm run verify` is merged to main, pushed and synced by fleet's lead without a review card for Fitz. The live checkout moves only by fast-forward of finished, tested commits from a worktree. The lead owns the merge and sync. The reserved decisions below stay with Fitz. Record newly discovered manual steps and move a loop to Closed once its toolchain and verification gate are in use.
+
+## Open loops (automation candidates)
+
+| Loop ID | Area | Bottleneck | How to Close the Loop | Target Owner / Tool |
+|---|---|---|---|---|
+| O1 | Companion rollout | Updating a host checkout alone leaves its installed mods at the previous version. Office and Zenbook need their own installation where they run the Companion. A first setup or migration can also need a base layout or a console-owned key binding. | For each affected host, fast-forward its checkout and run `./ui/companion/install.sh` there. Reuse the recorded base, with `bahamut` on Threadripper. Check installed mods and confirm a test run shows in the host's panel. Use `--activate` only for an intended layout switch. Coordinate machine and Bahamut changes with the console. Record this as closed once routine sync does the per-host install and check. See [D26](../decisions/D26.md), [D120](../decisions/D120.md) and the [Companion guide](../../ui/companion/README.md). | Fleet lead for repository and mod rollout, host console for shared layout or key changes |
+| O2 | Catalog refresh exceptions | The Threadripper refresh needs the runner listings. agy needs a signed-in session. Failed listings retain their previous entries, and a failed test or unsuitable main checkout can defer publication. | Read the refresh log, identify the failed listing or publication check, and rerun the refresh after restoring the prerequisite. Track recurring failures and make the alert identify the affected runner or failed publication step. See [D89](../decisions/D89.md) and the [catalog instructions](../../README.md#model-catalog). | Fleet lead and `fleet-models-refresh.service`, signed-in user when login is required |
+| O3 | Research for a new catalog entry | The new-model alert gives Fitz the command to gather performance data. Catalog presence alone supplies no benchmark results. | Keep the alert and the research command connected. Bring the lead the new entries and the evidence needed for a refresh. Route a decision that spends money to Fitz. See [D108](../decisions/D108.md), [D132](../decisions/D132.md) and [D138](../decisions/D138.md). | Fleet lead and `fleet-model-research` |
+
+## Closed loops (autonomously agent-managed)
+
+| Loop ID | Area | Autonomous Toolchain | Verification Gate |
+|---|---|---|---|
+| C1 | Merge and sync of verified, decided changes | Fleet's lead implements a stated Fitz decision or fixes a verified bug in a worktree, runs `npm run verify`, fast-forwards the live main checkout, pushes and syncs. This is the 2026-12-07 ship rule. | `verify` passes documentation checks and the test suite. Check syntax across `src/`, confirm main and the synced checkouts point to the verified commit, and use O1 for installed Companion changes. |
+| C2 | Routine nightly catalog refresh | Threadripper's user timer runs `bin/fleet-models-refresh` from a login shell. The refresh commits changed catalog data in its own worktree, fast-forwards suitable main, pushes and sends one critical alert when models are added or removed. See [D89](../decisions/D89.md) and [D90](../decisions/D90.md). | The refresh's catalog tests pass before publication. The log records refresh and publication steps. |
+| C3 | Runner permission relay | The engine identifies a supported prompt and tells the lead how to answer with `fleet approve` or `fleet deny`. The optional Claude hook is off by default. See [D56](../decisions/D56.md), [D117](../decisions/D117.md) and [D127](../decisions/D127.md). | Match the full command and stage to the current prompt. Permission tests cover the relay and stale answers. |
+| C4 | Finished worktree sweep | The engine and `fleet sweep` check retained worktrees against main and clean up work already integrated. See [D137](../decisions/D137.md). | Require integrated work and a clean worktree. Keep dirty, active or unmerged worktrees. |
+
+## Reserved human-authority loops
+
+| Loop ID | Decision | Human Authority | Agent Preparation / Relay | Turnaround Cost |
+|---|---|---|---|---|
+| R1 | New product direction | Fitz | Bring the decision, user impact and supporting evidence. Carry out the chosen direction through C1. | One product decision. Track elapsed time when raised. |
+| R2 | Choice between options Fitz has yet to decide | Fitz | State the options, consequences and recommendation. For potential run width above its cap with no cap supplied by the person, give both numbers and ask whether to keep or raise it before launch. See [D131](../decisions/D131.md). | One selection. The launch waits when the cap is the question. |
+| R3 | Outward-facing action Fitz has yet to approve | Fitz | Prepare the exact material, audience and destination for review. | One approval before the outward-facing action. |
+| R4 | Spending | Fitz | Bring cost estimates and what the spend buys. | One spending decision before incurring cost. |
