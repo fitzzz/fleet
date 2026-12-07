@@ -214,6 +214,9 @@ under `docs/decisions/`, listed in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Tests
 
+Run `npm run verify` before shipping to check source syntax, documentation and the full test suite.
+Run `npm run docs:build` after editing resolver sources to regenerate `AGENTS.md` and the path and check index.
+
 ```sh
 npm test
 ```

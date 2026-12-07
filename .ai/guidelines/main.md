@@ -11,7 +11,6 @@ So a half-written file there breaks every live run at once. On 2026-11-11 an in-
   git -C ~/Work/Repos/fleet worktree add ~/.herdr/worktrees/fleet/<job> -b <job>
   ```
   Edit, test (`npm test`, and that worktree's own `bin/fleet`) and commit there.
-- The main checkout changes only by a fast-forward of finished, tested commits, done by fleet's lead.
 - Never leave it in a state where `node --check` fails on any file under `src/`, subfolders included (`find src -name '*.mjs' -exec node --check {} \;`).
 - A mod change reaches herdr-app only through `./ui/companion/install.sh`, run from the main checkout after the merge, here and on Office. It reuses the base layout recorded by an earlier `--base` (on Threadripper, `--base bahamut`) and never switches the window's layout without `--activate` (D120).
 
@@ -31,4 +30,4 @@ The goal is always as much feature parity between the four runners as each vendo
 
 Run `npm run docs:build` after changing the guidelines, guide metadata or path rules. Run `npm run verify` before shipping. Update the corresponding guide when code changes a documented contract, capability or workflow.
 
-When a change carries out a decision Fitz stated or fixes a verified bug and passes `npm run verify`, fleet's lead merges it into main, pushes and syncs it without a review card for Fitz. Fitz decides new product direction, choices he has yet to make, outward-facing work he has yet to approve, and spending. Track the toolchain and verification gates in the [human-in-the-loop ledger](../../docs/operations/human-in-the-loop.md).
+Fleet’s lead integrates finished changes in a worktree, creates any merge commit there, and runs `npm run verify` on the result. For a stated Fitz decision or a verified bug fix, the lead advances live main with `git merge --ff-only` to the verified commit, pushes and syncs without a review card for Fitz. [D150](../../docs/decisions/D150.md) Fitz decides new product direction, choices he has yet to make, outward-facing work he has yet to approve, and spending. Track the toolchain and verification gates in the [human-in-the-loop ledger](../../docs/operations/human-in-the-loop.md).

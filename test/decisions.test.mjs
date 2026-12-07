@@ -93,7 +93,7 @@ test('every D<n> the repository names is a decision that exists', () => {
       else if (TEXT.test(name)) files.push(path);
     }
   };
-  for (const dir of ['src', 'test', 'docs', 'ui']) walk(join(ROOT, dir));
+  for (const dir of ['src', 'test', 'docs', 'ui', '.ai']) walk(join(ROOT, dir));
   files.push(...['README.md', 'AGENTS.md', 'install.sh'].map((f) => join(ROOT, f)));
   const unknown = [];
   for (const file of files) {

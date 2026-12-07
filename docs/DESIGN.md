@@ -1,7 +1,7 @@
 ---
-read_when: Changing fleet internals or looking for the module that owns a behavior.
+read_when: Read when changing fleet internals or looking for the module that owns a behavior.
 paths:
-  - "src/docs.mjs"
+  - "src/**"
 checks:
   - test/decisions.test.mjs
   - test/docs.test.mjs

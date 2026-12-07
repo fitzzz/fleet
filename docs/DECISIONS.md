@@ -155,3 +155,4 @@ whole text. How fleet works now is `docs/DESIGN.md`.
 | D147 | [fleet amend edits the phases of a running run that have not started](decisions/D147.md) | stated (Fitz, task 2.5 of 2026-12-04's wave 1), inferred (the design) | 2026-12-04 |
 | D148 | [An OpenAI cybersecurity content flag fails the agent at the first one](decisions/D148.md) | stated (Fitz, 2026-12-07, Oracle Hub: "C — Fail immediately on the first flag with no retry") | 2026-12-07 |
 | D149 | [Advice when one lead starts more than 10 runs of one workflow in 10 minutes](decisions/D149.md) | stated (Fitz, 2026-12-07, Oracle Hub: "A — Yes: emit a non-blocking advisory warning suggesting one workflow with parallel after >10 runs in 10 min") | 2026-12-07 |
+| D150 | [Fleet's lead ships verified, decided changes](decisions/D150.md) | stated, Fitz | 2026-12-07 |

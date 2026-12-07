@@ -17,12 +17,12 @@ checks:
 
 ## Stated human preferences (locked)
 
-The entries summarize the stated part of each decision. Follow the linked record for context and the later decision when a choice has changed.
+The entries summarize the stated part of each decision. In records marked “stated, inferred,” the record identifies which implementation details were inferred. Follow the linked record for context and the later decision when a choice has changed.
 
 ### Workflow and runner behavior
 
 - **Stated.** Rebuild the needed dynamic-workflow behavior with fleet's own code. Support saved named workflows from the first version and allow Claude Code and Codex agents in the same script. [D1](../decisions/D1.md), [D2](../decisions/D2.md), [D3](../decisions/D3.md)
-- **Stated.** Support agy and muse as agents and leads, including token reporting for agy. Keep as much feature parity as the four vendors allow and update the matrix with each capability change (2026-11-12). [D70](../decisions/D70.md), [D71](../decisions/D71.md), [D72](../decisions/D72.md), [Capability matrix](../capabilities/matrix.md)
+- **Stated.** Support agy and muse as agents and leads, including token reporting for agy. Keep as much feature parity between the four runners as each vendor allows and update the matrix with each capability change (2026-11-12). [D70](../decisions/D70.md), [D71](../decisions/D71.md), [D72](../decisions/D72.md), [Capability matrix](../capabilities/matrix.md)
 - **Stated.** Use fleet as the product name and keep existing swarm invocations working. [D146](../decisions/D146.md)
 - **Stated.** Make launches visible. Avoid folder-trust interruptions and name terminals for people, using the workflow name or agent label. [D7](../decisions/D7.md), [D28](../decisions/D28.md), [D29](../decisions/D29.md)
 - **Stated.** Provide seeded shuffling and let scripts query their agent failures. [D24](../decisions/D24.md), [D25](../decisions/D25.md)
@@ -32,16 +32,16 @@ The entries summarize the stated part of each decision. Follow the linked record
 
 ### Permission, isolation and recovery
 
-- **Stated.** Support read-only agents on Claude Code and Codex. Keep Codex workers from starting repository-provided MCP servers. Keep network access and Codex Apps available to read-only Codex workers for live web research. [D23](../decisions/D23.md), [D39](../decisions/D39.md), [D143](../decisions/D143.md), [D144](../decisions/D144.md)
-- **Stated.** Give workers fresh context from the spawning agent, without loading the person's personal rules. Disable Claude workers' auto-memory and leave muse's personal settings intact when choosing the worker's model and effort. [D69](../decisions/D69.md), [D124](../decisions/D124.md), [D145](../decisions/D145.md)
-- **Stated.** Use Carbon medium as agy's default, with routine work in Auto and worker-specific settings. Default muse to Wonder medium, allow its folder MCP servers and let it ask the lead for exceptions. Give muse's shell network access and retain its classifier's permission prompts. [D70](../decisions/D70.md), [D71](../decisions/D71.md), [D129](../decisions/D129.md)
-- **Stated.** Let the lead answer recognized permissions, with five minutes to intervene. Identify the full command and stage and handle muse's prompts for a single stage. Let Claude's optional answering hook ship off by default, with Codex and muse on screen-based handling. Warn muse leads about approvals at the start of the skill. [D56](../decisions/D56.md), [D82](../decisions/D82.md), [D91](../decisions/D91.md), [D117](../decisions/D117.md), [D127](../decisions/D127.md)
+- **Stated.** Support read-only agents on Claude Code and Codex. Keep Codex agents from starting repository-provided MCP servers. Keep network access and Codex Apps available to read-only Codex agents for live web research. [D23](../decisions/D23.md), [D39](../decisions/D39.md), [D143](../decisions/D143.md), [D144](../decisions/D144.md)
+- **Stated.** Give agents fresh context from the spawning agent, without loading the person's personal rules. Disable Claude agents' auto-memory and leave muse's personal settings intact when choosing the agent's model and effort. [D69](../decisions/D69.md), [D124](../decisions/D124.md), [D145](../decisions/D145.md)
+- **Stated.** Use Carbon medium as agy's default, with routine work in Auto and agent-specific settings. Default muse to Wonder medium, allow its folder MCP servers and let it ask the lead for exceptions. Give muse's shell network access and retain its classifier's permission prompts. [D70](../decisions/D70.md), [D71](../decisions/D71.md), [D129](../decisions/D129.md)
+- **Stated.** Let the lead answer recognized permissions, with five minutes to intervene. Let Claude's optional answering hook ship off by default, with Codex and muse on screen-based handling. Warn muse leads about approvals at the start of the skill. [D56](../decisions/D56.md), [D82](../decisions/D82.md), [D127](../decisions/D127.md)
 - **Stated.** Keep investigation of agy and muse command permissions separate from actual edits to Fitz's settings, which require asking him. [D75](../decisions/D75.md)
 - **Stated.** Run through the proxy pool by default in Fitz's setup and teach the pool in lead-facing material. Allow a run to opt into named accounts and allow an agent to supply its own account order under that mode. [D50](../decisions/D50.md), [D66](../decisions/D66.md), [D93](../decisions/D93.md), [D119](../decisions/D119.md)
 - **Stated.** Recover like Claude Code with account failover as available. Restart stalled tools and keep agents moving through ordinary API errors. Wait one minute for agy's busy servers. Fail at the first OpenAI cybersecurity content flag and fail promptly on an invalid model. [D8](../decisions/D8.md), [D36](../decisions/D36.md), [D76](../decisions/D76.md), [D77](../decisions/D77.md), [D88](../decisions/D88.md), [D148](../decisions/D148.md)
 - **Stated.** Measure agy and muse login and API failure handling with cheap isolated runs that leave personal settings alone. For usage limits, test the vendors' actual messages and check their usage commands against real output. [D73](../decisions/D73.md), [D74](../decisions/D74.md)
 - **Stated.** Tell the lead immediately when an agent has failed for good or when the script hits the agent cap. Report long usage-limit waits once per provider per wait. Surface an unfamiliar dialog as blocked so someone can intervene. [D84](../decisions/D84.md), [D85](../decisions/D85.md), [D87](../decisions/D87.md), [D95](../decisions/D95.md)
-- **Stated.** Count a Codex agent's own transcript. Sweep retained finished worktrees and their branches after their work is on main and the checkout is clean. [D58](../decisions/D58.md), [D137](../decisions/D137.md)
+- **Stated.** Sweep retained finished worktrees and their branches after their work is on main and the checkout is clean. [D137](../decisions/D137.md)
 
 ### Companion and communication
 
@@ -67,8 +67,8 @@ The entries summarize the stated part of each decision. Follow the linked record
 
 ### Maintainer workflow
 
-- **Stated (2026-11-11).** Protect the live checkout by doing edits and tests in dedicated worktrees. Install Companion changes from merged code. [Architecture rules](../rules/architecture.md), [D120](../decisions/D120.md)
-- **Stated (2026-12-07).** Ship verified changes implementing stated decisions or fixing verified bugs through the lead without a review card for Fitz. Fitz retains new direction, undecided choices, outward-facing actions he has yet to approve, and spending. [Loop ledger](../operations/human-in-the-loop.md)
+- **Stated (2026-11-11).** Protect the live checkout by doing edits and tests in dedicated worktrees. Install Companion changes from merged code.
+- **Stated (2026-12-07).** Ship verified changes implementing stated decisions or fixing verified bugs through the lead without a review card for Fitz. Fitz retains new direction, undecided choices, outward-facing actions he has yet to approve, and spending. [D150](../decisions/D150.md), [Loop ledger](../operations/human-in-the-loop.md)
 
 ### Earlier stated choices
 
@@ -76,6 +76,10 @@ The entries summarize the stated part of each decision. Follow the linked record
 
 - **Stated, superseded.** The original name was swarm. Agent-accounts was expected to be used before the proxy pool became the lead-facing route. Routine run pushes were requested before ntfy was reserved for critical alerts. [D20](../decisions/D20.md), [D146](../decisions/D146.md), [D30](../decisions/D30.md), [D66](../decisions/D66.md), [D46](../decisions/D46.md), [D90](../decisions/D90.md)
 - **Stated, since revised.** Fitz approved Terra 6.1 max for initial review and a Sol 6.1 max large-codebase steering audit with a second Terra 6.1 max pass on the evidence then available. Use the current review row, and preserve the later Sol 6.1 large-repo decision. [D98](../decisions/D98.md), [D99](../decisions/D99.md), [D134](../decisions/D134.md), [D139](../decisions/D139.md)
+
+## Console implementation decision
+
+The console requested that the Companion installer reuse the recorded base layout. [D120](../decisions/D120.md)
 
 ## Exploratory ideas
 

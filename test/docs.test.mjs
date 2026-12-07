@@ -1,6 +1,6 @@
 // The resolver is generated from guides and rules; npm test also checks the checked-in copy.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -10,7 +10,7 @@ const root = join(import.meta.dirname, '..');
 const guide = 'docs/guide.md';
 const rule = '.ai/rules/example.md';
 const main = '.ai/guidelines/main.md';
-const index = '.ai/rules/index.md';
+const index = '.ai/index.md';
 const guideText = [
   '---',
   'read_when: "Editing the engine: find the owning module."',
@@ -55,11 +55,15 @@ function fixture() {
   write(cwd, 'docs/decisions/record.md', '# History\n');
   write(cwd, rule, '---\npaths:\n  - "src/example/**"\n---\n\n# Example rule\n');
   write(cwd, main, '# Working here\n\n[Engine](../../docs/guide.md)\n');
-  write(cwd, '.ai/guidelines/resolver.md', '## Resolver\n\n[Rules](../rules/index.md)\n');
+  write(cwd, '.ai/guidelines/resolver.md', '## Resolver\n\n[Rules](../index.md)\n');
   for (const folder of ['.ai/skills', '.claude', '.agents']) mkdirSync(join(cwd, folder), { recursive: true });
   symlinkSync('../.ai/skills', join(cwd, '.claude/skills'));
   symlinkSync('../.ai/skills', join(cwd, '.agents/skills'));
   symlinkSync('../.ai/rules', join(cwd, '.claude/rules'));
+  write(cwd, 'src/example/engine.mjs', '');
+  write(cwd, 'test/engine.test.mjs', '');
+  execFileSync('git', ['init', '--quiet'], { cwd });
+  execFileSync('git', ['add', '--', 'src/example/engine.mjs', 'test/engine.test.mjs'], { cwd });
   const built = docs(cwd, 'build');
   assert.equal(built.status, 0, built.stderr);
   return cwd;
@@ -83,15 +87,15 @@ test('docs:build resolves guides by task, path and check and indexes the path ru
   assert.match(agents, /Editing the engine: find the owning module\. \| \[docs\/guide\.md\]/);
   assert.match(agents, /\[Engine\]\(docs\/guide\.md\)/);
   const ruleIndex = readFileSync(join(cwd, index), 'utf8');
-  assert.match(ruleIndex, /`src\/\*\*` \| \[docs\/guide\.md\]\(\.\.\/\.\.\/docs\/guide\.md\)/);
+  assert.match(ruleIndex, /`src\/\*\*` \| \[docs\/guide\.md\]\(\.\.\/docs\/guide\.md\)/);
   assert.match(ruleIndex, /`test\/engine\.test\.mjs` \| \[docs\/guide\.md\]/);
-  assert.match(ruleIndex, /`src\/example\/\*\*` \| \[\.ai\/rules\/example\.md\]\(example\.md\)/);
+  assert.match(ruleIndex, /`src\/example\/\*\*` \| \[\.ai\/rules\/example\.md\]\(rules\/example\.md\)/);
   const check = docs(cwd, 'check');
   assert.equal(check.status, 0, check.stderr);
 
   write(cwd, main, '# Changed guideline\n');
   write(cwd, index, '# Old rules\n');
-  fails(cwd, /^AGENTS\.md: stale/m, /^\.ai\/rules\/index\.md: stale/m);
+  fails(cwd, /^AGENTS\.md: stale/m, /^\.ai\/index\.md: stale/m);
   rmSync(join(cwd, 'AGENTS.md'));
   fails(cwd, /^AGENTS\.md: missing generated file/m);
 });
@@ -102,6 +106,8 @@ test('docs:check reports invalid metadata, unclassified docs, broken links, and 
   write(cwd, rule, '---\npaths: [unclosed\n---\n\n[Broken](missing.md)\n');
   write(cwd, 'docs/stray.md', '# Unclassified\n');
   write(cwd, 'src/vendor/CLAUDE.md', '# Duplicate instructions\n');
+  rmSync(join(cwd, '.claude/skills'));
+  symlinkSync('../.ai/rules', join(cwd, '.claude/skills'));
   rmSync(join(cwd, '.agents/skills'));
   rmSync(join(cwd, '.claude/rules'));
   symlinkSync('../.ai/skills', join(cwd, '.claude/rules'));
@@ -112,6 +118,7 @@ test('docs:check reports invalid metadata, unclassified docs, broken links, and 
     /docs\/guide\.md: broken heading link: #missing/,
     /src\/vendor\/CLAUDE\.md: remove CLAUDE\.md/,
     /\.agents\/skills: must be a symlink/,
+    /\.claude\/skills: must be a symlink/,
     /\.claude\/rules: must be a symlink/,
   );
   write(cwd, rule, '---\npaths: [src/**]\n---\n\n[Broken](missing.md)\n');
@@ -124,4 +131,29 @@ test('docs:check enforces both entry point limits, including multibyte character
   fails(cwd, /8002 bytes, 1 lines/);
   write(cwd, 'AGENTS.md', 'x\n'.repeat(201));
   fails(cwd, /402 bytes, 201 lines/);
+});
+
+test('docs:check validates indexed paths, source links and instruction filenames', () => {
+  const cwd = fixture();
+  write(cwd, 'src/untracked.mjs', '');
+  write(cwd, guide, guideText.replace('src/**', 'src/untracked.mjs').replace('test/engine.test.mjs', 'test/missing.mjs'));
+  write(cwd, 'README.md', '[Guide](typo.md)\n');
+  write(cwd, 'docs/authoring/core.md', '[Guide](missing.md)\n');
+  write(cwd, 'claude.md', '');
+  write(cwd, 'CLAUDE.local.md', '');
+  fails(cwd, /src\/untracked.mjs: path glob matches no tracked file/, /check file does not exist: test\/missing.mjs/,
+    /README.md: broken link: typo.md/, /docs\/authoring\/core.md: broken link: missing.md/,
+    /claude.md: remove CLAUDE.md/, /CLAUDE.local.md: remove CLAUDE.md/);
+});
+
+test('only always-loaded rules contribute to the shared byte budget', () => {
+  const cwd = fixture();
+  const content = 'é'.repeat(3999);
+  write(cwd, rule, `---\npaths: [src/example/**]\n---\n${content}`);
+  const scoped = docs(cwd, 'check');
+  assert.equal(scoped.status, 0, scoped.stderr);
+  for (const header of ['---\npaths: ["**"]\n---\n', '']) {
+    write(cwd, rule, header + content);
+    fails(cwd, /always-loaded instructions exceed 8000 bytes/);
+  }
 });
