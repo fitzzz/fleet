@@ -486,6 +486,32 @@ function engineLost(runDir) {
   return Boolean(readJson(join(runDir, 'run.json'))?.engineTerminal) && !engineHeld(runDir) && !existsSync(join(runDir, 'result.json'));
 }
 
+// Fitz, 2026-12-07 (D149): advice, never a gate, when one lead starts more than 10 runs of the same workflow in
+// 10 minutes (a portal-v2 lead had started 1,000+ runs of r8-unit): one workflow with parallel() is one run. Both
+// numbers are his. Only run folders made in the window are read, so a launch stays quick with thousands of runs.
+const BURST_RUNS = 10;
+const BURST_MS = 10 * 60 * 1000;
+function burstAdvice(lead, name) {
+  if (!lead || !name || !existsSync(runsRoot())) return null;
+  const since = Date.now() - BURST_MS;
+  let same = 0;
+  for (const id of readdirSync(runsRoot())) {
+    const dir = join(runsRoot(), id);
+    let made;
+    try {
+      const st = statSync(dir);
+      made = st.birthtimeMs || st.mtimeMs;
+    } catch {
+      continue;
+    }
+    if (made < since) continue;
+    const r = readJson(join(dir, 'run.json'));
+    if (r?.lead === lead && r?.name === name) same++;
+  }
+  if (same < BURST_RUNS) return null;
+  return `⚑ advice: this is run ${same + 1} of workflow "${name}" from ${lead} in 10 minutes. Many small runs of one workflow are clearer as one run with parallel() or pipeline() over the items (fleet --skill api). Nothing is held up.`;
+}
+
 async function cmdRun(argv) {
   const o = args(argv, 'run');
   refuseIfDisabled();
@@ -522,6 +548,7 @@ async function cmdRun(argv) {
   const notify = await leadWantsNotice(lead, o.wait, config);
   const defaults = await leadDefaults(lead, config);
 
+  const burst = burstAdvice(lead, meta.name);
   const id = `wf_${randomBytes(6).toString('hex')}`;
   const runDir = join(runsRoot(), id);
   mkdirSync(join(runDir, 'agents'), { recursive: true, mode: 0o700 });
@@ -554,6 +581,7 @@ async function cmdRun(argv) {
   };
   run.agentDefaults = describeDefaults(run);
   run.notice = launchNotice(run);
+  if (burst) run.notice += `\n${burst}`;
   writeJsonAtomic(join(runDir, 'run.json'), run);
   const terminal = await launchEngine(runDir, run);
   process.stderr.write(`${run.notice}\n`);

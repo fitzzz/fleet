@@ -60,6 +60,27 @@ for (const [as, switched, agents] of [['agy', { model: 'x', label: 'Gemini 4 Car
   });
 }
 
+// Fitz, 2026-12-07 (D149): advice, never a gate, when one lead starts more than 10 runs of one workflow in 10 minutes.
+test('the 11th run of one workflow from one lead in 10 minutes gets advice to use parallel(), and still runs', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const lead = await startVendorLead(p, 'claude', [{ status: 'idle' }, { model: 'claude-opus-5-5' }]);
+  await until(async () => (await hcJson(['get', lead])).reported, 'the lead to report');
+  for (let i = 0; i < 10; i++) {
+    mkdirSync(join(p.runsRoot, `wf_burst${i}`), { recursive: true });
+    writeFileSync(join(p.runsRoot, `wf_burst${i}`, 'run.json'), JSON.stringify({ id: `wf_burst${i}`, name: 'test', lead }));
+  }
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(returns('a')))});`, [], { env: { HC_TERMINAL_ID: lead } });
+  assert.match(launched.notice, /⚑ advice: this is run 11 of workflow "test" from \S+ in 10 minutes\. .*parallel\(\)/);
+  const { result } = await finished(launched);
+  assert.equal(result.value, 'a');
+  // Two of the ten renamed: nine earlier runs of it (eight here and the one above), so this is the tenth.
+  for (const i of [0, 1]) writeFileSync(join(p.runsRoot, `wf_burst${i}`, 'run.json'), JSON.stringify({ id: `wf_burst${i}`, name: 'other', lead }));
+  const again = await launch(p, `${META()}return 1;`, [], { env: { HC_TERMINAL_ID: lead } });
+  assert.doesNotMatch(again.notice, /advice: this is run/, 'the tenth: no advice');
+  await finished(again);
+  await hc(['kill', lead]);
+});
+
 test('a lead started by a UI is found through its terminal, and its latest model wins over an earlier one', TIMEOUT, async () => {
   const p = project({ vendors: true });
   const lead = await startVendorLead(p, 'claude', [{ status: 'idle' }, { model: 'claude-opus-5-5' }, { model: 'claude-sonnet-5' }]);

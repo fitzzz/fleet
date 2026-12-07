@@ -153,3 +153,5 @@ whole text. How fleet works now is `docs/DESIGN.md`.
 | D145 | [Workers do not load the person's personal rules](decisions/D145.md) | stated (Fitz, 2026-12-02), measured | 2026-12-02 |
 | D146 | [swarm is renamed fleet, in phases, with the old name kept working](decisions/D146.md) | stated (Fitz, decision 5a of 2026-12-04's wave 1), inferred (the staged plan) | 2026-12-04 |
 | D147 | [fleet amend edits the phases of a running run that have not started](decisions/D147.md) | stated (Fitz, task 2.5 of 2026-12-04's wave 1), inferred (the design) | 2026-12-04 |
+| D148 | [An OpenAI cybersecurity content flag fails the agent at the first one](decisions/D148.md) | stated (Fitz, 2026-12-07, Oracle Hub: "C — Fail immediately on the first flag with no retry") | 2026-12-07 |
+| D149 | [Advice when one lead starts more than 10 runs of one workflow in 10 minutes](decisions/D149.md) | stated (Fitz, 2026-12-07, Oracle Hub: "A — Yes: emit a non-blocking advisory warning suggesting one workflow with parallel after >10 runs in 10 min") | 2026-12-07 |

@@ -33,7 +33,7 @@ export const PAGES = [
     see: ['A Codex lead\'s sandbox and `codex-job`: `fleet --skill codex`', 'Resuming, and the Re-run button: `fleet --skill resume`'] },
   { name: 'api', role: 'topic', cap: 8000, title: 'the script\'s meta and names, the calls, the agent() options, what a script cannot use, limits and the final return', segments: ['script-shape', 'api', 'restrictions', 'script-limits', 'final-return'],
     see: ['Accounts and the proxy\'s pool: `fleet --skill accounts`', 'Helpers: `fleet --skill helpers`'] },
-  { name: 'outcomes', role: 'topic', cap: 6000, title: 'what agent() gives, failed agents and failures()', segments: ['outcomes', 'failed-notice', 'failures-call'],
+  { name: 'outcomes', role: 'topic', cap: 6500, title: 'what agent() gives, failed agents and failures()', segments: ['outcomes', 'failed-notice', 'failures-call'],
     see: ['Helpers: `fleet --skill helpers`'] },
   { name: 'models', role: 'index', cap: 16500, title: 'choosing the model and effort for each step', segments: ['browser', 'models'],
     footer: (kinds) => `One kind's picks on one page: \`fleet --skill models <kind>\`, for ${kinds.map((k) => `\`${k}\``).join(', ')}.` },

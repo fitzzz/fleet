@@ -92,6 +92,8 @@ const MOVED_PROMPT = 'Your session moved to another account because of a usage l
 const POOL_PROMPT = 'Your session stopped at a usage limit and waited for it to reset. Continue where you left off, and deliver your result with the same command.';
 // agy's servers said they were busy and to try again in a minute (D76).
 const BUSY_PROMPT = 'Your session stopped because the servers were busy, and waited a minute. Continue where you left off, and deliver your result with the same command.';
+// OpenAI's content flag, as Codex shows it: "This content was flagged for possible cybersecurity risk." (D148)
+const CONTENT_FLAG = /content was flagged for possible cybersecurity risk/i;
 // An API error that did not clear (D77).
 const ERROR_PROMPT = 'Your session stopped because of an API error, and waited for it to clear. Continue where you left off, and deliver your result with the same command.';
 // Continues in a row, with no reply from the model between, before an agent fails with the vendor's words (D76, D77);
@@ -1468,6 +1470,9 @@ export class Fleet {
         await this.#endFailed(rec, why);
       };
       if (missing && !this.#pooled(rec)) return giveUp(`${reason} (the model does not exist, so the agent is not continued)`);
+      // A content flag (Fitz, 2026-12-07, D148): continuing sends the same conversation, so the same content, again. In
+      // one run Astra was flagged 18 times in 30 minutes. It fails at the first flag, with the vendor's words.
+      if (!busy && CONTENT_FLAG.test(reason)) return giveUp(`${reason} (a content flag: the agent is not continued, D148)`);
       if (rec.continues > CONTINUES) return giveUp(`${reason} (still failing after ${CONTINUES} continues in a row)`);
       if (rec.continuesInAll > CONTINUES_IN_ALL) return giveUp(`${reason} (still failing after ${CONTINUES_IN_ALL} continues)`);
       let ms = busy ? this.config.recovery.busyWaitMs : this.config.recovery.errorWaitMs;

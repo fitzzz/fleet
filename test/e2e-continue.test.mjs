@@ -54,6 +54,21 @@ test('continue: six in a row with no reply between fail the agent with its words
   assert.equal(claudeStarts(p).length, 6);
 });
 
+// Fitz, 2026-12-07 (D148): an OpenAI content flag fails the agent at once. Continuing resends the same content, and one
+// Astra agent was flagged 18 times in 30 minutes.
+test('continue: a cybersecurity content flag fails the agent at the first one, with the vendor\'s words', TIMEOUT, async () => {
+  const p = project({ vendors: true });
+  const FLAG = 'This content was flagged for possible cybersecurity risk. If this seems wrong, try rephrasing your request.';
+  const flagged = [...start, { apiError: 'invalid_request', text: FLAG }, { status: 'done' }];
+  const launched = await launch(p, `${META()}return { v: await agent(${lit(promptFor({ fresh: flagged, resume: returns('never') }))}, { label: 'f', stallMs: 10000 }) };`);
+  const { result, state } = await finished(launched);
+  assert.deepEqual(result.value, { v: null });
+  assert.equal(state.agents[0].state, 'failed');
+  assert.equal(state.agents[0].error, `${FLAG} (a content flag: the agent is not continued, D148)`);
+  assert.equal(state.logs.filter((l) => l.message.startsWith('[f] API error:')).length, 0, 'never continued');
+  assert.equal(claudeStarts(p).length, 1);
+});
+
 test('continue: a reply between errors starts the count again, so an agent that gets on between them is never failed', TIMEOUT, async () => {
   const p = project({ vendors: true });
   const broken = [...start, { apiError: 'server_error', text: LOST }, { status: 'done' }];
