@@ -1,3 +1,12 @@
+---
+read_when: Changing fleet internals or looking for the module that owns a behavior.
+paths:
+  - "src/docs.mjs"
+checks:
+  - test/decisions.test.mjs
+  - test/docs.test.mjs
+---
+
 # fleet: dynamic workflows for herdr-core, any agent
 
 `fleet` runs a JavaScript workflow script that drives a fleet of real, live terminal agents
@@ -53,6 +62,7 @@ src/model-guide.mjs    renders and checks the model guide in docs/authoring/mode
 src/model-summary.mjs  the model effectiveness summary, `fleet models --summary` (D97)
 src/skill-pages.mjs    the skill's segments, pages and routes; --write generates docs/AUTHORING.md, --check checks it (D118)
 src/kinds.mjs          the 11 kinds of work and their flags (D105, D138)
+src/docs.mjs           documentation manifest, resolver generation and contract checks
 src/decisions.mjs      the decision record; --write generates docs/DECISIONS.md from docs/decisions/, --check checks it
 models/                catalog.json, boards.json, measures.json, picks.json, guide.md, data/, research/
 skill/SKILL.md         thin skill pointing at `fleet --skill`

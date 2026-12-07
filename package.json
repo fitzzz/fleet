@@ -4,11 +4,26 @@
   "description": "Dynamic workflows for herdr-core: a JavaScript script drives a fleet of live terminal agents of any vendor.",
   "type": "module",
   "license": "MIT",
-  "bin": { "fleet": "bin/fleet", "swarm": "bin/swarm" },
-  "engines": { "node": ">=22" },
-  "scripts": { "test": "node test/run.mjs" },
+  "bin": {
+    "fleet": "bin/fleet",
+    "swarm": "bin/swarm"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node test/run.mjs",
+    "docs:build": "node src/docs.mjs build",
+    "docs:check": "node src/docs.mjs check",
+    "verify": "npm run docs:check && npm test"
+  },
   "dependencies": {
     "acorn": "^8.14.0",
     "ajv": "^8.17.1"
+  },
+  "devDependencies": {
+    "github-slugger": "^2.0.0",
+    "marked": "^18.4.0",
+    "yaml": "^2.9.1"
   }
 }

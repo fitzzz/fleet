@@ -1,0 +1,26 @@
+{
+  "guide": {
+    "standalone": [
+      "docs/DESIGN.md",
+      "docs/RECOVERY.md",
+      "docs/capabilities/matrix.md",
+      "docs/operations/human-in-the-loop.md",
+      "docs/product/vision-and-preferences.md",
+      "docs/rules/architecture.md",
+      "docs/rules/naming.md"
+    ],
+    "sources": [
+      "docs/authoring/"
+    ]
+  },
+  "generated": [
+    "docs/AUTHORING.md",
+    "docs/DECISIONS.md"
+  ],
+  "record": [
+    "docs/decisions/"
+  ],
+  "frozen": [
+    "docs/references/"
+  ]
+}

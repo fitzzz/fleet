@@ -1,3 +1,13 @@
+---
+read_when: Investigating an agent stall, retry or recovery behavior.
+paths:
+  - "src/agents.mjs"
+  - "src/permissions.mjs"
+checks:
+  - test/e2e-recovery.test.mjs
+  - test/e2e-stall.test.mjs
+---
+
 # Agent recovery
 
 Replaces decision D8 (`docs/decisions/D8.md`). Stated by Fitz on 2026-11-06: recovery mirrors Claude Code's dynamic
