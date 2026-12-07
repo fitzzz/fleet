@@ -24,6 +24,7 @@ import { repoOf, sweepAtLaunch, sweepRuns } from './sweep.mjs';
 import { engineHeld, inOwnDir, lockOwner, pidNamespace, processStart, readJson, releaseDeadLock, releaseLock, runsRoot, takeLock, writeJsonAtomic, writeOwn } from './state.mjs';
 import { hookAsked, hookFits } from './permissions.mjs';
 import { env as fleetEnv } from './env.mjs';
+import { TASK_REF, bindTask, emitTurnEvent, turnInboxDir } from './oracle.mjs';
 
 const VERSION = readJson(join(PKG_ROOT, 'package.json')).version;
 const PROG = 'fleet';
@@ -54,6 +55,7 @@ const SPECS = {
       'keep-agents': { type: 'boolean', about: "leave each agent's terminal open after it returns" },
       accounts: { type: 'string', multiple: true, value: 'P=ID,ID', about: 'with "accounts": "pool" in config.json, as this deployment sets (not the built-in default), ignored with a flagged line: the proxy\'s pool picks the account for each request; with --named-accounts, the accounts this run uses' },
       'named-accounts': { type: 'boolean', about: 'this run uses the accounts named with --accounts (or a plan in config.json) instead of the proxy\'s pool, whatever config.json says, and a resume keeps them. An account named that cannot start, or whose login is rejected, is refused, at launch, at resume and at each start (where only the account it would start is asked), never replaced by another. An agent runs only on the accounts the run names, and never moves outside its list; one whose list is one account waits for each of that account\'s known resets ahead, however many, and fails, never moving, when the reset is more than 24 h away or none is known. A Claude or Codex agent whose provider has none named fails at its start, and one on a custom runner is refused when agent() is called. Each row names its account, and a tier follows that account\'s plan (D119)' },
+      task: { type: 'string', value: 'P-N/T-M', about: "the Oracle Task this run works on (default: $ORACLE_TASK_REF): its agents get it as ORACLE_TASK_REF and the label oracle.task, and the Task is marked in progress and bound to the run, never done (D151)" },
       wait: { type: 'boolean', about: 'block until the run ends and print its result' },
       json: { type: 'boolean', about: 'with --wait, print result.json (without --wait the output is JSON anyway)' },
     },
@@ -65,7 +67,7 @@ const SPECS = {
       wait: { type: 'boolean', about: 'block until the run ends and print its result' },
       json: { type: 'boolean', about: 'with --wait, print result.json (without --wait the output is JSON anyway)' },
     },
-    notes: 'A resume keeps what the first launch was given: --request, --args, --cwd, --concurrency, --keep-agents, and where its accounts come from, whatever config.json says now. It takes none of them.',
+    notes: 'A resume keeps what the first launch was given: --request, --task, --args, --cwd, --concurrency, --keep-agents, and where its accounts come from, whatever config.json says now. It takes none of them.',
   },
   amend: {
     args: '<runId>', positionals: 1, about: "edit a running run's phases that have not started: hold new agents, let running ones finish, then carry on with the new script from the cache (D147)",
@@ -542,6 +544,14 @@ async function cmdRun(argv) {
       fail(`--args is not JSON: ${e.message}`);
     }
   }
+  // A mistyped --task is refused; an ORACLE_TASK_REF this shell inherited never stops a run, only goes unused.
+  let taskRef = (o.task ?? process.env.ORACLE_TASK_REF)?.trim() || null;
+  if (taskRef && !TASK_REF.test(taskRef)) {
+    const shape = 'a Task reference looks like P-14/T-12 or P-14/<slug>';
+    if (o.task !== undefined) fail(`--task ${JSON.stringify(taskRef)}: ${shape}`);
+    process.stderr.write(`fleet: ORACLE_TASK_REF ${JSON.stringify(taskRef)} is not used: ${shape}\n`);
+    taskRef = null;
+  }
 
   // Read before the run folder is made, so a lead that cannot be read leaves no half-made run behind.
   const lead = process.env.HC_TERMINAL_ID ?? null;
@@ -564,6 +574,10 @@ async function cmdRun(argv) {
     lead,
     // The person's own words, as the lead passed them, for the summary the lead writes at the end.
     request: o.request?.trim() || null,
+    // The Oracle Task and relay trace this run belongs to, and where its lifecycle events go (D151).
+    taskRef,
+    traceId: process.env.ORACLE_TRACE_ID || null,
+    turnInbox: turnInboxDir(),
     notify,
     engineTerminal: null,
     pidNamespace: pidNamespace(),
@@ -583,6 +597,8 @@ async function cmdRun(argv) {
   run.notice = launchNotice(run);
   if (burst) run.notice += `\n${burst}`;
   writeJsonAtomic(join(runDir, 'run.json'), run);
+  emitTurnEvent(run.turnInbox, 'fleet_started', { runId: id, name: run.name, description: run.description, request: run.request, cwd, lead, taskRef, traceId: run.traceId });
+  bindTask({ taskRef, runId: id, cwd });
   const terminal = await launchEngine(runDir, run);
   process.stderr.write(`${run.notice}\n`);
   // Finished runs' worktrees whose work a lead merged since (D137): after the launch, so it never holds one up.

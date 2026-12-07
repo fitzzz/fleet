@@ -1,7 +1,7 @@
 ## Resume
 
 `fleet resume <id>` re-runs the script from line 1 with the same run id. It takes only `--script`, `--wait` and
-`--json`: the first launch's `--request`, `--args`, `--cwd`, `--concurrency` and `--keep-agents` stay. Each `agent()` call has a key
+`--json`: the first launch's `--request`, `--task`, `--args`, `--cwd`, `--concurrency` and `--keep-agents` stay. Each `agent()` call has a key
 made from its place in the script, its raw prompt, and its schema, isolation, sandbox, cwd and resolved
 runner, model, effort and tier (none for a Claude agent), plus `permissions: 'bypass'` and `readOnly: true` when set. `label`,
 `phase`, `stallMs`, `toolStallMs`, `accounts` and `helpers` are not part of it. A call whose key has a result

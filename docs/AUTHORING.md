@@ -182,7 +182,13 @@ The table's 38 picks by effort: low 4, medium 22, high 7, xhigh 2, max 3. `fleet
 fleet run ./review.js --request "<their words>" --args '{"focus":"auth"}'   # args: that JSON
 fleet run review-changes --request "<their words>"   # a saved workflow, by name
 fleet run - < script.js                              # the script from stdin
+fleet run ./fix.js --request "<their words>" --task P-14/T-12   # work on that Oracle Task
 ```
+
+**`--task P-N/T-M`** names the Oracle Task the run works on (default: `$ORACLE_TASK_REF`). Its agents get
+`ORACLE_TASK_REF` and the terminal label `oracle.task`, the Task is marked in progress and bound to the run, and the
+run's start and end are noted for Oracle's task capture. Nothing marks the Task done: that stays yours, with proof
+(D151).
 
 **What `fleet check` prints.** Its stdout is JSON. On
 stderr it adds advice, not a gate: nothing in it stops a run. It names a model it does not know, an unknown kind or option, an
@@ -594,7 +600,7 @@ from another attempt of the agent (a terminal kept by `--keep-agents`) is passed
 ## Resume
 
 `fleet resume <id>` re-runs the script from line 1 with the same run id. It takes only `--script`, `--wait` and
-`--json`: the first launch's `--request`, `--args`, `--cwd`, `--concurrency` and `--keep-agents` stay. Each `agent()` call has a key
+`--json`: the first launch's `--request`, `--task`, `--args`, `--cwd`, `--concurrency` and `--keep-agents` stay. Each `agent()` call has a key
 made from its place in the script, its raw prompt, and its schema, isolation, sandbox, cwd and resolved
 runner, model, effort and tier (none for a Claude agent), plus `permissions: 'bypass'` and `readOnly: true` when set. `label`,
 `phase`, `stallMs`, `toolStallMs`, `accounts` and `helpers` are not part of it. A call whose key has a result

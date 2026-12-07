@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { META, finished, hcJson, launch, project, promptFor, readLines, readState, returns, turn, until } from './harness.mjs';
+import { META, agentTerminals, finished, hc, hcJson, launch, project, promptFor, readLines, readState, returns, sleep, turn, until } from './harness.mjs';
 
 const TIMEOUT = { timeout: 180000 };
 const lit = (value) => JSON.stringify(value);
@@ -323,4 +323,131 @@ test('a late write from an older attempt is ignored while the current attempt ru
   writeFileSync(join(launched.runDir, 'agents', '0', 'result.json'), JSON.stringify({ attempt: 1, kind: 'text', value: 'stale' }));
   writeFileSync(gate, 'go');
   assert.equal((await finished(launched)).result.value, 'fresh');
+});
+
+// D151: a run bound to an Oracle Task, and the lifecycle events Oracle's Task Monitor reads.
+const inboxEvents = (asks) => {
+  const dir = join(asks, 'turn-inbox');
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => ({ path: join(dir, f), ...JSON.parse(readFileSync(join(dir, f), 'utf8')) }));
+};
+
+function fakeAsk(p) {
+  const log = p.scratch('ask.argv');
+  const bin = p.scratch('ask');
+  writeFileSync(bin, `#!/bin/sh\nprintf '%s\\n' "$@" > ${JSON.stringify(`${log}.tmp`)} && mv ${JSON.stringify(`${log}.tmp`)} ${JSON.stringify(log)}\n`, { mode: 0o755 });
+  return { bin, log };
+}
+
+test('fleet run --task gives agents ORACLE_TASK_REF and the oracle.task label, binds the Task in progress and writes fleet_started and fleet_ended', TIMEOUT, async () => {
+  const p = project();
+  const asks = p.scratch('asks');
+  const ask = fakeAsk(p);
+  const dump = p.scratch('env');
+  const source = `${META()}return await agent(${lit(promptFor(returns('built', { sh: `env | grep -E '^ORACLE_(TASK_REF|TRACE_ID)=' | sort > ${dump}` })))}, { label: 'a' });`;
+  const env = { ORACLE_ASKS_DIR: asks, ORACLE_ASK_BIN: ask.bin, ORACLE_TRACE_ID: 'trace-77' };
+  const secret = 'sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123';
+  const launched = await launch(p, source, ['--task', 'P-14/T-12', '--keep-agents', '--request', `ship it, the key is ${secret}`], { env });
+  const run = JSON.parse(readFileSync(join(launched.runDir, 'run.json'), 'utf8'));
+  assert.equal(run.taskRef, 'P-14/T-12');
+  assert.equal(run.traceId, 'trace-77');
+  assert.equal(run.turnInbox, join(asks, 'turn-inbox'));
+  const { result } = await finished(launched);
+  assert.equal(result.value, 'built');
+  assert.deepEqual(readFileSync(dump, 'utf8').trim().split('\n'), ['ORACLE_TASK_REF=P-14/T-12', 'ORACLE_TRACE_ID=trace-77']);
+  const terminals = await agentTerminals(launched.runId, true);
+  assert.ok(terminals.length >= 1);
+  for (const { address } of terminals) {
+    const t = await hcJson(['get', address]);
+    assert.equal(t.labels['oracle.task'], 'P-14/T-12');
+    assert.equal(t.labels['fleet.run'], launched.runId);
+    await hc(['kill', address]);
+  }
+  // The binding call: in progress and bound to the run, never done.
+  const argv = await until(() => existsSync(ask.log) && readFileSync(ask.log, 'utf8').trim().split('\n'), 'the ask binding call', 10000);
+  assert.deepEqual(argv.slice(0, 5), ['task', 'update', 'P-14/T-12', '--status', 'in_progress']);
+  assert.equal(argv[5], '--binding-json');
+  assert.deepEqual(JSON.parse(argv[6]), { fleet_runs: [launched.runId], agent_work_dirs: [p.work] });
+  assert.ok(!argv.includes('done'));
+  const events = inboxEvents(asks);
+  assert.deepEqual(events.map((e) => e.kind).sort(), ['fleet_ended', 'fleet_started']);
+  for (const e of events) {
+    assert.equal(statSync(e.path).mode & 0o777, 0o600);
+    assert.equal(e.schema, 'turn-event.v1');
+    assert.equal(e.surface, 'fleet');
+    assert.deepEqual(e.speaker, { kind: 'machine', verified: true, via: 'fleet' });
+    assert.equal(e.actor.session_id, launched.runId);
+    assert.equal(e.runId, launched.runId);
+    assert.equal(e.taskRef, 'P-14/T-12');
+    assert.equal(e.trace_id, 'trace-77');
+    assert.equal(e.cwd, p.work);
+    assert.match(e.receipt_id, new RegExp(`^${e.kind}-${launched.runId}-`));
+    assert.ok(!JSON.stringify(e).includes(secret));
+  }
+  assert.equal(statSync(join(asks, 'turn-inbox')).mode & 0o777, 0o700);
+  const started = events.find((e) => e.kind === 'fleet_started');
+  assert.equal(started.name, 'test');
+  assert.equal(started.description, 'a test workflow');
+  assert.equal(started.request, 'ship it, the key is [redacted]');
+  const ended = events.find((e) => e.kind === 'fleet_ended');
+  assert.equal(ended.status, 'completed');
+  assert.equal(ended.resultPath, join(launched.runDir, 'result.json'));
+  assert.equal(ended.resultPreview, 'built');
+});
+
+test('ORACLE_TASK_REF stands in for --task; without either an agent gets no Task, and ask is not called', TIMEOUT, async () => {
+  const p = project();
+  const asks = p.scratch('asks');
+  const ask = fakeAsk(p);
+  const dump = p.scratch('env');
+  const source = `${META()}return await agent(${lit(promptFor(returns('ok', { sh: `env | grep -E '^ORACLE_(TASK_REF|TRACE_ID)=' > ${dump}; true` })))}, { label: 'a' });`;
+  const inherited = await launch(p, source, [], { env: { ORACLE_ASKS_DIR: asks, ORACLE_ASK_BIN: ask.bin, ORACLE_TASK_REF: 'P-3/fix-phone-search' } });
+  assert.equal(JSON.parse(readFileSync(join(inherited.runDir, 'run.json'), 'utf8')).taskRef, 'P-3/fix-phone-search');
+  await finished(inherited);
+  assert.equal(readFileSync(dump, 'utf8').trim(), 'ORACLE_TASK_REF=P-3/fix-phone-search');
+  await until(() => existsSync(ask.log), 'the ask binding call', 10000);
+  rmSync(ask.log);
+
+  const none = await launch(p, `${source}\n// none`, [], { env: { ORACLE_ASKS_DIR: asks, ORACLE_ASK_BIN: ask.bin } });
+  const { result } = await finished(none);
+  assert.equal(result.value, 'ok');
+  assert.equal(readFileSync(dump, 'utf8').trim(), '');
+  const run = JSON.parse(readFileSync(join(none.runDir, 'run.json'), 'utf8'));
+  assert.equal(run.taskRef, null);
+  assert.equal(run.traceId, null);
+  const events = inboxEvents(asks).filter((e) => e.runId === none.runId);
+  assert.deepEqual(events.map((e) => e.kind).sort(), ['fleet_ended', 'fleet_started']);
+  assert.ok(events.every((e) => e.taskRef === null && e.trace_id === null));
+  await sleep(300);
+  assert.equal(existsSync(ask.log), false);
+});
+
+test('a mistyped --task is refused before a run is made; a mistyped ORACLE_TASK_REF is only noted', TIMEOUT, async () => {
+  const p = project();
+  const asks = p.scratch('asks');
+  const path = p.script('t.js', `${META()}return await agent(${lit(promptFor(returns('ok')))});`);
+  const refused = await p.run(['run', path, '--task', 'T-12'], { env: { ORACLE_ASKS_DIR: asks } });
+  assert.equal(refused.code, 1);
+  assert.match(refused.stderr, /--task "T-12": a Task reference looks like P-14\/T-12/);
+  assert.ok(!existsSync(p.runsRoot) || readdirSync(p.runsRoot).length === 0);
+  assert.deepEqual(inboxEvents(asks), []);
+  const noted = await p.run(['run', path], { env: { ORACLE_ASKS_DIR: asks, ORACLE_TASK_REF: 'whatever' } });
+  assert.equal(noted.code, 0, noted.stderr);
+  assert.match(noted.stderr, /ORACLE_TASK_REF "whatever" is not used/);
+  const launched = JSON.parse(noted.stdout);
+  assert.equal(JSON.parse(readFileSync(join(launched.runDir, 'run.json'), 'utf8')).taskRef, null);
+  assert.equal((await finished(launched)).result.value, 'ok');
+});
+
+test('an inbox that cannot be written and an ask that cannot start never hold up or fail a run', TIMEOUT, async () => {
+  const p = project();
+  // A folder under a plain file cannot be made.
+  const blocker = p.scratch('blocker');
+  writeFileSync(blocker, '');
+  const asks = join(blocker, 'asks');
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(returns('fine')))});`, ['--task', 'P-1/T-1'], { env: { ORACLE_ASKS_DIR: asks, ORACLE_ASK_BIN: p.scratch('no-such-ask') } });
+  const { result } = await finished(launched);
+  assert.equal(result.status, 'completed');
+  assert.equal(result.value, 'fine');
+  assert.equal(readFileSync(blocker, 'utf8'), '');
 });

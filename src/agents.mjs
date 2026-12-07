@@ -1651,6 +1651,8 @@ export class Fleet {
         keepAgents: this.keepAgents,
         runnerArgv,
         name,
+        taskRef: this.run.taskRef ?? null,
+        traceId: this.run.traceId ?? null,
         // A worker never loads or writes the auto-memory of the project it works in (D69).
         env: [
           ...(kind === 'claude' ? ['CLAUDE_CODE_DISABLE_AUTO_MEMORY=1', 'CLAUDE_CODE_DISABLE_ORG_MEMORY=1'] : []),

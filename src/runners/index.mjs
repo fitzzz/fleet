@@ -39,7 +39,9 @@ export function permissionHookFor(resolved, opts, config) {
   return { waitMs, timeout: Math.ceil(waitMs / 1000) + 60 };
 }
 
-export function buildHcRunArgv({ runId, index, attempt, engineTerminal, cwd, runDir, runnerArgv, keepAgents = false, name = `agent-${index}`, env = [] }) {
+// taskRef, traceId: the Oracle Task and relay trace of the run (D151), on the agent's labels and in its environment, so
+// its own capture hooks bind what it does to that Task instead of opening a new one.
+export function buildHcRunArgv({ runId, index, attempt, engineTerminal, cwd, runDir, runnerArgv, keepAgents = false, name = `agent-${index}`, env = [], taskRef = null, traceId = null }) {
   return [
     'run', '--bg', '--no-notify',
     '--name', name,
@@ -48,11 +50,13 @@ export function buildHcRunArgv({ runId, index, attempt, engineTerminal, cwd, run
     '--label', `fleet.run=${runId}`,
     '--label', `fleet.call=${index}`,
     '--label', `fleet.engine=${engineTerminal}`,
+    ...(taskRef ? ['--label', `oracle.task=${taskRef}`] : []),
     '--cwd', cwd,
     '--',
     // herdr-core's own PATH can be the bare one systemd gave it at boot (/usr/local/bin:/usr/bin), with none of mise's
     // shims: agy and muse were then not found (2026-11-29). The agent gets the engine's PATH, which is its lead's.
-    'env', ...(process.env.PATH ? [`PATH=${process.env.PATH}`] : []), ...envWords([['RUN_DIR', runDir], ['CALL', index], ['ATTEMPT', attempt]]), ...env,
+    'env', ...(process.env.PATH ? [`PATH=${process.env.PATH}`] : []), ...envWords([['RUN_DIR', runDir], ['CALL', index], ['ATTEMPT', attempt]]),
+    ...(taskRef ? [`ORACLE_TASK_REF=${taskRef}`] : []), ...(traceId ? [`ORACLE_TRACE_ID=${traceId}`] : []), ...env,
     ...runnerArgv,
   ];
 }

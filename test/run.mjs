@@ -29,6 +29,10 @@ const env = { ...process.env, ...dirs, HC_SESSION: session };
 for (const name of ['CODEX_THREAD_ID', 'HC_SOCKET', 'HC_TERMINAL_ID', 'HC_TERMINAL_SOCKET', 'HC_SCOPE', 'SWARM_CALL', 'SWARM_RUN_DIR', 'SWARM_ATTEMPT', 'SWARM_HC', 'SWARM_STALL_MS', 'SWARM_TOOL_STALL_MS', 'SWARM_NTFY', 'SWARM_AGENT_ACCOUNTS', 'AGENT_ACCOUNTS_ID', 'AGENT_ACCOUNTS_REQUIRED',
   // A Claude or muse fleet worker running npm test has its own memory switches (D69); the fake agents must not inherit them.
   'CLAUDE_CODE_DISABLE_AUTO_MEMORY', 'CLAUDE_CODE_DISABLE_ORG_MEMORY', 'MUSE_EXPERIMENTAL_MEMORY']) delete env[name];
+// A run's Oracle events and Task binding (D151) never reach the person's own store: this shell's Task and trace are
+// dropped, ask is only ever a test's own fake (ORACLE_ASK_BIN), and the turn-inbox lives in the test root.
+for (const name of ['ORACLE_TASK_REF', 'ORACLE_TRACE_ID', 'ORACLE_ASK_BIN', 'ORACLE_ASKS_DIR']) delete env[name];
+env.ORACLE_ASKS_DIR = join(root, 'oracle-asks');
 // The same settings under fleet's name (D146), which agents are given beside the SWARM_ ones and which win over them.
 for (const name of Object.keys(env)) if (name.startsWith('FLEET_')) delete env[name];
 env.FLEET_TEST_ROOT = root;

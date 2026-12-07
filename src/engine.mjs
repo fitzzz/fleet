@@ -14,6 +14,7 @@ import { buildEnd, deliver, attentionSender, modelsLine } from './notify.mjs';
 import { runInSandbox } from './sandbox.mjs';
 import { StateWriter, readJson, releaseLock, takeLock, writeJsonAtomic } from './state.mjs';
 import { setBoth } from './env.mjs';
+import { emitTurnEvent } from './oracle.mjs';
 
 const runDir = process.argv[2];
 const file = (name) => join(runDir, name);
@@ -270,6 +271,8 @@ function writeOutcome(finalStatus, value, error) {
   };
   // failures has a parallel()/pipeline() slot's echo of an agent's failure; distinctFailures lists each once.
   writeJsonAtomic(file('result.json'), { status, value: value ?? null, error, report: reportText, failures: fleet.failures, distinctFailures: scriptFailures(), usage, phases: phases.map(({ index, title, state: word }) => ({ index, title, state: word })) });
+  // Oracle's Task Monitor reads this to note the run on its Task; it never marks a Task done from it (D151).
+  emitTurnEvent(run.turnInbox, 'fleet_ended', { runId: run.id, status, report: reportText || null, error: error ?? null, resultPreview, resultPath: file('result.json'), cwd: run.cwd, lead: run.lead ?? null, taskRef: run.taskRef ?? null, traceId: run.traceId ?? null });
   writeFileSync(file('end.txt'), buildEnd({ run, runDir, status, value, error, failures: fleet.failures, usage, models: modelsLine(fleet.recs.map((r) => r.row)) }), { mode: 0o600 });
   try {
     state.flush();

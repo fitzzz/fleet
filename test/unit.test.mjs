@@ -118,6 +118,15 @@ test('hc run argv wraps the runner in env and labels it', () => {
   );
 });
 
+test('hc run argv of a run bound to an Oracle Task carries its label and environment (D151)', () => {
+  const argv = buildHcRunArgv({ runId: 'wf_abcdef123456', index: 0, attempt: 1, engineTerminal: 't30', cwd: '/p', runDir: '/r', runnerArgv: ['claude', 'x'], env: ['A=1'], taskRef: 'P-14/T-12', traceId: 'trace-1' });
+  assert.deepEqual(argv.slice(argv.indexOf('fleet.engine=t30') + 1, argv.indexOf('--cwd')), ['--label', 'oracle.task=P-14/T-12']);
+  assert.deepEqual(argv.slice(argv.indexOf('FLEET_ATTEMPT=1') + 1), ['ORACLE_TASK_REF=P-14/T-12', 'ORACLE_TRACE_ID=trace-1', 'A=1', 'claude', 'x']);
+  const plain = buildHcRunArgv({ runId: 'wf_abcdef123456', index: 0, attempt: 1, engineTerminal: 't30', cwd: '/p', runDir: '/r', runnerArgv: ['claude', 'x'], traceId: 'trace-1' });
+  assert.ok(!plain.some((w) => w.startsWith('oracle.task=') || w.startsWith('ORACLE_TASK_REF=')));
+  assert.ok(plain.includes('ORACLE_TRACE_ID=trace-1'));
+});
+
 test('a custom runner gets only its command, args and the prompt', () => {
   const c = { ...config, runners: { ...config.runners, mine: { kind: 'custom', command: ['mine'], args: ['--a'] } } };
   const resolved = resolveProfile({ runner: 'mine', effort: 'anything' }, c);

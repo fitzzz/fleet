@@ -443,7 +443,7 @@ test('every command takes --help, -h and fleet help <command>, from the options 
   for (const name of ['summary', 'stop', 'approve', 'deny']) assert.match(top.stdout, new RegExp(`fleet ${name} .*\\[--json\\]`));
   assert.match(top.stdout, /fleet --version/);
   const resume = (await p.run(['resume', '--help'])).stdout;
-  assert.match(resume, /keeps what the first launch was given: --request, --args, --cwd, --concurrency, --keep-agents, and where its accounts come from, whatever config\.json says now/);
+  assert.match(resume, /keeps what the first launch was given: --request, --task, --args, --cwd, --concurrency, --keep-agents, and where its accounts come from, whatever config\.json says now/);
   // -h after -- is an argument, not a request for help.
   const path = await p.run(['check', '--', '-h']);
   assert.equal(path.code, 1);

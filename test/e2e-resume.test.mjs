@@ -494,3 +494,28 @@ test('a summary of an earlier launch, written after a resume, is not taken for t
   assert.equal((await p.run(['summary', launched.runId, 'By hand.'])).code, 0);
   assert.equal(JSON.parse((await p.run(['status', launched.runId, '--json'])).stdout).summary, 'By hand.');
 });
+
+test('a resume keeps the run\'s Task and trace (D151): its new agents get them, and each launch writes its own fleet_ended', TIMEOUT, async () => {
+  const p = project();
+  const asks = p.scratch('asks');
+  const dump = p.scratch('env');
+  const script = (extra) => `${META()}
+const a = await agent(${lit(promptFor(returns('a')))}, { label: 'a' });
+${extra ? `const b = await agent(${lit(promptFor(returns('b', { sh: `env | grep -E '^ORACLE_(TASK_REF|TRACE_ID)=' | sort > ${dump}` })))}, { label: 'b' });` : 'const b = null;'}
+return { a, b };`;
+  const launched = await launch(p, script(false), ['--task', 'P-14/T-12'], { env: { ORACLE_ASKS_DIR: asks, ORACLE_TRACE_ID: 'trace-9' } });
+  assert.equal((await finished(launched)).result.status, 'completed');
+  // Resumed from a shell with neither set: the run keeps what its launch was given.
+  const again = await p.run(['resume', launched.runId, '--script', p.script('more.js', script(true))], { env: { ORACLE_ASKS_DIR: asks } });
+  assert.equal(again.code, 0, again.stderr);
+  const second = await finished(JSON.parse(again.stdout));
+  assert.deepEqual(second.result.value, { a: 'a', b: 'b' });
+  assert.deepEqual(startedSinceResume(second.journal), ['b']);
+  assert.deepEqual(readFileSync(dump, 'utf8').trim().split('\n'), ['ORACLE_TASK_REF=P-14/T-12', 'ORACLE_TRACE_ID=trace-9']);
+  const dir = join(asks, 'turn-inbox');
+  const events = readdirSync(dir).map((f) => JSON.parse(readFileSync(join(dir, f), 'utf8')));
+  assert.deepEqual(events.map((e) => e.kind).sort(), ['fleet_ended', 'fleet_ended', 'fleet_started']);
+  const ended = events.filter((e) => e.kind === 'fleet_ended');
+  assert.notEqual(ended[0].receipt_id, ended[1].receipt_id);
+  assert.ok(ended.every((e) => e.taskRef === 'P-14/T-12' && e.trace_id === 'trace-9' && e.status === 'completed'));
+});

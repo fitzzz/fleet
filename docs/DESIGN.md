@@ -53,6 +53,7 @@ src/registry.mjs       saved workflows
 src/state.mjs          state.json batcher
 src/notify.mjs         outbox and delivery to the lead
 src/ntfy.mjs           push notifications through ntfy, for critical alerts only (D90)
+src/oracle.mjs         a run's start and end in Oracle's turn-inbox/, and its --task binding through ask (D151)
 src/lead.mjs           the lead's model and the agent default (D19)
 src/models.mjs         the model catalog: each CLI's own listing, merged into models/catalog.json (D89)
 src/models-refresh.mjs the nightly refresh: finds each CLI's models again and commits a changed catalog (D89)
@@ -149,7 +150,7 @@ Observed on this machine, 2026-11-06, hc 0.1.18, claude 2.1.318, codex 0.166.0.
 ## CLI
 
 ```
-fleet run <name|path|-> [--request TEXT] [--args JSON] [--cwd D] [--concurrency N] [--keep-agents]
+fleet run <name|path|-> [--request TEXT] [--task P-N/T-M] [--args JSON] [--cwd D] [--concurrency N] [--keep-agents]
           [--accounts P=ID,ID]... [--named-accounts] [--wait] [--json]
 fleet resume <runId> [--script path] [--wait] [--json]   keeps the first launch's other options
 fleet ls [--all] [--json]              runs for this project (--all: every project)
@@ -184,7 +185,13 @@ and `fleet --help` and each command's help print it, so the help cannot leave an
 answered before the command runs: inside Codex's sandbox and with `FLEET_DISABLE` set, it still works.
 
 `--request` is the person's own words, kept in `run.json` for the summary the lead writes at the end and for
-`fleet rerun`. `--accounts` names the accounts per provider (D30). With `"accounts": "pool"` in config.json it is
+`fleet rerun`. `--task` (else `$ORACLE_TASK_REF`) binds the run to an Oracle Task (D151): `run.json` keeps it as
+`taskRef`, with `traceId` from `$ORACLE_TRACE_ID` and `turnInbox`, the folder its lifecycle events go to (ask's
+store, `$ORACLE_ASKS_DIR`, else `~/.local/share/agent-work/oracle-asks`, then `turn-inbox/`), read at launch since
+the engine has herdr-core's environment. The launch writes a `fleet_started` event there and starts
+`ask task update <ref> --status in_progress --binding-json ...` detached; each launch's `writeOutcome` writes a
+`fleet_ended`. Agents get `ORACLE_TASK_REF`, `ORACLE_TRACE_ID` and the label `oracle.task` (`src/oracle.mjs`).
+`--accounts` names the accounts per provider (D30). With `"accounts": "pool"` in config.json it is
 ignored, with a flagged line, unless `--named-accounts` holds the run to the accounts named (D119).
 `run` returns at once: `{"status":"async_launched","runId","terminal","scriptPath","runDir","notify","notice","defaults"}`.
 With `--wait` it blocks and prints the result, for humans and shell scripts. `notify` is false when no

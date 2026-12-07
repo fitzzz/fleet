@@ -4,7 +4,13 @@
 fleet run ./review.js --request "<their words>" --args '{"focus":"auth"}'   # args: that JSON
 fleet run review-changes --request "<their words>"   # a saved workflow, by name
 fleet run - < script.js                              # the script from stdin
+fleet run ./fix.js --request "<their words>" --task P-14/T-12   # work on that Oracle Task
 ```
+
+**`--task P-N/T-M`** names the Oracle Task the run works on (default: `$ORACLE_TASK_REF`). Its agents get
+`ORACLE_TASK_REF` and the terminal label `oracle.task`, the Task is marked in progress and bound to the run, and the
+run's start and end are noted for Oracle's task capture. Nothing marks the Task done: that stays yours, with proof
+(D151).
 
 **What `fleet check` prints.** Its stdout is JSON. On
 stderr it adds advice, not a gate: nothing in it stops a run. It names a model it does not know, an unknown kind or option, an
