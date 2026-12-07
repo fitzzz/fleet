@@ -182,6 +182,10 @@ function checkLinks(paths) {
     const definition = /^ {0,3}\[[^\]\n]+\]:[ \t]*(?:<([^>\n]+)>|(\S+))/gm;
     for (const match of [...body.matchAll(inline), ...body.matchAll(definition)]) {
       const href = match[1] ?? match[2];
+      if (!href) {
+        fail(path, 'broken link: (empty)');
+        continue;
+      }
       if (/^(?:[\w+.-]+:|\/\/)/.test(href)) continue;
       try {
         const [destination, anchor] = href.split('#', 2);

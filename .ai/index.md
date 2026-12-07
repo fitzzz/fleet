@@ -50,8 +50,6 @@
 
 | Check | Guide |
 | --- | --- |
-| `package.json` | [docs/capabilities/matrix.md](../docs/capabilities/matrix.md) |
-| `package.json` | [docs/operations/human-in-the-loop.md](../docs/operations/human-in-the-loop.md) |
 | `test/companion-install.test.mjs` | [docs/operations/human-in-the-loop.md](../docs/operations/human-in-the-loop.md) |
 | `test/companion-install.test.mjs` | [docs/rules/architecture.md](../docs/rules/architecture.md) |
 | `test/companion.test.mjs` | [docs/rules/architecture.md](../docs/rules/architecture.md) |
@@ -60,7 +58,9 @@
 | `test/decisions.test.mjs` | [docs/DESIGN.md](../docs/DESIGN.md) |
 | `test/decisions.test.mjs` | [docs/product/vision-and-preferences.md](../docs/product/vision-and-preferences.md) |
 | `test/docs.test.mjs` | [docs/DESIGN.md](../docs/DESIGN.md) |
+| `test/docs.test.mjs` | [docs/operations/human-in-the-loop.md](../docs/operations/human-in-the-loop.md) |
 | `test/e2e-recovery.test.mjs` | [docs/RECOVERY.md](../docs/RECOVERY.md) |
+| `test/e2e-recovery.test.mjs` | [docs/capabilities/matrix.md](../docs/capabilities/matrix.md) |
 | `test/e2e-replay.test.mjs` | [docs/rules/architecture.md](../docs/rules/architecture.md) |
 | `test/e2e-stall.test.mjs` | [docs/RECOVERY.md](../docs/RECOVERY.md) |
 | `test/imports.test.mjs` | [docs/rules/architecture.md](../docs/rules/architecture.md) |

@@ -1,5 +1,5 @@
 ---
-read_when: Investigating an agent stall, retry or recovery behavior.
+read_when: Read when investigating an agent stall, retry or recovery behavior.
 paths:
   - "src/agents.mjs"
   - "src/permissions.mjs"

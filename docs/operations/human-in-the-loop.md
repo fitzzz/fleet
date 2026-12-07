@@ -8,7 +8,7 @@ paths:
   - "src/models-refresh.mjs"
   - "docs/authoring/core.md"
 checks:
-  - "package.json"
+  - "test/docs.test.mjs"
   - "test/companion-install.test.mjs"
   - "test/install-migrate.test.mjs"
   - "test/models.test.mjs"

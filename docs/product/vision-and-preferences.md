@@ -73,7 +73,6 @@ The entries summarize the stated part of each decision. In records marked “sta
 ### Earlier stated choices
 
 - **Stated, superseded.** Fitz kept an xhigh council, Opus 5.5 high builders, Astra xhigh review and Fable 5.2 medium cleanup in the research workflow before it moved to the current guide's picks. [D115](../decisions/D115.md), [D138](../decisions/D138.md)
-
 - **Stated, superseded.** The original name was swarm. Agent-accounts was expected to be used before the proxy pool became the lead-facing route. Routine run pushes were requested before ntfy was reserved for critical alerts. [D20](../decisions/D20.md), [D146](../decisions/D146.md), [D30](../decisions/D30.md), [D66](../decisions/D66.md), [D46](../decisions/D46.md), [D90](../decisions/D90.md)
 - **Stated, since revised.** Fitz approved Terra 6.1 max for initial review and a Sol 6.1 max large-codebase steering audit with a second Terra 6.1 max pass on the evidence then available. Use the current review row, and preserve the later Sol 6.1 large-repo decision. [D98](../decisions/D98.md), [D99](../decisions/D99.md), [D134](../decisions/D134.md), [D139](../decisions/D139.md)
 

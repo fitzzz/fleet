@@ -121,8 +121,8 @@ test('docs:check reports invalid metadata, unclassified docs, broken links, and 
     /\.claude\/skills: must be a symlink/,
     /\.claude\/rules: must be a symlink/,
   );
-  write(cwd, rule, '---\npaths: [src/**]\n---\n\n[Broken](missing.md)\n');
-  fails(cwd, /example\.md: broken link: missing\.md/);
+  write(cwd, rule, '---\npaths: [src/**]\n---\n\n[Broken](missing.md) [Empty]()\n');
+  fails(cwd, /example\.md: broken link: missing\.md/, /example\.md: broken link: \(empty\)/);
 });
 
 test('docs:check enforces both entry point limits, including multibyte characters', () => {

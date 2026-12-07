@@ -32,7 +32,7 @@ The goal is always as much feature parity between the four runners as each vendo
 
 Run `npm run docs:build` after changing the guidelines, guide metadata or path rules. Run `npm run verify` before shipping. Update the corresponding guide when code changes a documented contract, capability or workflow.
 
-Fleet’s lead integrates finished changes in a worktree, creates any merge commit there, and runs `npm run verify` on the result. For a stated Fitz decision or a verified bug fix, the lead advances live main with `git merge --ff-only` to the verified commit, pushes and syncs without a review card for Fitz. [D150](docs/decisions/D150.md) Fitz decides new product direction, choices he has yet to make, outward-facing work he has yet to approve, and spending. Track the toolchain and verification gates in the [human-in-the-loop ledger](docs/operations/human-in-the-loop.md).
+The live main checkout changes only by `git merge --ff-only` to a verified commit, done by fleet's lead. Fleet's lead integrates finished changes in a worktree, creates any merge commit there, and runs `npm run verify` on the result. For a stated Fitz decision or a verified bug fix, the lead advances live main, pushes and syncs without a review card for Fitz. [D150](docs/decisions/D150.md) Fitz decides new product direction, choices he has yet to make, outward-facing work he has yet to approve, and spending. Track the toolchain and verification gates in the [human-in-the-loop ledger](docs/operations/human-in-the-loop.md).
 
 ## Documentation resolver
 
@@ -43,7 +43,7 @@ Use the table to find the guide for your task. Use the [path and check index](.a
 | When to read | Guide |
 | --- | --- |
 | Read when changing fleet internals or looking for the module that owns a behavior. | [docs/DESIGN.md](docs/DESIGN.md) |
-| Investigating an agent stall, retry or recovery behavior. | [docs/RECOVERY.md](docs/RECOVERY.md) |
+| Read when investigating an agent stall, retry or recovery behavior. | [docs/RECOVERY.md](docs/RECOVERY.md) |
 | Read when changing a runner capability, comparing vendor support, or verifying runner parity. | [docs/capabilities/matrix.md](docs/capabilities/matrix.md) |
 | Read when shipping a fleet change or when an install, approval, or operational exception needs someone to act. | [docs/operations/human-in-the-loop.md](docs/operations/human-in-the-loop.md) |
 | Read when changing product behavior or model guidance and determining which choices Fitz has already made. | [docs/product/vision-and-preferences.md](docs/product/vision-and-preferences.md) |

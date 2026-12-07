@@ -12,7 +12,7 @@ paths:
   - "skill/**"
   - "install.sh"
 checks:
-  - "package.json"
+  - "test/e2e-recovery.test.mjs"
   - "test/launch-contract.test.mjs"
   - "test/skill-pages.test.mjs"
 ---
