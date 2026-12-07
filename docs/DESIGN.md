@@ -105,6 +105,9 @@ outside that file. This list of where, with the runner file itself, is the check
 - As a lead, also `src/cli.mjs` (`fleet rerun`'s `/fleet` or `$fleet`, a muse lead's warning, a Codex lead's
   sandbox) and `src/accounts.mjs` (`PROVIDERS`: only `claude` and `codex` take accounts).
 
+The [runner capability matrix](capabilities/matrix.md) records parity, verification status and vendor limits.
+Update it in the same commit as any change to runner capabilities.
+
 ## Decisions
 
 Each decision is its own file, `docs/decisions/D<n>.md`, named by its id, and [DECISIONS.md](DECISIONS.md) lists
