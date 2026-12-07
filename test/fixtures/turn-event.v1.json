@@ -1,0 +1,281 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "oracle://contracts/turn-event.v1.json",
+  "title": "Oracle turn-inbox event (oracle-asks/turn-inbox/*.json, secret-scrubbed, 0600)",
+  "description": "One capture event written by a producer (ask-hook, mobile-gateway, the Hermes plugin, fleet, console tools) for the Task Monitor. File names: in-<ts_ms>-<source>-<sha8>.json (turn_ingress), end-<ts_ms>-<source>-<sha8>.json (turn_end), evt-<ts_ms>-<source>-<sha8>.json (fleet_started, fleet_ended, console_report_sync). receipt_id = rcpt_<ts_ms>_<sha8> with the same ts_ms and sha8 as the in- file. A turn_end carries the same receipt_id as its turn_ingress; a turn_end with no ingress must carry prompt_text. Every text field is scrubbed of secrets before writing. See the shared interface notes for the scrub pattern set.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "kind",
+    "receipt_id",
+    "trace_id",
+    "surface",
+    "speaker",
+    "emitted_at"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "kind": {
+      "enum": [
+        "turn_ingress",
+        "turn_end",
+        "fleet_started",
+        "fleet_ended",
+        "console_report_sync"
+      ]
+    },
+    "receipt_id": {
+      "type": "string",
+      "pattern": "^rcpt_[0-9]{10,16}_[0-9a-f]{8}$"
+    },
+    "trace_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "surface": {
+      "enum": [
+        "agent_cli",
+        "hermes_iphone",
+        "hermes_cli",
+        "fleet",
+        "console",
+        "video"
+      ]
+    },
+    "speaker": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "verified",
+        "via"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "fitz",
+            "relay",
+            "machine",
+            "agent"
+          ]
+        },
+        "verified": {
+          "type": "boolean"
+        },
+        "via": {
+          "type": "string",
+          "maxLength": 200
+        }
+      }
+    },
+    "origin": {
+      "enum": [
+        "stated_by_fitz",
+        "inferred_by_agent"
+      ]
+    },
+    "actor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "vendor"
+      ],
+      "properties": {
+        "vendor": {
+          "enum": [
+            "claude",
+            "codex",
+            "agy",
+            "hermes",
+            "fleet",
+            "console"
+          ]
+        },
+        "session_id": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "terminal": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "cwd": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "worktree": {
+          "type": "string",
+          "maxLength": 1000
+        }
+      }
+    },
+    "turn_seq": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "client_turn_id": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "task_ref": {
+      "type": "string",
+      "pattern": "^(P-[0-9]+/[A-Za-z0-9-]+)?$"
+    },
+    "prompt_text": {
+      "type": "string",
+      "maxLength": 32000
+    },
+    "assistant_summary": {
+      "type": "string",
+      "maxLength": 4000
+    },
+    "attachments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "label"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "image",
+              "audio",
+              "file"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 300
+          }
+        }
+      }
+    },
+    "work_signals": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "turn_end only: deterministic local proof-of-work signals computed by the producer.",
+      "properties": {
+        "task_mutated": {
+          "type": "boolean"
+        },
+        "ask_answered": {
+          "type": "boolean"
+        },
+        "spawned_children": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "fleet_runs_started": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "relays_sent": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "git_changed": {
+          "type": "boolean"
+        },
+        "git_head_advanced": {
+          "type": "boolean"
+        },
+        "local_work": {
+          "type": "boolean"
+        }
+      }
+    },
+    "fleet": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "fleet_started and fleet_ended only.",
+      "properties": {
+        "run_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "request": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "report": {
+          "type": "string"
+        },
+        "result_path": {
+          "type": "string"
+        },
+        "lead": {
+          "type": "string"
+        }
+      }
+    },
+    "console_report_id": {
+      "type": "string",
+      "maxLength": 120
+    },
+    "emitted_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "turn_ingress"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "prompt_text"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "fleet_started",
+              "fleet_ended"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "fleet"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "console_report_sync"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "console_report_id"
+        ]
+      }
+    }
+  ]
+}

@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, w
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { META, FLEET, agentTerminals as agentTerminalsOf, engineOf, finished, hc, hcWrapper, launch, launchClosed, project, promptFor, readJournal, readState, returns, rowWhen, startedSinceResume, statesOf, turn, until } from './harness.mjs';
+import { turnEventErrors } from './turn-event.mjs';
 
 const TIMEOUT = { timeout: 180000 };
 const lit = (value) => JSON.stringify(value);
@@ -514,8 +515,9 @@ return { a, b };`;
   assert.deepEqual(readFileSync(dump, 'utf8').trim().split('\n'), ['ORACLE_TASK_REF=P-14/T-12', 'ORACLE_TRACE_ID=trace-9']);
   const dir = join(asks, 'turn-inbox');
   const events = readdirSync(dir).map((f) => JSON.parse(readFileSync(join(dir, f), 'utf8')));
+  for (const e of events) assert.deepEqual(turnEventErrors(e), []);
   assert.deepEqual(events.map((e) => e.kind).sort(), ['fleet_ended', 'fleet_ended', 'fleet_started']);
   const ended = events.filter((e) => e.kind === 'fleet_ended');
   assert.notEqual(ended[0].receipt_id, ended[1].receipt_id);
-  assert.ok(ended.every((e) => e.taskRef === 'P-14/T-12' && e.trace_id === 'trace-9' && e.status === 'completed'));
+  assert.ok(ended.every((e) => e.task_ref === 'P-14/T-12' && e.trace_id === 'trace-9' && e.fleet.status === 'completed' && e.fleet.run_id === launched.runId));
 });

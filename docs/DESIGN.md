@@ -188,7 +188,9 @@ answered before the command runs: inside Codex's sandbox and with `FLEET_DISABLE
 `fleet rerun`. `--task` (else `$ORACLE_TASK_REF`) binds the run to an Oracle Task (D151): `run.json` keeps it as
 `taskRef`, with `traceId` from `$ORACLE_TRACE_ID` and `turnInbox`, the folder its lifecycle events go to (ask's
 store, `$ORACLE_ASKS_DIR`, else `~/.local/share/agent-work/oracle-asks`, then `turn-inbox/`), read at launch since
-the engine has herdr-core's environment. The launch writes a `fleet_started` event there and starts
+the engine has herdr-core's environment. Events are oracle-hub's `turn-event.v1` (`evt-<ts_ms>-fleet-<sha8>.json`,
+`receipt_id` `rcpt_<ts_ms>_<sha8>`, `trace_id` else the run id, the run's fields in a nested `fleet` object, no nulls).
+The launch writes a `fleet_started` event there and starts
 `ask task update <ref> --status in_progress --binding-json ...` detached; each launch's `writeOutcome` writes a
 `fleet_ended`. Agents get `ORACLE_TASK_REF`, `ORACLE_TRACE_ID` and the label `oracle.task` (`src/oracle.mjs`).
 `--accounts` names the accounts per provider (D30). With `"accounts": "pool"` in config.json it is

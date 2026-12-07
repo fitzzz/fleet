@@ -24,7 +24,7 @@ import { repoOf, sweepAtLaunch, sweepRuns } from './sweep.mjs';
 import { engineHeld, inOwnDir, lockOwner, pidNamespace, processStart, readJson, releaseDeadLock, releaseLock, runsRoot, takeLock, writeJsonAtomic, writeOwn } from './state.mjs';
 import { hookAsked, hookFits } from './permissions.mjs';
 import { env as fleetEnv } from './env.mjs';
-import { TASK_REF, bindTask, emitTurnEvent, turnInboxDir } from './oracle.mjs';
+import { TASK_REF, TRACE_MAX, bindTask, emitTurnEvent, turnInboxDir } from './oracle.mjs';
 
 const VERSION = readJson(join(PKG_ROOT, 'package.json')).version;
 const PROG = 'fleet';
@@ -552,6 +552,12 @@ async function cmdRun(argv) {
     process.stderr.write(`fleet: ORACLE_TASK_REF ${JSON.stringify(taskRef)} is not used: ${shape}\n`);
     taskRef = null;
   }
+  // The relay's trace, where turn-event.v1 can carry it (1 to 120 characters); one it cannot is noted and not used.
+  let traceId = process.env.ORACLE_TRACE_ID?.trim() || null;
+  if (traceId && traceId.length > TRACE_MAX) {
+    process.stderr.write(`fleet: ORACLE_TRACE_ID is not used: it is ${traceId.length} characters, and an Oracle trace is at most ${TRACE_MAX}\n`);
+    traceId = null;
+  }
 
   // Read before the run folder is made, so a lead that cannot be read leaves no half-made run behind.
   const lead = process.env.HC_TERMINAL_ID ?? null;
@@ -576,7 +582,7 @@ async function cmdRun(argv) {
     request: o.request?.trim() || null,
     // The Oracle Task and relay trace this run belongs to, and where its lifecycle events go (D151).
     taskRef,
-    traceId: process.env.ORACLE_TRACE_ID || null,
+    traceId,
     turnInbox: turnInboxDir(),
     notify,
     engineTerminal: null,
@@ -597,7 +603,7 @@ async function cmdRun(argv) {
   run.notice = launchNotice(run);
   if (burst) run.notice += `\n${burst}`;
   writeJsonAtomic(join(runDir, 'run.json'), run);
-  emitTurnEvent(run.turnInbox, 'fleet_started', { runId: id, name: run.name, description: run.description, request: run.request, cwd, lead, taskRef, traceId: run.traceId });
+  emitTurnEvent(run.turnInbox, 'fleet_started', { runId: id, traceId: run.traceId, taskRef, cwd, lead, fleet: { name: run.name, description: run.description, request: run.request } });
   bindTask({ taskRef, runId: id, cwd });
   const terminal = await launchEngine(runDir, run);
   process.stderr.write(`${run.notice}\n`);

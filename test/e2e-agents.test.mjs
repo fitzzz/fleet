@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import { META, agentTerminals, finished, hc, hcJson, launch, project, promptFor, readLines, readState, returns, sleep, turn, until } from './harness.mjs';
+import { turnEventErrors } from './turn-event.mjs';
 
 const TIMEOUT = { timeout: 180000 };
 const lit = (value) => JSON.stringify(value);
@@ -371,28 +372,26 @@ test('fleet run --task gives agents ORACLE_TASK_REF and the oracle.task label, b
   assert.ok(!argv.includes('done'));
   const events = inboxEvents(asks);
   assert.deepEqual(events.map((e) => e.kind).sort(), ['fleet_ended', 'fleet_started']);
-  for (const e of events) {
-    assert.equal(statSync(e.path).mode & 0o777, 0o600);
-    assert.equal(e.schema, 'turn-event.v1');
+  for (const { path, ...e } of events) {
+    assert.deepEqual(turnEventErrors(e), [], path);
+    const [, ms, sha8] = basename(path).match(/^evt-(\d+)-fleet-([0-9a-f]{8})\.json$/);
+    assert.equal(e.receipt_id, `rcpt_${ms}_${sha8}`);
+    assert.equal(statSync(path).mode & 0o777, 0o600);
     assert.equal(e.surface, 'fleet');
     assert.deepEqual(e.speaker, { kind: 'machine', verified: true, via: 'fleet' });
-    assert.equal(e.actor.session_id, launched.runId);
-    assert.equal(e.runId, launched.runId);
-    assert.equal(e.taskRef, 'P-14/T-12');
+    assert.deepEqual(e.actor, { vendor: 'fleet', session_id: launched.runId, cwd: p.work });
+    assert.equal(e.task_ref, 'P-14/T-12');
     assert.equal(e.trace_id, 'trace-77');
-    assert.equal(e.cwd, p.work);
-    assert.match(e.receipt_id, new RegExp(`^${e.kind}-${launched.runId}-`));
+    assert.equal(e.fleet.run_id, launched.runId);
+    assert.equal(e.fleet.name, 'test');
+    assert.equal(e.fleet.description, 'a test workflow');
     assert.ok(!JSON.stringify(e).includes(secret));
   }
   assert.equal(statSync(join(asks, 'turn-inbox')).mode & 0o777, 0o700);
   const started = events.find((e) => e.kind === 'fleet_started');
-  assert.equal(started.name, 'test');
-  assert.equal(started.description, 'a test workflow');
-  assert.equal(started.request, 'ship it, the key is [redacted]');
+  assert.equal(started.fleet.request, 'ship it, the key is [redacted]');
   const ended = events.find((e) => e.kind === 'fleet_ended');
-  assert.equal(ended.status, 'completed');
-  assert.equal(ended.resultPath, join(launched.runDir, 'result.json'));
-  assert.equal(ended.resultPreview, 'built');
+  assert.deepEqual(ended.fleet, { run_id: launched.runId, name: 'test', description: 'a test workflow', status: 'completed', report: 'built', result_path: join(launched.runDir, 'result.json') });
 });
 
 test('ORACLE_TASK_REF stands in for --task; without either an agent gets no Task, and ask is not called', TIMEOUT, async () => {
@@ -415,9 +414,10 @@ test('ORACLE_TASK_REF stands in for --task; without either an agent gets no Task
   const run = JSON.parse(readFileSync(join(none.runDir, 'run.json'), 'utf8'));
   assert.equal(run.taskRef, null);
   assert.equal(run.traceId, null);
-  const events = inboxEvents(asks).filter((e) => e.runId === none.runId);
+  const events = inboxEvents(asks).filter((e) => e.fleet.run_id === none.runId);
   assert.deepEqual(events.map((e) => e.kind).sort(), ['fleet_ended', 'fleet_started']);
-  assert.ok(events.every((e) => e.taskRef === null && e.trace_id === null));
+  for (const { path, ...e } of events) assert.deepEqual(turnEventErrors(e), [], path);
+  assert.ok(events.every((e) => !('task_ref' in e) && e.trace_id === none.runId));
   await sleep(300);
   assert.equal(existsSync(ask.log), false);
 });
@@ -431,11 +431,14 @@ test('a mistyped --task is refused before a run is made; a mistyped ORACLE_TASK_
   assert.match(refused.stderr, /--task "T-12": a Task reference looks like P-14\/T-12/);
   assert.ok(!existsSync(p.runsRoot) || readdirSync(p.runsRoot).length === 0);
   assert.deepEqual(inboxEvents(asks), []);
-  const noted = await p.run(['run', path], { env: { ORACLE_ASKS_DIR: asks, ORACLE_TASK_REF: 'whatever' } });
+  const noted = await p.run(['run', path], { env: { ORACLE_ASKS_DIR: asks, ORACLE_TASK_REF: 'whatever', ORACLE_TRACE_ID: 'x'.repeat(121) } });
   assert.equal(noted.code, 0, noted.stderr);
   assert.match(noted.stderr, /ORACLE_TASK_REF "whatever" is not used/);
+  assert.match(noted.stderr, /ORACLE_TRACE_ID is not used: it is 121 characters, and an Oracle trace is at most 120/);
   const launched = JSON.parse(noted.stdout);
-  assert.equal(JSON.parse(readFileSync(join(launched.runDir, 'run.json'), 'utf8')).taskRef, null);
+  const run = JSON.parse(readFileSync(join(launched.runDir, 'run.json'), 'utf8'));
+  assert.equal(run.taskRef, null);
+  assert.equal(run.traceId, null);
   assert.equal((await finished(launched)).result.value, 'ok');
 });
 
