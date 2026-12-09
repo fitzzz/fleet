@@ -1075,7 +1075,7 @@
     },
     "muse": {
       "command": "muse's model catalog cache, ~/.local/share/muse/model-catalog/*.json (muse rewrites it when it starts a session)",
-      "version": "Muse Code 1.4.18 (1.4.18-R8587.1)",
+      "version": "Muse Code 1.4.28 (1.4.28-R10562.1)",
       "models": {
         "assetgen-nano-1.0": {
           "name": "assetgen-nano-1.0",
@@ -1173,6 +1173,27 @@
           "released": "2026-10-12",
           "spoken": [],
           "firstSeen": "2026-11-12"
+        },
+        "muse-ember-1.1": {
+          "name": "muse-ember-1.1",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": null,
+          "tiers": [],
+          "listed": true,
+          "released": "2026-10-08",
+          "spoken": [
+            "muse ember 1.1",
+            "ember 1.1",
+            "1.1 ember"
+          ],
+          "firstSeen": "2026-12-09"
         },
         "muse-ember-1.0": {
           "name": "muse-ember-1.0",
