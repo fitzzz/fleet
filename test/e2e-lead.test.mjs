@@ -425,6 +425,6 @@ return [first, ...await parallel([
   // Its only settings leave out the person's own CLAUDE.md (D145): no servers to decline.
   assert.deepEqual(declined(startOf('TAG-none')), []);
   const none = startOf('TAG-none').argv;
-  assert.deepEqual(Object.keys(JSON.parse(none[none.indexOf('--settings') + 1])), ['claudeMdExcludes']);
+  assert.deepEqual(Object.keys(JSON.parse(none[none.indexOf('--settings') + 1])), ['claudeMdExcludes', 'disableAllHooks']);
   assert.ok(!startOf('TAG-second').argv.includes('--strict-mcp-config'));
 });

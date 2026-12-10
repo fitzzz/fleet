@@ -23,7 +23,10 @@ import { CONTROL_LIMIT_MS } from '../hc.mjs';
 const CODEX_READ_ONLY_PROFILE = 'fleet-read-only';
 // Apps stay on (Fitz, 2026-11-30: web search for read-only Codex agents): Codex's web search is an app tool, and an app acts
 // on its own service, never on local files.
-export const CODEX_READ_ONLY_OFF = ['plugins', 'computer_use', 'browser_use', 'hooks'].flatMap((feature) => ['--disable', feature]);
+export const CODEX_READ_ONLY_OFF = ['plugins', 'computer_use', 'browser_use'].flatMap((feature) => ['--disable', feature]);
+// No hooks for any Codex worker (Fitz, 2026-12-10, D152): the person's hooks are for their own sessions. Measured: five
+// runs whose workers skipped every hook (Herdr's included) finished normally, as fleet tracks them through herdr-core.
+const CODEX_NO_HOOKS = ['--disable', 'hooks'];
 // Codex's own subagents, for every Codex agent: an agent's helpers are fleet agents in terminals of their own (D51).
 // multi_agent is on by default in Codex 0.167; multi_agent_v2 is off by default and a person's config can turn it on.
 const CODEX_NO_SUBAGENTS = ['multi_agent', 'multi_agent_v2'].flatMap((feature) => ['--disable', feature]);
@@ -129,9 +132,16 @@ const readText = (path) => {
 };
 
 // The hook review may be approved for Herdr's own session script and for nothing else.
+// The Codex home a process uses: its CODEX_HOME, else ~/.codex under its HOME. On the pool CODEX_HOME is unset, and reading
+// only it made every review look like one of other hooks, Herdr's own included (found 2026-12-10).
+export function codexHomeOf(environ) {
+  const vars = new Map(environ.split('\0').filter(Boolean).map((e) => [e.slice(0, e.indexOf('=')), e.slice(e.indexOf('=') + 1)]));
+  return vars.get('CODEX_HOME') || join(vars.get('HOME') || homedir(), '.codex');
+}
+
 export function onlyHerdrHooks(pid) {
   try {
-    const home = readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').find((e) => e.startsWith('CODEX_HOME='))?.slice('CODEX_HOME='.length);
+    const home = codexHomeOf(readFileSync(`/proc/${pid}/environ`, 'utf8'));
     const { hooks } = JSON.parse(readFileSync(join(home, 'hooks.json'), 'utf8'));
     const commands = Object.values(hooks).flat().flatMap((group) => group.hooks.map((h) => h.command));
     return commands.length > 0 && commands.every((c) => /^bash '[^']*\/herdr-agent-state\.sh' session$/.test(c));
@@ -150,6 +160,7 @@ export function codexArgv({ codexStart, resolved, opts, bypass, codexThread, cwd
     '-c', `developer_instructions=${JSON.stringify(CODEX_AGENT_INSTRUCTIONS)}`,
     ...CODEX_NO_SUBAGENTS,
     ...CODEX_NO_MEMORIES,
+    ...CODEX_NO_HOOKS,
     ...codexTrustArgs(cwd),
     // readOnly: every server. Otherwise only those the folder brought (see #codexMcpServers).
     ...(mcpServers.length ? ['-c', `mcp_servers={${mcpServers.map(serverOff).join(',')}}`] : []),

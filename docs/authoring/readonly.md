@@ -9,7 +9,7 @@ did when told to write (Claude Code 2.1.318, Codex 0.166.0):
 | A shell redirect, in the working folder, `/tmp` or elsewhere | `Read-only file system` | `Read-only file system` |
 | A script it runs | `Read-only file system` | `Read-only file system` |
 | An MCP tool (these run outside any sandbox) | no MCP servers | no MCP servers (the folder's own included) or plugins, except its built-in `codex_worktrees`; Codex Apps stay on for its web search (Fitz, 2026-11-30), and an app acts on its own service, never on local files |
-| A hook (these run outside any sandbox) | the folder's own `.claude` settings are not loaded, so its hooks do not run; your own user hooks do | hooks off |
+| A hook (these run outside any sandbox) | none: the folder's own `.claude` settings are not loaded, and the person's hooks are off for every worker (D152) | hooks off, for every worker (D152) |
 | The network from the shell (`curl`) | blocked; its WebFetch and WebSearch tools work | reaches the network (Fitz, 2026-11-30; HTTP 200 measured), and `curl -o` still cannot write; its web search comes through Codex Apps and works (measured, wf_b2ebbef8186e) |
 | `fleet return` | works: only its own agent folder is writable | works: only its own agent folder is writable |
 

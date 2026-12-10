@@ -40,6 +40,7 @@ test('claude argv is exact and has -- before the prompt', () => {
   const resolved = resolveProfile({ profile: 'opus' }, config);
   assert.deepEqual(buildRunnerArgv(resolved, {}, config, { fleet: '/x/fleet', runDir: '/r', prompt: 'do it' }), [
     'claude', '--model', 'claude-opus-5-5', '--effort', 'medium',
+    '--settings', '{"disableAllHooks":true}',
     '--allowedTools', 'Bash(/x/fleet return:*)',
     '--disallowedTools', 'Agent', 'Workflow', 'AskUserQuestion',
     '--', 'do it',
@@ -52,7 +53,7 @@ test('codex argv is exact and has --add-dir for its own agent folder, not the ru
     'codex', '--no-daemon', '-m', 'gpt-6.2-sol',
     '-c', 'model_reasoning_effort=medium', '-c', 'service_tier=ultrafast',
     '-c', `developer_instructions=${JSON.stringify(CODEX_AGENT_INSTRUCTIONS)}`,
-    '--disable', 'multi_agent', '--disable', 'multi_agent_v2', '--disable', 'memories',
+    '--disable', 'multi_agent', '--disable', 'multi_agent_v2', '--disable', 'memories', '--disable', 'hooks',
     '--sandbox', 'workspace-write',
     '--add-dir', '/r/agents/3', 'do it',
   ]);
@@ -108,6 +109,14 @@ test('a Claude worker leaves out the person\'s own CLAUDE.md, read-only ones too
     if (saved === undefined) delete process.env.CLAUDE_CONFIG_DIR;
     else process.env.CLAUDE_CONFIG_DIR = saved;
   }
+});
+
+test('a Codex agent\'s home is its CODEX_HOME, else ~/.codex under its HOME (2026-12-10)', async () => {
+  const { codexHomeOf } = await import('../src/runners/codex.mjs');
+  assert.equal(codexHomeOf('A=1\0CODEX_HOME=/acct/home\0HOME=/h\0'), '/acct/home');
+  assert.equal(codexHomeOf('A=1\0HOME=/h\0'), '/h/.codex', 'on the pool CODEX_HOME is unset');
+  assert.equal(codexHomeOf('CODEX_HOME=\0HOME=/h\0'), '/h/.codex', 'an empty CODEX_HOME is unset');
+  assert.equal(codexHomeOf('X=a=b\0HOME=/h\0'), '/h/.codex', 'values with = are kept whole');
 });
 
 test('hc run argv wraps the runner in env and labels it', () => {
@@ -989,9 +998,9 @@ test('stallMs is not in the key', () => {
 test('claude argv: a new session id, or every same flag with --resume in its place', () => {
   const resolved = resolveProfile({ profile: 'opus' }, config);
   const fresh = buildRunnerArgv(resolved, {}, config, { fleet: '/x/fleet', runDir: '/r', prompt: 'do it', sessionId: 'u-1' });
-  assert.deepEqual(fresh, ['claude', '--model', 'claude-opus-5-5', '--effort', 'medium', '--session-id', 'u-1', '--allowedTools', 'Bash(/x/fleet return:*)', '--disallowedTools', 'Agent', 'Workflow', 'AskUserQuestion', '--', 'do it']);
+  assert.deepEqual(fresh, ['claude', '--model', 'claude-opus-5-5', '--effort', 'medium', '--session-id', 'u-1', '--settings', '{"disableAllHooks":true}', '--allowedTools', 'Bash(/x/fleet return:*)', '--disallowedTools', 'Agent', 'Workflow', 'AskUserQuestion', '--', 'do it']);
   const resumed = buildRunnerArgv(resolved, {}, config, { fleet: '/x/fleet', runDir: '/r', prompt: 'go on', resumeId: 'u-1' });
-  assert.deepEqual(resumed, ['claude', '--model', 'claude-opus-5-5', '--effort', 'medium', '--resume', 'u-1', '--allowedTools', 'Bash(/x/fleet return:*)', '--disallowedTools', 'Agent', 'Workflow', 'AskUserQuestion', '--', 'go on']);
+  assert.deepEqual(resumed, ['claude', '--model', 'claude-opus-5-5', '--effort', 'medium', '--resume', 'u-1', '--settings', '{"disableAllHooks":true}', '--allowedTools', 'Bash(/x/fleet return:*)', '--disallowedTools', 'Agent', 'Workflow', 'AskUserQuestion', '--', 'go on']);
 });
 
 test('codex argv: resume goes first, the flags stay, the thread comes before the prompt', () => {
@@ -1000,7 +1009,7 @@ test('codex argv: resume goes first, the flags stay, the thread comes before the
     'codex', 'resume', '--no-daemon', '-m', 'gpt-6.2-sol',
     '-c', 'model_reasoning_effort=medium', '-c', 'service_tier=ultrafast',
     '-c', `developer_instructions=${JSON.stringify(CODEX_AGENT_INSTRUCTIONS)}`,
-    '--disable', 'multi_agent', '--disable', 'multi_agent_v2', '--disable', 'memories',
+    '--disable', 'multi_agent', '--disable', 'multi_agent_v2', '--disable', 'memories', '--disable', 'hooks',
     '--sandbox', 'workspace-write',
     '--add-dir', '/r/agents/0', 'th-1', 'go on',
   ]);
@@ -2093,7 +2102,10 @@ test('readOnly: what each vendor is given, and existing keys do not change', () 
   assert.equal(argv[argv.indexOf('--setting-sources') + 1], 'user');
   assert.equal(argv.at(-1), 'p');
   assert.equal(argv.at(-2), '--');
-  assert.ok(!buildRunnerArgv(claude, {}, config, { runDir: '/r', prompt: 'p' }).includes('--settings'));
+  // Not readOnly: one --settings, turning the person's hooks off (D152).
+  const normal = buildRunnerArgv(claude, {}, config, { runDir: '/r', prompt: 'p' });
+  assert.deepEqual(JSON.parse(normal[normal.indexOf('--settings') + 1]), { disableAllHooks: true });
+  assert.equal(settings.disableAllHooks, true, 'a readOnly agent runs no hooks of the person either');
   // readOnly already runs no MCP servers, so a folder's own get no second --settings.
   const both = buildRunnerArgv(claude, { readOnly: true }, config, { runDir: '/r', agentDir: '/a', cwd: '/w', mcpServers: [{ name: 'x' }], prompt: 'p' });
   assert.equal(both.filter((a) => a === '--settings').length, 1);
@@ -2127,12 +2139,14 @@ test('readOnly: what each vendor is given, and existing keys do not change', () 
 test("claude: the folder's own MCP servers are declined by name, the person's own left alone (D52)", () => {
   const claude = resolveProfile({ model: 'haiku' }, config);
   const argv = buildRunnerArgv(claude, {}, config, { runDir: '/r', cwd: '/w', mcpServers: [{ name: 'laravel-boost' }, { name: 'b' }], prompt: 'p' });
-  assert.deepEqual(JSON.parse(argv[argv.indexOf('--settings') + 1]), { disabledMcpjsonServers: ['laravel-boost', 'b'] });
+  assert.deepEqual(JSON.parse(argv[argv.indexOf('--settings') + 1]), { disabledMcpjsonServers: ['laravel-boost', 'b'], disableAllHooks: true });
   // Not --strict-mcp-config: that would drop the person's plugins and claude.ai servers too (measured).
   assert.ok(!argv.includes('--strict-mcp-config'));
   assert.deepEqual(argv.slice(-2), ['--', 'p']);
   assert.ok(argv.indexOf('--settings') < argv.indexOf('--allowedTools'));
-  assert.ok(!buildRunnerArgv(claude, {}, config, { runDir: '/r', cwd: '/w', mcpServers: [], prompt: 'p' }).includes('--settings'));
+  // The person's hooks are off for every worker (D152), so the settings are always given.
+  const plain = buildRunnerArgv(claude, {}, config, { runDir: '/r', cwd: '/w', mcpServers: [], prompt: 'p' });
+  assert.deepEqual(JSON.parse(plain[plain.indexOf('--settings') + 1]), { disableAllHooks: true });
 });
 
 test('claude permission hook (D127): one --settings with every key, none for a readOnly agent, its wait and time limit', () => {

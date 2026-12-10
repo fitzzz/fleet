@@ -26,6 +26,7 @@ export const personalClaudeMd = () => globLiteral(join(process.env.CLAUDE_CONFIG
 
 const claudeReadOnlySettings = (cwd, agentDir) => JSON.stringify({
   claudeMdExcludes: [personalClaudeMd()],
+  disableAllHooks: true,
   sandbox: {
     enabled: true,
     failIfUnavailable: true,
@@ -93,9 +94,12 @@ export function claudeArgv({ start, resolved, opts, bypass, claudeSession, fleet
     // Code's permission request to the lead through fleet permission-hook (D123): in the same one object, never a
     // second --settings. It fires only where Claude Code would show its dialog. A readOnly agent, helpers among them,
     // keeps the screen.
-    ...(!opts.readOnly && (mcpServers.length || claudeMdExcludes.length || hook) ? ['--settings', JSON.stringify({
+    ...(!opts.readOnly ? ['--settings', JSON.stringify({
       ...(mcpServers.length ? { disabledMcpjsonServers: mcpServers.map((server) => server.name) } : {}),
       ...(claudeMdExcludes.length ? { claudeMdExcludes } : {}),
+      // No hooks of the person's (Fitz, 2026-12-10, D152). Claude Code has one switch for every hook, fleet's own
+      // permission hook included, so with runners.claude.permissionHook on (off by default) the person's hooks run too.
+      ...(hook ? {} : { disableAllHooks: true }),
       ...(hook ? { hooks: { PermissionRequest: [{ matcher: '*', hooks: [{ type: 'command', command: `${shellWord(fleet)} permission-hook ${hook.waitMs}`, timeout: hook.timeout }] }] } } : {}),
     })] : []),
     // The command as the prompt spells it, and the path as it is, should Claude match the words.
