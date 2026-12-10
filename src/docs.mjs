@@ -261,6 +261,18 @@ function run(command) {
 
   if (command === 'check') {
     for (const path of files.filter((path) => /^claude(?:\.local)?\.md$/i.test(basename(path)))) fail(path, 'remove CLAUDE.md and use AGENTS.md');
+    // The skill stamp (2026-12-10): which version of the autonomously-agent-repo skill this repository follows.
+    const stamp = '.ai/autonomously-agent-repo.json';
+    if (entryAt(stamp)) {
+      let s = null;
+      try {
+        s = JSON.parse(read(stamp));
+      } catch {}
+      const day = /^\d{4}-\d{2}-\d{2}$/;
+      if (s?.schema_version !== 1 || s?.skill !== 'autonomously-agent-repo' || !day.test(s?.adopted_at ?? '') || !day.test(s?.skill_version ?? '')) {
+        fail(stamp, 'must be JSON with schema_version 1, skill "autonomously-agent-repo", and adopted_at and skill_version as YYYY-MM-DD');
+      }
+    }
     for (const [path, target] of Object.entries(links)) {
       if (!entryAt(path)?.isSymbolicLink() || readlinkSync(join(root, path)) !== target || !statSync(join(root, path), { throwIfNoEntry: false })?.isDirectory()) {
         fail(path, `must be a symlink to ${target}`);

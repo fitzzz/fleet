@@ -121,6 +121,9 @@ test('docs:check reports invalid metadata, unclassified docs, broken links, and 
     /\.claude\/skills: must be a symlink/,
     /\.claude\/rules: must be a symlink/,
   );
+  write(cwd, '.ai/autonomously-agent-repo.json', '{"schema_version": 1, "skill": "agent-managed-repo"}\n');
+  fails(cwd, /\.ai\/autonomously-agent-repo\.json: must be JSON with schema_version 1/);
+  write(cwd, '.ai/autonomously-agent-repo.json', '{"schema_version": 1, "skill": "autonomously-agent-repo", "adopted_at": "2026-12-10", "skill_version": "2026-12-10"}\n');
   write(cwd, rule, '---\npaths: [src/**]\n---\n\n[Broken](missing.md) [Empty]()\n');
   fails(cwd, /example\.md: broken link: missing\.md/, /example\.md: broken link: \(empty\)/);
 });
