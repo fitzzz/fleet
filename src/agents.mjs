@@ -16,7 +16,7 @@ import { git, gitOk, hasChanges } from './git.mjs';
 import { Sweep, keptLine, removedLine } from './sweep.mjs';
 import { ACCOUNT_VENDORS, EFFORTS, HELPER, IGNORED_OPTS, MAX_CALLS, MAX_HELPERS, TIERS, checkOpts, helperSettings, nameWithSuffix, resolveProfile, runnerKind, runnerProvider, fleetCommand, terminalName } from './config.mjs';
 import { MAX_DEPTH, MAX_INVALID, compileSchema, framePrompt, helperId } from './brief.mjs';
-import { claudeFolderServers, outerClaudeMd, personalClaudeMd } from './runners/claude.mjs';
+import { outerClaudeMd, personalClaudeMd } from './runners/claude.mjs';
 import { CODEX_READ_ONLY_OFF, atHookReview, codexPermissionsChosen, codexTrustArgs, codexWorktreeGrant, folderHooks, onlyHerdrHooks, serverName, serverShape } from './runners/codex.mjs';
 import { AGY_AGENT, AGY_AGENT_DEFINITION } from './runners/agy.mjs';
 import { buildHcRunArgv, buildRunnerArgv, permissionHookFor } from './runners/index.mjs';
@@ -1613,9 +1613,7 @@ export class Fleet {
     rec.spawnCwd = cwd;
     const def = this.config.runners[rec.resolved.runner];
     const kind = runnerKind(rec.resolved.runner, def);
-    // readOnly Claude agents run no MCP servers at all (--strict-mcp-config).
-    const mcpServers = kind === 'codex' ? await this.#codexMcpServers(rec, def, account, cwd)
-      : kind === 'claude' && !rec.opts.readOnly ? claudeFolderServers(cwd) : [];
+    const mcpServers = kind === 'codex' ? await this.#codexMcpServers(rec, def, account, cwd) : [];
     // The roots file's scope (D66): a workspace-write start or resume only, never readOnly, bypass or a chosen profile.
     const writes = (kind === 'codex' || kind === 'agy') && !rec.opts.readOnly && rec.resolved.permissions !== 'bypass' && (rec.opts.sandbox ?? 'workspace-write') === 'workspace-write';
     // agy's sandbox mounts a folder's git metadata read-only too, on its own login: the same repositories' worktrees (D70).

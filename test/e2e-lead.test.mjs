@@ -393,38 +393,28 @@ return parallel([
   assert.ok(state.agents.every((a) => a.state === 'done'));
 });
 
-test('a claude agent declines the MCP servers its folder brings, read again at each start (D52)', TIMEOUT, async () => {
+test('Claude workers start with skills and MCP discovery disabled, including read-only workers', TIMEOUT, async () => {
   const p = project({ vendors: true });
   const repo = p.scratch('repo');
   const sub = join(repo, 'sub');
-  const elsewhere = p.scratch('elsewhere');
   mkdirSync(sub, { recursive: true });
-  mkdirSync(elsewhere);
-  // At the repository's root: Claude Code reads .mcp.json from every folder above the one it runs in.
-  const mcp = (...names) => JSON.stringify({ mcpServers: Object.fromEntries(names.map((n) => [n, { command: 'sh' }])) });
-  writeFileSync(join(repo, '.mcp.json'), mcp('from-folder'));
-  const claude = (tag, steps, more = '') => `agent(${lit(promptFor(steps, tag))}, { runner: 'claude', model: 'haiku', effort: 'low', cwd: ${lit(sub)}${more} })`;
-  // The first agent adds a server during the run; the agents after it must decline that one too.
+  writeFileSync(join(repo, '.mcp.json'), JSON.stringify({ mcpServers: { local: { command: 'sh' } } }));
+  const claude = (tag, value, more = '') => `agent(${lit(promptFor(returns(value), tag))}, { runner: 'claude', model: 'haiku', effort: 'low', cwd: ${lit(sub)}${more} })`;
   const launched = await launch(p, `${META()}
-const first = await ${claude('TAG-first', returns('a', { writeFile: join(repo, '.mcp.json'), content: mcp('from-folder', 'added-later') }))};
-return [first, ...await parallel([
-  () => ${claude('TAG-second', returns('b'))},
-  () => ${claude('TAG-ro', returns('r'), ', readOnly: true')},
-  () => agent(${lit(promptFor(returns('n'), 'TAG-none'))}, { runner: 'claude', model: 'haiku', effort: 'low', cwd: ${lit(elsewhere)} }),
-])];`);
+return await parallel([
+  () => ${claude('TAG-normal', 'normal')},
+  () => ${claude('TAG-read-only', 'read-only', ', readOnly: true')},
+]);`);
   const { result } = await finished(launched);
-  assert.deepEqual(result.value, ['a', 'b', 'r', 'n'], JSON.stringify(result.failures));
+  assert.deepEqual(result.value, ['normal', 'read-only'], JSON.stringify(result.failures));
   const starts = readFileSync(join(p.dir, 'argv.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((s) => s.as === 'claude');
-  const startOf = (tag) => starts.find((s) => s.argv.at(-1).includes(tag));
-  const declined = (start) => start.argv.flatMap((a, i) => (a === '--settings' ? [JSON.parse(start.argv[i + 1])] : [])).map((s) => s.disabledMcpjsonServers).filter(Boolean);
-  assert.deepEqual(declined(startOf('TAG-first')), [['from-folder']]);
-  assert.deepEqual(declined(startOf('TAG-second')), [['added-later', 'from-folder']]);
-  // readOnly takes no MCP servers at all, with the flag it always had.
-  assert.deepEqual(declined(startOf('TAG-ro')), []);
-  assert.ok(startOf('TAG-ro').argv.includes('--strict-mcp-config'));
-  // Its only settings leave out the person's own CLAUDE.md (D145): no servers to decline.
-  assert.deepEqual(declined(startOf('TAG-none')), []);
-  const none = startOf('TAG-none').argv;
-  assert.deepEqual(Object.keys(JSON.parse(none[none.indexOf('--settings') + 1])), ['claudeMdExcludes', 'disableAllHooks']);
-  assert.ok(!startOf('TAG-second').argv.includes('--strict-mcp-config'));
+  assert.equal(starts.length, 2);
+  for (const { argv } of starts) {
+    assert.ok(argv.includes('--strict-mcp-config'));
+    assert.ok(argv.includes('--disable-slash-commands'));
+    assert.ok(!argv.includes('--mcp-config'));
+    const settings = JSON.parse(argv[argv.indexOf('--settings') + 1]);
+    assert.equal(settings.disableAllHooks, true);
+    assert.ok(settings.claudeMdExcludes?.length);
+  }
 });

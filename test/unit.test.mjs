@@ -11,7 +11,7 @@ import { ConfigError, loadConfig, nameWithSuffix, resolveProfile, runnerProvider
 import { compileSchema, framePrompt } from '../src/brief.mjs';
 import { buildHcRunArgv, buildRunnerArgv, permissionHookFor } from '../src/runners/index.mjs';
 import { hookAsked, hookFits, pickHook, promptIdentity, sameIdentity } from '../src/permissions.mjs';
-import { claudeFolderServers, outerClaudeMd } from '../src/runners/claude.mjs';
+import { outerClaudeMd } from '../src/runners/claude.mjs';
 import { CODEX_AGENT_INSTRUCTIONS, codexPermissionsChosen, codexWorktreeGrant } from '../src/runners/codex.mjs';
 import { hc, followEvents } from '../src/hc.mjs';
 import { Journal, fold, readRows } from '../src/journal.mjs';
@@ -24,6 +24,8 @@ import { runInSandbox } from '../src/sandbox.mjs';
 import { joinSegments, readSegments } from '../src/skill-pages.mjs';
 import { serializeState } from '../src/state.mjs';
 import { tempDir } from './tmp.mjs';
+
+process.env.CLAUDE_CONFIG_DIR = tempDir('claude-config-');
 
 const config = { ...loadConfig('/nonexistent/config.json') };
 const META = "export const meta = { name: 'n', description: 'd' };\n";
@@ -40,7 +42,7 @@ test('claude argv is exact and has -- before the prompt', () => {
   const resolved = resolveProfile({ profile: 'opus' }, config);
   assert.deepEqual(buildRunnerArgv(resolved, {}, config, { fleet: '/x/fleet', runDir: '/r', prompt: 'do it' }), [
     'claude', '--model', 'claude-opus-5-5', '--effort', 'medium',
-    '--settings', '{"disableAllHooks":true}',
+    '--disable-slash-commands', '--strict-mcp-config', '--settings', '{"disableAllHooks":true}',
     '--allowedTools', 'Bash(/x/fleet return:*)',
     '--disallowedTools', 'Agent', 'Workflow', 'AskUserQuestion',
     '--', 'do it',
@@ -998,9 +1000,9 @@ test('stallMs is not in the key', () => {
 test('claude argv: a new session id, or every same flag with --resume in its place', () => {
   const resolved = resolveProfile({ profile: 'opus' }, config);
   const fresh = buildRunnerArgv(resolved, {}, config, { fleet: '/x/fleet', runDir: '/r', prompt: 'do it', sessionId: 'u-1' });
-  assert.deepEqual(fresh, ['claude', '--model', 'claude-opus-5-5', '--effort', 'medium', '--session-id', 'u-1', '--settings', '{"disableAllHooks":true}', '--allowedTools', 'Bash(/x/fleet return:*)', '--disallowedTools', 'Agent', 'Workflow', 'AskUserQuestion', '--', 'do it']);
+  assert.deepEqual(fresh, ['claude', '--model', 'claude-opus-5-5', '--effort', 'medium', '--session-id', 'u-1', '--disable-slash-commands', '--strict-mcp-config', '--settings', '{"disableAllHooks":true}', '--allowedTools', 'Bash(/x/fleet return:*)', '--disallowedTools', 'Agent', 'Workflow', 'AskUserQuestion', '--', 'do it']);
   const resumed = buildRunnerArgv(resolved, {}, config, { fleet: '/x/fleet', runDir: '/r', prompt: 'go on', resumeId: 'u-1' });
-  assert.deepEqual(resumed, ['claude', '--model', 'claude-opus-5-5', '--effort', 'medium', '--resume', 'u-1', '--settings', '{"disableAllHooks":true}', '--allowedTools', 'Bash(/x/fleet return:*)', '--disallowedTools', 'Agent', 'Workflow', 'AskUserQuestion', '--', 'go on']);
+  assert.deepEqual(resumed, ['claude', '--model', 'claude-opus-5-5', '--effort', 'medium', '--resume', 'u-1', '--disable-slash-commands', '--strict-mcp-config', '--settings', '{"disableAllHooks":true}', '--allowedTools', 'Bash(/x/fleet return:*)', '--disallowedTools', 'Agent', 'Workflow', 'AskUserQuestion', '--', 'go on']);
 });
 
 test('codex argv: resume goes first, the flags stay, the thread comes before the prompt', () => {
@@ -2136,27 +2138,14 @@ test('readOnly: what each vendor is given, and existing keys do not change', () 
   assert.doesNotMatch(plain, /readOnly/);
 });
 
-test("claude: the folder's own MCP servers are declined by name, the person's own left alone (D52)", () => {
-  const claude = resolveProfile({ model: 'haiku' }, config);
-  const argv = buildRunnerArgv(claude, {}, config, { runDir: '/r', cwd: '/w', mcpServers: [{ name: 'laravel-boost' }, { name: 'b' }], prompt: 'p' });
-  assert.deepEqual(JSON.parse(argv[argv.indexOf('--settings') + 1]), { disabledMcpjsonServers: ['laravel-boost', 'b'], disableAllHooks: true });
-  // Not --strict-mcp-config: that would drop the person's plugins and claude.ai servers too (measured).
-  assert.ok(!argv.includes('--strict-mcp-config'));
-  assert.deepEqual(argv.slice(-2), ['--', 'p']);
-  assert.ok(argv.indexOf('--settings') < argv.indexOf('--allowedTools'));
-  // The person's hooks are off for every worker (D152), so the settings are always given.
-  const plain = buildRunnerArgv(claude, {}, config, { runDir: '/r', cwd: '/w', mcpServers: [], prompt: 'p' });
-  assert.deepEqual(JSON.parse(plain[plain.indexOf('--settings') + 1]), { disableAllHooks: true });
-});
-
 test('claude permission hook (D127): one --settings with every key, none for a readOnly agent, its wait and time limit', () => {
   const on = { ...config, runners: { ...config.runners, claude: { ...config.runners.claude, permissionHook: true } }, recovery: { ...config.recovery, permissionWaitMs: 300001 } };
   const claude = resolveProfile({ model: 'haiku' }, on);
-  const extra = { runDir: '/r', agentDir: '/a', cwd: '/w', mcpServers: [{ name: 'laravel-boost' }], claudeMdExcludes: ['/repo/CLAUDE.md'], fleet: '/x/fleet', prompt: 'p' };
+  const extra = { runDir: '/r', agentDir: '/a', cwd: '/w', claudeMdExcludes: ['/repo/CLAUDE.md'], fleet: '/x/fleet', prompt: 'p' };
   const argv = buildRunnerArgv(claude, {}, on, extra);
   assert.equal(argv.filter((word) => word === '--settings').length, 1);
   const settings = JSON.parse(argv[argv.indexOf('--settings') + 1]);
-  assert.deepEqual(Object.keys(settings).sort(), ['claudeMdExcludes', 'disabledMcpjsonServers', 'hooks']);
+  assert.deepEqual(Object.keys(settings).sort(), ['claudeMdExcludes', 'hooks']);
   // The run's own wait goes to the hook on its command line, so it never reads another config (N10).
   assert.deepEqual(settings.hooks, { PermissionRequest: [{ matcher: '*', hooks: [{ type: 'command', command: '/x/fleet permission-hook 300001', timeout: 361 }] }] });
   assert.deepEqual(permissionHookFor(claude, {}, on), { waitMs: 300001, timeout: Math.ceil(300001 / 1000) + 60 });
@@ -2197,28 +2186,6 @@ test('permission hook matching (D127): exact commands, a cut one only when one r
   // A wrapped command: the screen's line breaks are not the command's.
   assert.deepEqual(promptIdentity(screen(`echo ${long.slice(0, 80)}\n ${long.slice(80, 200)}`), 'claude', `approve Bash: echo ${long.slice(0, 200)}`), id(`echo ${long.slice(0, 200)}`));
   assert.ok(sameIdentity(id('a'), id('a')) && !sameIdentity(id('a'), id('a ')) && !sameIdentity(null, null));
-});
-
-test('claudeFolderServers: every .mcp.json from the folder up, read afresh, broken files skipped', () => {
-  const root = tempDir('mcpjson-');
-  const above = claudeFolderServers(root).map((s) => s.name);
-  const repo = join(root, 'repo');
-  const cwd = join(repo, 'a', 'b');
-  mkdirSync(cwd, { recursive: true });
-  const write = (dir, servers) => writeFileSync(join(dir, '.mcp.json'), JSON.stringify({ mcpServers: servers }));
-  const names = () => claudeFolderServers(cwd).map((s) => s.name).filter((n) => !above.includes(n));
-  assert.deepEqual(names(), []);
-  write(repo, { 'laravel-boost': { command: 'php' } });
-  write(root, { outer: { command: 'x' }, 'laravel-boost': { command: 'y' } });
-  write(join(repo, 'a'), {});
-  assert.deepEqual(names(), ['laravel-boost', 'outer']);
-  assert.deepEqual(claudeFolderServers(cwd).find((s) => s.name === 'outer'), { name: 'outer' });
-  // Changed during the run: the next start sees it.
-  write(cwd, { later: { command: 'z' } });
-  assert.deepEqual(names(), ['laravel-boost', 'later', 'outer']);
-  writeFileSync(join(repo, '.mcp.json'), '{ "mcpServers": { "half": ');
-  writeFileSync(join(cwd, '.mcp.json'), '[]');
-  assert.deepEqual(names(), ['laravel-boost', 'outer']);
 });
 
 test('permissions bypass comes from the profile or the call, and is off otherwise', () => {

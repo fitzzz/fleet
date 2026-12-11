@@ -37,7 +37,7 @@ src/git.mjs            the git calls of a worktree's cleanup: what counts as a c
 src/sweep.mjs          a finished run's kept worktrees, removed with their branches once their work is on main (D137)
 src/config.mjs         what a call's options and the config file resolve to: config.json and its defaults, profiles, runners, efforts, agent()'s options
 src/brief.mjs          the agent's side of the contract: the frame around a task, result schemas, helper ids and limits
-src/runners/claude.mjs Claude Code's launch: readOnly settings, a folder's MCP servers and outer CLAUDE.md files, its argv
+src/runners/claude.mjs Claude Code's launch: readOnly settings, plugin isolation, outer CLAUDE.md files, its argv
 src/runners/codex.mjs  Codex's launch: readOnly profile, features and MCP servers off, folder trust, the pool's git grant, the hook review, its argv
 src/runners/agy.mjs    agy's launch: the custom agent it runs as, its settings for the session, its argv
 src/runners/muse.mjs   muse's launch: the flags every agent gets, its argv
@@ -87,8 +87,8 @@ Node 22+, ESM. Dependencies: `ajv`, `acorn`. Tests: `node --test`.
 ### Where a vendor's code lives
 
 A runner kind (`claude`, `codex`, `agy`, `muse`) has its own file, `src/runners/<kind>.mjs`: its launch constants
-and settings (`CLAUDE_READ_ONLY_TOOLS` and `claudeReadOnlySettings`, the `CODEX_*` flags and `codexReadOnlyArgs`,
-`AGY_*` and `agySettings`, `MUSE_FLAGS`), `outerClaudeMd` and a folder's MCP servers for Claude, Codex's hook-review
+and settings (`CLAUDE_READ_ONLY_TOOLS` and `claudeReadOnlySandbox`, the `CODEX_*` flags and `codexReadOnlyArgs`,
+`AGY_*` and `agySettings`, `MUSE_FLAGS`), `outerClaudeMd` and Claude's per-launch plugin overrides, Codex's hook-review
 helpers (`atHookReview`, `folderHooks`, `onlyHerdrHooks`), and its argv (`claudeArgv`, `codexArgv`, `agyArgv`,
 `museArgv`), which `buildRunnerArgv` in `src/runners/index.mjs` calls by kind. The rest of a vendor's code is still
 outside that file. This list of where, with the runner file itself, is the checklist for adding a fifth:
@@ -439,7 +439,8 @@ hc run --bg --no-notify --name <label, else agent-<i>, as a terminal name> --par
   [--outlive-parent] --label fleet.run=<id> --label fleet.call=<i> --label fleet.engine=<engine terminal> --cwd <cwd>
   -- env FLEET_RUN_DIR=<dir> FLEET_CALL=<i> FLEET_ATTEMPT=<n> SWARM_RUN_DIR=<dir> SWARM_CALL=<i> SWARM_ATTEMPT=<n> <runner argv> <prompt>
 
-claude: --model M --effort E --session-id <uuid> --allowedTools "Bash(<abs fleet> return:*)"
+claude: --model M --effort E --session-id <uuid> --disable-slash-commands --strict-mcp-config
+        --settings <fleet's> --allowedTools "Bash(<abs fleet> return:*)"
         [the same with the path quoted, when it needs quoting] --disallowedTools Agent Workflow AskUserQuestion -- <prompt>
 codex:  -m M -c model_reasoning_effort=E -c service_tier=T -c developer_instructions=<fleet's>
         --disable multi_agent --disable multi_agent_v2 --disable memories
@@ -453,6 +454,9 @@ muse:   -c 'model="M"' -c 'model_reasoning_efforts={"M":"E"}' (never --model or 
 ```
 
 A Claude agent with helpers also has `Bash(<abs fleet> helper:*)` in `--allowedTools` (D51).
+Every Claude agent, helpers included, disables skills and MCP discovery. Fleet reads the user's and launch
+folder's plugin IDs on each start and sets each to false in the session's settings. Claude Code still loads
+repository instructions and its built-in plugins, including the one that supports `AGENTS.md`.
 
 A continued conversation has `--resume <id>` in place of `--session-id` for Claude, for Codex starts
 `codex resume` with the thread before the prompt, for agy adds `--conversation <id>`, and for muse starts
@@ -461,7 +465,7 @@ A continued conversation has `--resume <id>` in place of `--session-id` for Clau
 `--dangerously-skip-permissions` for agy, and replaces muse's approval and network flags with `--yolo`. `sandbox: 'danger-full-access'` on muse puts
 `--disable-sandbox` in place of `--sandbox-network enabled` (D129); muse's other `sandbox` values are logged as having
 no effect. `readOnly` adds, for
-Claude, `--settings <sandbox> --setting-sources user --strict-mcp-config --tools Bash,Read,WebFetch,WebSearch`, and
+Claude, sandbox settings and `--setting-sources user --tools Bash,Read,WebFetch,WebSearch`, and
 replaces, for Codex, `--sandbox` and `--add-dir` with approval `never`, a permissions profile writable only in
 `<runDir>/agents/<i>`, and apps, plugins, hooks and its MCP servers off (see D23). A Codex agent's approval policy
 stays as its config sets it (see Agent permissions). Only its own agent folder is writable beyond its working

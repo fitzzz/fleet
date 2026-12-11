@@ -19,7 +19,7 @@ export function buildRunnerArgv(resolved, opts, config, { fleet = FLEET_BIN, run
   const codexStart = resumeId ? [start[0], 'resume', ...start.slice(1)] : start;
   const codexThread = resumeId ? [resumeId] : [];
   const bypass = resolved.permissions === 'bypass';
-  if (kind === 'claude') return claudeArgv({ start, resolved, opts, bypass, claudeSession, fleet, cwd, agentDir, mcpServers, claudeMdExcludes, helpers, hook: permissionHookFor(resolved, opts, config), prompt });
+  if (kind === 'claude') return claudeArgv({ start, resolved, opts, bypass, claudeSession, fleet, cwd, agentDir, claudeMdExcludes, helpers, hook: permissionHookFor(resolved, opts, config), prompt });
   if (kind === 'codex') return codexArgv({ codexStart, resolved, opts, bypass, codexThread, cwd, agentDir, mcpServers, gitGrant, prompt });
   if (kind === 'agy') return agyArgv({ start, resolved, opts, bypass, fleet, cwd, agentDir, gitGrant, logFile, helpers, resumeId, prompt });
   if (kind === 'muse') return museArgv({ start, resolved, opts, bypass, resumeId, prompt });

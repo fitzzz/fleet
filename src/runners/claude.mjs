@@ -1,9 +1,9 @@
-// Claude Code's launch: its settings for a readOnly agent, the MCP servers and outer CLAUDE.md files a folder brings,
-// and its argv. Moved verbatim from agents.mjs (Astra council plan, step 1.4).
-import { readFileSync, realpathSync } from 'node:fs';
+// Claude Code's launch settings, context isolation, and argv.
+import { readdirSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { shellWord } from '../config.mjs';
+import { readJson } from '../state.mjs';
 
 // What a readOnly agent runs with, all of it measured against real agents (see `fleet --skill readonly`, from
 // docs/authoring/readonly.md):
@@ -18,47 +18,68 @@ import { shellWord } from '../config.mjs';
 //   gets a whole stand-in entry of its own transport. Hooks are off too: they run outside the sandbox.
 const CLAUDE_READ_ONLY_TOOLS = 'Bash,Read,WebFetch,WebSearch';
 const globLiteral = (path) => path.replace(/[\\*?[\]{}()!+@]/g, '\\$&');
+const claudeConfigDir = () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
 
 // The person's own CLAUDE.md (~/.claude/CLAUDE.md, or under CLAUDE_CONFIG_DIR) and what it imports: their rules for their own
 // sessions, not a worker's. A worker gets the repository's instructions and its lead's brief only (Fitz, 2026-12-02,
 // D145). Measured: with it in claudeMdExcludes a worker no longer had the person's rules; login, settings and hooks stay.
-export const personalClaudeMd = () => globLiteral(join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'CLAUDE.md'));
+export const personalClaudeMd = () => globLiteral(join(claudeConfigDir(), 'CLAUDE.md'));
 
-const claudeReadOnlySettings = (cwd, agentDir) => JSON.stringify({
-  claudeMdExcludes: [personalClaudeMd()],
-  disableAllHooks: true,
-  sandbox: {
-    enabled: true,
-    failIfUnavailable: true,
-    autoAllowBashIfSandboxed: true,
-    allowUnsandboxedCommands: false,
-    filesystem: { denyWrite: [cwd], allowWrite: [agentDir] },
-  },
+const claudeReadOnlySandbox = (cwd, agentDir) => ({
+  enabled: true,
+  failIfUnavailable: true,
+  autoAllowBashIfSandboxed: true,
+  allowUnsandboxedCommands: false,
+  filesystem: { denyWrite: [cwd], allowWrite: [agentDir] },
 });
 
-// The MCP servers a Claude agent's working folder brings, to switch off (D52): Claude Code takes a
-// .mcp.json from the working folder and every folder above it (measured one above a repository's root),
-// asks about each new one in a dialog nobody answers, and starts without asking any the folder's own
-// .claude/settings.json enables. Read at every start, since agents can change these files. A file that
-// is not JSON is skipped: Claude Code ignores it too (measured). A folder reached through a symlink is
-// walked up both its paths, the one as given and the physical one, since which of them Claude Code walks
-// is not measured.
-export function claudeFolderServers(cwd) {
-  const names = new Set();
-  const starts = [resolve(cwd)];
+function directoryEntries(dir) {
   try {
-    starts.push(realpathSync(cwd));
-  } catch {}
-  for (const start of new Set(starts)) {
+    return readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory() || entry.isSymbolicLink()).map((entry) => entry.name);
+  } catch {
+    return [];
+  }
+}
+
+// An empty enabledPlugins map merges with Claude's existing settings. Turn each plugin off by ID
+// at launch, including plugins Claude discovers in the skills directory without a settings entry.
+function disabledPlugins(cwd) {
+  const configDir = claudeConfigDir();
+  const configs = new Set([configDir]);
+  const starts = cwd ? new Set([resolve(cwd)]) : new Set();
+  if (cwd) {
+    try {
+      starts.add(realpathSync(cwd));
+    } catch {}
+  }
+  for (const start of starts) {
     for (let dir = start; ; dir = dirname(dir)) {
-      try {
-        const servers = JSON.parse(readFileSync(join(dir, '.mcp.json'), 'utf8'))?.mcpServers;
-        if (servers && typeof servers === 'object') for (const name of Object.keys(servers)) names.add(name);
-      } catch {}
+      configs.add(join(dir, '.claude'));
       if (dirname(dir) === dir) break;
     }
   }
-  return [...names].sort().map((name) => ({ name }));
+  const names = new Set(Object.keys(readJson(join(configDir, 'plugins', 'installed_plugins.json'))?.plugins ?? {}));
+  for (const dir of configs) {
+    for (const file of ['settings.json', 'settings.local.json']) {
+      for (const name of Object.keys(readJson(join(dir, file))?.enabledPlugins ?? {})) names.add(name);
+    }
+    const skillsDir = join(dir, 'skills');
+    for (const entry of directoryEntries(skillsDir)) {
+      const manifest = readJson(join(skillsDir, entry, '.claude-plugin', 'plugin.json'));
+      if (typeof manifest?.name === 'string' && manifest.name) names.add(`${manifest.name}@skills-dir`);
+    }
+  }
+  const synced = join(configDir, 'plugins', 'synced');
+  for (const bucket of directoryEntries(synced)) {
+    const manifest = readJson(join(synced, bucket, 'manifest.json'));
+    if (!Array.isArray(manifest?.plugins)) continue;
+    for (const plugin of manifest.plugins) {
+      if (typeof plugin?.name !== 'string' || !plugin.name) continue;
+      names.add(`${plugin.name}@synced`);
+      if (typeof plugin.marketplaceName === 'string' && plugin.marketplaceName) names.add(`${plugin.name}@${plugin.marketplaceName}`);
+    }
+  }
+  return Object.fromEntries([...names].sort().map((name) => [name, false]));
 }
 
 // A worktree agent's folder sits inside the folder it was made from (<top>/.herdr/worktrees/<name>), and Claude Code loads
@@ -78,30 +99,26 @@ export function outerClaudeMd(worktree, top) {
 }
 
 // Claude Code's part of buildRunnerArgv (see runners/index.mjs).
-export function claudeArgv({ start, resolved, opts, bypass, claudeSession, fleet, cwd, agentDir, mcpServers, claudeMdExcludes, helpers, hook = null, prompt }) {
+export function claudeArgv({ start, resolved, opts, bypass, claudeSession, fleet, cwd, agentDir, claudeMdExcludes, helpers, hook = null, prompt }) {
+  const enabledPlugins = disabledPlugins(cwd);
+  const excludes = opts.readOnly ? [personalClaudeMd()] : claudeMdExcludes;
+  const settings = {
+    ...(excludes.length ? { claudeMdExcludes: excludes } : {}),
+    ...(Object.keys(enabledPlugins).length ? { enabledPlugins } : {}),
+    // Claude Code has one switch for every hook, fleet's optional permission hook included (D127, D152).
+    ...(hook ? { hooks: { PermissionRequest: [{ matcher: '*', hooks: [{ type: 'command', command: `${shellWord(fleet)} permission-hook ${hook.waitMs}`, timeout: hook.timeout }] }] } } : { disableAllHooks: true }),
+    ...(opts.readOnly ? { sandbox: claudeReadOnlySandbox(cwd, agentDir) } : {}),
+  };
   return [
     ...start,
     ...(resolved.model ? ['--model', resolved.model] : []),
     ...(resolved.effort ? ['--effort', resolved.effort] : []),
     ...claudeSession,
     ...(bypass ? ['--permission-mode', 'bypassPermissions'] : []),
-    // The folder's own .claude settings could add hooks, which run outside the sandbox: user settings only.
-    ...(opts.readOnly ? ['--settings', claudeReadOnlySettings(cwd, agentDir), '--setting-sources', 'user', '--strict-mcp-config', '--tools', CLAUDE_READ_ONLY_TOOLS] : []),
-    // The folder's own MCP servers (see claudeFolderServers): listed here, they neither ask nor start,
-    // whatever the folder's settings say, and the person's own servers and plugins stay on (measured). And a worktree
-    // agent's outer CLAUDE.md files (see outerClaudeMd), which would otherwise ask about their imports (D95).
-    // With runners.claude.permissionHook (step 2.5, off by default), also a PermissionRequest hook that hands Claude
-    // Code's permission request to the lead through fleet permission-hook (D123): in the same one object, never a
-    // second --settings. It fires only where Claude Code would show its dialog. A readOnly agent, helpers among them,
-    // keeps the screen.
-    ...(!opts.readOnly ? ['--settings', JSON.stringify({
-      ...(mcpServers.length ? { disabledMcpjsonServers: mcpServers.map((server) => server.name) } : {}),
-      ...(claudeMdExcludes.length ? { claudeMdExcludes } : {}),
-      // No hooks of the person's (Fitz, 2026-12-10, D152). Claude Code has one switch for every hook, fleet's own
-      // permission hook included, so with runners.claude.permissionHook on (off by default) the person's hooks run too.
-      ...(hook ? {} : { disableAllHooks: true }),
-      ...(hook ? { hooks: { PermissionRequest: [{ matcher: '*', hooks: [{ type: 'command', command: `${shellWord(fleet)} permission-hook ${hook.waitMs}`, timeout: hook.timeout }] }] } } : {}),
-    })] : []),
+    '--disable-slash-commands', '--strict-mcp-config',
+    '--settings', JSON.stringify(settings),
+    // Read-only workers and helpers keep user settings only and the sandboxed tool set.
+    ...(opts.readOnly ? ['--setting-sources', 'user', '--tools', CLAUDE_READ_ONLY_TOOLS] : []),
     // The command as the prompt spells it, and the path as it is, should Claude match the words.
     '--allowedTools', ...new Set((helpers ? ['return', 'helper'] : ['return']).flatMap((command) => [`Bash(${shellWord(fleet)} ${command}:*)`, `Bash(${fleet} ${command}:*)`])),
     // AskUserQuestion: nobody is watching this agent. Claude Code denies it to its subagents too.
