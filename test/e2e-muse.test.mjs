@@ -11,10 +11,12 @@ const TIMEOUT = { timeout: 180000 };
 const lit = (value) => JSON.stringify(value);
 const starts = (p) => readLines(join(p.dir, 'argv.jsonl')).filter((s) => s.as === 'muse' && !s.argv.includes('usage'));
 
-test('muse: an agent runs with approvals to a person and its memory off, returns, and its row has its tokens and model', TIMEOUT, async () => {
+test('muse: an agent runs with approvals to a person, memory and personal skill discovery off, and returns with tokens and model', TIMEOUT, async () => {
   const p = project({ vendors: true });
   const envs = p.scratch('env');
-  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(turn({ envTo: envs, envName: 'MUSE_EXPERIMENTAL_MEMORY' }, { envTo: envs, envName: 'TMPDIR' }, { say: 'reading', tokens: 40 }, { return: 'hello' })))}, { model: 'muse-ember-1.0', effort: 'low', label: 'm' });`);
+  const envNames = ['MUSE_EXPERIMENTAL_MEMORY', 'MUSE_EXPERIMENTAL_FOREIGN_PERSONAL_CONTEXT_KILL', 'TBH_USER_SKILLS_HOME', 'TMPDIR'];
+  const steps = turn(...envNames.map((envName) => ({ envTo: envs, envName })), { say: 'reading', tokens: 40 }, { return: 'hello' });
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(steps))}, { model: 'muse-ember-1.0', effort: 'low', label: 'm' });`);
   const { result, state } = await finished(launched);
   assert.equal(result.value, 'hello');
   const [row] = state.agents;
@@ -25,7 +27,7 @@ test('muse: an agent runs with approvals to a person and its memory off, returns
   const [start] = starts(p);
   assert.deepEqual(start.argv.slice(start.argv.indexOf('--approval-mode'), start.argv.indexOf('--approval-mode') + 4), ['--approval-mode', 'on-request', '--approval-judge', 'off']);
   assert.ok(start.argv.includes('--trust-workspace'));
-  assert.deepEqual(readFileSync(envs, 'utf8').trim().split('\n'), ['0', join(launched.runDir, 'agents', '0')]);
+  assert.deepEqual(readFileSync(envs, 'utf8').trim().split('\n'), ['0', '1', '/dev/null', join(launched.runDir, 'agents', '0')]);
   assert.match((await p.run(['status', launched.runId])).stdout, /\n {3}0 done {6}muse {4}#1 m  muse-ember-1\.0  940 tokens\n/);
 });
 
