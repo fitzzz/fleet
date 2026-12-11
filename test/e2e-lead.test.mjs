@@ -384,8 +384,12 @@ return parallel([
   for (const start of starts) {
     // The folder itself, not its repository's root: naming a worktree's root from below it makes Codex save trust.
     assert.ok(start.argv.includes(`projects={${JSON.stringify(start.cwd)}={trust_level="trusted"}}`), JSON.stringify(start));
-    // Only the server the folder brought is off; the person's own stay on.
-    assert.ok(start.argv.includes('mcp_servers={"from-folder"={command="true",enabled=false}}'), JSON.stringify(start));
+    assert.ok(start.argv.includes('mcp_servers={"rea"={command="true",enabled=false},"from-folder"={command="true",enabled=false}}'), JSON.stringify(start));
+    assert.ok(start.argv.includes(`skills.config=[{path="/home/test/.codex/skills/example/SKILL.md",enabled=false},{path=${JSON.stringify(join(start.cwd, '.agents', 'skills', 'example', 'SKILL.md'))},enabled=false}]`), JSON.stringify(start));
+    assert.ok(start.argv.includes('skills.bundled.enabled=false'));
+    assert.ok(start.argv.includes('cloud.skills.enabled=false'));
+    assert.equal(start.argv[start.argv.indexOf('plugins') - 1], '--disable');
+    assert.equal(start.argv[start.argv.indexOf('apps') - 1], '--enable');
     assert.ok(start.argv.includes('--sandbox'), JSON.stringify(start));
   }
   assert.ok(starts.some((s) => s.cwd === join(repo, 'sub')));

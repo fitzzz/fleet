@@ -54,6 +54,8 @@ test('codex argv is exact and has --add-dir for its own agent folder, not the ru
     '-c', 'model_reasoning_effort=medium', '-c', 'service_tier=ultrafast',
     '-c', `developer_instructions=${JSON.stringify(CODEX_AGENT_INSTRUCTIONS)}`,
     '--disable', 'multi_agent', '--disable', 'multi_agent_v2', '--disable', 'memories', '--disable', 'hooks',
+    '--disable', 'plugins', '--enable', 'apps',
+    '-c', 'skills.bundled.enabled=false', '-c', 'skills.include_instructions=false', '-c', 'cloud.skills.enabled=false',
     '--sandbox', 'workspace-write',
     '--add-dir', '/r/agents/3', 'do it',
   ]);
@@ -1010,6 +1012,8 @@ test('codex argv: resume goes first, the flags stay, the thread comes before the
     '-c', 'model_reasoning_effort=medium', '-c', 'service_tier=ultrafast',
     '-c', `developer_instructions=${JSON.stringify(CODEX_AGENT_INSTRUCTIONS)}`,
     '--disable', 'multi_agent', '--disable', 'multi_agent_v2', '--disable', 'memories', '--disable', 'hooks',
+    '--disable', 'plugins', '--enable', 'apps',
+    '-c', 'skills.bundled.enabled=false', '-c', 'skills.include_instructions=false', '-c', 'cloud.skills.enabled=false',
     '--sandbox', 'workspace-write',
     '--add-dir', '/r/agents/0', 'th-1', 'go on',
   ]);
@@ -2119,13 +2123,15 @@ test('readOnly: what each vendor is given, and existing keys do not change', () 
   const servers = [{ name: 'rea', transport: 'stdio' }, { name: 'docs.web', transport: 'streamable_http' }];
   assert.ok(buildRunnerArgv(codex, { readOnly: true }, config, { runDir: '/r', agentDir: '/a', cwd: '/w', mcpServers: servers, prompt: 'p' })
     .includes('mcp_servers={"rea"={command="true",enabled=false},"docs.web"={url="http://127.0.0.1:9",enabled=false}}'));
-  // Any other Codex agent switches off the servers it is given (its folder's own) and keeps its sandbox.
-  const folderOwn = buildRunnerArgv(codex, {}, config, { runDir: '/r', cwd: '/w', mcpServers: [servers[0]], prompt: 'p' });
-  assert.ok(folderOwn.includes('mcp_servers={"rea"={command="true",enabled=false}}'));
-  assert.equal(folderOwn[folderOwn.indexOf('--sandbox') + 1], 'workspace-write');
+  const writable = buildRunnerArgv(codex, {}, config, { runDir: '/r', cwd: '/w', mcpServers: servers, prompt: 'p' });
+  assert.ok(writable.includes('mcp_servers={"rea"={command="true",enabled=false},"docs.web"={url="http://127.0.0.1:9",enabled=false}}'));
+  assert.equal(writable[writable.indexOf('--sandbox') + 1], 'workspace-write');
   assert.ok(!buildRunnerArgv(codex, {}, config, { runDir: '/r', cwd: '/w', prompt: 'p' }).some((a) => a.startsWith('mcp_servers=')));
   for (const feature of ['plugins', 'computer_use', 'browser_use', 'hooks']) assert.ok(cx.includes(feature), feature);
-  assert.ok(!cx.join(' ').includes('--disable apps'), 'apps stay on: its web search is an app (Fitz, 2026-11-30)');
+  for (const argv of [cx, writable]) {
+    assert.equal(argv[argv.indexOf('apps') - 1], '--enable', 'web search is an app (Fitz, 2026-11-30)');
+    assert.equal(argv[argv.indexOf('plugins') - 1], '--disable');
+  }
   assert.equal(cx[cx.indexOf('--ask-for-approval') + 1], 'never');
   assert.ok(!cx.includes('--add-dir'));
   assert.ok(!cx.includes('--sandbox'));

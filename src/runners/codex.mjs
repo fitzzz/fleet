@@ -4,7 +4,8 @@
 import { execFile } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { createInterface } from 'node:readline';
 import { TIERS } from '../config.mjs';
 import { CONTROL_LIMIT_MS } from '../hc.mjs';
 
@@ -15,15 +16,13 @@ import { CONTROL_LIMIT_MS } from '../hc.mjs';
 // docs/authoring/readonly.md):
 // - Codex: a permissions profile, because --sandbox read-only ignores --add-dir and the agent could
 //   not deliver. Approval is off, since an approved command leaves the sandbox.
-// - Both: no MCP servers. They run outside the sandbox and can write anywhere. Claude has a flag for
-//   it. Codex does not: mcp_servers={} merges, and leaves them all there. Plugins and apps go with
-//   these features, and every server it lists is switched off by name. `.enabled=false` alone is not
-//   enough for a server from the folder's own .codex/config.toml: Codex then refuses to start, so each
-//   gets a whole stand-in entry of its own transport. Hooks are off too: they run outside the sandbox.
 const CODEX_READ_ONLY_PROFILE = 'fleet-read-only';
 // Apps stay on (Fitz, 2026-11-30: web search for read-only Codex agents): Codex's web search is an app tool, and an app acts
 // on its own service, never on local files.
-export const CODEX_READ_ONLY_OFF = ['plugins', 'computer_use', 'browser_use'].flatMap((feature) => ['--disable', feature]);
+const CODEX_READ_ONLY_OFF = ['computer_use', 'browser_use'].flatMap((feature) => ['--disable', feature]);
+export const CODEX_NO_PLUGINS = ['--disable', 'plugins'];
+export const CODEX_NO_BUNDLED_SKILLS = ['-c', 'skills.bundled.enabled=false'];
+const CODEX_NO_SKILL_CATALOGS = ['-c', 'skills.include_instructions=false', '-c', 'cloud.skills.enabled=false'];
 // No hooks for any Codex worker (Fitz, 2026-12-10, D152): the person's hooks are for their own sessions. Measured: five
 // runs whose workers skipped every hook (Herdr's included) finished normally, as fleet tracks them through herdr-core.
 const CODEX_NO_HOOKS = ['--disable', 'hooks'];
@@ -34,13 +33,50 @@ const CODEX_NO_SUBAGENTS = ['multi_agent', 'multi_agent_v2'].flatMap((feature) =
 // before it left, as Claude's auto-memory does. Off by default in Codex 0.167 and a person's config can turn it on; the
 // flag wins over that config (measured).
 const CODEX_NO_MEMORIES = ['--disable', 'memories'];
+// An empty table merges with inherited servers. A bare enabled=false for a project server fails
+// config validation, so override the entire entry with a disabled stand-in of the same transport.
 const serverOff = ({ name, transport }) => `${JSON.stringify(name)}=${transport === 'stdio' ? '{command="true",enabled=false}' : '{url="http://127.0.0.1:9",enabled=false}'}`;
 export const serverName = (server) => ({ name: server.name, transport: server.transport?.type ?? 'stdio' });
-// What a server runs and how: a folder that redefines one of the person's servers changes this. Codex
-// lists a server's env in a different key order on each call (measured), so keys are sorted.
-const sortedKeys = (value) => (Array.isArray(value) ? value.map(sortedKeys)
-  : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, sortedKeys(value[key])])) : value);
-export const serverShape = (server) => JSON.stringify(sortedKeys([server.name, server.transport ?? null]));
+
+// Codex has no CLI skills list. Its stdio app-server returns the actual skill paths for this
+// working directory and login, including symlinks, configured roots and trusted project skills.
+export function requestCodexSkills(child, cwd) {
+  const send = (message) => child.stdin.write(`${JSON.stringify(message)}\n`);
+  child.stdin.on('error', () => {}); // The process exit reports launcher failures and early exits.
+  createInterface({ input: child.stdout }).on('line', (line) => {
+    const message = rpcMessage(line);
+    if (message?.id === 0 && message.result) {
+      send({ method: 'initialized' });
+      send({ id: 1, method: 'skills/list', params: { cwds: [cwd] } });
+    } else if (message?.id === 0 || message?.id === 1) {
+      child.stdin.end();
+    }
+  });
+  send({ id: 0, method: 'initialize', params: { clientInfo: { name: 'fleet', version: '1' } } });
+}
+
+function rpcMessage(line) {
+  try {
+    return JSON.parse(line);
+  } catch {
+    return null;
+  }
+}
+
+export function codexSkillPaths(stdout, cwd) {
+  const response = stdout.split('\n').map(rpcMessage).find((message) => message?.id === 1);
+  const entry = response?.result?.data?.[0];
+  // Config load failures are returned as an entry with an error at cwd. Invalid individual skill
+  // files are also reported, but cannot enter Codex's catalog.
+  if (!Array.isArray(entry?.skills) || entry.errors?.some(({ path }) => path === cwd)) {
+    throw new Error(response?.error?.message ?? 'no skill inventory from Codex');
+  }
+  return [...new Set(entry.skills.map(({ path }) => {
+    if (typeof path !== 'string' || !isAbsolute(path)) throw new Error('invalid skill path from Codex');
+    // Include entries already disabled in the user config, so the worker launch owns every override.
+    return path;
+  }))];
+}
 const codexReadOnlyArgs = (agentDir) => [
   '--ask-for-approval', 'never',
   ...CODEX_READ_ONLY_OFF,
@@ -151,7 +187,7 @@ export function onlyHerdrHooks(pid) {
 }
 
 // Codex's part of buildRunnerArgv (see runners/index.mjs).
-export function codexArgv({ codexStart, resolved, opts, bypass, codexThread, cwd, agentDir, mcpServers, gitGrant, prompt }) {
+export function codexArgv({ codexStart, resolved, opts, bypass, codexThread, cwd, agentDir, mcpServers, codexSkills, gitGrant, prompt }) {
   return [
     ...codexStart,
     ...(resolved.model ? ['-m', resolved.model] : []),
@@ -161,8 +197,12 @@ export function codexArgv({ codexStart, resolved, opts, bypass, codexThread, cwd
     ...CODEX_NO_SUBAGENTS,
     ...CODEX_NO_MEMORIES,
     ...CODEX_NO_HOOKS,
+    ...CODEX_NO_PLUGINS,
+    '--enable', 'apps',
+    ...CODEX_NO_BUNDLED_SKILLS,
+    ...CODEX_NO_SKILL_CATALOGS,
     ...codexTrustArgs(cwd),
-    // readOnly: every server. Otherwise only those the folder brought (see #codexMcpServers).
+    ...(codexSkills.length ? ['-c', `skills.config=[${codexSkills.map((path) => `{path=${JSON.stringify(path)},enabled=false}`).join(',')}]`] : []),
     ...(mcpServers.length ? ['-c', `mcp_servers={${mcpServers.map(serverOff).join(',')}}`] : []),
     ...(opts.readOnly ? codexReadOnlyArgs(agentDir) : bypass ? ['--dangerously-bypass-approvals-and-sandbox'] : [
       '--sandbox', opts.sandbox ?? 'workspace-write',

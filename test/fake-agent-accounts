@@ -27,8 +27,8 @@ case "$1" in
     case "$account" in "$provider":*) ;; *) echo "agent-accounts: $account is not a $provider account" >&2; exit 2 ;; esac
     case "$account" in *:main) echo "agent-accounts: main is an alias" >&2; exit 2 ;; esac
     if [ -e "$dir/refuse/$account" ]; then echo "agent-accounts: $(cat "$dir/refuse/$account")" >&2; exit 2; fi
-    # Codex's MCP listing before each start is not a launch, so it is not recorded.
-    case " $* " in *" mcp list "*) ;; *)
+    # Codex's inventories before each start are not launches, so they are not recorded.
+    case " $* " in *" mcp list "*|*" app-server "*) ;; *)
     node -e 'require("fs").appendFileSync(process.argv[1], JSON.stringify({provider:process.argv[2],account:process.argv[3],at:Date.now(),argv:process.argv.slice(4)})+"\n")' "$dir/runs.jsonl" "$provider" "$account" "$@"
     esac
     unset AGENT_ACCOUNTS_REQUIRED
