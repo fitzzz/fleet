@@ -492,7 +492,7 @@ test('a throw in a closing path settles the agent as failed', async () => {
   assert.equal(readRows(join(dir, 'journal.jsonl')).filter((r) => r.type === 'failed').length, 1);
 });
 
-// A Codex start lists the MCP servers it has to switch off. A listing that never answers must not hold the agent.
+// A Codex start inventories MCP servers and skills. A listing that never answers must not hold the agent.
 function hungCodex() {
   const bin = tempDir('codex-');
   const codex = join(bin, 'codex');
@@ -510,7 +510,7 @@ function hungCodex() {
   return { listings, alive, pool, config: (listLimitMs) => ({ runners: { codex: { kind: 'codex', command: [codex] } }, recovery: { errorGraceMs: 30000, listLimitMs } }) };
 }
 
-test('a skip ends a Codex start whose MCP listing hangs, and the listing with it', async () => {
+test('a skip ends a Codex start whose inventories hang, along with both listings', async () => {
   const codex = hungCodex();
   const { fleet, calls } = harness({}, { pool: codex.pool, config: codex.config(600000) });
   const value = fleet.call('p', { runner: 'codex' }, false);
@@ -519,19 +519,20 @@ test('a skip ends a Codex start whose MCP listing hangs, and the listing with it
   assert.equal(await value, null);
   assert.equal(fleet.recs[0].row.state, 'skipped');
   assert.equal(calls('run').length, 0);
-  // The agent's own listing ends; the person's, shared by every agent on that login, is left for a stop.
-  await until(() => !codex.alive(codex.listings()[0]) || !codex.alive(codex.listings()[1]), 'the agent\'s listing to end');
+  await until(() => codex.listings().every((pid) => !codex.alive(pid)), 'both listings to end');
 });
 
-test('a retry during a hung MCP listing starts it again, with none of the budget', async () => {
+test('a retry during hung Codex inventories starts both again, with none of the budget', async () => {
   const codex = hungCodex();
   const { fleet } = harness({}, { pool: codex.pool, config: codex.config(600000) });
   fleet.call('p', { runner: 'codex' }, false);
   await until(() => codex.listings().length === 2, 'the two listings');
   fleet.control({ op: 'retry', index: 0 });
-  await until(() => codex.listings().length === 3, 'the listing of the next start');
+  await until(() => codex.listings().length === 4, 'both listings of the next start');
+  await until(() => codex.listings().slice(0, 2).every((pid) => !codex.alive(pid)), 'both original listings to end');
   assert.equal(fleet.recs[0].restarts, 0);
   assert.equal(fleet.recs[0].row.state, 'starting');
+  await fleet.stopRemaining('stopped');
 });
 
 test('a stop does not wait for a hung MCP listing', async () => {
@@ -545,11 +546,11 @@ test('a stop does not wait for a hung MCP listing', async () => {
   await until(() => codex.listings().every((pid) => !codex.alive(pid)), 'both listings to end');
 });
 
-test('an MCP listing that never answers fails the start after its limit, and the start is retried', async () => {
+test('a Codex inventory that never answers fails the start after its limit, and the start is retried', async () => {
   const codex = hungCodex();
   const { fleet, logs } = harness({}, { pool: codex.pool, config: codex.config(300) });
   fleet.call('p', { runner: 'codex' }, false);
-  await until(() => logs.some((m) => /could not start: could not list Codex's MCP servers: no answer within 300 ms/.test(m)), 'the failed start');
+  await until(() => logs.some((m) => /could not start: could not list Codex's (MCP servers|skills): no answer within 300 ms/.test(m)), 'the failed start');
   await until(() => fleet.recs[0].attempt === 2, 'the second attempt');
 });
 

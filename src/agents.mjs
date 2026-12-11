@@ -17,7 +17,7 @@ import { Sweep, keptLine, removedLine } from './sweep.mjs';
 import { ACCOUNT_VENDORS, EFFORTS, HELPER, IGNORED_OPTS, MAX_CALLS, MAX_HELPERS, TIERS, checkOpts, helperSettings, nameWithSuffix, resolveProfile, runnerKind, runnerProvider, fleetCommand, terminalName } from './config.mjs';
 import { MAX_DEPTH, MAX_INVALID, compileSchema, framePrompt, helperId } from './brief.mjs';
 import { outerClaudeMd, personalClaudeMd } from './runners/claude.mjs';
-import { CODEX_READ_ONLY_OFF, atHookReview, codexPermissionsChosen, codexTrustArgs, codexWorktreeGrant, folderHooks, onlyHerdrHooks, serverName, serverShape } from './runners/codex.mjs';
+import { CODEX_NO_BUNDLED_SKILLS, CODEX_NO_PLUGINS, atHookReview, codexPermissionsChosen, codexSkillPaths, codexTrustArgs, codexWorktreeGrant, folderHooks, onlyHerdrHooks, requestCodexSkills, serverName } from './runners/codex.mjs';
 import { AGY_AGENT, AGY_AGENT_DEFINITION } from './runners/agy.mjs';
 import { buildHcRunArgv, buildRunnerArgv, permissionHookFor } from './runners/index.mjs';
 
@@ -185,8 +185,6 @@ export class Fleet {
   #loggedOnce = new Set();
   // models/picks.json, read at the first call that names a kind: { picks }, picks null when there is none (D105).
   #picks = null;
-  #mcpLists = new Map();
-  #stopper = new AbortController();
   // The script's own agent() calls, and the helpers, counted apart (D53).
   #calls = 0;
   // Whether the lead was told of the first call refused for the cap (D85).
@@ -1613,7 +1611,8 @@ export class Fleet {
     rec.spawnCwd = cwd;
     const def = this.config.runners[rec.resolved.runner];
     const kind = runnerKind(rec.resolved.runner, def);
-    const mcpServers = kind === 'codex' ? await this.#codexMcpServers(rec, def, account, cwd) : [];
+    const codexInventory = kind === 'codex' ? await this.#codexInventory(rec, def, account, cwd) : {};
+    const mcpServers = codexInventory.mcpServers ?? [];
     // The roots file's scope (D66): a workspace-write start or resume only, never readOnly, bypass or a chosen profile.
     const writes = (kind === 'codex' || kind === 'agy') && !rec.opts.readOnly && rec.resolved.permissions !== 'bypass' && (rec.opts.sandbox ?? 'workspace-write') === 'workspace-write';
     // agy's sandbox mounts a folder's git metadata read-only too, on its own login: the same repositories' worktrees (D70).
@@ -1629,7 +1628,7 @@ export class Fleet {
     clearInterval(rec.hookTimer);
     Object.assign(rec, { hookTimer: null, hookRequests: new Map(), hookSeen: new Set(), hookClosedAt: 0 });
     const native = buildRunnerArgv(rec.resolved, rec.opts, this.config, {
-      runDir: this.runDir, agentDir: dir, cwd, mcpServers, claudeMdExcludes, prompt, sessionId: known ? null : rec.sessionId, resumeId: known?.id ?? null, helpers: Boolean(canHelp(rec)), gitGrant, logFile: rec.agyLog,
+      runDir: this.runDir, agentDir: dir, cwd, mcpServers, codexSkills: codexInventory.codexSkills, claudeMdExcludes, prompt, sessionId: known ? null : rec.sessionId, resumeId: known?.id ?? null, helpers: Boolean(canHelp(rec)), gitGrant, logFile: rec.agyLog,
     });
     // Which Codex rollout is this start's own: the thread it resumes, or one begun from now on (see #locate).
     rec.spawnThread = known?.id ?? null;
@@ -1694,58 +1693,51 @@ export class Fleet {
     return doc.git_common_dirs.filter((dir) => typeof dir === 'string');
   }
 
-  // The MCP servers a Codex agent has to switch off, as that account's Codex lists them. A readOnly agent
-  // switches off every one. Any other agent switches off those its working folder brings: a trusted
-  // folder's own .codex/config.toml can add servers, or change one of the person's, and they run outside
-  // Codex's sandbox (stated by Fitz on 2026-11-07). The person's own are the ones Codex lists from /,
-  // where no folder's config applies; a server listed differently in the agent's folder is the folder's.
-  // The folder is listed at every start, since agents can change its files during a run. A listing that
-  // fails stops the start, which is retried: an agent must not start with these still on. A listing has
-  // the limit of any list fleet reads, and a skip, retry or stop ends the agent's own one at once. The
-  // person's, shared by agents, ends only for a stop.
-  async #codexMcpServers(rec, def, account, cwd) {
+  // Inventory the effective config on the worker's login and in its trusted folder on every
+  // start. An inventory failure retries the launch. A skip, retry or stop cancels both listings.
+  async #codexInventory(rec, def, account, cwd) {
     rec.listing = new AbortController();
     try {
       const { signal } = rec.listing;
-      if (rec.opts.readOnly) return (await this.#codexMcpList(def, account, cwd, [...CODEX_READ_ONLY_OFF, ...codexTrustArgs(cwd)], signal)).map(serverName);
-      const memo = account ?? '';
-      if (!this.#mcpLists.has(memo)) {
-        const own = this.#codexMcpList(def, account, '/', [], this.#stopper.signal);
-        this.#mcpLists.set(memo, own);
-        own.catch(() => this.#mcpLists.delete(memo));
-      }
-      const [folder, own] = await Promise.all([this.#codexMcpList(def, account, cwd, codexTrustArgs(cwd), signal), this.#mcpLists.get(memo)]);
-      const mine = new Set(own.map(serverShape));
-      return folder.filter((server) => !mine.has(serverShape(server))).map(serverName);
+      const flags = [...CODEX_NO_PLUGINS, ...codexTrustArgs(cwd)];
+      const [mcpServers, codexSkills] = await Promise.all([
+        this.#codexList(def, account, cwd, [...flags, 'mcp', 'list', '--json'], 'MCP servers', signal,
+          (stdout) => JSON.parse(stdout).filter((server) => server.enabled !== false).map(serverName)),
+        this.#codexList(def, account, cwd, [...flags, ...CODEX_NO_BUNDLED_SKILLS, 'app-server'], 'skills', signal,
+          (stdout) => codexSkillPaths(stdout, cwd), (child) => requestCodexSkills(child, cwd)),
+      ]);
+      return { mcpServers, codexSkills };
     } finally {
+      rec.listing.abort();
       rec.listing = null;
     }
   }
 
-  #codexMcpList(def, account, cwd, flags, signal) {
-    const native = [...def.command, ...(def.args ?? []), ...flags, 'mcp', 'list', '--json'];
+  #codexList(def, account, cwd, listingArgs, subject, signal, parse, request) {
+    const native = [...def.command, ...(def.args ?? []), ...listingArgs];
     const [bin, ...args] = account ? accountArgv(this.run.agentAccountsPath, 'codex', account, native) : native;
     const env = { ...process.env, ...Object.fromEntries((account ? accountEnv(account) : []).map((e) => e.split(/=(.*)/s))) };
     const limitMs = this.config.recovery.listLimitMs;
     return new Promise((done, fail) => {
-      execFile(bin, args, { cwd, env, maxBuffer: 16 * 1024 * 1024, timeout: limitMs, killSignal: 'SIGKILL', signal }, (err, stdout, stderr) => {
-        if (signal.aborted) return fail(new Error('listing Codex\'s MCP servers was cut short'));
-        if (err?.killed) return fail(new Error(`could not list Codex's MCP servers: no answer within ${limitMs} ms`));
+      const child = execFile(bin, args, { cwd, env, maxBuffer: 16 * 1024 * 1024, timeout: limitMs, killSignal: 'SIGKILL', signal }, (err, stdout, stderr) => {
+        if (signal.aborted) return fail(new Error(`listing Codex's ${subject} was cut short`));
+        if (err?.killed) return fail(new Error(`could not list Codex's ${subject}: no answer within ${limitMs} ms`));
         if (err) {
           // Through the launcher, its refusal of the account (launcherRefusal), as at a terminal's launch: what it printed
           // is kept for a run on named accounts to say (D119). Any other exit is Codex's own listing, which is retried.
-          const failure = new Error(`could not list Codex's MCP servers: ${err.message}`);
+          const failure = new Error(`could not list Codex's ${subject}: ${err.message}`);
           if (account && launcherRefusal(err.code, stderr)) failure.launcherExit = { code: err.code, output: `${stdout}${stderr}` };
           // The launcher itself could not be run: gone, or not runnable.
           if (account && (err.code === 'ENOENT' || err.code === 'EACCES')) failure.launcherMissing = true;
           return fail(failure);
         }
         try {
-          done(JSON.parse(stdout).filter((server) => server.enabled !== false));
+          done(parse(stdout));
         } catch (e) {
-          fail(new Error(`could not read Codex's MCP servers: ${e.message}`));
+          fail(new Error(`could not read Codex's ${subject}: ${e.message}`));
         }
       });
+      request?.(child);
     });
   }
 
@@ -2900,7 +2892,6 @@ ${deadline} Its stall timer is off until then.
   markStopped(reason) {
     this.stopping = true;
     this.pool?.stop();
-    this.#stopper.abort();
     const open = this.recs.filter(unsettled);
     for (const rec of open) {
       if (!rec.closing) this.#readTranscript(rec);

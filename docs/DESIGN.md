@@ -38,7 +38,7 @@ src/sweep.mjs          a finished run's kept worktrees, removed with their branc
 src/config.mjs         what a call's options and the config file resolve to: config.json and its defaults, profiles, runners, efforts, agent()'s options
 src/brief.mjs          the agent's side of the contract: the frame around a task, result schemas, helper ids and limits
 src/runners/claude.mjs Claude Code's launch: readOnly settings, plugin isolation, outer CLAUDE.md files, its argv
-src/runners/codex.mjs  Codex's launch: readOnly profile, features and MCP servers off, folder trust, the pool's git grant, the hook review, its argv
+src/runners/codex.mjs  Codex's launch: readOnly profile, skill and MCP inventory and overrides, folder trust, the pool's git grant, the hook review, its argv
 src/runners/agy.mjs    agy's launch: the custom agent it runs as, its settings for the session, its argv
 src/runners/muse.mjs   muse's launch: the flags every agent gets, its argv
 src/runners/index.mjs  what fleet runs for an agent: buildRunnerArgv, which calls the vendor's own file or builds a custom runner's, and hc's run argv
@@ -467,8 +467,10 @@ A continued conversation has `--resume <id>` in place of `--session-id` for Clau
 no effect. `readOnly` adds, for
 Claude, sandbox settings and `--setting-sources user --tools Bash,Read,WebFetch,WebSearch`, and
 replaces, for Codex, `--sandbox` and `--add-dir` with approval `never`, a permissions profile writable only in
-`<runDir>/agents/<i>`, and apps, plugins, hooks and its MCP servers off (see D23). A Codex agent's approval policy
-stays as its config sets it (see Agent permissions). Only its own agent folder is writable beyond its working
+`<runDir>/agents/<i>`, and computer and browser use off (see D23). Each Codex worker starts with plugins, skills,
+hooks and configured MCP servers disabled. Fleet queries Codex for the skills and servers available on that login
+in the trusted working folder before each start. Codex Apps remain enabled for web search (D144).
+A writable Codex agent's approval policy stays as its config sets it (see Agent permissions). Only its own agent folder is writable beyond its working
 folder: the rest of the run folder holds its siblings' results, the journal and `control.jsonl`.
 
 Prompt over 100 KB: put it in `brief.md` and pass "Read and follow <path>". The name is the label made a

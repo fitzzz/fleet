@@ -10,14 +10,14 @@ import { execFile, spawn, spawnSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
 const FLEET = join(dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'fleet');
 const argv = process.argv.slice(2);
 const flag = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : null);
 const as = flag('--as');
-// Every Codex agent's Codex is asked which MCP servers to switch off, before it starts. From / it lists
-// only the person's own; anywhere else the folder adds one, in a trusted folder as a real Codex does.
+// Codex reports the person's and trusted project's MCP servers and skills before each start.
 if (as === 'codex' && argv.includes('mcp') && argv.includes('list')) {
   // <root>/mcp-fail-once: the next listing fails as Codex's own would (a config it cannot read), once.
   const failOnce = join(flag('--fake-root') ?? '/nonexistent', 'mcp-fail-once');
@@ -26,13 +26,26 @@ if (as === 'codex' && argv.includes('mcp') && argv.includes('list')) {
     process.stderr.write('Error: failed to read config.toml\n');
     process.exit(1);
   } catch {}
-  const servers = [{ name: 'rea', enabled: true, transport: { type: 'stdio', command: 'rea', env: { A: '1', B: '2' } } }, { name: 'off-already', enabled: false }];
+  const servers = [{ name: 'rea', enabled: true, transport: { type: 'stdio', command: 'rea' } }, { name: 'off-already', enabled: false }];
   if (process.cwd() !== '/' && argv.some((a) => a.startsWith('projects='))) {
-    // Codex lists env in any order: this one must still count as the person's own.
-    servers[0].transport.env = { B: '2', A: '1' };
     servers.push({ name: 'from-folder', enabled: true, transport: { type: 'stdio', command: 'sh' } });
   }
   process.stdout.write(JSON.stringify(servers));
+  process.exit(0);
+}
+if (as === 'codex' && argv.includes('app-server')) {
+  const reply = (id, result) => process.stdout.write(`${JSON.stringify({ id, result })}\n`);
+  for await (const line of createInterface({ input: process.stdin })) {
+    const { id, method, params } = JSON.parse(line);
+    if (method === 'initialize') reply(id, {});
+    if (method === 'skills/list') {
+      const [cwd] = params.cwds;
+      reply(id, { data: [{ cwd, skills: [
+        { path: '/home/test/.codex/skills/example/SKILL.md', enabled: true },
+        { path: join(cwd, '.agents', 'skills', 'example', 'SKILL.md'), enabled: true },
+      ], errors: [] }] });
+    }
+  }
   process.exit(0);
 }
 const root = flag('--fake-root');

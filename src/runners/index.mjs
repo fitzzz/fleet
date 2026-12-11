@@ -11,7 +11,7 @@ import { envWords } from '../env.mjs';
 // other flag stays as it was. gitGrant: a Codex agent's linked worktree metadata it may write (D66).
 // logFile: where an agy agent's log goes, which names its conversation (D70).
 
-export function buildRunnerArgv(resolved, opts, config, { fleet = FLEET_BIN, runDir, agentDir = runDir, cwd = null, mcpServers = [], claudeMdExcludes = [], prompt, sessionId = null, resumeId = null, helpers = false, gitGrant = null, logFile = null }) {
+export function buildRunnerArgv(resolved, opts, config, { fleet = FLEET_BIN, runDir, agentDir = runDir, cwd = null, mcpServers = [], codexSkills = [], claudeMdExcludes = [], prompt, sessionId = null, resumeId = null, helpers = false, gitGrant = null, logFile = null }) {
   const def = config.runners[resolved.runner];
   const start = [...def.command, ...(def.args ?? [])];
   const kind = runnerKind(resolved.runner, def);
@@ -20,7 +20,7 @@ export function buildRunnerArgv(resolved, opts, config, { fleet = FLEET_BIN, run
   const codexThread = resumeId ? [resumeId] : [];
   const bypass = resolved.permissions === 'bypass';
   if (kind === 'claude') return claudeArgv({ start, resolved, opts, bypass, claudeSession, fleet, cwd, agentDir, claudeMdExcludes, helpers, hook: permissionHookFor(resolved, opts, config), prompt });
-  if (kind === 'codex') return codexArgv({ codexStart, resolved, opts, bypass, codexThread, cwd, agentDir, mcpServers, gitGrant, prompt });
+  if (kind === 'codex') return codexArgv({ codexStart, resolved, opts, bypass, codexThread, cwd, agentDir, mcpServers, codexSkills, gitGrant, prompt });
   if (kind === 'agy') return agyArgv({ start, resolved, opts, bypass, fleet, cwd, agentDir, gitGrant, logFile, helpers, resumeId, prompt });
   if (kind === 'muse') return museArgv({ start, resolved, opts, bypass, resumeId, prompt });
   if (def.transcript === 'claude') return [...start, ...claudeSession, prompt];
