@@ -331,7 +331,8 @@ export function parseResetText(text, now = Date.now()) {
 const DURATION_UNITS = { h: 3600000, m: 60000, s: 1000, ms: 1, us: 0.001, 'µs': 0.001, ns: 0.000001 };
 export function parseRetryText(text, now = Date.now()) {
   if (typeof text !== 'string') return null;
-  const after = /reset after\s+((?:\d+(?:\.\d+)?(?:h|ms|m|s|us|µs|ns))+)/i.exec(text);
+  // agy through the pool says "Resets in 29h44m11s." (2026-12-11, D155).
+  const after = /resets? (?:after|in)\s+((?:\d+(?:\.\d+)?(?:h|ms|m|s|us|µs|ns))+)/i.exec(text);
   if (after) {
     const ms = [...after[1].matchAll(/(\d+(?:\.\d+)?)(h|ms|m|s|us|µs|ns)/gi)].reduce((sum, [, n, unit]) => sum + Number(n) * DURATION_UNITS[unit.toLowerCase()], 0);
     return now + Math.ceil(ms);
@@ -612,7 +613,9 @@ export class TranscriptWatch {
     } else if (row.type === 'ERROR_MESSAGE') {
       const reason = text.trim() || 'agy reported an error';
       // Its words for a limit (agy 1.5.5's binary): "You have exhausted your quota on this model.", "Usage limit reached".
-      if (/exhausted your quota|RESOURCE_EXHAUSTED|quota exceeded|usage limit reached/i.test(reason)) this.signal = { kind: 'limit', reason, resetAt: parseResetText(reason) };
+      // Through the proxy's pool (D155) it says "Individual quota reached. ... Resets in 29h44m11s.": a limit there, so the
+      // pool's reset decides; off the pool what to do with it is still Fitz's to decide, so it stays an API error.
+      if (/exhausted your quota|RESOURCE_EXHAUSTED|quota exceeded|usage limit reached/i.test(reason) || (this.pool && /quota reached/i.test(reason))) this.signal = { kind: 'limit', reason, resetAt: parseResetText(reason) ?? parseRetryText(reason) };
       else if (/not logged in|authentication required|sign in again|login expired/i.test(reason)) this.signal = { kind: 'login', reason, resetAt: null };
       // "Our servers are experiencing high traffic right now, please try again in a minute." (agy 1.5.5's binary): the
       // agent waits a minute and carries on, as Fitz decided (D76).

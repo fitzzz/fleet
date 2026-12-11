@@ -14,7 +14,7 @@ import { approveKeys, claudeAmending, claudeDenyMoves, claudeExternalImports, cl
 import { inOwnDir, ownDir, pidAlive, readJson, writeJsonAtomic, writeOwn } from './state.mjs';
 import { git, gitOk, hasChanges } from './git.mjs';
 import { Sweep, keptLine, removedLine } from './sweep.mjs';
-import { ACCOUNT_VENDORS, EFFORTS, HELPER, IGNORED_OPTS, MAX_CALLS, MAX_HELPERS, TIERS, checkOpts, helperSettings, nameWithSuffix, resolveProfile, runnerKind, runnerProvider, fleetCommand, terminalName } from './config.mjs';
+import { ACCOUNT_VENDORS, EFFORTS, POOL_VENDORS, HELPER, IGNORED_OPTS, MAX_CALLS, MAX_HELPERS, TIERS, checkOpts, helperSettings, nameWithSuffix, resolveProfile, runnerKind, runnerProvider, fleetCommand, terminalName } from './config.mjs';
 import { MAX_DEPTH, MAX_INVALID, compileSchema, framePrompt, helperId } from './brief.mjs';
 import { outerClaudeMd, personalClaudeMd } from './runners/claude.mjs';
 import { CODEX_NO_BUNDLED_SKILLS, CODEX_NO_PLUGINS, atHookReview, codexPermissionsChosen, codexSkillPaths, codexTrustArgs, codexWorktreeGrant, folderHooks, onlyHerdrHooks, requestCodexSkills, serverName } from './runners/codex.mjs';
@@ -1063,7 +1063,7 @@ export class Fleet {
 
   // On the proxy's pool (D66): Claude and Codex agents of a pool run. agy runs on its own login whatever the run's source.
   #pooled(rec) {
-    return this.run.accountSource === 'pool' && ACCOUNT_VENDORS.includes(rec.provider);
+    return this.run.accountSource === 'pool' && POOL_VENDORS.includes(rec.provider);
   }
 
   #logOnce(message) {

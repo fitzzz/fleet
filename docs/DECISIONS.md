@@ -160,3 +160,4 @@ whole text. How fleet works now is `docs/DESIGN.md`.
 | D152 | [No worker runs the person's hooks](decisions/D152.md) | stated (Fitz, 2026-12-10), measured | 2026-12-10 |
 | D153 | [Pass required context explicitly to workers](decisions/D153.md) | stated (Fitz, 2026-12-10), implementation inferred, runner limits measured | 2026-12-10; replaces D51's forked-skill allowance and D52's Claude MCP allowance. D144 still applies. |
 | D154 | [Codex Apps is off for every worker](decisions/D154.md) | stated (Fitz, 2026-12-11), measured | 2026-12-11; replaces D144 |
+| D155 | [agy runs on the proxy's pool like Claude and Codex](decisions/D155.md) | stated (Fitz, 2026-12-11, Oracle Hub: "A: Yes, add Antigravity to Fleet's pool handling"), measured | 2026-12-11 |

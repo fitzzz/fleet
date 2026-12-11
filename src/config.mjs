@@ -44,6 +44,10 @@ export const EFFORTS = {
 };
 // The vendors that run on accounts, agent-accounts' or the proxy's pool (D66). The others run on their own login.
 export const ACCOUNT_VENDORS = ['claude', 'codex'];
+// The vendors a run on the proxy's pool sends through it (their names in its status: POOL_NAMES, accounts.mjs). agy joined on
+// 2026-12-11 (Fitz, D155): the console pinned it to the account bridge, so its workers run on the pool; it still has no
+// named accounts of its own.
+export const POOL_VENDORS = ['claude', 'codex', 'agy'];
 // Our word for each tier, and Codex's. Which of them a model offers depends on the account's plan.
 export const TIERS = { standard: 'default', fast: 'priority', ultrafast: 'ultrafast' };
 // Claude Code's aliases for its latest models (its --help: "an alias for the latest model (e.g. 'fable', 'opus', or

@@ -241,7 +241,7 @@ async function checkedAccounts(given, known, config, { strict = false } = {}) {
     const ids = Object.entries(named).map(([provider, list]) => `${provider}=${[list].flat().join(',')}`).join(' ');
     const accountsNote = ids
       ? `accounts: flagged: ${ids} named for this run ignored; on the pool the proxy picks the account for each request and cannot pin one`
-      : 'accounts: claude and codex on the pool; the proxy picks the account for each request';
+      : 'accounts: claude, codex and agy on the pool; the proxy picks the account for each request';
     return { accounts: {}, namedAccounts: named, agentAccountsPath: null, accountsNote, accountList: null, accountSource: 'pool' };
   }
   let agentAccountsPath = null;
@@ -309,7 +309,7 @@ function launchNotice(run, verb = 'started') {
   const pooled = Object.keys(named).length ? 'on the pool, which picks the account for each request; the accounts named are ignored' : 'on the pool, which picks the account for each request';
   // A run on named accounts says "named" only for the providers named (D119).
   const onNamed = (p) => (named[p] ? `${p}=${named[p].join(',')} (named, not the pool)` : `${p} none named, so its agents do not start`);
-  const accounts = run.accountSource === 'pool' ? `claude and codex ${pooled}` : run.accountSource === 'named' ? PROVIDERS.map(onNamed).join('; ') : PROVIDERS.map((p) => {
+  const accounts = run.accountSource === 'pool' ? `claude, codex and agy ${pooled}` : run.accountSource === 'named' ? PROVIDERS.map(onNamed).join('; ') : PROVIDERS.map((p) => {
     const ids = run.accounts?.[p] ?? [];
     if (!ids.length) return `${p} native login`;
     if (named[p]) return `${p}=${ids.join(',')}`;

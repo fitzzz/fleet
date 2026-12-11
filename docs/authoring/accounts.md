@@ -8,7 +8,7 @@ section assumes it. Each agent runs as the bare `claude` or
 
 - **Do not name accounts.** `--accounts`, an account list in the config and `agent(prompt, { accounts })` are
   ignored, each with one `flagged:` log line, since the proxy cannot pin an account. agy and muse refuse `accounts`.
-- **What shows.** The launch notice says `Accounts: claude and codex on the pool, which picks the account for each
+- **What shows.** The launch notice says `Accounts: claude, codex and agy on the pool, which picks the account for each
   request`. The panel's account column is blank, and `state.json` has `accountSource: "pool"`.
 - **A usage limit.** Each provider's pool counts as one account. On a limit, fleet runs the pool's status command once
   and, if it is live and says that provider, or only this agent's model, is used up, waits in state `limit` until

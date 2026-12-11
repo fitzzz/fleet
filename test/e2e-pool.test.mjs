@@ -38,7 +38,7 @@ function poolProject({ config = {}, ...options } = {}) {
 }
 
 const provider = (over = {}) => ({ accounts_total: 2, accounts_usable: 2, exhausted: false, earliest_reset: null, reason: 'available', quota_observed_at: new Date().toISOString(), ...over });
-const statusDoc = ({ claude = {}, codex = {}, models = {} } = {}) => ({ schema_version: 1, generated_at: new Date().toISOString(), live: true, providers: { claude: provider(claude), codex: provider(codex) }, models });
+const statusDoc = ({ claude = {}, codex = {}, antigravity = {}, models = {} } = {}) => ({ schema_version: 1, generated_at: new Date().toISOString(), live: true, providers: { claude: provider(claude), codex: provider(codex), antigravity: provider(antigravity) }, models });
 const usedUp = (ms) => ({ accounts_usable: 0, exhausted: true, earliest_reset: new Date(Date.now() + ms).toISOString(), reason: 'quota' });
 
 test('pool: agent-accounts is never called, named accounts are flagged and ignored, and the argv is the bare vendor\'s', TIMEOUT, async () => {
@@ -67,7 +67,7 @@ test('pool: agent-accounts is never called, named accounts are flagged and ignor
   assert.equal(run.accountSource, 'pool');
   assert.deepEqual(run.accounts, {});
   assert.deepEqual(run.namedAccounts, { claude: ['claude:a@example.com'] }, 'kept for a launch back on agent-accounts');
-  assert.match(run.notice, /Accounts: claude and codex on the pool, which picks the account for each request; the accounts named are ignored/);
+  assert.match(run.notice, /Accounts: claude, codex and agy on the pool, which picks the account for each request; the accounts named are ignored/);
   const starts = readLines(join(p.dir, 'argv.jsonl'));
   assert.ok(starts.every((s) => !s.argv.includes('--account')));
   const codexStart = starts.find((s) => s.as === 'codex' && !s.argv.includes('mcp'));
@@ -94,6 +94,24 @@ test('pool: a Codex agent that asks for the standard tier is not flagged', TIMEO
   const { result, state } = await finished(await launch(p, script, [], env));
   assert.equal(result.value, 'std');
   assert.ok(!state.logs.some((l) => /not guaranteed/.test(l.message)), JSON.stringify(state.logs));
+});
+
+// Fitz, 2026-12-11 (D155): agy runs on the pool too, so its quota message waits on the pool's antigravity reset.
+test('pool: an agy quota message waits for the pool\'s antigravity reset, then the same conversation carries on', TIMEOUT, async () => {
+  const { p, env, setStatus } = poolProject();
+  setStatus(statusDoc({ antigravity: usedUp(3000) }));
+  const QUOTA = 'Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 29h44m11s.';
+  const scenario = {
+    fresh: [...start, { say: 'remember HERON' }, { apiError: 'quota', text: QUOTA }, { status: 'done' }, { status: 'idle' }],
+    resume: [{ status: 'working' }, { return: 'HERON' }, { status: 'done' }],
+  };
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(scenario))}, { label: 'g', runner: 'agy', stallMs: 10000 });`, [], env);
+  const { result, state } = await finished(launched);
+  assert.equal(result.value, 'HERON', JSON.stringify(state.logs));
+  assert.ok(logged(state, /^\[g\] usage limit on the agy pool: Individual quota reached/), JSON.stringify(state.logs));
+  assert.ok(logged(state, /^\[g\] the pool status says its agy accounts are used up until /), JSON.stringify(state.logs));
+  assert.ok(!logged(state, /^\[g\] API error:/), 'not continued as an API error');
+  assert.equal(state.agents[0].attempt, 1, 'a limit costs no attempt');
 });
 
 test('pool: a Claude limit waits for the pool\'s earliest reset, then the same conversation carries on', TIMEOUT, async () => {
@@ -238,7 +256,7 @@ test('pool: a resume keeps where its run\'s accounts came from, whatever the con
   const kept = await carryOn(fresh);
   assert.equal(runJson(fresh).accountSource, 'pool');
   assert.equal(kept.state.accountSource, 'pool');
-  assert.match(runJson(fresh).notice, /^fleet resumed workflow[\s\S]*Accounts: claude and codex on the pool, which picks the account for each request$/m);
+  assert.match(runJson(fresh).notice, /^fleet resumed workflow[\s\S]*Accounts: claude, codex and agy on the pool, which picks the account for each request$/m);
 });
 
 // D77: run wf_c27ca1d429f4, where the proxy restarted under three Codex agents. Each turn ended with Codex's error,

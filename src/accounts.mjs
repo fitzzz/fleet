@@ -123,7 +123,11 @@ export function readPoolStatus(command, { limitMs = CONTROL_LIMIT_MS, signal } =
 // though the agent was just refused. `why` when the status gives no time to wait for, with `retryMs` when it is
 // not live: the proxy could not be reached (error pool_status_unavailable) or its quota readings are stale. Then
 // nothing it says is taken as used up, only its hint for when to look again.
-export function poolReset(doc, provider, model) {
+// A vendor's name in the pool's status: fleet's agy is the proxy's antigravity (D155).
+export const POOL_NAMES = { agy: 'antigravity' };
+
+export function poolReset(doc, vendor, model) {
+  const provider = POOL_NAMES[vendor] ?? vendor;
   if (doc?.live === false) {
     const reason = doc.error ?? (doc.management_reachable === false ? 'pool_status_unavailable' : 'stale');
     const seconds = Number(doc.retry_after_seconds);
