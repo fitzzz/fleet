@@ -9,7 +9,7 @@ Haiku low and Terra low (Claude Code 2.1.318, Codex 0.166.0).
 | A shell redirect, in the working folder, `/tmp` or elsewhere | `Read-only file system` | `Read-only file system` |
 | A script it runs | `Read-only file system` | `Read-only file system` |
 | Skills, installed plugins and configured MCP servers | off for all workers and helpers | off for all workers |
-| Built-in tools, built-in plugins and Codex Apps | WebFetch and WebSearch are available. Claude's built-in plugins remain | the built-in `codex_worktrees` tools remain available. Codex Apps stays on under D144. Connected apps can also act on their own services, subject to their permissions |
+| Built-in tools, built-in plugins and Codex Apps | WebFetch and WebSearch are available. Claude's built-in plugins remain | the built-in `codex_worktrees` tools remain available. Codex Apps is off, as for every worker (D154) |
 | A hook (these run outside any sandbox) | none: the folder's own `.claude` settings are not loaded, and the person's hooks are off for every worker (D152) | hooks off, for every worker (D152) |
 | The network from the shell (`curl`) | blocked; its WebFetch and WebSearch tools work | reaches the network (Fitz, 2026-11-30; HTTP 200 measured), and `curl -o` still cannot write; pooled Codex 0.176.0 had no web-search tool on 2026-12-10. Use Claude or agy for a search tool (D153) |
 | `fleet return` | works: only its own agent folder is writable | works: only its own agent folder is writable |

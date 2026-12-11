@@ -50,7 +50,7 @@ return { answers: answers.filter((value) => value !== null), failures: failures(
 
 `agent(prompt, options)` gives text, or a value checked against `options.schema`. Workers are told how to deliver their result. Read `fleet --skill api` before adding an option you do not know, and `fleet --skill outcomes` before adding a schema. The schema's `format` is not checked.
 
-**Pass each step the context it needs.** Claude and Codex workers disable inherited skills, installed plugins and configured MCP servers. Agy still sees user and workspace skills and can start configured MCP processes. Muse can load project, plugin and bundled skills and configured MCP tools. Include any personal rule the worker must follow, such as production being read-only (D145). A skill name, `/name` or `$name` alone cannot load a disabled skill. Include its text or give the path to its `SKILL.md` and tell the worker to read it first. Include any files, data and commands the step needs, with paths the worker can read from its working folder. Include applicable repository rules when the runner cannot load them, especially for agy. Codex Apps can expose the person's connected services, even to a read-only worker (D144).
+**Pass each step the context it needs.** Claude and Codex workers disable inherited skills, installed plugins and configured MCP servers. Agy still sees user and workspace skills and can start configured MCP processes. Muse can load project, plugin and bundled skills and configured MCP tools. Include any personal rule the worker must follow, such as production being read-only (D145). A skill name, `/name` or `$name` alone cannot load a disabled skill. Include its text or give the path to its `SKILL.md` and tell the worker to read it first. Include any files, data and commands the step needs, with paths the worker can read from its working folder. Include applicable repository rules when the runner cannot load them, especially for agy. Codex Apps (the person's connected services) is off for every worker (D154).
 
 Use `pipeline(items, ...stages)` for several independent items with several stages: no item waits for another. A stage receives `(previous, originalItem, index)`. Use `parallel([() => ...])` when the next step needs every answer. Do not chain concurrent agents with `Promise.all` or other native combinators: only fleet's keep a resume working.
 
@@ -337,8 +337,7 @@ does not know. fleet starts every Codex agent trusting its own working folder (a
 session only, so it never stops there and nothing is saved. Trusting a folder lets its own `.codex/config.toml`
 apply, including its approval policy, while fleet's `--sandbox` and instructions still win. Hooks are off (D152).
 Every Codex worker starts with skills, plugins and configured MCP servers disabled, including those the repository
-defines. Normal workers inherit the Apps setting. Read-only workers enable Apps (D144). Pooled Codex 0.176.0 had shell network access but no web-search tool on 2026-12-10. Choose Claude or agy for a search tool. Connected apps can read or act on their own services,
-subject to their permissions. The built-in `codex_worktrees` tools are separate from configured MCP servers.
+defines, and Codex Apps, the person's connected services (D154). Pooled Codex 0.176.0 had shell network access but no web-search tool on 2026-12-10. Choose Claude or agy for a search tool. The built-in `codex_worktrees` tools are separate from configured MCP servers.
 
 **Folders Claude has never seen.** Claude Code asks "Is this a project you created or one you trust?" in a folder
 that neither it nor a folder above it was trusted in. On this machine your home folder is trusted, which covers
@@ -361,7 +360,7 @@ Haiku low and Terra low (Claude Code 2.1.318, Codex 0.166.0).
 | A shell redirect, in the working folder, `/tmp` or elsewhere | `Read-only file system` | `Read-only file system` |
 | A script it runs | `Read-only file system` | `Read-only file system` |
 | Skills, installed plugins and configured MCP servers | off for all workers and helpers | off for all workers |
-| Built-in tools, built-in plugins and Codex Apps | WebFetch and WebSearch are available. Claude's built-in plugins remain | the built-in `codex_worktrees` tools remain available. Codex Apps stays on under D144. Connected apps can also act on their own services, subject to their permissions |
+| Built-in tools, built-in plugins and Codex Apps | WebFetch and WebSearch are available. Claude's built-in plugins remain | the built-in `codex_worktrees` tools remain available. Codex Apps is off, as for every worker (D154) |
 | A hook (these run outside any sandbox) | none: the folder's own `.claude` settings are not loaded, and the person's hooks are off for every worker (D152) | hooks off, for every worker (D152) |
 | The network from the shell (`curl`) | blocked; its WebFetch and WebSearch tools work | reaches the network (Fitz, 2026-11-30; HTTP 200 measured), and `curl -o` still cannot write; pooled Codex 0.176.0 had no web-search tool on 2026-12-10. Use Claude or agy for a search tool (D153) |
 | `fleet return` | works: only its own agent folder is writable | works: only its own agent folder is writable |

@@ -389,7 +389,7 @@ return parallel([
     assert.ok(start.argv.includes('skills.bundled.enabled=false'));
     assert.ok(start.argv.includes('cloud.skills.enabled=false'));
     assert.equal(start.argv[start.argv.indexOf('plugins') - 1], '--disable');
-    assert.ok(!start.argv.includes('apps'), 'normal workers inherit the Apps setting');
+    assert.equal(start.argv[start.argv.indexOf('apps') - 1], '--disable', 'Codex Apps off for every worker (D154)');
     assert.ok(start.argv.includes('--sandbox'), JSON.stringify(start));
   }
   assert.ok(starts.some((s) => s.cwd === join(repo, 'sub')));

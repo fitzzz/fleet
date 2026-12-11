@@ -21,6 +21,9 @@ const CODEX_READ_ONLY_PROFILE = 'fleet-read-only';
 // On pooled Codex 0.176.0, Apps exposes connected services but lacks D144's search tool (D153).
 const CODEX_READ_ONLY_OFF = ['computer_use', 'browser_use'].flatMap((feature) => ['--disable', feature]);
 export const CODEX_NO_PLUGINS = ['--disable', 'plugins'];
+// Codex Apps off for every worker (Fitz, 2026-12-11, "1a"): its 14 connected-service groups (GitHub, Gmail, Drive and
+// more) gave no web search on the pool (measured on Codex 0.176.0), only access to the person's accounts. Replaces D144.
+const CODEX_NO_APPS = ['--disable', 'apps'];
 export const CODEX_NO_BUNDLED_SKILLS = ['-c', 'skills.bundled.enabled=false'];
 const CODEX_NO_SKILL_CATALOGS = ['-c', 'skills.include_instructions=false', '-c', 'cloud.skills.enabled=false'];
 // No hooks for any Codex worker (Fitz, 2026-12-10, D152): the person's hooks are for their own sessions. Measured: five
@@ -198,7 +201,7 @@ export function codexArgv({ codexStart, resolved, opts, bypass, codexThread, cwd
     ...CODEX_NO_MEMORIES,
     ...CODEX_NO_HOOKS,
     ...CODEX_NO_PLUGINS,
-    ...(opts.readOnly ? ['--enable', 'apps'] : []),
+    ...CODEX_NO_APPS,
     ...CODEX_NO_BUNDLED_SKILLS,
     ...CODEX_NO_SKILL_CATALOGS,
     ...codexTrustArgs(cwd),

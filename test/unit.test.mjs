@@ -56,7 +56,7 @@ test('codex argv is exact and has --add-dir for its own agent folder, not the ru
     '-c', 'model_reasoning_effort=medium', '-c', 'service_tier=ultrafast',
     '-c', `developer_instructions=${JSON.stringify(CODEX_AGENT_INSTRUCTIONS)}`,
     '--disable', 'multi_agent', '--disable', 'multi_agent_v2', '--disable', 'memories', '--disable', 'hooks',
-    '--disable', 'plugins',
+    '--disable', 'plugins', '--disable', 'apps',
     '-c', 'skills.bundled.enabled=false', '-c', 'skills.include_instructions=false', '-c', 'cloud.skills.enabled=false',
     '--sandbox', 'workspace-write',
     '--add-dir', '/r/agents/3', 'do it',
@@ -1014,7 +1014,7 @@ test('codex argv: resume goes first, the flags stay, the thread comes before the
     '-c', 'model_reasoning_effort=medium', '-c', 'service_tier=ultrafast',
     '-c', `developer_instructions=${JSON.stringify(CODEX_AGENT_INSTRUCTIONS)}`,
     '--disable', 'multi_agent', '--disable', 'multi_agent_v2', '--disable', 'memories', '--disable', 'hooks',
-    '--disable', 'plugins',
+    '--disable', 'plugins', '--disable', 'apps',
     '-c', 'skills.bundled.enabled=false', '-c', 'skills.include_instructions=false', '-c', 'cloud.skills.enabled=false',
     '--sandbox', 'workspace-write',
     '--add-dir', '/r/agents/0', 'th-1', 'go on',
@@ -2130,8 +2130,9 @@ test('readOnly: what each vendor is given, and existing keys do not change', () 
   assert.equal(writable[writable.indexOf('--sandbox') + 1], 'workspace-write');
   assert.ok(!buildRunnerArgv(codex, {}, config, { runDir: '/r', cwd: '/w', prompt: 'p' }).some((a) => a.startsWith('mcp_servers=')));
   for (const feature of ['plugins', 'computer_use', 'browser_use', 'hooks']) assert.ok(cx.includes(feature), feature);
-  assert.equal(cx[cx.indexOf('apps') - 1], '--enable', 'D144 enables Apps for read-only workers');
-  assert.ok(!writable.includes('apps'));
+  // Codex Apps off for every worker, read-only or not (Fitz, 2026-12-11, D154).
+  for (const argv of [cx, writable]) assert.equal(argv[argv.indexOf('apps') - 1], '--disable', 'D154: Apps off');
+  assert.ok(!cx.includes('--enable') && !writable.includes('--enable'));
   for (const argv of [cx, writable]) {
     assert.equal(argv[argv.indexOf('plugins') - 1], '--disable');
   }
