@@ -19,6 +19,7 @@ import { MAX_DEPTH, MAX_INVALID, compileSchema, framePrompt, helperId } from './
 import { outerClaudeMd, personalClaudeMd } from './runners/claude.mjs';
 import { CODEX_NO_BUNDLED_SKILLS, CODEX_NO_PLUGINS, atHookReview, codexPermissionsChosen, codexSkillPaths, codexTrustArgs, codexWorktreeGrant, folderHooks, onlyHerdrHooks, requestCodexSkills, serverName } from './runners/codex.mjs';
 import { AGY_AGENT, AGY_AGENT_DEFINITION } from './runners/agy.mjs';
+import { museWorkerEnv } from './runners/muse.mjs';
 import { buildHcRunArgv, buildRunnerArgv, permissionHookFor } from './runners/index.mjs';
 
 // The share of MAX_CALLS at which the lead is told the run nears it (D85).
@@ -1653,7 +1654,7 @@ export class Fleet {
         // A worker never loads or writes the auto-memory of the project it works in (D69).
         env: [
           ...(kind === 'claude' ? ['CLAUDE_CODE_DISABLE_AUTO_MEMORY=1', 'CLAUDE_CODE_DISABLE_ORG_MEMORY=1'] : []),
-          ...(kind === 'muse' ? ['MUSE_EXPERIMENTAL_MEMORY=0', `TMPDIR=${dir}`] : []),
+          ...(kind === 'muse' ? museWorkerEnv(dir) : []),
           ...(account ? accountEnv(account) : []),
         ],
       });

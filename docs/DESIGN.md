@@ -458,6 +458,15 @@ Every Claude agent, helpers included, disables skills and MCP discovery. Fleet r
 folder's plugin IDs on each start and sets each to false in the session's settings. Claude Code still loads
 repository instructions and its built-in plugins, including the one that supports `AGENTS.md`.
 
+Muse workers set `MUSE_EXPERIMENTAL_FOREIGN_PERSONAL_CONTEXT_KILL=1` and
+`TBH_USER_SKILLS_HOME=/dev/null` for each launch. In Muse Code 1.4.28 these
+exclude personal skills from Claude Code, Codex and Muse's own user skill
+roots. Muse can still load bundled, project and plugin skills and configured
+MCP servers. Agy 1.5.28 can still load user and workspace skills even when
+`fleet-worker` declares an empty skill list and disables inheritance. Agy
+started a configured MCP server during a live check. Its tools were absent
+from the worker's inventory.
+
 A continued conversation has `--resume <id>` in place of `--session-id` for Claude, for Codex starts
 `codex resume` with the thread before the prompt, for agy adds `--conversation <id>`, and for muse starts
 `muse resume <id>` with no prompt, which is typed once muse is ready. `permissions: 'bypass'` adds `--permission-mode bypassPermissions` for Claude, replaces

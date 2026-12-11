@@ -4,9 +4,10 @@ import { dirname } from 'node:path';
 import { AGY_LEVEL, PKG_ROOT, fleetCommand } from '../config.mjs';
 import { CODEX_AGENT_INSTRUCTIONS } from './codex.mjs';
 
-// agy, Google's Antigravity CLI (D70, all measured with agy 1.5.5 unless said). An agent runs as the custom agent below:
-// no subagents, no question tool, no MCP servers, hooks, skills or plugins of the person's or the folder's, and only
-// these tools (the CLI has no others: names it does not know are dropped without a word). agy finds the definition
+// agy, Google's Antigravity CLI (D70, measured with agy 1.5.5 unless said). The custom agent below declares no
+// subagents, question tool, inherited customizations, MCP servers, hooks, skills or plugins. Agy 1.5.28 still
+// exposes user and workspace skills and starts configured MCP servers, although this agent sees no MCP tools.
+// agy finds the definition
 // in a folder given to --add-dir, so it is written into the agent's own folder. It is kept for a resumed
 // conversation, which ignores --agent. Its terminal sandbox is always on and hides the home folder, so fleet's own
 // package and node are mounted read-only for `fleet return`, the one command allowed without asking.

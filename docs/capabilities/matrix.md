@@ -27,6 +27,10 @@ The importance scores are the fleet lead’s inferred ranking. Importance ranks 
 
 ## Ramp 1 · Core execution, recovery and workflow authoring
 
+Muse Code 1.4.28 workers skip personal skill discovery. Bundled, project and plugin skills and configured MCP
+servers can still load. Agy 1.5.28 still discovers user and workspace skills with the fleet-worker definition's
+inheritance disabled and skill list empty. Agy starts configured MCP servers even when the worker has no MCP tools.
+
 | Importance | Feature | Claude Code | Codex | agy | muse |
 |---:|---|---|---|---|---|
 | 10 | Built-in runner, default agent model | ✅ `claude-opus-5-5`, medium | ✅ `gpt-6.2-sol` | ✅ `gemini-4-carbon-medium` | ✅ `muse-wonder-1.0`, medium |
