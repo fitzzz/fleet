@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import { loadConfig } from '../src/config.mjs';
 import { BUILTIN_STEP_DOWN, FALLBACK_MODELS } from '../src/lead.mjs';
 import { scanAgentModels } from '../src/meta.mjs';
-import { RUNNERS, closestModels, knownModel, mergeCatalog, modelFlag, newsMessage, parseAgyModels, parseClaudeBinary, parseCodexModels, parseMuseCatalog, readCatalog, spokenNames } from '../src/models.mjs';
+import { RUNNERS, closestModels, discoverAll, knownModel, mergeCatalog, modelFlag, newsMessage, parseAgyModels, parseClaudeBinary, parseCodexModels, parseMuseCatalog, readCatalog, spokenNames } from '../src/models.mjs';
 import { refresh } from '../src/models-refresh.mjs';
 import { tempDir } from './tmp.mjs';
 
@@ -69,6 +69,18 @@ test('agy: models parsed from the saved `agy models` output, the effort being th
   assert.equal(models['gemini-3.8-flash-low'].defaultEffort, 'low');
   assert.ok(models['claude-opus-5-5-high'] && models['gpt-oss-120b-medium']);
   assert.deepEqual(parseAgyModels('Fetching available models...\n'), []);
+});
+
+// 2026-12-11: a bare agy found first on a lead's PATH was mise's own binary, which bypasses the account bridge to the pool.
+test('the catalog asks agy through the configured command, else plain agy', () => {
+  const called = [];
+  const run = (cmd, args) => { called.push([cmd, ...args].join(' ')); return { status: 0, stdout: args[0] === '--version' ? '1.5.29\n' : 'Fetching available models...\ngemini-4-neon-high\tGemini 4 Neon (High)\n', stderr: '' }; };
+  const found = discoverAll({ run, only: ['agy'], commands: { agy: '/home/u/.local/bin/agy' } });
+  assert.equal(found.agy.version, 'agy 1.5.29', JSON.stringify(found));
+  assert.deepEqual(called, ['/home/u/.local/bin/agy --version', '/home/u/.local/bin/agy models']);
+  called.length = 0;
+  discoverAll({ run, only: ['agy'] });
+  assert.deepEqual(called, ['agy --version', 'agy models']);
 });
 
 test('codex: models, efforts, default, tiers and hidden ones from the saved `codex debug models`', () => {

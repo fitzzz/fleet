@@ -27,7 +27,7 @@ const defaults = () => ({
   repo: PKG_ROOT,
   worktree: nightlyWorktree(),
   logFile: join(stateDir(), 'models-refresh.log'),
-  discover: () => discoverAll(),
+  discover: () => discoverAll({ commands: { agy: loadConfig().runners.agy?.command?.[0] } }),
   // The catalog's own tests; any other Fleet test is the lead's to run.
   test: (cwd) => spawnSync('npm', ['test', '--', 'test/models.test.mjs'], { cwd, encoding: 'utf8' }),
   // The guide in the skill prints each pick as the newest model of its line (D132), so a new catalog can change it:

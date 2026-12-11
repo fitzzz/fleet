@@ -212,11 +212,12 @@ const openFiles = (pid) => {
   }
 };
 
-// agy (D72): a running agy holds its log open, ~/.gemini/antigravity-cli/log/cli-<time>.log, which says each time it
+// agy (D72): a running agy holds its log open, ~/.gemini/antigravity-cli/log/cli-<time>.log (or, through the proxy's
+// account bridge, ~/.gemini/antigravity-cli-cliproxy/log/, and an overlay's antigravity-cli-<name>/log/), which says each time it
 // resolves a model and sends it to its backend, a /model switch included (measured, agy 1.5.5). Its tail is read.
 const AGY_LOG_TAIL = 8 * 1024 * 1024;
 export function agyLeadModel(pid) {
-  const log = openFiles(pid).find((path) => /\/antigravity-cli\/log\/[^/]+\.log$/.test(path));
+  const log = openFiles(pid).find((path) => /\/antigravity-cli(?:-[^/]+)?\/log\/[^/]+\.log$/.test(path));
   if (!log) return null;
   let text = '';
   try {

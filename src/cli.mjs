@@ -1705,7 +1705,7 @@ function cmdModels(argv) {
   if (lookups.length && o.refresh) fail('--refresh rewrites the catalog; run it on its own');
   if (o.row !== undefined) return rowLookup(o);
   if (o.refresh) {
-    const found = discoverAll();
+    const found = discoverAll({ commands: { agy: loadConfig().runners.agy?.command?.[0] } });
     const merged = mergeCatalog(readModelCatalog(), found);
     for (const note of merged.notes) process.stderr.write(`${note}\n`);
     if (merged.changed) writeCatalog(merged.catalog);

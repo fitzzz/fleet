@@ -212,7 +212,9 @@ export const DISCOVERY = {
   },
   agy: {
     command: 'agy models',
-    find: (run) => ({ version: `agy ${firstLine(must(run, 'agy', ['--version']))}`, models: parseAgyModels(must(run, 'agy', ['models'])) }),
+    // The configured program (2026-12-11): on Threadripper it is ~/.local/bin/agy, the account bridge to the proxy's pool;
+    // a bare agy found first on a lead's PATH is mise's own binary and bypasses it.
+    find: (run, env, bin = 'agy') => ({ version: `agy ${firstLine(must(run, bin, ['--version']))}`, models: parseAgyModels(must(run, bin, ['models'])) }),
   },
   muse: {
     command: "muse's model catalog cache, ~/.local/share/muse/model-catalog/*.json (muse rewrites it when it starts a session)",
@@ -228,11 +230,11 @@ export const DISCOVERY = {
 };
 
 // Every runner's listing, or its error: one CLI failing must not hide the others, nor remove its models from the catalog.
-export function discoverAll({ run = sh, env = process.env, only = RUNNERS } = {}) {
+export function discoverAll({ run = sh, env = process.env, only = RUNNERS, commands = {} } = {}) {
   const found = {};
   for (const runner of only) {
     try {
-      found[runner] = { command: DISCOVERY[runner].command, ...DISCOVERY[runner].find(run, env) };
+      found[runner] = { command: DISCOVERY[runner].command, ...DISCOVERY[runner].find(run, env, commands[runner]) };
     } catch (e) {
       found[runner] = { error: e.message };
     }
