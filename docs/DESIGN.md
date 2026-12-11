@@ -480,7 +480,7 @@ Claude, sandbox settings and `--setting-sources user --tools Bash,Read,WebFetch,
 replaces, for Codex, `--sandbox` and `--add-dir` with approval `never`, a permissions profile writable only in
 `<runDir>/agents/<i>`, and computer and browser use off (see D23). Each Codex worker starts with plugins, skills,
 hooks and configured MCP servers disabled. Fleet queries Codex for the skills and servers available on that login
-in the trusted working folder before each start. Codex Apps remain enabled for web search (D144).
+in the trusted working folder before each start. Normal workers inherit the Apps setting and read-only workers enable Apps under D144. The pooled 0.176.0 registry exposed connected services but no web search (D153).
 A writable Codex agent's approval policy stays as its config sets it (see Agent permissions). Only its own agent folder is writable beyond its working
 folder: the rest of the run folder holds its siblings' results, the journal and `control.jsonl`.
 

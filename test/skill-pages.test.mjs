@@ -412,7 +412,7 @@ test('all prints the core, then each page in order, every segment once and none 
       assert.ok(first >= 0, `${name} is in all`);
       assert.equal(out.stdout.indexOf(body, first + 1), -1, `${name} is in all once`);
     }
-    assert.ok(Buffer.byteLength(out.stdout) < 101000, 'under 101 KB, raised to fit the worker context guidance (D128)');
+    assert.ok(Buffer.byteLength(out.stdout) < 102000, 'under 102 KB, raised to fit the worker context guidance (D128)');
   } finally {
     rmSync(models, { recursive: true, force: true });
   }

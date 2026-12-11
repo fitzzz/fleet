@@ -240,7 +240,8 @@ return { a, b: await pendingB, c };`;
 
   writeFileSync(bGo, 'go');
   const third = await finished(await resume(p, launched));
-  assert.deepEqual(startedSinceResume(third.journal), ['b', 'c']);
+  // Both calls restart. Their terminals can start in either order.
+  assert.deepEqual(startedSinceResume(third.journal).sort(), ['b', 'c']);
   assert.deepEqual(statesOf(third.state), { a: 'cached', b: 'done', c: 'done' });
 });
 

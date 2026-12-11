@@ -17,8 +17,8 @@ import { CONTROL_LIMIT_MS } from '../hc.mjs';
 // - Codex: a permissions profile, because --sandbox read-only ignores --add-dir and the agent could
 //   not deliver. Approval is off, since an approved command leaves the sandbox.
 const CODEX_READ_ONLY_PROFILE = 'fleet-read-only';
-// Apps stay on (Fitz, 2026-11-30: web search for read-only Codex agents): Codex's web search is an app tool, and an app acts
-// on its own service, never on local files.
+// D144 keeps Apps enabled for read-only agents. Normal agents inherit the person's Apps setting.
+// On pooled Codex 0.176.0, Apps exposes connected services but lacks D144's search tool (D153).
 const CODEX_READ_ONLY_OFF = ['computer_use', 'browser_use'].flatMap((feature) => ['--disable', feature]);
 export const CODEX_NO_PLUGINS = ['--disable', 'plugins'];
 export const CODEX_NO_BUNDLED_SKILLS = ['-c', 'skills.bundled.enabled=false'];
@@ -198,7 +198,7 @@ export function codexArgv({ codexStart, resolved, opts, bypass, codexThread, cwd
     ...CODEX_NO_MEMORIES,
     ...CODEX_NO_HOOKS,
     ...CODEX_NO_PLUGINS,
-    '--enable', 'apps',
+    ...(opts.readOnly ? ['--enable', 'apps'] : []),
     ...CODEX_NO_BUNDLED_SKILLS,
     ...CODEX_NO_SKILL_CATALOGS,
     ...codexTrustArgs(cwd),
