@@ -26,7 +26,7 @@ An agent that reviews, judges or investigates works on everything the person ask
 - Quote the person's request for the work in its prompt, in their words. Areas they named are more places to look, never the limit: say so.
 - Keep your own findings, theories and priorities out of its prompt and out of any file you tell it to read. Tell it where things are, not what to find.
 - Add no cap, ranking or exclusion the person did not ask for. The only limits you add are what it must not change or run.
-- Give it the access the work needs, data as well as code, as far as the person allows. A `readOnly: true` agent has no MCP tools, and on Claude no network in its shell (a Codex one has both network and web search, D143, D144), so it cannot query a database through a tool: leave `readOnly` off for such a step and say in its prompt what must not change.
+- Give it the access the work needs, data as well as code, as far as the person allows. Plan around the worker's available tools. For a database review, pass a readable export or the command for an authorized read-only connection. A read-only Claude worker's shell has no network. A read-only Codex worker keeps shell network access and web search (D143, D144).
 - A judge gets the person's request, the person's own rules for judging if they gave any, and all the results, unedited. Nothing of yours tells it which results matter.
 
 ## Write the script
@@ -47,7 +47,9 @@ const answers = await parallel([
 return { answers: answers.filter((value) => value !== null), failures: failures() };
 ```
 
-`agent(prompt, options)` gives text, or a value checked against `options.schema`. Workers are told how to deliver their result; you do not say it. They load the repository's own instructions but not the person's personal rules (D145): a rule they must keep, such as production being read-only, goes in their prompt. Read `fleet --skill api` before adding an option you do not know, and `fleet --skill outcomes` before adding a schema: its `format` is not checked.
+`agent(prompt, options)` gives text, or a value checked against `options.schema`. Workers are told how to deliver their result. Read `fleet --skill api` before adding an option you do not know, and `fleet --skill outcomes` before adding a schema. The schema's `format` is not checked.
+
+**Pass each step the context it needs.** Workers start with your prompt and the repository's instructions. The person's skills, plugins and configured MCP servers are off by default. Include any personal rule the worker must follow, such as production being read-only (D145). Put the relevant skill text in the prompt or give a readable path and tell the worker to read it. Include any files, data and commands the step needs, with paths the worker can read from its working folder. Check the runner's topic for exceptions, including how agy handles repository instructions and what muse can still load. Codex keeps Codex Apps for web search (D144).
 
 Use `pipeline(items, ...stages)` for several independent items with several stages: no item waits for another. A stage receives `(previous, originalItem, index)`. Use `parallel([() => ...])` when the next step needs every answer. Do not chain concurrent agents with `Promise.all` or other native combinators: only fleet's keep a resume working.
 
@@ -57,7 +59,7 @@ Build prompts only from constants, `args` and earlier results. A script cannot r
 
 `phase(title)` and `log(text)` show progress. `report(text)` gives the outcome in plain words when no lead will write the summary. `agentDetail()` also returns the worktree and branch an agent kept.
 
-Agents that edit files in parallel need `isolation: 'worktree'`. Give one step the job of integrating: worktrees do not merge themselves (`fleet --skill worktrees`). For work that must change nothing, use `readOnly: true` (`fleet --skill readonly`); a prompt or the `sandbox` option is not a guarantee. It also cuts the agent off from databases and services: see "Do not narrow reviewers and judges". On muse it is only an instruction, and on a custom runner it has no effect.
+Agents that edit files in parallel need `isolation: 'worktree'`. Give one step the job of integrating: worktrees do not merge themselves (`fleet --skill worktrees`). For work that must change nothing, use `readOnly: true` (`fleet --skill readonly`) for read-only enforcement on Claude, Codex and agy. Make sure the step can still reach the data it needs. On muse `readOnly` is only an instruction, and on a custom runner it has no effect.
 
 ## Check, run and report
 

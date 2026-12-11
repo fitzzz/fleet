@@ -1,14 +1,15 @@
 **`readOnly: true`** runs an agent that can read and cannot write, on every runner (on muse by instruction only,
 see muse below), and it can still deliver its result. It is part of the cache key only when set. It throws at the call with `permissions: 'bypass'`
-or a `sandbox` other than `read-only`. What each vendor gets, and what real Haiku low and Terra low agents
-did when told to write (Claude Code 2.1.318, Codex 0.166.0):
+or a `sandbox` other than `read-only`. The table gives the current settings and the write behavior measured with
+Haiku low and Terra low (Claude Code 2.1.318, Codex 0.166.0).
 
 | Tried | Claude | Codex |
 |---|---|---|
 | An edit tool | no such tool: only Bash, Read, WebFetch, WebSearch | `apply_patch` refused |
 | A shell redirect, in the working folder, `/tmp` or elsewhere | `Read-only file system` | `Read-only file system` |
 | A script it runs | `Read-only file system` | `Read-only file system` |
-| An MCP tool (these run outside any sandbox) | no MCP servers | no MCP servers (the folder's own included) or plugins, except its built-in `codex_worktrees`; Codex Apps stay on for its web search (Fitz, 2026-11-30), and an app acts on its own service, never on local files |
+| Skills, installed plugins and configured MCP servers | off for all workers and helpers | off for all workers |
+| Built-in tools, built-in plugins and Codex Apps | WebFetch and WebSearch are available. Claude's built-in plugins remain | the built-in `codex_worktrees` tools remain available. Codex Apps stays on for web search (D144). Connected apps can also act on their own services, subject to their permissions |
 | A hook (these run outside any sandbox) | none: the folder's own `.claude` settings are not loaded, and the person's hooks are off for every worker (D152) | hooks off, for every worker (D152) |
 | The network from the shell (`curl`) | blocked; its WebFetch and WebSearch tools work | reaches the network (Fitz, 2026-11-30; HTTP 200 measured), and `curl -o` still cannot write; its web search comes through Codex Apps and works (measured, wf_b2ebbef8186e) |
 | `fleet return` | works: only its own agent folder is writable | works: only its own agent folder is writable |
