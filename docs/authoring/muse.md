@@ -5,8 +5,9 @@
 the pool does not apply to it; a usage limit waits for the reset `muse usage --json` names, then carries on the same
 session.
 
-A muse agent trusts its working folder for that run, so the folder's own `.mcp.json` servers start (Fitz's choice),
-and its `AGENTS.md`, skills and plugins load. Its commands run in muse's sandbox, which has the network
+A muse agent trusts its working folder for that run, so its `AGENTS.md` and `.mcp.json` servers load.
+muse can still discover skills from `~/.claude/skills`. Pass the relevant skill text or a readable path in the
+prompt so the step can find the exact instructions it needs. Its commands run in muse's sandbox, which has the network
 (`--sandbox-network enabled`, D129), so a local database or a service on another port works without asking. A write
 outside the working folder, `/tmp` and the agent's own folder is still blocked or asks. A command that has to leave
 the sandbox asks, with muse's own LLM judge off, so you answer it with `fleet approve` and

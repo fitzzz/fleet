@@ -27,7 +27,7 @@ An agent that reviews, judges or investigates works on everything the person ask
 - Quote the person's request for the work in its prompt, in their words. Areas they named are more places to look, never the limit: say so.
 - Keep your own findings, theories and priorities out of its prompt and out of any file you tell it to read. Tell it where things are, not what to find.
 - Add no cap, ranking or exclusion the person did not ask for. The only limits you add are what it must not change or run.
-- Give it the access the work needs, data as well as code, as far as the person allows. A `readOnly: true` agent has no MCP tools, and on Claude no network in its shell (a Codex one has both network and web search, D143, D144), so it cannot query a database through a tool: leave `readOnly` off for such a step and say in its prompt what must not change.
+- Give it the access the work needs, data as well as code, as far as the person allows. Plan around the worker's available tools. For a database review, pass a readable export or the command for an authorized read-only connection. A read-only Claude worker's shell has no network. A read-only Codex worker keeps shell network access and web search (D143, D144).
 - A judge gets the person's request, the person's own rules for judging if they gave any, and all the results, unedited. Nothing of yours tells it which results matter.
 
 ## Write the script
@@ -48,7 +48,9 @@ const answers = await parallel([
 return { answers: answers.filter((value) => value !== null), failures: failures() };
 ```
 
-`agent(prompt, options)` gives text, or a value checked against `options.schema`. Workers are told how to deliver their result; you do not say it. They load the repository's own instructions but not the person's personal rules (D145): a rule they must keep, such as production being read-only, goes in their prompt. Read `fleet --skill api` before adding an option you do not know, and `fleet --skill outcomes` before adding a schema: its `format` is not checked.
+`agent(prompt, options)` gives text, or a value checked against `options.schema`. Workers are told how to deliver their result. Read `fleet --skill api` before adding an option you do not know, and `fleet --skill outcomes` before adding a schema. The schema's `format` is not checked.
+
+**Pass each step the context it needs.** Workers start with your prompt and the repository's instructions. The person's skills, plugins and configured MCP servers are off by default. Include any personal rule the worker must follow, such as production being read-only (D145). Put the relevant skill text in the prompt or give a readable path and tell the worker to read it. Include any files, data and commands the step needs, with paths the worker can read from its working folder. Check the runner's topic for exceptions, including how agy handles repository instructions and what muse can still load. Codex keeps Codex Apps for web search (D144).
 
 Use `pipeline(items, ...stages)` for several independent items with several stages: no item waits for another. A stage receives `(previous, originalItem, index)`. Use `parallel([() => ...])` when the next step needs every answer. Do not chain concurrent agents with `Promise.all` or other native combinators: only fleet's keep a resume working.
 
@@ -58,7 +60,7 @@ Build prompts only from constants, `args` and earlier results. A script cannot r
 
 `phase(title)` and `log(text)` show progress. `report(text)` gives the outcome in plain words when no lead will write the summary. `agentDetail()` also returns the worktree and branch an agent kept.
 
-Agents that edit files in parallel need `isolation: 'worktree'`. Give one step the job of integrating: worktrees do not merge themselves (`fleet --skill worktrees`). For work that must change nothing, use `readOnly: true` (`fleet --skill readonly`); a prompt or the `sandbox` option is not a guarantee. It also cuts the agent off from databases and services: see "Do not narrow reviewers and judges". On muse it is only an instruction, and on a custom runner it has no effect.
+Agents that edit files in parallel need `isolation: 'worktree'`. Give one step the job of integrating: worktrees do not merge themselves (`fleet --skill worktrees`). For work that must change nothing, use `readOnly: true` (`fleet --skill readonly`) for read-only enforcement on Claude, Codex and agy. Make sure the step can still reach the data it needs. On muse `readOnly` is only an instruction, and on a custom runner it has no effect.
 
 ## Check, run and report
 
@@ -333,33 +335,32 @@ and `bashCommandClamp` are accepted, logged and ignored, so its scripts keep run
 **Folders Codex has never seen.** A Codex agent would stop at "Trust this folder?" in a git repository Codex
 does not know. fleet starts every Codex agent trusting its own working folder (a worktree included) for that
 session only, so it never stops there and nothing is saved. Trusting a folder lets its own `.codex/config.toml`
-apply: it can change the approval policy and add hooks, while fleet's `--sandbox` and instructions
-still win. A hook that this brings up for review is skipped, so it does not run, and the run logs a `flagged:` line.
-MCP servers the folder defines are switched off for every Codex agent, with no prompt, because they run outside
-Codex's sandbox: a cloned repository could otherwise start its own programs. Your own servers, from
-`~/.codex/config.toml` and your plugins, stay on, unless the folder redefines one, which switches that one off too.
-A `readOnly` agent takes none of that folder's hooks and no MCP servers at all.
+apply, including its approval policy, while fleet's `--sandbox` and instructions still win. Hooks are off (D152).
+Every Codex worker starts with skills, plugins and configured MCP servers disabled, including those the repository
+defines. Codex Apps stays on for web search (D144). Connected apps can also read or act on their own services,
+subject to their permissions. The built-in `codex_worktrees` tools are separate from configured MCP servers.
 
 **Folders Claude has never seen.** Claude Code asks "Is this a project you created or one you trust?" in a folder
 that neither it nor a folder above it was trusted in. On this machine your home folder is trusted, which covers
 agents in folders under it: a Claude agent in a folder outside your home, such as one under `/tmp`, could be asked.
-Claude Code then asks about each MCP server from a `.mcp.json` in the working folder or any folder above it
-("New MCP server found in this project"), and nobody answers. fleet declines those servers for every Claude agent,
-with no prompt, read from those files at each start: they run outside any sandbox, and a folder's own
-`.claude/settings.json` can otherwise start them without asking. Your own servers (`~/.claude.json`, your plugins,
-claude.ai connectors) stay on. A `readOnly` agent runs no MCP servers at all. Measured with Claude Code 2.1.321 (D52).
+Every Claude worker starts with skills, installed plugins and MCP servers disabled, including those the repository
+defines. Claude's built-in plugins remain, including the one that loads `AGENTS.md`. The repository's instructions
+still apply (D145). The same context rules apply to read-only workers and helpers.
+If a step needs a skill, include its text or a readable path in the prompt. If it needs data normally reached
+through an MCP tool, provide the data or a command the worker can use with its own permissions.
 
 **`readOnly: true`** runs an agent that can read and cannot write, on every runner (on muse by instruction only,
 see muse below), and it can still deliver its result. It is part of the cache key only when set. It throws at the call with `permissions: 'bypass'`
-or a `sandbox` other than `read-only`. What each vendor gets, and what real Haiku low and Terra low agents
-did when told to write (Claude Code 2.1.318, Codex 0.166.0):
+or a `sandbox` other than `read-only`. The table gives the current settings and the write behavior measured with
+Haiku low and Terra low (Claude Code 2.1.318, Codex 0.166.0).
 
 | Tried | Claude | Codex |
 |---|---|---|
 | An edit tool | no such tool: only Bash, Read, WebFetch, WebSearch | `apply_patch` refused |
 | A shell redirect, in the working folder, `/tmp` or elsewhere | `Read-only file system` | `Read-only file system` |
 | A script it runs | `Read-only file system` | `Read-only file system` |
-| An MCP tool (these run outside any sandbox) | no MCP servers | no MCP servers (the folder's own included) or plugins, except its built-in `codex_worktrees`; Codex Apps stay on for its web search (Fitz, 2026-11-30), and an app acts on its own service, never on local files |
+| Skills, installed plugins and configured MCP servers | off for all workers and helpers | off for all workers |
+| Built-in tools, built-in plugins and Codex Apps | WebFetch and WebSearch are available. Claude's built-in plugins remain | the built-in `codex_worktrees` tools remain available. Codex Apps stays on for web search (D144). Connected apps can also act on their own services, subject to their permissions |
 | A hook (these run outside any sandbox) | none: the folder's own `.claude` settings are not loaded, and the person's hooks are off for every worker (D152) | hooks off, for every worker (D152) |
 | The network from the shell (`curl`) | blocked; its WebFetch and WebSearch tools work | reaches the network (Fitz, 2026-11-30; HTTP 200 measured), and `curl -o` still cannot write; its web search comes through Codex Apps and works (measured, wf_b2ebbef8186e) |
 | `fleet return` | works: only its own agent folder is writable | works: only its own agent folder is writable |
@@ -566,12 +567,10 @@ from another attempt of the agent (a terminal kept by `--keep-agents`) is passed
   else `medium`. Medium suits a plain lookup; the brief tells the agent to ask for more when the helper has to
   reason about what it reads.
 - **What it is.** A fleet agent like any other, in its own terminal: `readOnly`, in the asker's working
-  folder (its worktree too), on the pool like any Claude agent, with the same recovery. It knows only the question.
+  folder (its worktree too), on the pool like any Claude agent, with the same recovery. Include any skill text,
+  readable paths or other context the helper needs in the question.
   Neither vendor's own subagents are used: Claude agents have no `Agent` tool, and Codex agents run with
-  its `multi_agent` features off. One route is left open: a Claude skill with `context: fork` may still start
-  an in-process subagent, since the `Skill` tool stays allowed. It would run outside fleet's rows, caps and
-  token counts. This is read in Claude Code's code and has not been exercised. Closing it would take every
-  skill away from Claude agents, so it stays open by Fitz's decision (D51).
+  its `multi_agent` features off. Disabling Claude skills also closes the `context: fork` route described in D51.
 - **Depth.** Two levels: the script's agents, then their helpers. A helper cannot ask for one; the request is
   refused at once, judged by which agent's folder it came from.
 - **Slots.** Helpers take the run's slots and go ahead of the script's queued agents. They have their own cap,
@@ -933,8 +932,9 @@ past agy's 10 s foreground wait becomes a background task (`manage_task`), handl
 the pool does not apply to it; a usage limit waits for the reset `muse usage --json` names, then carries on the same
 session.
 
-A muse agent trusts its working folder for that run, so the folder's own `.mcp.json` servers start (Fitz's choice),
-and its `AGENTS.md`, skills and plugins load. Its commands run in muse's sandbox, which has the network
+A muse agent trusts its working folder for that run, so its `AGENTS.md` and `.mcp.json` servers load.
+muse can still discover skills from `~/.claude/skills`. Pass the relevant skill text or a readable path in the
+prompt so the step can find the exact instructions it needs. Its commands run in muse's sandbox, which has the network
 (`--sandbox-network enabled`, D129), so a local database or a service on another port works without asking. A write
 outside the working folder, `/tmp` and the agent's own folder is still blocked or asks. A command that has to leave
 the sandbox asks, with muse's own LLM judge off, so you answer it with `fleet approve` and
