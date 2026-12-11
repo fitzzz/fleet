@@ -11,11 +11,7 @@ import { readJson } from '../state.mjs';
 //   sandbox, and with no working sandbox Claude refuses to start. The sandbox lets Bash write to the
 //   working directory and to Claude's temp folder unless told otherwise, and a deny beats an allow, so
 //   a working directory that holds the agent's folder cannot work.
-// - Both: no MCP servers. They run outside the sandbox and can write anywhere. Claude has a flag for
-//   it. Codex does not: mcp_servers={} merges, and leaves them all there. Plugins and apps go with
-//   these features, and every server it lists is switched off by name. `.enabled=false` alone is not
-//   enough for a server from the folder's own .codex/config.toml: Codex then refuses to start, so each
-//   gets a whole stand-in entry of its own transport. Hooks are off too: they run outside the sandbox.
+// All Claude workers use strict MCP configuration, including read-only workers.
 const CLAUDE_READ_ONLY_TOOLS = 'Bash,Read,WebFetch,WebSearch';
 const globLiteral = (path) => path.replace(/[\\*?[\]{}()!+@]/g, '\\$&');
 const claudeConfigDir = () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');

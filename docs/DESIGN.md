@@ -443,7 +443,9 @@ claude: --model M --effort E --session-id <uuid> --disable-slash-commands --stri
         --settings <fleet's> --allowedTools "Bash(<abs fleet> return:*)"
         [the same with the path quoted, when it needs quoting] --disallowedTools Agent Workflow AskUserQuestion -- <prompt>
 codex:  -m M -c model_reasoning_effort=E -c service_tier=T -c developer_instructions=<fleet's>
-        --disable multi_agent --disable multi_agent_v2 --disable memories
+        --disable multi_agent --disable multi_agent_v2 --disable memories --disable hooks --disable plugins --enable apps
+        -c skills.bundled.enabled=false -c skills.include_instructions=false -c cloud.skills.enabled=false
+        [-c skills.config=<disabled paths>] [-c mcp_servers=<disabled entries>]
         -c 'projects={"<cwd>"={trust_level="trusted"}}' --sandbox workspace-write --add-dir <runDir>/agents/<i> <prompt>
 agy:    --model M [--effort E, unless the id ends in its level] --mode auto --add-dir <runDir>/agents/<i>
         [--log-file <file>] --agent fleet-worker --settings <fleet's> -i <prompt>
@@ -456,7 +458,7 @@ muse:   -c 'model="M"' -c 'model_reasoning_efforts={"M":"E"}' (never --model or 
 A Claude agent with helpers also has `Bash(<abs fleet> helper:*)` in `--allowedTools` (D51).
 Every Claude agent, helpers included, disables skills and MCP discovery. Fleet reads the user's and launch
 folder's plugin IDs on each start and sets each to false in the session's settings. Claude Code still loads
-repository instructions and its built-in plugins, including the one that supports `AGENTS.md`.
+the repository's `CLAUDE.md` and its built-in plugins. A standalone `AGENTS.md` marker was absent in the tested print sessions.
 
 Muse workers set `MUSE_EXPERIMENTAL_FOREIGN_PERSONAL_CONTEXT_KILL=1` and
 `TBH_USER_SKILLS_HOME=/dev/null` for each launch. In Muse Code 1.4.28 these

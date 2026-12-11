@@ -9,8 +9,8 @@ resumes the conversation.
 
 An agy agent runs in `--mode auto`: edits and the commands agy counts as safe run by themselves, and anything else
 asks, which you answer with `fleet approve` and `fleet deny` as for the other vendors (`fleet --skill permissions`).
-It runs as a custom agent, `fleet-worker`, written into its own folder: no subagents, no question tool, and none of
-your or the folder's MCP servers, hooks, skills, plugins or rules (`AGENTS.md`, `GEMINI.md`); its tools are
+Fleet writes the custom agent, `fleet-worker`, into its own folder with subagents, the question tool and hooks disabled. Pass applicable repository rules in the prompt.
+In agy 1.5.28 the worker still saw user and workspace skills and a configured MCP process started. Its plugin and MCP tools were absent. The declared tools are
 `read_file`, `edit_file`, `write_file`, `run_command`, `manage_task` and `search_web`. Its terminal sandbox is always
 on (`sandbox` has no effect, D121), with no host network, and hides your home but the working folder, its own and
 fleet (read-only). To reach a server on this machine or run agent-browser, have it set `run_command`'s

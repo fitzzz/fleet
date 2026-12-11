@@ -27,7 +27,7 @@ An agent that reviews, judges or investigates works on everything the person ask
 - Quote the person's request for the work in its prompt, in their words. Areas they named are more places to look, never the limit: say so.
 - Keep your own findings, theories and priorities out of its prompt and out of any file you tell it to read. Tell it where things are, not what to find.
 - Add no cap, ranking or exclusion the person did not ask for. The only limits you add are what it must not change or run.
-- Give it the access the work needs, data as well as code, as far as the person allows. Plan around the worker's available tools. For a database review, pass a readable export or the command for an authorized read-only connection. A read-only Claude worker's shell has no network. A read-only Codex worker keeps shell network access and web search (D143, D144).
+- Give it the access the work needs, data as well as code, as far as the person allows. Plan around the worker's available tools. For a database review, pass a readable export or the command for an authorized read-only connection. A read-only Claude worker's shell has no network. A read-only Codex worker keeps shell network access and Codex Apps for search (D143, D144). Check the Apps inventory if the step requires web search.
 - A judge gets the person's request, the person's own rules for judging if they gave any, and all the results, unedited. Nothing of yours tells it which results matter.
 
 ## Write the script
@@ -50,7 +50,7 @@ return { answers: answers.filter((value) => value !== null), failures: failures(
 
 `agent(prompt, options)` gives text, or a value checked against `options.schema`. Workers are told how to deliver their result. Read `fleet --skill api` before adding an option you do not know, and `fleet --skill outcomes` before adding a schema. The schema's `format` is not checked.
 
-**Pass each step the context it needs.** Workers start with your prompt and the repository's instructions. The person's skills, plugins and configured MCP servers are off by default. Include any personal rule the worker must follow, such as production being read-only (D145). Put the relevant skill text in the prompt or give a readable path and tell the worker to read it. Include any files, data and commands the step needs, with paths the worker can read from its working folder. Check the runner's topic for exceptions, including how agy handles repository instructions and what muse can still load. Codex keeps Codex Apps for web search (D144).
+**Pass each step the context it needs.** Claude and Codex workers disable inherited skills, installed plugins and configured MCP servers. Muse and agy have limits described on their runner pages. Include any personal rule the worker must follow, such as production being read-only (D145). Put the relevant skill text in the prompt or give a readable path and tell the worker to read it. Include any files, data and commands the step needs, with paths the worker can read from its working folder. Include applicable repository rules when the runner cannot load them, especially for agy. Codex keeps Codex Apps for web search (D144).
 
 Use `pipeline(items, ...stages)` for several independent items with several stages: no item waits for another. A stage receives `(previous, originalItem, index)`. Use `parallel([() => ...])` when the next step needs every answer. Do not chain concurrent agents with `Promise.all` or other native combinators: only fleet's keep a resume working.
 
@@ -344,8 +344,7 @@ subject to their permissions. The built-in `codex_worktrees` tools are separate 
 that neither it nor a folder above it was trusted in. On this machine your home folder is trusted, which covers
 agents in folders under it: a Claude agent in a folder outside your home, such as one under `/tmp`, could be asked.
 Every Claude worker starts with skills, installed plugins and MCP servers disabled, including those the repository
-defines. Claude's built-in plugins remain, including the one that loads `AGENTS.md`. The repository's instructions
-still apply (D145). The same context rules apply to read-only workers and helpers.
+defines. Claude's built-in plugins remain. Claude loaded the repository's `CLAUDE.md` in the live check. Pass any required `AGENTS.md` instructions explicitly when the repository does not import them. The same context rules apply to read-only workers and helpers.
 If a step needs a skill, include its text or a readable path in the prompt. If it needs data normally reached
 through an MCP tool, provide the data or a command the worker can use with its own permissions.
 
@@ -362,18 +361,17 @@ Haiku low and Terra low (Claude Code 2.1.318, Codex 0.166.0).
 | Skills, installed plugins and configured MCP servers | off for all workers and helpers | off for all workers |
 | Built-in tools, built-in plugins and Codex Apps | WebFetch and WebSearch are available. Claude's built-in plugins remain | the built-in `codex_worktrees` tools remain available. Codex Apps stays on for web search (D144). Connected apps can also act on their own services, subject to their permissions |
 | A hook (these run outside any sandbox) | none: the folder's own `.claude` settings are not loaded, and the person's hooks are off for every worker (D152) | hooks off, for every worker (D152) |
-| The network from the shell (`curl`) | blocked; its WebFetch and WebSearch tools work | reaches the network (Fitz, 2026-11-30; HTTP 200 measured), and `curl -o` still cannot write; its web search comes through Codex Apps and works (measured, wf_b2ebbef8186e) |
+| The network from the shell (`curl`) | blocked; its WebFetch and WebSearch tools work | reaches the network (Fitz, 2026-11-30; HTTP 200 measured), and `curl -o` still cannot write; Codex Apps web search worked in wf_b2ebbef8186e. The 0.176.0 preview inventory omitted that tool (D153) |
 | `fleet return` | works: only its own agent folder is writable | works: only its own agent folder is writable |
 
 What it does not cover, measured: a Claude agent can still write in its own temp folder (`$TMPDIR`,
 `/tmp/claude-<uid>`), and Claude Code itself creates an empty `.claude/.cc-writes` in the working folder. A
 Codex agent keeps its built-in `codex_worktrees` tools, which have no off switch and which we did not test, so
-do not treat Codex as unable to make a worktree. These limits are the same on every run, so they are written here and not logged. Both vendors keep their web tools, and each vendor's own session
+do not treat Codex as unable to make a worktree. These limits are the same on every run, so they are written here and not logged. Each vendor's own session
 files are still written, as for any agent. A custom runner gets nothing: it logs `flagged: readOnly has no
 effect`. Only a Claude, Codex or agy runner is read-only; a muse agent is only told it is (see muse below). An agy agent gets a deny on writes to its working folder
 for this session and an allow on its own agent folder: measured with a real agy (gemini-3.8-flash-low), `write_file` was
-refused by the deny rule, a shell redirect got `Read-only file system`, and reading and `fleet return` worked. It runs no
-MCP servers or hooks in any case (its agent definition).
+refused by the deny rule, a shell redirect got `Read-only file system`, and reading and `fleet return` worked. Its hooks are off. Agy 1.5.28 can start a configured MCP process even when the worker cannot call its tools.
 
 A Claude read-only agent needs `bubblewrap` and `socat` on the machine; without them Claude refuses to start
 and the agent fails with that reason. It cannot run from a folder that holds fleet's run folder, such as your
@@ -916,8 +914,8 @@ resumes the conversation.
 
 An agy agent runs in `--mode auto`: edits and the commands agy counts as safe run by themselves, and anything else
 asks, which you answer with `fleet approve` and `fleet deny` as for the other vendors (`fleet --skill permissions`).
-It runs as a custom agent, `fleet-worker`, written into its own folder: no subagents, no question tool, and none of
-your or the folder's MCP servers, hooks, skills, plugins or rules (`AGENTS.md`, `GEMINI.md`); its tools are
+Fleet writes the custom agent, `fleet-worker`, into its own folder with subagents, the question tool and hooks disabled. Pass applicable repository rules in the prompt.
+In agy 1.5.28 the worker still saw user and workspace skills and a configured MCP process started. Its plugin and MCP tools were absent. The declared tools are
 `read_file`, `edit_file`, `write_file`, `run_command`, `manage_task` and `search_web`. Its terminal sandbox is always
 on (`sandbox` has no effect, D121), with no host network, and hides your home but the working folder, its own and
 fleet (read-only). To reach a server on this machine or run agent-browser, have it set `run_command`'s
@@ -933,7 +931,7 @@ the pool does not apply to it; a usage limit waits for the reset `muse usage --j
 session.
 
 A muse agent trusts its working folder for that run, so its `AGENTS.md` and `.mcp.json` servers load.
-muse can still discover skills from `~/.claude/skills`. Pass the relevant skill text or a readable path in the
+Fleet disables personal skill discovery. Bundled, project and plugin skills and configured user or project MCP servers can still load. Pass the relevant skill text or a readable path in the
 prompt so the step can find the exact instructions it needs. Its commands run in muse's sandbox, which has the network
 (`--sandbox-network enabled`, D129), so a local database or a service on another port works without asking. A write
 outside the working folder, `/tmp` and the agent's own folder is still blocked or asks. A command that has to leave

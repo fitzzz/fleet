@@ -6,7 +6,7 @@ the pool does not apply to it; a usage limit waits for the reset `muse usage --j
 session.
 
 A muse agent trusts its working folder for that run, so its `AGENTS.md` and `.mcp.json` servers load.
-muse can still discover skills from `~/.claude/skills`. Pass the relevant skill text or a readable path in the
+Fleet disables personal skill discovery. Bundled, project and plugin skills and configured user or project MCP servers can still load. Pass the relevant skill text or a readable path in the
 prompt so the step can find the exact instructions it needs. Its commands run in muse's sandbox, which has the network
 (`--sandbox-network enabled`, D129), so a local database or a service on another port works without asking. A write
 outside the working folder, `/tmp` and the agent's own folder is still blocked or asks. A command that has to leave
