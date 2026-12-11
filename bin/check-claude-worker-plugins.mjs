@@ -17,7 +17,17 @@ if (result.status !== 0) {
   console.error('flagged: Claude worker plugin inventory failed:', result.error?.message ?? result.signal ?? `exit ${result.status}`);
   process.exit(1);
 }
-const plugins = JSON.parse(result.stdout);
+let plugins;
+try {
+  plugins = JSON.parse(result.stdout);
+} catch (error) {
+  console.error('flagged: Claude worker plugin inventory was not JSON:', error.message);
+  process.exit(1);
+}
+if (!Array.isArray(plugins)) {
+  console.error('flagged: Claude worker plugin inventory was not a list');
+  process.exit(1);
+}
 const enabled = new Set(plugins.filter((plugin) => plugin.enabled).map((plugin) => plugin.id));
 for (const id of enabled) {
   if (!id.endsWith('@builtin')) {

@@ -88,7 +88,7 @@ Node 22+, ESM. Dependencies: `ajv`, `acorn`. Tests: `node --test`.
 
 A runner kind (`claude`, `codex`, `agy`, `muse`) has its own file, `src/runners/<kind>.mjs`: its launch constants
 and settings (`CLAUDE_READ_ONLY_TOOLS` and `claudeReadOnlySandbox`, the `CODEX_*` flags and `codexReadOnlyArgs`,
-`AGY_*` and `agySettings`, `MUSE_FLAGS`), `outerClaudeMd` and Claude's per-launch plugin overrides, Codex's hook-review
+`AGY_*` and `agySettings`, `MUSE_FLAGS` and `museWorkerEnv`), `outerClaudeMd` and Claude's per-launch plugin overrides, Codex's hook-review
 helpers (`atHookReview`, `folderHooks`, `onlyHerdrHooks`), and its argv (`claudeArgv`, `codexArgv`, `agyArgv`,
 `museArgv`), which `buildRunnerArgv` in `src/runners/index.mjs` calls by kind. The rest of a vendor's code is still
 outside that file. This list of where, with the runner file itself, is the checklist for adding a fifth:
@@ -96,8 +96,8 @@ outside that file. This list of where, with the runner file itself, is the check
 - `src/runners/index.mjs`: its line in `buildRunnerArgv`.
 - `src/config.mjs`: its efforts in `EFFORTS`, and what tells its models apart (`vendorOfModel`, `AGY_LEVEL`, `TIERS`).
 - `src/agents.mjs`, inside `Fleet`: the steps that serve one vendor (`#writerLockFree`, `#answerHookReview`,
-  `#typeResumePrompt`, `#codexMcpServers`, `#codexMcpList`, `#ownLoginReset`), `#locate`, which finds each
-  vendor's session file, and in `#spawn` its MCP servers, its git grant, agy's agent definition and log, and the
+  `#typeResumePrompt`, `#codexInventory`, `#codexList`, `#ownLoginReset`), `#locate`, which finds each
+  vendor's session file, and in `#spawn` its Codex skill and MCP inventory, its git grant, agy's agent definition and log, and the
   memory switches in its env. At module level, `ownUsageReset` (muse's and agy's own usage).
 - `src/permissions.mjs`: its permission prompt, read off the screen, and the keys that answer it.
 - `src/progress.mjs`: its transcript's rows (`TranscriptWatch`).
@@ -443,7 +443,7 @@ claude: --model M --effort E --session-id <uuid> --disable-slash-commands --stri
         --settings <fleet's> --allowedTools "Bash(<abs fleet> return:*)"
         [the same with the path quoted, when it needs quoting] --disallowedTools Agent Workflow AskUserQuestion -- <prompt>
 codex:  -m M -c model_reasoning_effort=E -c service_tier=T -c developer_instructions=<fleet's>
-        --disable multi_agent --disable multi_agent_v2 --disable memories --disable hooks --disable plugins --enable apps
+        --disable multi_agent --disable multi_agent_v2 --disable memories --disable hooks --disable plugins
         -c skills.bundled.enabled=false -c skills.include_instructions=false -c cloud.skills.enabled=false
         [-c skills.config=<disabled paths>] [-c mcp_servers=<disabled entries>]
         -c 'projects={"<cwd>"={trust_level="trusted"}}' --sandbox workspace-write --add-dir <runDir>/agents/<i> <prompt>

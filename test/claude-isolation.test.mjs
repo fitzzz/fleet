@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { loadConfig, resolveProfile } from '../src/config.mjs';
 import { buildRunnerArgv } from '../src/runners/index.mjs';
 import { tempDir } from './tmp.mjs';
+
+const PLUGIN_CHECK = fileURLToPath(new URL('../bin/check-claude-worker-plugins.mjs', import.meta.url));
 
 const put = (path, data) => {
   mkdirSync(dirname(path), { recursive: true });
@@ -62,4 +66,40 @@ test('Claude launch and resume disable discovered plugins for normal and read-on
   const resumed = buildRunnerArgv(claude, {}, config, { runDir: root, cwd: link, resumeId: 'old', prompt: 'p' });
   delete plugins['worktree@market'];
   assert.deepEqual(JSON.parse(resumed[resumed.indexOf('--settings') + 1]).enabledPlugins, { ...plugins, 'new@market': false });
+});
+
+test('check-claude-worker-plugins flags leaked plugins, non-JSON output and launcher failures', () => {
+  const root = tempDir('claude-plugin-check-');
+  const fake = join(root, 'fake-claude.mjs');
+  writeFileSync(fake, [
+    'const mode = process.argv[2];',
+    'if (mode === "clean") process.stdout.write(JSON.stringify([{ id: "cc-plugin-agents-md@builtin", enabled: true }, { id: "figma@official", enabled: false }]));',
+    'else if (mode === "leak") process.stdout.write(JSON.stringify([{ id: "cc-plugin-agents-md@builtin", enabled: true }, { id: "leak@market", enabled: true }]));',
+    'else if (mode === "bad-json") process.stdout.write("warning: banner\\n");',
+    'else if (mode === "not-list") process.stdout.write("{}");',
+    'else process.exit(2);',
+  ].join('\n'));
+  const run = (mode) => spawnSync(process.execPath, [PLUGIN_CHECK, process.execPath, fake, mode], {
+    cwd: root, encoding: 'utf8', env: { ...process.env, CLAUDE_CONFIG_DIR: join(root, 'empty-claude') },
+  });
+
+  const clean = run('clean');
+  assert.equal(clean.status, 0, clean.stderr);
+  assert.equal(clean.stderr, '');
+
+  const leak = run('leak');
+  assert.equal(leak.status, 1);
+  assert.match(leak.stderr, /flagged: Claude worker plugin enabled: leak@market/);
+
+  const badJson = run('bad-json');
+  assert.equal(badJson.status, 1);
+  assert.match(badJson.stderr, /flagged: Claude worker plugin inventory was not JSON:/);
+
+  const notList = run('not-list');
+  assert.equal(notList.status, 1);
+  assert.match(notList.stderr, /flagged: Claude worker plugin inventory was not a list/);
+
+  const failed = run('fail');
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /flagged: Claude worker plugin inventory failed: exit 2/);
 });
