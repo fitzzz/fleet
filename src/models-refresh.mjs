@@ -28,8 +28,7 @@ const defaults = () => ({
   worktree: nightlyWorktree(),
   logFile: join(stateDir(), 'models-refresh.log'),
   discover: () => discoverAll({ commands: { agy: loadConfig().runners.agy?.command?.[0] } }),
-  // The catalog's own tests; any other Fleet test is the lead's to run.
-  test: (cwd) => spawnSync('npm', ['test', '--', 'test/models.test.mjs'], { cwd, encoding: 'utf8' }),
+  test: (cwd) => spawnSync('npm', ['run', 'verify'], { cwd, encoding: 'utf8', maxBuffer: 64 << 20 }),
   // The guide in the skill prints each pick as the newest model of its line (D132), so a new catalog can change it:
   // the worktree's own model-guide writes it there, when the worktree has one.
   regen: (cwd) => (existsSync(join(cwd, 'src', 'model-guide.mjs'))
@@ -83,14 +82,18 @@ export async function refresh(options = {}) {
     if (!existsSync(join(o.worktree, 'node_modules')) && existsSync(join(o.repo, 'node_modules'))) symlinkSync(join(o.repo, 'node_modules'), join(o.worktree, 'node_modules'));
     mkdirSync(join(o.worktree, 'models'), { recursive: true });
     writeFileSync(join(o.worktree, CATALOG), `${JSON.stringify(merged.catalog, null, 2)}\n`);
+    // Verification checks the regenerated guide alongside the catalog.
+    const regen = o.regen(o.worktree);
+    if (regen && regen.status !== 0) {
+      throw new Error(`node src/model-guide.mjs --write failed in ${o.worktree}:\n${[regen.error?.message, regen.stdout, regen.stderr].filter(Boolean).join('\n').trim()}`);
+    }
     const tested = o.test(o.worktree);
     if (tested.status !== 0) {
-      log(`the catalog tests failed, so nothing was committed; the new catalog is left in ${o.worktree}:\n${(tested.stdout || '') + (tested.stderr || '')}`.trim());
-      return { outcome: 'tests-failed' };
+      const error = `npm run verify failed in ${o.worktree}. See ${o.logFile}`;
+      log(`${error}\n${[tested.error?.message, tested.stdout, tested.stderr].filter(Boolean).join('\n').trim()}`);
+      return { outcome: 'tests-failed', error };
     }
-    // The guide's render of the picks moves with the catalog (D132); what it says beyond writing is the lead's to read.
-    const regen = o.regen(o.worktree);
-    if (regen && regen.status !== 0) log(`node src/model-guide.mjs --write said:\n${((regen.stdout || '') + (regen.stderr || '')).trim()}`);
+    log('npm run verify passed');
     const files = [CATALOG, ...GUIDE_FILES.filter((f) => git(o.worktree, 'status', '--porcelain', '--', f).trim())];
     git(o.worktree, 'add', '--', ...files);
     const news = newsMessage(merged.added, merged.removed, merged.switched);

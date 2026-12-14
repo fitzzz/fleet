@@ -59,31 +59,36 @@ test('every id of the real catalog has a line and version, or is one of the know
   assert.ok(compareVersions([6, 2], [6, 1]) > 0 && compareVersions([6, 0], [5, 6]) > 0 && compareVersions([5], [5, 0]) === 0);
 });
 
-test('on the real catalog a successor is listed, of the same line, newer, and the newest; 6.2 replaces Sol 6.1 and Astra 6', () => {
+test('on the real catalog a successor is listed, of the same line, newer, and the newest', () => {
   for (const [runner, r] of Object.entries(REAL.runners)) {
+    const listed = Object.entries(r.models)
+      .filter(([, m]) => m.listed !== false && !m.removed)
+      .map(([id]) => lineOf(runner, id))
+      .filter(Boolean);
     for (const id of Object.keys(r.models)) {
+      const own = lineOf(runner, id);
+      const newestVersion = listed.filter((line) => line.line === own?.line)
+        .reduce((top, line) => compareVersions(line.version, top) > 0 ? line.version : top, own?.version);
       const s = successorOf(REAL, runner, id);
+      assert.equal(Boolean(s), Boolean(own && compareVersions(newestVersion, own.version) > 0), id);
       if (!s) continue;
-      const m = r.models[s.model] ?? Object.entries(r.models).find(([k]) => k.startsWith(`${s.model}-`))?.[1];
-      assert.ok(m && m.listed !== false && !m.removed, `${id} -> ${s.model} is not listed`);
-      assert.equal(lineOf(runner, s.model).line, lineOf(runner, id).line);
-      assert.ok(compareVersions(lineOf(runner, s.model).version, lineOf(runner, id).version) > 0);
+      const next = lineOf(runner, s.model);
+      assert.equal(next.line, own.line, id);
+      assert.equal(compareVersions(next.version, newestVersion), 0, id);
+      const candidates = Object.entries(r.models).filter(([key]) => key === s.model || (runner === 'agy' && !next.effort && key.startsWith(`${s.model}-`)));
+      assert.ok(candidates.some(([, m]) => m.listed !== false && !m.removed), `${id} -> ${s.model} is not listed`);
       assert.equal(successorOf(REAL, runner, s.model), null, `${s.model} is not its line's newest`);
     }
   }
-  const expect = { 'gpt-6.1-sol': 'gpt-6.2-sol', 'gpt-6-sol': 'gpt-6.2-sol', 'gpt-5.6-sol': 'gpt-6.2-sol', 'gpt-6-astra': 'gpt-6.2-astra',
-    'gpt-6.2-sol': null, 'gpt-6.2-astra': null, 'gpt-6.1-terra': null, 'gpt-5.6-luna': 'gpt-6-luna', 'gpt-5.5': null };
-  for (const [id, want] of Object.entries(expect)) assert.equal(successorOf(REAL, 'codex', id)?.model ?? null, want, id);
-  assert.equal(newest(REAL, 'claude', 'claude-opus-5'), 'claude-opus-5-5');
-  assert.equal(newest(REAL, 'claude', 'claude-fable-5-1'), 'claude-fable-5-2');
-  assert.equal(newest(REAL, 'claude', 'claude-mythos-5-1'), 'claude-mythos-5-2');
-  assert.equal(newest(REAL, 'agy', 'gemini-4-carbon-medium'), 'gemini-4-carbon-medium');
-  assert.equal(newest(REAL, 'muse', 'muse-spark-1.2'), 'muse-spark-1.3');
-  assert.equal(newest(REAL, 'muse', 'muse-wonder-1.0'), 'muse-wonder-1.0');
+});
+
+test('Codex retains the stated 6.2 tiers and gives the bare Sol name to the newest Sol', () => {
   // Both 6.2 models offer ultrafast (Fitz, 2026-11-18), as 6.1 does.
-  for (const id of ['gpt-6.2-sol', 'gpt-6.2-astra']) assert.deepEqual(REAL.runners.codex.models[id].tiers, ['fast', 'ultrafast'], id);
-  assert.ok(REAL.runners.codex.models['gpt-6.2-sol'].spoken.includes('sol'));
-  assert.ok(!REAL.runners.codex.models['gpt-6.1-sol'].spoken.includes('sol'));
+  const codex = REAL.runners.codex.models;
+  for (const id of ['gpt-6.2-sol', 'gpt-6.2-astra']) {
+    for (const tier of ['fast', 'ultrafast']) assert.ok(codex[id].tiers.includes(tier), `${id}: ${tier}`);
+  }
+  assert.deepEqual(Object.keys(codex).filter((id) => codex[id].spoken.includes('sol')), [newest(REAL, 'codex', 'gpt-6.1-sol')]);
 });
 
 test("Codex's own upgrade field agrees within a line, and its moves across lines are not this rule's", () => {
@@ -180,7 +185,7 @@ const predecessorPicks = () => {
 
 test('the guide prints a moved pick as an unmeasured successor, never with its own numbers', () => {
   const old = predecessorPicks();
-  const shown = currentPicks(old, REAL);
+  const shown = currentPicks(old, NEW);
   const general = kindRow(shown, 'general').columns.find((c) => c.col === 'start').text;
   assert.match(general, /^`gpt-6\.2-sol` medium, unmeasured successor of `gpt-6\.1-sol` \(its numbers: [\d.]+ · \$[\d.]+ · [\d.]+m\)/);
   const plan = kindRow(shown, 'plan').columns.find((c) => c.col === 'stepUp').text;
@@ -191,8 +196,8 @@ test('the guide prints a moved pick as an unmeasured successor, never with its o
   assert.match(kindRow(shown, 'implement').columns.find((c) => c.col === 'avoid').text, /Astra 6 low to max/);
   assert.equal(old.kinds.find((k) => k.kind === 'general').start.cells[0].model, 'gpt-6.1-sol');
   // A step on either model is no flag: the pick names both.
-  assert.equal(kindFlag(shown, REAL, 'plan', 'gpt-6.2-astra', 'xhigh'), null);
-  assert.equal(kindFlag(shown, REAL, 'plan', 'gpt-6-astra', 'xhigh'), null);
+  assert.equal(kindFlag(shown, NEW, 'plan', 'gpt-6.2-astra', 'xhigh'), null);
+  assert.equal(kindFlag(shown, NEW, 'plan', 'gpt-6-astra', 'xhigh'), null);
 });
 
 test('a pick with its successor measured on its board takes those numbers; keep leaves a pick alone', () => {
@@ -220,16 +225,16 @@ test('fleet check says a newer model exists for a model a script names', () => {
   try {
     const path = join(dir, 'w.js');
     writeFileSync(path, "export const meta = { name: 't', description: 'd' };\nawait agent('a', { model: 'gpt-6.1-sol', kind: 'general' });\nawait agent('b', { kind: 'general' });\n");
-    // The committed models with no 6.2 cell in the measures, so the successor the guide names is unmeasured, whatever
-    // the data has measured since.
+    // Use a fixed catalog and strip its successors' measurements to exercise the unmeasured hint.
     const models = join(dir, 'models');
     cpSync(join(ROOT, 'models'), models, { recursive: true });
+    writeFileSync(join(models, 'catalog.json'), JSON.stringify(NEW));
     const measures = JSON.parse(readFileSync(join(models, 'measures.json'), 'utf8'));
     for (const board of Object.values(measures.boards)) board.cells = board.cells.filter((c) => !c.model.startsWith('gpt-6.2-'));
     writeFileSync(join(models, 'measures.json'), JSON.stringify(measures));
     writeFileSync(join(models, 'picks.json'), JSON.stringify(predecessorPicks()));
-    const env = { ...process.env, FLEET_MODELS_DIR: models };
-    for (const name of ['FLEET_MODEL_CATALOG', 'MUSE_SESSION_ID']) delete env[name];
+    const env = { ...process.env, FLEET_MODELS_DIR: models, FLEET_MODEL_CATALOG: join(models, 'catalog.json') };
+    delete env.MUSE_SESSION_ID;
     const out = spawnSync(FLEET, ['check', path], { env, encoding: 'utf8' });
     assert.equal(out.status, 0, out.stderr);
     assert.match(out.stderr, /line 2: model gpt-6\.1-sol is kept as named; a newer model of its line is listed: gpt-6\.2-sol/);
@@ -272,7 +277,12 @@ test('the nightly refresh says fleet switched to the new model, from which, and 
       writeFileSync(join(cwd, 'docs', 'AUTHORING.md'), 'new handbook\n');
       return { status: 0, stdout: '', stderr: '' };
     };
-    const result = await refresh({ repo, worktree: join(root, 'wt'), logFile: join(root, 'log'), push: false, date: '2026-11-18', test: () => ({ status: 0 }), regen,
+    const verify = (cwd) => {
+      assert.equal(readFileSync(join(cwd, 'docs', 'authoring', 'models.md'), 'utf8'), 'new guide\n');
+      assert.equal(readFileSync(join(cwd, 'docs', 'AUTHORING.md'), 'utf8'), 'new handbook\n');
+      return { status: 0 };
+    };
+    const result = await refresh({ repo, worktree: join(root, 'wt'), logFile: join(root, 'log'), push: false, date: '2026-11-18', test: verify, regen,
       discover: () => ({ codex: listing }), ntfy: () => 'https://ntfy.invalid/t', notify: async (url, news) => (sent.push(news), null) });
     assert.equal(result.outcome, 'applied');
     assert.deepEqual(git(repo, 'show', '--name-only', '--format=', 'HEAD').trim().split('\n').sort(), ['docs/AUTHORING.md', 'docs/authoring/models.md', 'models/catalog.json']);

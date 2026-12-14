@@ -303,11 +303,23 @@ test('refresh: a new model is committed alone from its own worktree and main fas
 test('refresh: failing tests commit nothing; a main checkout with edits, or on another branch, is not moved', async () => {
   const { root, repo, git, options } = repoWith(seed('gpt-1'));
   try {
+    writeFileSync(join(repo, 'package.json'), JSON.stringify({ scripts: {
+      test: 'node -e "process.exit(0)"',
+      verify: 'node -e "console.error(\'verification fixture failed\'); process.exit(1)"',
+    } }));
+    git(repo, 'add', 'package.json');
+    git(repo, 'commit', '-qm', 'verification fixture');
     const head = git(repo, 'rev-parse', 'HEAD');
     const discover = () => ({ codex: listing('gpt-1', 'gpt-2') });
-    assert.equal((await refresh({ ...options, discover, test: () => ({ status: 1, stdout: 'not ok', stderr: '' }) })).outcome, 'tests-failed');
+    let notices = 0;
+    const { worktree, logFile } = options;
+    const result = await refresh({ repo, worktree, logFile, push: false, discover, ntfy: () => 'https://ntfy.invalid/t', notify: async () => (++notices, null) });
+    assert.equal(result.outcome, 'tests-failed');
+    assert.match(result.error, /npm run verify failed/);
     assert.equal(git(repo, 'rev-parse', 'HEAD'), head);
-    assert.match(readFileSync(options.logFile, 'utf8'), /catalog tests failed, so nothing was committed/);
+    assert.equal(git(options.worktree, 'rev-parse', 'HEAD'), head);
+    assert.match(readFileSync(options.logFile, 'utf8'), /verification fixture failed/);
+    assert.equal(notices, 0);
 
     writeFileSync(join(repo, 'other.txt'), 'an edit in progress\n');
     assert.equal((await refresh({ ...options, discover })).outcome, 'committed');

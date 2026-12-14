@@ -9,7 +9,9 @@ import { test } from 'node:test';
 import { KNOWN_OPTS } from '../src/config.mjs';
 import { compileSchema } from '../src/brief.mjs';
 import { FAMILIES } from '../src/model-data.mjs';
+import { currentPicks } from '../src/model-guide.mjs';
 import { readCatalog } from '../src/models.mjs';
+import { newest } from '../src/successors.mjs';
 import { DEPTHS, SCRIPT, TEMPLATE, blind, fillBrief, prepare, resolveRoles, scriptDefaults } from '../models/research/prepare.mjs';
 import { tempDir } from './tmp.mjs';
 import { parseTake, splicePicks } from '../models/research/splice.mjs';
@@ -735,44 +737,56 @@ const REAL_CATALOG = readCatalog(join(ROOT, 'models', 'catalog.json'));
 const said = (o) => `${o.runner ?? 'claude'} ${o.model}${o.effort ? ` ${o.effort}` : ''} (${o.kind})`;
 const flat = (roles) => Object.fromEntries(Object.entries(roles).map(([k, v]) => [k, Array.isArray(v) ? v.map((x) => said(x.opts ?? x)) : said(v.opts ?? v)]));
 
+const current = currentPicks(PICKS, REAL_CATALOG);
+const pickAt = (kind, column, index, picks = current) => picks.kinds.find((k) => k.kind === kind)[column].cells[index];
+
 test('the roles come from the real picks and catalog: each step\'s model, effort and kind, and the picks line it came from (D138)', () => {
   const { roles, from } = resolveRoles(defaults.roles, PICKS, REAL_CATALOG);
-  for (const [k, v] of Object.entries(flat(roles))) console.log(`${k}: ${JSON.stringify(v)} <- ${from[k]}`);
+  const pick = (runner, kind, column = 'start', index = 0) => {
+    const { model, effort } = pickAt(kind, column, index);
+    return said({ runner, model, effort, kind });
+  };
+  const source = (kind, column = 'start', index = 0) => {
+    const { model, effort, successorOf, successorEffort } = pickAt(kind, column, index);
+    const line = `${kind} ${column}: ${model} ${effort}`;
+    return successorOf ? `${line}, the newer model of ${successorOf} ${successorEffort ?? effort} (D132)` : line;
+  };
+  const astra = pick('codex', 'plan', 'stepUp', 1);
+  const fable = pick('claude', 'plan', 'stepUp');
+  const clerk = pick('codex', 'general', 'cheaper', 1);
+  const codexCheck = pick('codex', 'verify');
   assert.deepEqual(flat(roles), {
-    gather: 'codex gpt-6.2-sol medium (research)',
-    gatherDeep: 'claude claude-opus-5-5 high (research)',
-    browse: 'codex gpt-6.1-terra medium (browser)',
-    check: ['claude claude-opus-5-5 medium (verify)', 'codex gpt-6.2-sol medium (verify)'],
-    graders: ['claude claude-opus-5-5 medium (judge)'],
-    merge: 'claude claude-opus-5-5 medium (synthesize)',
-    clerk: 'codex gpt-6.1-terra low (general)',
-    council: ['codex gpt-6.2-astra xhigh (plan)', 'claude claude-fable-5-2 high (plan)', 'agy gemini-4-carbon-medium (plan)', 'muse muse-wonder-1.0 medium (plan)'],
-    decide: 'claude claude-fable-5-2 high (plan)',
-    propose: 'claude claude-opus-5-5 medium (plan)',
-    verify: 'codex gpt-6.2-sol medium (verify)',
+    gather: pick('codex', 'research', 'cheaper'),
+    gatherDeep: pick('claude', 'research', 'stepUp'),
+    browse: pick('codex', 'browser'),
+    check: [pick('claude', 'verify', 'start', 1), codexCheck],
+    graders: [pick('claude', 'judge')],
+    merge: pick('claude', 'synthesize'),
+    clerk,
+    council: [astra, fable, 'agy gemini-4-carbon-medium (plan)', 'muse muse-wonder-1.0 medium (plan)'],
+    decide: fable,
+    propose: pick('claude', 'plan'),
+    verify: codexCheck,
     build: 'claude claude-opus-5-5 medium (implement)',
-    review: 'codex gpt-6.2-sol medium (review)',
+    review: pick('codex', 'review'),
     cleanup: 'claude claude-opus-5-5 medium (implement)',
-    splice: 'codex gpt-6.1-terra low (general)',
+    splice: clerk,
   });
-  // The research run of 2026-11-18 named gpt-6.2-sol in research's cheaper column itself (D139).
-  assert.equal(from.gather, 'research cheaper: gpt-6.2-sol medium');
-  assert.equal(from.propose, 'plan start: claude-opus-5-5 medium');
-  assert.equal(from.review, 'review start: gpt-6.2-sol medium');
-  // No muse model is measured on plan, and Carbon left plan's step up in the research run of 2026-11-18 (D139), so
-  // those two council seats run their fallback, and say so.
-  assert.match(from.council, /^fallback for carbon, wonder; astra: plan stepUp: gpt-6\.2-astra xhigh; fable: plan stepUp: claude-fable-5-2 high; carbon: fallback: models\/picks\.json has no plan stepUp for agy; ran gemini-4-carbon-medium; wonder: fallback: models\/picks\.json has no plan stepUp for muse; ran muse-wonder-1\.0 medium$/);
-  // Since D139 implement starts every lead on gpt-6.2-sol, so it has no Claude start; the builder and the cleanup commit
-  // with a Claude co-author, so they run their fallback, and say so.
+  assert.equal(from.gather, source('research', 'cheaper'));
+  assert.equal(from.propose, source('plan'));
+  assert.equal(from.review, source('review'));
+  // The picks give Carbon and Wonder no plan step up. Those seats use their workflow fallbacks.
+  assert.equal(from.council, [
+    `fallback for carbon, wonder; astra: ${source('plan', 'stepUp', 1)}; fable: ${source('plan', 'stepUp')}`,
+    'carbon: fallback: models/picks.json has no plan stepUp for agy; ran gemini-4-carbon-medium',
+    'wonder: fallback: models/picks.json has no plan stepUp for muse; ran muse-wonder-1.0 medium',
+  ].join('; '));
   for (const k of ['build', 'cleanup']) assert.equal(from[k], 'fallback: models/picks.json has no implement start for claude; ran claude-opus-5-5 medium');
   assert.ok(Object.entries(from).every(([k, line]) => ['council', 'build', 'cleanup'].includes(k) || !line.startsWith('fallback')), JSON.stringify(from));
-  // Commits name the model of the step whose work they hold: the splice's, the proposers'.
+  // The build credit names the builder's model. The splice credit names the proposer's model.
   assert.equal(roles.build.coauthor, 'Claude Opus 5.5 <noreply@anthropic.com>');
-  assert.equal(roles.splice.coauthor, 'Claude Opus 5.5 <noreply@anthropic.com>');
-  // The proposer is what plan's start gives (D138): since D140 the default at medium, no longer D136's Fable 5.2 medium,
-  // which plan's start had from our eval's contest.
-  assert.deepEqual(roles.propose, { model: 'claude-opus-5-5', effort: 'medium', kind: 'plan' });
-  // Every resolved model is one the catalog has.
+  const proposer = REAL_CATALOG.runners.claude.models[pickAt('plan', 'start', 0).model];
+  assert.equal(roles.splice.coauthor, `Claude ${proposer.name} <noreply@anthropic.com>`);
   for (const o of Object.values(roles).flat().map((x) => x.opts ?? x)) assert.ok(REAL_CATALOG.runners[o.runner ?? 'claude'].models[o.model], o.model);
 });
 
@@ -780,8 +794,10 @@ test('another vendor: a checker, the verifier and the reviewer take their kind\'
   const real = (given = {}) => resolveRoles(defaults.roles, PICKS, REAL_CATALOG, given).roles;
   // The proposer on Codex: the verifier moves to Claude's verify start; the builder on Codex moves the reviewer to Claude.
   const moved = real({ propose: { runner: 'codex', model: 'gpt-6.2-sol', effort: 'medium' }, splice: { opts: { runner: 'codex', model: 'gpt-6.1-terra', effort: 'low' }, coauthor: 'X <x@x>' }, build: { opts: { runner: 'codex', model: 'gpt-6.2-sol', effort: 'medium' }, coauthor: 'X <x@x>' } });
-  assert.deepEqual(moved.verify, { model: 'claude-opus-5-5', effort: 'medium', kind: 'verify' });
-  assert.deepEqual(moved.review, { model: 'claude-opus-5-5', effort: 'medium', kind: 'review' });
+  for (const kind of ['verify', 'review']) {
+    const { model, effort } = pickAt(kind, 'start', 1);
+    assert.deepEqual(moved[kind], { model, effort, kind });
+  }
   assert.equal(real().verify.runner, 'codex');
   // A splice that names a Codex proposer has no co-author line to write, so --roles must give one.
   assert.throws(() => real({ propose: { runner: 'codex', model: 'gpt-6.2-sol', effort: 'medium' } }), /role splice: its commits need a Co-Authored-By line and gpt-6\.2-sol is not a Claude model; give its coauthor with --roles/);
@@ -789,7 +805,7 @@ test('another vendor: a checker, the verifier and the reviewer take their kind\'
   const picks = structuredClone(PICKS);
   const review = picks.kinds.find((k) => k.kind === 'review');
   review.start.cells = [{ model: 'gemini-4-carbon-medium', effort: 'medium' }, ...review.start.cells];
-  assert.equal(resolveRoles(defaults.roles, picks, REAL_CATALOG).roles.review.model, 'gpt-6.2-sol');
+  assert.equal(resolveRoles(defaults.roles, picks, REAL_CATALOG).roles.review.model, pickAt('review', 'start', 0).model);
 });
 
 test('keep: a pick that keeps its older model is not moved to the newer one, and the line says why (D132, D138)', () => {
@@ -797,10 +813,10 @@ test('keep: a pick that keeps its older model is not moved to the newer one, and
   const { roles, from } = resolveRoles(spec, PICKS, REAL_CATALOG);
   assert.deepEqual(roles.audit, { runner: 'codex', model: 'gpt-6.1-sol', effort: 'medium', kind: 'large-repo' });
   assert.match(from.audit, /^large-repo start: gpt-6\.1-sol medium, kept: /);
-  // Without keep the same cell moves to Sol 6.2.
+  // Removing keep lets the cell follow the catalog to the latest Sol.
   const picks = structuredClone(PICKS);
   for (const c of picks.kinds.find((k) => k.kind === 'large-repo').start.cells) delete c.keep;
-  assert.equal(resolveRoles(spec, picks, REAL_CATALOG).roles.audit.model, 'gpt-6.2-sol');
+  assert.equal(resolveRoles(spec, picks, REAL_CATALOG).roles.audit.model, newest(REAL_CATALOG, 'codex', 'gpt-6.1-sol'));
 });
 
 test('--roles replaces a step\'s model, keeps its kind, and the run logs where each step\'s model came from (D138)', async () => {
