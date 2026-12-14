@@ -512,6 +512,32 @@ test('fleet bar: a look asks only for runs since the bar started, and falls back
   assert.equal(calls.filter((c) => c.includes('--since')).length, 2, 'that machine is not asked with --since again');
 });
 
+test('fleet bar: rows of runs from before it started are kept unlisted until seen or dismissed, and the rest go', () => {
+  let registry = {
+    unseen: { tab: 'tab1', name: 'u', launch: 1 },
+    other: { tab: 'tab2', name: 'o', launch: 1 },
+    seen: { tab: 'tab1', name: 's', launch: 1, seen: true },
+    dismissed: { tab: 'tab1', name: 'd', launch: 1, dismissed: true },
+    gone: { tab: 'tab9', name: 'g', launch: 1 },
+  };
+  stubHerdr({
+    shared: (key) => (key === 'fleet.runs' ? registry : undefined),
+    setShared: (key, value) => { if (key === 'fleet.runs') registry = value; },
+    spaces: () => [{ name: 'p', tabs: [{ id: 'tab1', name: 'a' }, { id: 'tab2', name: 'b' }] }],
+    panes: () => [{ pane: 'pp', tab: 'tab1', mod: 'fleet' }],
+    focused: () => ({ tab: 'tab1', pane: 'p1' }),
+  });
+  const bar = Object.create(FleetBar.prototype);
+  bar.sources = new Map();
+  const local = bar.source(null);
+  local.before = new Set();
+  local.list = [];
+  bar.reconcile();
+  assert.deepEqual(Object.keys(registry).sort(), ['other', 'unseen']);
+  assert.equal(registry.unseen.seen, true, 'seen now: its tab is in front, with its panel');
+  assert.equal(registry.other.seen, undefined);
+});
+
 test('fleet bar: a new run that ended before the bar first saw it still gets its pane and a notice', async () => {
   let registry = {};
   let list = [{ runId: 'old1', name: 'old', status: 'completed', startedAt: 1, agents: 1 }];

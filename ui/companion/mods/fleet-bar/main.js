@@ -206,9 +206,10 @@ export default class FleetBar extends View {
       if (!src.root) return;
     }
     this.stepTo(src, "fleet ls");
-    const shown = Object.values(readRuns()).filter((e) => (e.machine ?? null) === src.machine && !e.dismissed && !e.seen && e.launch != null).map((e) => e.launch);
-    const since = Math.min(src.since, ...shown);
-    let list = src.noSince ? null : await fleetJson(src.machine, ["ls", "--all", "--json", "--since", String(since)]);
+    // Only runs written to since the bar started (a live run holds its lock, so it is always listed). Older rows the
+    // bar still shows are kept as they are, unlisted (see reconcile): an oldest-unseen bound listed nearly every run, as
+    // about 1,900 rows of finished runs were never seen (2026-12-14).
+    let list = src.noSince ? null : await fleetJson(src.machine, ["ls", "--all", "--json", "--since", String(src.since)]);
     if (!list) {
       // A fleet from before --since: the whole list, and that machine is not asked with it again.
       list = await fleetJson(src.machine, ["ls", "--all", "--json"]);
@@ -247,7 +248,8 @@ export default class FleetBar extends View {
     let changed = false;
     // Preserve rows for machines whose run list has not arrived, including during cutover.
     for (const [key, e] of Object.entries(old)) if (!listed.has(e.machine ?? null)) reg[key] = e;
-    for (const r of this.runs()) {
+    const runs = this.runs();
+    for (const r of runs) {
       try {
         changed = this.reconcileRun(r, old, reg, f, tabs) || changed;
       } catch (err) {
@@ -255,6 +257,17 @@ export default class FleetBar extends View {
         if (old[r.key]) reg[r.key] = old[r.key];
         this.failed(`run ${r.key}`, err);
       }
+    }
+    // A run finished before the bar started is not listed (look's --since): its row stays as it was until the person
+    // sees it in its tab or dismisses it; a row already seen or dismissed, or whose tab is gone, goes (2026-12-14).
+    const listedKeys = new Set(runs.map((r) => r.key));
+    const panels = new Set(panes().filter((p) => p.mod === "fleet" || p.mod === "swarm").map((p) => p.tab));
+    for (const [key, e] of Object.entries(old)) {
+      if (key in reg || listedKeys.has(key) || !listed.has(e.machine ?? null) || e.dismissed || e.seen || !e.tab || !tabs.has(e.tab)) continue;
+      if (f?.tab === e.tab && panels.has(e.tab)) {
+        reg[key] = { ...e, seen: true };
+        changed = true;
+      } else reg[key] = e;
     }
     if (changed || Object.keys(old).length !== Object.keys(reg).length) setShared("fleet.runs", reg);
   }
