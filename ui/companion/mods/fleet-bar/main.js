@@ -12,11 +12,22 @@ import { h_flex } from "gpui-base";
 import { exec, readTextFile, watchFolder, panes, terminals, spaces, focused, run, theme, shared, setShared, notify, layout, settings, nextCommand } from "herdr";
 
 // An empty Fleet registry still counts as migrated: deleted rows must stay deleted.
+// The old key is dropped once fleet.runs holds its rows: left, it was 438 KB of herdr-app's shared state, which the app
+// writes and reads on its UI thread (2026-12-14). Every Companion mod reads fleet.runs only, the swarm alias included.
+let legacyDropped = false;
 function readRuns() {
   const runs = shared("fleet.runs");
-  if (runs != null) return runs;
+  if (runs != null) {
+    if (!legacyDropped) {
+      legacyDropped = true;
+      if (shared("swarm.runs") != null) setShared("swarm.runs", null);
+    }
+    return runs;
+  }
   const legacy = shared("swarm.runs") ?? {};
   setShared("fleet.runs", legacy);
+  setShared("swarm.runs", null);
+  legacyDropped = true;
   return legacy;
 }
 
@@ -109,7 +120,8 @@ export default class FleetBar extends View {
         cx.notify();
       }
     });
-    // This computer's runs folder can be watched, so a run shows at once.
+    // This computer's activity folder can be watched, so a run shows at once: one small file per run, touched when its
+    // state is written. Never the runs folder: 42,965 folders, over herdr-app's limit of 4,096 (2026-12-14).
     const local = this.source(null);
     cx.spawn(async (cx) => {
       for (;;) {
@@ -119,26 +131,27 @@ export default class FleetBar extends View {
           if (!local.root) await cx.sleep(LOCAL_RETRY_MS);
           continue;
         }
-        let paths = [];
+        if (!local.activity) {
+          await cx.sleep(LOCAL_RETRY_MS); // a fleet with no activity folder: the 5 s timer covers it
+          continue;
+        }
         try {
-          paths = await watchFolder(local.root);
+          await watchFolder(local.activity);
         } catch {
-          await cx.sleep(LOCAL_RETRY_MS); // no runs folder yet: the 5 s timer covers it
+          await cx.sleep(LOCAL_RETRY_MS); // no activity folder yet: the 5 s timer covers it
           continue;
         }
         await cx.sleep(300);
-        // A new run folder, a result or a lost lock needs `fleet ls`; progress needs only state.json.
-        const known = new Set(local.list.map((r) => r.runId));
-        const big = paths.some((p) => p === local.root || !known.has(p.slice(local.root.length + 1).split("/")[0]) || /\/(result\.json|lock|run\.json)$/.test(p));
-        if (big) await this.refresh(local, cx);
-        else await this.readStates(local, cx).catch((e) => this.failed("progress", e));
+        await this.refresh(local, cx);
       }
     });
   }
 
   source(machine) {
     // before: the runs its first list had. Any other run is new, even one that ended before it was seen.
-    if (!this.sources.has(machine)) this.sources.set(machine, { machine, root: null, list: [], before: null, states: {}, retryAt: 0, busy: false });
+    // since: the bar looks only at runs written to after it started, and at those it still shows (2026-12-14): the
+    // whole list was 2,161 runs, read every 5 s.
+    if (!this.sources.has(machine)) this.sources.set(machine, { machine, root: null, activity: null, list: [], before: null, states: {}, retryAt: 0, busy: false, since: Date.now(), noSince: false });
     return this.sources.get(machine);
   }
 
@@ -187,11 +200,20 @@ export default class FleetBar extends View {
       if (Date.now() < src.retryAt) return;
       src.retryAt = Date.now() + (src.machine ? REMOTE_RETRY_MS : LOCAL_RETRY_MS);
       this.stepTo(src, "fleet paths");
-      src.root = (await fleetJson(src.machine, ["paths", "--json"]))?.runs ?? null;
+      const paths = await fleetJson(src.machine, ["paths", "--json"]);
+      src.root = paths?.runs ?? null;
+      src.activity = paths?.activity ?? null;
       if (!src.root) return;
     }
     this.stepTo(src, "fleet ls");
-    const list = await fleetJson(src.machine, ["ls", "--all", "--json"]);
+    const shown = Object.values(readRuns()).filter((e) => (e.machine ?? null) === src.machine && !e.dismissed && !e.seen && e.launch != null).map((e) => e.launch);
+    const since = Math.min(src.since, ...shown);
+    let list = src.noSince ? null : await fleetJson(src.machine, ["ls", "--all", "--json", "--since", String(since)]);
+    if (!list) {
+      // A fleet from before --since: the whole list, and that machine is not asked with it again.
+      list = await fleetJson(src.machine, ["ls", "--all", "--json"]);
+      if (list && !src.noSince) src.noSince = true;
+    }
     if (!list) return;
     src.list = list;
     src.before ??= new Set(list.map((r) => r.runId));
@@ -207,6 +229,8 @@ export default class FleetBar extends View {
       const text = await readTextFile(`${src.root}/${r.runId}/state.json`, { on: src.machine }).catch(() => null);
       try {
         if (text) src.states[r.runId] = JSON.parse(text);
+        // A finished run with no state file is not read again on every look.
+        else if (FINAL.has(r.status)) src.states[r.runId] = { status: r.status };
       } catch {
         // Caught mid-write: the next look reads it again.
       }

@@ -123,6 +123,29 @@ test('a Codex agent\'s home is its CODEX_HOME, else ~/.codex under its HOME (202
   assert.equal(codexHomeOf('X=a=b\0HOME=/h\0'), '/h/.codex', 'values with = are kept whole');
 });
 
+// 2026-12-14: one small file per run beside the runs folder, for the panel to watch, and fleet ls --since by folder time.
+test('a run\'s state write touches its activity file, and fleet ls --since skips runs not written to since', async () => {
+  const { StateWriter } = await import('../src/state.mjs');
+  const { mkdtempSync, mkdirSync: mk, writeFileSync: wf, existsSync: ex, utimesSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { spawnSync } = await import('node:child_process');
+  const home = mkdtempSync(join(tmpdir(), 'fleet-activity-'));
+  const runs = join(home, 'fleet', 'runs');
+  for (const id of ['wf_old', 'wf_new', 'wf_live']) {
+    mk(join(runs, id, 'agents'), { recursive: true });
+    wf(join(runs, id, 'run.json'), JSON.stringify({ id, name: id, cwd: '/w' }));
+  }
+  new StateWriter(join(runs, 'wf_new', 'state.json'), () => ({ v: 1, runId: 'wf_new', status: 'running', agents: [], phases: [], logs: [] })).flush();
+  assert.ok(ex(join(home, 'fleet', 'activity', 'wf_new')), 'the activity file is written');
+  const past = new Date(Date.now() - 3600000);
+  utimesSync(join(runs, 'wf_old'), past, past);
+  utimesSync(join(runs, 'wf_live'), past, past);
+  wf(join(runs, 'wf_live', 'lock'), '{}');
+  const out = spawnSync(process.execPath, [join(import.meta.dirname, '..', 'bin', 'fleet'), 'ls', '--all', '--json', '--since', String(Date.now() - 60000)], { env: { ...process.env, XDG_STATE_HOME: home }, encoding: 'utf8' });
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(JSON.parse(out.stdout).map((r) => r.runId).sort(), ['wf_live', 'wf_new']);
+});
+
 test('hc run argv wraps the runner in env and labels it', () => {
   assert.deepEqual(
     buildHcRunArgv({ runId: 'wf_abcdef123456', index: 7, attempt: 2, engineTerminal: 't30', cwd: '/p', runDir: '/r', runnerArgv: ['claude', 'x'] }),

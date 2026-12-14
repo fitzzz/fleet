@@ -21,7 +21,7 @@ import { ADVICE_BYTES, adviseScript, catalogItems, renderAdvice } from './advice
 import { readPicks } from './kinds.mjs';
 import { PageError, TOPICS, readSegments, renderAll, renderPage } from './skill-pages.mjs';
 import { repoOf, sweepAtLaunch, sweepRuns } from './sweep.mjs';
-import { engineHeld, inOwnDir, lockOwner, pidNamespace, processStart, readJson, releaseDeadLock, releaseLock, runsRoot, takeLock, writeJsonAtomic, writeOwn } from './state.mjs';
+import { activityRoot, engineHeld, inOwnDir, lockOwner, pidNamespace, processStart, readJson, releaseDeadLock, releaseLock, runsRoot, takeLock, writeJsonAtomic, writeOwn } from './state.mjs';
 import { hookAsked, hookFits } from './permissions.mjs';
 import { env as fleetEnv } from './env.mjs';
 import { TASK_REF, TRACE_MAX, bindTask, emitTurnEvent, turnInboxDir } from './oracle.mjs';
@@ -91,7 +91,7 @@ const SPECS = {
     args: '<runId>', positionals: 1, about: "the path of the script a run is running",
     options: { 'edit-copy': { type: 'boolean', about: "copy it to the run's amend/draft.js, to edit for fleet amend, and print that path" } },
   },
-  ls: { about: 'runs started in this project', options: { all: { type: 'boolean', about: 'runs from every project' }, json: JSON_OUT } },
+  ls: { about: 'runs started in this project', options: { all: { type: 'boolean', about: 'runs from every project' }, since: { type: 'string', value: 'MS', about: 'only runs written to since this time (ms since 1970) or still holding their engine lock' }, json: JSON_OUT } },
   clean: {
     args: '[runId]', positionals: [0, 1], about: "remove finished runs' worktrees, with their branches, once their work is on main and nothing in them is uncommitted; print what was removed and what was kept, with why (D137)",
     options: {
@@ -882,9 +882,14 @@ function cmdLs(argv) {
   const o = args(argv, 'ls');
   const root = projectRoot(process.cwd());
   const runs = existsSync(runsRoot()) ? readdirSync(runsRoot()) : [];
+  const since = o.since === undefined ? null : Number(o.since);
+  if (since !== null && !Number.isFinite(since)) fail('fleet ls: --since takes a time in ms since 1970');
   const rows = [];
   for (const id of runs) {
     const dir = join(runsRoot(), id);
+    // --since (2026-12-14, for the panel): a run's folder changes when its state is written, so an older folder with no
+    // engine lock is a run that has not changed since; only a stat, so thousands of old runs cost little.
+    if (since !== null && !existsSync(join(dir, 'lock')) && (statSync(dir, { throwIfNoEntry: false })?.mtimeMs ?? 0) < since) continue;
     if (!existsSync(join(dir, 'run.json'))) continue;
     const view = describe(dir);
     if (!o.all && view.cwd !== root && !view.cwd.startsWith(`${root}/`)) continue;
@@ -1403,7 +1408,7 @@ export function keptModels(source) {
 // Where fleet keeps things, so a UI never has to guess XDG_STATE_HOME or the config path.
 function cmdPaths(argv) {
   const o = args(argv, 'paths');
-  const paths = { runs: runsRoot(), config: configPath(), version: VERSION };
+  const paths = { runs: runsRoot(), activity: activityRoot(), config: configPath(), version: VERSION };
   if (o.json) return printJson(paths);
   process.stdout.write(`runs    ${paths.runs}\nconfig  ${paths.config}\n`);
 }

@@ -1,7 +1,7 @@
 import { closeSync, constants, existsSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
 export const stateHome = () => process.env.XDG_STATE_HOME || join(homedir(), '.local', 'state');
 export const configHome = () => process.env.XDG_CONFIG_HOME || join(homedir(), '.config');
@@ -13,6 +13,18 @@ export function appDir(home, marker) {
 }
 export const stateDir = () => appDir(stateHome(), 'runs');
 export const runsRoot = () => join(stateDir(), 'runs');
+// One small file per run, touched whenever its state is written (2026-12-14): a folder the panel can watch. The runs
+// folder itself had 42,965 folders, and herdr-app refuses a watch over 4,096, so the panel looked at every run each 5 s.
+export const activityRoot = () => join(stateDir(), 'activity');
+export function touchActivity(runDir) {
+  try {
+    const root = join(dirname(dirname(runDir)), 'activity');
+    mkdirSync(root, { recursive: true, mode: 0o700 });
+    writeFileSync(join(root, basename(runDir)), String(Date.now()));
+  } catch {
+    // The panel then finds the run on its next timed look.
+  }
+}
 
 export function readJson(path, fallback = null) {
   try {
@@ -248,6 +260,7 @@ export class StateWriter {
     this.#timer = null;
     this.#last = Date.now();
     writeJsonAtomic(this.path, serializeState(this.build()));
+    touchActivity(dirname(this.path));
   }
 }
 

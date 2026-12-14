@@ -481,14 +481,45 @@ test('companion: text is the terminals\' size, settings().font_size, with smalle
 });
 
 // Item N: a remote run that starts and ends between two of the bar's looks.
+// 2026-12-14: the bar listed all 2,161 runs every 5 s and herdr-app's UI thread sat at 44-92% CPU. It now asks only for
+// runs written to since it started (or that it still shows), and an older fleet with no --since gets the plain list.
+test('fleet bar: a look asks only for runs since the bar started, and falls back for a fleet without --since', async () => {
+  const calls = [];
+  let knowsSince = true;
+  stubHerdr({
+    shared: () => undefined, setShared: () => {},
+    exec: async (_cmd, args) => {
+      calls.push(args.join(' '));
+      if (args[0] === 'paths') return { code: 0, stdout: JSON.stringify({ runs: '/runs', activity: '/activity' }) };
+      if (args[0] === 'ls' && args.includes('--since') && !knowsSince) return { code: 2, stdout: '', stderr: 'unknown option --since' };
+      if (args[0] === 'ls') return { code: 0, stdout: '[]' };
+      return { code: 1, stdout: '', stderr: '' };
+    },
+  });
+  const bar = Object.create(FleetBar.prototype);
+  bar.sources = new Map();
+  const cx = { notify() {}, sleep: never };
+  const local = bar.source(null);
+  await bar.refresh(local, cx);
+  assert.equal(local.activity, '/activity');
+  assert.match(calls.at(-1), new RegExp(`^ls --all --json --since ${local.since}$`));
+  knowsSince = false;
+  const old = bar.source('zen');
+  await bar.refresh(old, cx);
+  assert.equal(calls.at(-1), 'ls --all --json', 'the plain list from a fleet that has no --since');
+  assert.equal(old.noSince, true);
+  await bar.refresh(old, cx);
+  assert.equal(calls.filter((c) => c.includes('--since')).length, 2, 'that machine is not asked with --since again');
+});
+
 test('fleet bar: a new run that ended before the bar first saw it still gets its pane and a notice', async () => {
   let registry = {};
   let list = [{ runId: 'old1', name: 'old', status: 'completed', startedAt: 1, agents: 1 }];
   const notices = [];
   const actions = [];
   stubHerdr({
-    shared: () => registry,
-    setShared: (_key, value) => { registry = value; },
+    shared: (key) => (key === 'fleet.runs' ? registry : undefined),
+    setShared: (key, value) => { if (key === 'fleet.runs') registry = value; },
     spaces: () => [{ machine: 'zen', name: 'proj', tabs: [{ id: 'zen/tab1', name: 'fix bugs' }] }],
     panes: () => [{ pane: 'zen/p1', tab: 'zen/tab1', terminal: 'zen/t3' }],
     focused: () => ({ tab: 'tab0', pane: 'p0' }),
@@ -742,8 +773,8 @@ test('fleet bar: a dismissed or seen run that is resumed gets its pill, its pane
   const splits = [];
   const row = (runId, status, startedAt) => ({ runId, name: runId, status, startedAt, agents: 1 });
   stubHerdr({
-    shared: () => registry,
-    setShared: (_key, value) => { registry = value; },
+    shared: (key) => (key === 'fleet.runs' ? registry : undefined),
+    setShared: (key, value) => { if (key === 'fleet.runs') registry = value; },
     spaces: () => [{ machine: null, name: 'proj', tabs: [{ id: 'tab1', name: 'fix bugs' }, { id: 'tab0', name: 'other' }] }],
     panes: () => [{ pane: 'p1', tab: 'tab1', terminal: 't3' }],
     focused: () => ({ tab: 'tab0', pane: 'p0' }),

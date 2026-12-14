@@ -508,7 +508,7 @@ test('a legacy install carries its base and ownership forward and keeps old entr
   local.list = [{ runId: 'new', name: 'after install', status: 'completed', startedAt: 2 }];
   bar.reconcile();
   assert.equal(registry['fleet.runs'].new.name, 'after install');
-  assert.deepEqual(registry['swarm.runs'], {});
+  assert.equal(registry['swarm.runs'], null, 'the old key is dropped once copied (2026-12-14)');
   assert.equal(notices.at(-1).action.name, 'swarm-bar.open');
   bar.fit(80);
   assert.deepEqual(calls.at(-1), { name: 'layout.resize', args: { id: 'swarm-bar', px: 90 } });
