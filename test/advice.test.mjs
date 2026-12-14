@@ -46,16 +46,19 @@ const column = (row, col) => row.columns.find((c) => c.col === col).text;
 // --- One renderer.
 
 test('one renderer: the review row keeps "First and in loops" and the final pair, in order, in all three views', () => {
-  const row = kindRow(PICKS, 'review');
-  assert.deepEqual(row.missing, []);
-  assert.match(column(row, 'start'), /^First and in loops: `gpt-6\.2-sol` medium /);
-  assert.match(column(row, 'stepUp'), /^One level: `gpt-6\.2-sol` high .*\. Final review \(merge, or for a person\): both `gpt-6\.2-astra` high, .* and `claude-fable-5-2` medium /);
-  const page = kindPage(PICKS, 'review');
+  const authored = kindRow(PICKS, 'review');
+  assert.deepEqual(authored.missing, []);
+  assert.match(column(authored, 'start'), /^First and in loops: `gpt-6\.2-sol` medium /);
+  assert.match(column(authored, 'stepUp'), /^One level: `gpt-6\.2-sol` high .*\. Final review \(merge, or for a person\): both `gpt-6\.2-astra` high, .* and `claude-fable-5-2` medium /);
+  const shown = currentPicks(PICKS, CATALOG, JSON.parse(readFileSync(join(MODELS, 'measures.json'), 'utf8')));
+  const row = kindRow(shown, 'review');
+  const page = fleet(['--skill', 'models', 'review']);
+  assert.equal(page.status, 0, page.stderr);
   const byKind = fleet(['models', '--kind', 'review']);
   assert.equal(byKind.status, 0, byKind.stderr);
   const checked = check("await agent('a diff', { kind: 'review' });");
   assert.equal(checked.status, 0, checked.stderr);
-  for (const [name, text] of [['--skill models review', page], ['models --kind review', byKind.stdout], ['check', checked.stderr]]) {
+  for (const [name, text] of [['--skill models review', page.stdout], ['models --kind review', byKind.stdout], ['check', checked.stderr]]) {
     const start = text.indexOf(column(row, 'start'));
     const step = text.indexOf(column(row, 'stepUp'));
     assert.ok(start >= 0 && step > start, `${name}: the start, then the step up with its pair, in the guide's words`);
@@ -65,7 +68,9 @@ test('one renderer: the review row keeps "First and in loops" and the final pair
   assert.match(lines[0], /^Picks for review \(.*picks\.json, data of \d{4}-\d\d-\d\d\):$/);
   assert.deepEqual(lines.slice(1, 6).map((l) => l.split(':')[0].trim()), ['Start here', 'Step up when a miss is costly', 'Cheaper, for routine or bulk', 'Does not pay', 'Evidence, strong']);
   assert.equal(lines[6], "Each pick's cell:");
-  assert.match(lines[7], /^ {2}Start here: gpt-6\.2-sol medium .*\(bughunt\)$/);
+  const startCell = shown.kinds.find((kind) => kind.kind === 'review').start.cells[0];
+  assert.ok(lines[7].startsWith(`  Start here: ${startCell.model} ${startCell.effort}`));
+  assert.match(lines[7], /\(bughunt\)$/);
 });
 
 test('one renderer: large-repo\'s steering audit comes before its second pass, and a named exception keeps its words', () => {
