@@ -241,11 +241,12 @@ test('models <kind> prints each kind\'s four columns with their roles, under 3,0
   const models = quietModels();
   try {
     const picks = JSON.parse(readFileSync(join(ROOT, 'models', 'picks.json'), 'utf8'));
+    // The picks as fleet prints them (D132). With no measures, a successor is marked unmeasured.
+    const shown = currentPicks(picks, readCatalog(CATALOG_PATH));
     for (const kind of KINDS) {
       const out = fleet(['--skill', 'models', kind], { FLEET_MODELS_DIR: models });
       assert.equal(out.status, 0, out.stderr);
-      // The picks as fleet prints them: each moved to the newest model of its line (D132); no measures here, so unmeasured.
-      assert.equal(out.stdout, kindPage(currentPicks(picks, readCatalog(CATALOG_PATH)), kind));
+      assert.equal(out.stdout, kindPage(shown, kind));
       assert.ok(Buffer.byteLength(out.stdout) <= KIND_PAGE_BYTES, `${kind}: ${Buffer.byteLength(out.stdout)} bytes`);
       for (const title of ['Start here', 'Step up when a miss is costly', 'Cheaper, for routine or bulk', 'Does not pay']) assert.ok(out.stdout.includes(`**${title}:**`), `${kind}: ${title}`);
       assert.ok(out.stdout.includes(`\`fleet models --kind ${kind}\``));
@@ -255,10 +256,21 @@ test('models <kind> prints each kind\'s four columns with their roles, under 3,0
     assert.match(fleet(['--skill', 'models', 'general'], { FLEET_MODELS_DIR: models }).stdout, /anything unnamed\. The index on `fleet --skill models`\.\n/);
     // The review row's two roles, the final-review pair, and large-repo's sequence, in their order.
     const review = fleet(['--skill', 'models', 'review'], { FLEET_MODELS_DIR: models }).stdout;
-    assert.match(review, /Start here:\*\* First and in loops: `gpt-6\.2-sol` medium .*verify a finding before fixing it/);
-    assert.match(review, /Step up when a miss is costly:\*\* One level: `gpt-6\.2-sol` high .*\. Final review \(merge, or for a person\): both `gpt-6\.3-astra` high \(unmeasured successor of `gpt-6\.2-astra`\), .* and `claude-fable-5-2` medium /);
+    const reviewPicks = shown.kinds.find((k) => k.kind === 'review');
+    const pickLabel = ({ model, effort }) => `\`${model}\` ${effort}`;
+    const [next, finalCodex, finalClaude] = reviewPicks.stepUp.cells.map(pickLabel);
+    assert.ok(review.includes(`Start here:** First and in loops: ${pickLabel(reviewPicks.start.cells[0])}`));
+    assert.match(review, /First and in loops: .*verify a finding before fixing it/);
+    const step = review.split('\n').find((line) => line.includes('Step up when a miss is costly'));
+    assert.ok(step.includes(`One level: ${next} `));
+    const final = step.slice(step.indexOf('Final review (merge, or for a person):'));
+    assert.ok(final.startsWith(`Final review (merge, or for a person): both ${finalCodex}`));
+    assert.ok(final.includes(` and ${finalClaude} `));
+    const largePicks = shown.kinds.find((k) => k.kind === 'large-repo');
     const large = fleet(['--skill', 'models', 'large-repo'], { FLEET_MODELS_DIR: models }).stdout;
-    assert.match(large, /The steering audit: `gpt-6\.1-sol` max TR .*a second pass `gpt-6\.1-terra` max .*the lead reconciles them\. Then design as `plan` at its step up/);
+    assert.ok(large.includes('The steering audit: `gpt-6.1-sol` max TR '));
+    assert.ok(large.includes(`a second pass ${pickLabel(largePicks.stepUp.cells[1])} `));
+    assert.match(large, /The steering audit: .*a second pass .*the lead reconciles them\. Then design as `plan` at its step up/);
     // No picks: an error with the route to the boards, not an empty page.
     const none = scratch();
     const missing = fleet(['--skill', 'models', 'review'], { FLEET_MODELS_DIR: none });

@@ -46,12 +46,20 @@ const column = (row, col) => row.columns.find((c) => c.col === col).text;
 // --- One renderer.
 
 test('one renderer: the review row keeps "First and in loops" and the final pair, in order, in all three views', () => {
-  const authored = kindRow(PICKS, 'review');
-  assert.deepEqual(authored.missing, []);
-  assert.match(column(authored, 'start'), /^First and in loops: `gpt-6\.2-sol` medium /);
-  assert.match(column(authored, 'stepUp'), /^One level: `gpt-6\.2-sol` high .*\. Final review \(merge, or for a person\): both `gpt-6\.2-astra` high, .* and `claude-fable-5-2` medium /);
-  const shown = currentPicks(PICKS, CATALOG, JSON.parse(readFileSync(join(MODELS, 'measures.json'), 'utf8')));
+  const measures = JSON.parse(readFileSync(join(MODELS, 'measures.json'), 'utf8'));
+  const shown = currentPicks(PICKS, CATALOG, measures);
+  const review = shown.kinds.find((k) => k.kind === 'review');
   const row = kindRow(shown, 'review');
+  const first = review.start.cells[0];
+  const label = ({ model, effort }) => `\`${model}\` ${effort}`;
+  const [stepUp, finalCodex, finalClaude] = review.stepUp.cells.map(label);
+  assert.deepEqual(row.missing, []);
+  assert.ok(column(row, 'start').startsWith(`First and in loops: ${label(first)}`));
+  const step = column(row, 'stepUp');
+  assert.ok(step.startsWith(`One level: ${stepUp} `));
+  const final = step.slice(step.indexOf('Final review (merge, or for a person):'));
+  assert.ok(final.startsWith(`Final review (merge, or for a person): both ${finalCodex}`));
+  assert.ok(final.includes(` and ${finalClaude} `));
   const page = fleet(['--skill', 'models', 'review']);
   assert.equal(page.status, 0, page.stderr);
   const byKind = fleet(['models', '--kind', 'review']);
@@ -68,9 +76,8 @@ test('one renderer: the review row keeps "First and in loops" and the final pair
   assert.match(lines[0], /^Picks for review \(.*picks\.json, data of \d{4}-\d\d-\d\d\):$/);
   assert.deepEqual(lines.slice(1, 6).map((l) => l.split(':')[0].trim()), ['Start here', 'Step up when a miss is costly', 'Cheaper, for routine or bulk', 'Does not pay', 'Evidence, strong']);
   assert.equal(lines[6], "Each pick's cell:");
-  const startCell = shown.kinds.find((kind) => kind.kind === 'review').start.cells[0];
-  assert.ok(lines[7].startsWith(`  Start here: ${startCell.model} ${startCell.effort}`));
-  assert.match(lines[7], /\(bughunt\)$/);
+  assert.ok(lines[7].startsWith(`  Start here: ${first.model} ${first.effort}`));
+  assert.ok(lines[7].endsWith(`(${first.board})`));
 });
 
 test('one renderer: large-repo\'s steering audit comes before its second pass, and a named exception keeps its words', () => {

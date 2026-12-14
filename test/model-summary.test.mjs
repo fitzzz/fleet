@@ -69,12 +69,6 @@ test('fleet models --summary prints both tables from the committed picks and mea
   const opusMedium = board.cells.find((c) => c.model === 'claude-opus-5-5' && c.effort === 'medium');
   const opus = byModel.body.find((r) => r[0] === 'Opus 5.5');
   assert.deepEqual(opus.slice(1, 5), ['claude', num(opusMedium.quality, 1), `${num(opusMedium.minutes, 1)}m`, `$${num(opusMedium.cost, 2)}`]);
-  assert.match(opus[6], /^start: review medium, /);
-  // The guide's general and implement step-up resolves to the newer Astra. Only its predecessor has measurements.
-  assert.match(byModel.body.find((r) => r[0] === 'GPT-6.2-Sol')[6], /^start: general medium, implement medium, /);
-  assert.equal(byModel.body.find((r) => r[0] === 'GPT-6.2-Astra')[6], '-');
-  assert.ok(byModel.body.at(-1)[0].includes('GPT-6.3-Astra'));
-  assert.match(byModel.body.at(-1)[6], /^step up: general medium, implement medium, /);
   // Sorted by score, the row of models with no score last.
   const scores = byModel.body.slice(0, -1).map((r) => Number.parseFloat(r[2]));
   assert.deepEqual(scores, [...scores].sort((a, b) => b - a));
@@ -87,6 +81,21 @@ test('fleet models --summary prints both tables from the committed picks and mea
   const json = JSON.parse(ok(summary('--json')));
   assert.equal(json.areas.length, picks.kinds.length);
   assert.equal(json.models.length + 1, byModel.body.length);
+  // A pick can point to a measured model or to a successor in the shared unscored row.
+  for (const [kind, column, label] of [
+    ['review', 'start', 'start'], ['general', 'start', 'start'], ['implement', 'start', 'start'],
+    ['general', 'stepUp', 'step up'], ['implement', 'stepUp', 'step up'],
+  ]) {
+    for (const { model, effort, aside } of shown.kinds.find((k) => k.kind === kind)[column].cells) {
+      if (aside) continue;
+      const family = familyOf(model, effort);
+      const row = [...json.models, ...json.unknown].find((m) => m.family === family);
+      assert.ok(row, `${kind} ${column}: ${family}`);
+      assert.ok(row.picked.some((p) => p.kind === kind && p.column === column && p.effort === effort), `${kind} ${column}: ${family}`);
+      const printed = row.headline ? byModel.body.find((r) => r[0] === row.name) : byModel.body.at(-1);
+      assert.ok(printed[6].split('; ').find((c) => c.startsWith(`${label}: `))?.slice(label.length + 2).split(', ').includes(`${kind} ${effort}`), printed[6]);
+    }
+  }
   const sol = json.models.find((m) => m.family === 'gpt-6.1-sol');
   const solMedium = board.cells.find((c) => c.model === 'gpt-6.1-sol' && c.effort === 'medium');
   assert.deepEqual(sol.headline, { effort: 'medium', quality: solMedium.quality, cost: solMedium.cost, minutes: solMedium.minutes });

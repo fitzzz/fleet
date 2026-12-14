@@ -97,9 +97,10 @@ Run state in `~/.local/state/fleet` and any `~/.config/fleet/config.json` are le
 
 `fleet models` lists the model ids each runner accepts (`models/catalog.json`, D89). A nightly job keeps it current:
 `bin/fleet-models-refresh`, run at 00:00 by the systemd user timer `fleet-models-refresh.timer`, which `./install.sh`
-writes into `~/.config/systemd/user` and enables only when `hostname` is `omarchy-threadripper`. It commits only the
-catalog, from its own worktree `~/.herdr/worktrees/fleet/models-nightly` (or an existing nightly worktree under
-`~/.herdr/worktrees/swarm`), and logs to `~/.local/state/fleet/models-refresh.log`. When models were added or removed it also sends one ntfy push
+writes into `~/.config/systemd/user` and enables only when `hostname` is `omarchy-threadripper`. It writes the catalog
+and regenerates the model guide in `~/.herdr/worktrees/fleet/models-nightly` (or an existing nightly worktree under
+`~/.herdr/worktrees/swarm`). It runs `npm run verify` there before committing or moving main. It records the result in
+`~/.local/state/fleet/models-refresh.log`. When a verified refresh commits added or removed models it sends one ntfy push
 (`FLEET_NTFY`, or `ntfy.url` in `~/.config/fleet/config.json`; see below).
 To restore on Threadripper: clone this repository and run `./install.sh`; `systemctl --user list-timers fleet-models-refresh`
 shows it. To run it now: `systemctl --user start fleet-models-refresh.service`. `./install.sh --uninstall` removes the units.

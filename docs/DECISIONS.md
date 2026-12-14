@@ -162,3 +162,4 @@ whole text. How fleet works now is `docs/DESIGN.md`.
 | D154 | [Codex Apps is off for every worker](decisions/D154.md) | stated (Fitz, 2026-12-11), measured | 2026-12-11; replaces D144 |
 | D155 | [agy runs on the proxy's pool like Claude and Codex](decisions/D155.md) | stated (Fitz, 2026-12-11, Oracle Hub: "A: Yes, add Antigravity to Fleet's pool handling"), measured | 2026-12-11 |
 | D156 | [The panel looks only at recent runs, and watches a small activity folder](decisions/D156.md) | measured (the console, for Fitz, 2026-12-14), inferred (the design) | 2026-12-14 |
+| D157 | [Verify the complete nightly catalog refresh before publication](decisions/D157.md) | stated (D132, D90 and D108 by Fitz, and this refresh task by the Fleet lead), inferred (verification order, diagnostics and test strategy), measured (installed Claude Code binaries) | 2026-12-14; replaces D89's catalog-only test gate |
