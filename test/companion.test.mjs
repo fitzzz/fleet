@@ -569,8 +569,7 @@ test('fleet bar: a new run that ended before the bar first saw it still gets its
   await bar.refresh(zen, cx);
   assert.equal(registry['zen/new1']?.tab, 'zen/tab1');
   assert.equal(registry['zen/old1'], undefined);
-  assert.equal(notices.length, 1);
-  assert.equal(notices[0].title, 'Workflow finished: quick');
+  assert.equal(notices.length, 0, 'no workflow notices (D159)');
   assert.ok(actions.some((a) => a.name === 'pane.split' && a.args.pane === 'zen/p1' && a.args.mod === 'fleet'));
   assert.deepEqual(bar.shownRuns().map((r) => r.key), ['zen/new1']);
 });
@@ -619,11 +618,12 @@ test('fleet bar: a look that never answers is given up, and the next one shows t
   assert.ok(actions.some((a) => a.name === 'pane.split' && a.args.pane === 'p1'));
 });
 
-// Fitz, 2026-11-20: "why am i getting spammed constantly", a screen of "Workflow finished: r8-unit" notices from a
-// portal-v2 lead that starts runs of one workflow in bursts.
-test('fleet bar: many runs of one workflow in one tab give one notice, and the next one says how many it stood for', async () => {
+// Fitz, 2026-12-14 (D159): "i dont want to see damn workflow notifications in herdr-app". No run posts a notice; each
+// still gets its row and its pane in its tab.
+test('fleet bar: no workflow posts a notice, and every run still gets its row and pane', async () => {
   let registry = {};
   const notices = [];
+  const splits = [];
   stubHerdr({
     shared: (key) => (key === 'fleet.runs' ? registry : undefined),
     setShared: (key, value) => { if (key === 'fleet.runs') registry = value; },
@@ -631,27 +631,18 @@ test('fleet bar: many runs of one workflow in one tab give one notice, and the n
     panes: () => [{ pane: 'p1', tab: 'tab1', terminal: 't91v' }],
     focused: () => ({ tab: 'tab9', pane: 'p9' }),
     notify: (n) => notices.push(n),
+    run: (name, args) => { if (name === 'pane.split') splits.push(args.pane); },
   });
   const bar = Object.create(FleetBar.prototype);
   bar.sources = new Map();
   const local = bar.source(null);
   local.before = new Set();
-  const unit = (i) => ({ runId: `u${i}`, name: 'r8-unit', status: 'completed', startedAt: i });
-  local.list = [unit(1), unit(2), unit(3), { runId: 'other', name: 'review', status: 'completed', startedAt: 4 }];
-  local.states = Object.fromEntries(local.list.map((r) => [r.runId, { status: 'completed', lead: 't91v' }]));
+  local.list = [1, 2, 3].map((i) => ({ runId: `u${i}`, name: 'r8-unit', status: i === 3 ? 'running' : 'completed', startedAt: i }));
+  local.states = Object.fromEntries(local.list.map((r) => [r.runId, { status: r.status, lead: 't91v' }]));
   bar.reconcile();
-  assert.deepEqual(notices.map((n) => n.title), ['Workflow finished: r8-unit', 'Workflow finished: review']);
-  assert.ok(['u1', 'u2', 'u3'].every((id) => registry[id]?.tab === 'tab1'), 'every run still gets its row and pane');
-  const now = Date.now;
-  try {
-    Date.now = () => now() + 121000;
-    local.list = [...local.list, unit(5)];
-    local.states.u5 = { status: 'completed', lead: 't91v' };
-    bar.reconcile();
-  } finally {
-    Date.now = now;
-  }
-  assert.equal(notices.at(-1).title, 'Workflow finished: r8-unit (and 2 more since the last notice)');
+  assert.deepEqual(notices, []);
+  assert.ok(['u1', 'u2', 'u3'].every((id) => registry[id]?.tab === 'tab1'));
+  assert.ok(splits.includes('p1'), 'the pane opens in its tab');
 });
 
 test('fleet bar: a run that cannot be placed does not stop the others getting their panes', async () => {
@@ -822,7 +813,7 @@ test('fleet bar: a dismissed or seen run that is resumed gets its pill, its pane
   // r3 was started from the start popup, which writes its own entry, with its own clock's startedAt.
   registry = { r3: { machine: null, tab: 'tab1', pane: 'p1', name: 'r3', startedAt: 999, by: 'you' } };
   await bar.refresh(local, cx);
-  assert.deepEqual(notices.map((n) => n.title), ['Workflow started: r1', 'Workflow started: r2'], 'fleet-start\'s own entry takes its launch in silence');
+  assert.deepEqual(notices, [], 'no workflow notices (D159)');
   assert.equal(registry.r3.launch, 990);
   // r1 ends and is dismissed; r2 ends and is seen in its tab.
   list = [row('r1', 'completed', 100), row('r2', 'completed', 110), row('r3', 'running', 990)];
@@ -833,14 +824,14 @@ test('fleet bar: a dismissed or seen run that is resumed gets its pill, its pane
   // Both resumed from a terminal (`fleet resume`): new engines, new startedAt. r2 ends before the next look.
   list = [row('r1', 'running', 500), row('r2', 'completed', 510), row('r3', 'running', 990)];
   await bar.refresh(local, cx);
-  assert.deepEqual(notices.slice(before.notices).map((n) => n.title), ['Workflow started: r1', 'Workflow finished: r2']);
+  assert.deepEqual(notices, []);
   assert.equal(splits.length - before.splits, 2, 'each gets its pane again');
   assert.equal(registry.r1.dismissed, false);
   assert.equal(registry.r1.startedAt, 500);
   assert.deepEqual(bar.shownRuns().map((r) => r.key).sort(), ['r1', 'r2', 'r3']);
   // The next look at the same launch announces nothing again.
   await bar.refresh(local, cx);
-  assert.equal(notices.length, before.notices + 2);
+  assert.equal(notices.length, 0);
 });
 
 // D51: helpers fold under the agent that asked for them, behind "+N helpers" and the phases' chevron.

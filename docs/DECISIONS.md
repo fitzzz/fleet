@@ -164,3 +164,4 @@ whole text. How fleet works now is `docs/DESIGN.md`.
 | D156 | [The panel looks only at recent runs, and watches a small activity folder](decisions/D156.md) | measured (the console, for Fitz, 2026-12-14), inferred (the design) | 2026-12-14 |
 | D157 | [Verify the complete nightly catalog refresh before publication](decisions/D157.md) | stated (D132, D90 and D108 by Fitz, and this refresh task by the Fleet lead), inferred (verification order, diagnostics and test strategy), measured (installed Claude Code binaries) | 2026-12-14; replaces D89's catalog-only test gate |
 | D158 | [Finished runs older than 14 days are deleted by default](decisions/D158.md) | stated (Fitz, 2026-12-14, Oracle Hub), inferred (the details), measured | 2026-12-14 |
+| D159 | [No notifications for workflows](decisions/D159.md) | stated (Fitz, 2026-12-14) | 2026-12-14; replaces the notices of the Companion's tab-bar watcher, and their grouping (2026-11-20) |

@@ -509,7 +509,7 @@ test('a legacy install carries its base and ownership forward and keeps old entr
   bar.reconcile();
   assert.equal(registry['fleet.runs'].new.name, 'after install');
   assert.equal(registry['swarm.runs'], null, 'the old key is dropped once copied (2026-12-14)');
-  assert.equal(notices.at(-1).action.name, 'swarm-bar.open');
+  assert.deepEqual(notices, [], 'no workflow notices (D159)');
   bar.fit(80);
   assert.deepEqual(calls.at(-1), { name: 'layout.resize', args: { id: 'swarm-bar', px: 90 } });
   activeLayout = SLOTTED;
@@ -517,7 +517,7 @@ test('a legacy install carries its base and ownership forward and keeps old entr
   assert.deepEqual(calls.at(-1), { name: 'layout.resize', args: { id: 'fleet-bar', px: 110 } });
   local.list = [...local.list, { runId: 'after-switch', name: 'switched', status: 'completed', startedAt: 3 }];
   bar.reconcile();
-  assert.equal(notices.at(-1).action.name, 'fleet-bar.open');
+  assert.deepEqual(notices, []);
   assert.equal(t.read('mods/swarm/main.js'), t.read('mods/fleet/main.js'));
   assert.ok(t.has('mods/swarm/icon.svg'));
   assert.deepEqual(JSON.parse(t.read('programs.json')).programs, {

@@ -91,9 +91,8 @@ out of the run.
 `fleet run`. That is usually your Claude or Codex lead, after its skill started the workflow. Your
 keyboard stays where it was. fleet's launch notice (the workflow, the lead, the accounts, and how to
 stop it) goes to the lead, and the pane keeps it behind its **Diagnostics** button (**Hide Diagnostics** closes it), closed until you ask
-for it (Fitz, 2026-11-06: too much at the top). If you are looking at another tab or space, a
-notification also appears: "Workflow started: review-and-fix, t1 started it in my-project › fix
-bugs". Clicking it takes you there. There is no dialog.
+for it (Fitz, 2026-11-06: too much at the top). No notification appears for a workflow, wherever you are
+looking (Fitz, 2026-12-14, D159). There is no dialog.
 
 **While it runs:** the header reads `name · running · 3m 12s · started by fleet > some-fix · 4 working · 1 done`. "Started by" names the lead's Herdr space, then its tab when the space has more than one (an unnamed tab reads "tab 2"); a lead no pane shows keeps its terminal id.
 Click anywhere on a run's header row to hide what is under it, and again to show it; the row's buttons
@@ -164,8 +163,7 @@ then shows as an error notification, as Stop's and Resume's do. While `fleet rer
 the run from the pane. The pane closes when its last run is dismissed. It also runs `fleet clean <id>` on the run's
 machine, quietly, so the run's worktrees whose work is on main and that hold nothing uncommitted go with their branches;
 the run's log says what went and what stayed, with why (D137). A dismissed or already seen run that is
-resumed (`fleet resume`, which keeps its id) comes back as a new run does: its pill, its pane and, when you are
-looking elsewhere, a notification. If you close the pane while
+resumed (`fleet resume`, which keeps its id) comes back as a new run does: its pill and its pane. If you close the pane while
 a run is live, it stays closed, and the pill brings it back.
 
 ## Several machines
@@ -174,8 +172,7 @@ A window can show spaces on other machines (`hc machine ls`). The bar watches th
 machine that has a space in the window. A run on another machine shows its pill, its pane opens under that
 machine's lead, and Stop, Resume, Re-run, Skip, Retry, Dismiss and peeking at an agent all act on that machine. Its
 list is read every 5 s and its progress every 2 s, because another machine's folder cannot be watched. A
-run that starts and ends between two reads still gets its pane, its pill and a notification ("Workflow
-finished: ..."): every run that was not in the bar's first list of that machine is new to it. A
+run that starts and ends between two reads still gets its pane and its pill: every run that was not in the bar's first list of that machine is new to it. A
 machine without fleet is asked again every 30 s and shows nothing: no toast, no error. The start popup lists
 saved workflows from the focused pane's machine and starts the run there; "Report back" passes that
 machine's own terminal id.

@@ -2,14 +2,14 @@
 // It watches this computer and every machine with a space in this window; a machine with no
 // fleet on it stays quiet. When a run starts it puts the companion pane (mods/fleet) under the
 // terminal that ran `fleet run`, in that terminal's tab, gives the keyboard back to wherever it
-// was, and, when the person is looking at another tab, posts a notification that goes there.
+// was. It posts no notifications (Fitz, 2026-12-14, D159).
 // Here it shows "Workflows" to start one. It lists no runs (Fitz, 2026-11-10).
 // Keeps shared "fleet.runs": { key: { machine, tab, pane, name, startedAt, launch, by, mounted, mountedAt, closed, seen, dismissed } }.
 // A key is the run's id here, and <machine>/<id> for another machine's run, so two machines cannot collide.
 
 import { View, div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { exec, readTextFile, watchFolder, panes, terminals, spaces, focused, run, theme, shared, setShared, notify, layout, settings, nextCommand } from "herdr";
+import { exec, readTextFile, watchFolder, panes, terminals, spaces, focused, run, theme, shared, setShared, layout, settings, nextCommand } from "herdr";
 
 // An empty Fleet registry still counts as migrated: deleted rows must stay deleted.
 // The old key is dropped once fleet.runs holds its rows: left, it was 438 KB of herdr-app's shared state, which the app
@@ -44,9 +44,8 @@ const REMOTE_RETRY_MS = 30000;
 // every later look (on 2026-11-18 one did, and no run got a pane until the app reloaded the mod).
 const LOOK_MS = 90000;
 
-// A lead that starts many runs of one workflow gets one notice per tab and name in this time, and the next says
-// how many it stood for (2026-11-20: a portal-v2 lead's bursts of r8-unit runs filled the screen with notices).
-const NOTICE_QUIET_MS = 120000;
+// No notices for workflows (Fitz, 2026-12-14, D159): "i dont want to see damn workflow notifications in herdr-app". A run's
+// pane still opens in its tab.
 
 const runKey = (machine, id) => (machine ? `${machine}/${id}` : id);
 // The state file's terminal ids are local to the machine that wrote it.
@@ -282,7 +281,6 @@ export default class FleetBar extends View {
       if (FINAL.has(r.status) ? r.src.before.has(r.runId) : r.status !== "running" || !st) return false;
       const home = homePane(qualified(r.src.machine, st?.lead));
       e = { machine: r.src.machine, tab: home?.tab ?? null, pane: home?.pane ?? null, name: r.name, startedAt: r.startedAt, launch: r.startedAt, by: st?.lead ? "lead" : "unknown" };
-      this.announce(r, e, st, f);
       changed = true;
     } else if (r.startedAt != null && e.launch !== r.startedAt) {
       // launch: the engine's startedAt this entry was made for. A resume keeps the run's id, so it is the
@@ -292,7 +290,6 @@ export default class FleetBar extends View {
         const home = (!e.tab || !tabs.has(e.tab)) && homePane(qualified(r.src.machine, st?.lead));
         if (home) Object.assign(e, { tab: home.tab, pane: home.pane });
         Object.assign(e, { startedAt: r.startedAt, dismissed: false, closed: false, seen: false, mounted: false });
-        this.announce(r, e, st, f);
       }
       e.launch = r.startedAt;
       changed = true;
@@ -332,30 +329,7 @@ export default class FleetBar extends View {
     else if (f?.terminal) run("pane.focus", { terminal: f.terminal });
   }
 
-  announce(r, e, st, f) {
-    if (e.tab && f?.tab === e.tab) return; // the pane appears right there, notice and all
-    this.notices ??= new Map();
-    const group = `${r.src.machine ?? ""}|${e.tab ?? ""}|${r.name}`;
-    const last = this.notices.get(group);
-    // A resume of the same run is its own launch, asked for, so it is always told.
-    if (last && last.run !== r.key && Date.now() - last.at < NOTICE_QUIET_MS) {
-      last.held++;
-      return;
-    }
-    const more = last?.held ? ` (and ${last.held} more since the last notice)` : "";
-    this.notices.set(group, { at: Date.now(), held: 0, run: r.key });
-    const space = spaces().find((s) => s.tabs.some((x) => x.id === e.tab));
-    const where = space ? `${space.name} › ${space.tabs.find((x) => x.id === e.tab).name}` : "no tab here";
-    const ended = { completed: "finished", failed: "failed", killed: "stopped" }[r.status];
-    const barMod = barSlot()?.content?.mod ?? "fleet-bar";
-    notify({
-      title: `Workflow ${ended ?? "started"}: ${r.name}${more}`,
-      body: `${st?.lead ? `${qualified(r.src.machine, st.lead)} started it` : "Started outside Herdr"} in ${where}. Click to see ${ended ? "its result" : "it and stop it"}.`,
-      level: "info",
-      timeout: 15000,
-      action: e.tab ? { name: "tab.select", args: { id: e.tab } } : { name: `${barMod}.open`, args: {} },
-    });
-  }
+
 
   // Opening a run: go to the run's tab, bringing its pane back if it was closed. A run
   // with no home here (started outside Herdr, or its tab is gone) gets one in this tab.
