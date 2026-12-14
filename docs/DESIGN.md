@@ -35,6 +35,7 @@ src/journal.mjs        journal append, fold, lookup
 src/agents.mjs         spawn and the per-agent state machine (Fleet), results, a vendor's own usage reset
 src/git.mjs            the git calls of a worktree's cleanup: what counts as a change, marked files included
 src/sweep.mjs          a finished run's kept worktrees, removed with their branches once their work is on main (D137)
+src/prune.mjs          retention for finished runs and their activity files on this machine
 src/config.mjs         what a call's options and the config file resolve to: config.json and its defaults, profiles, runners, efforts, agent()'s options
 src/brief.mjs          the agent's side of the contract: the frame around a task, result schemas, helper ids and limits
 src/runners/claude.mjs Claude Code's launch: readOnly settings, plugin isolation, outer CLAUDE.md files, its argv
@@ -155,6 +156,7 @@ fleet run <name|path|-> [--request TEXT] [--task P-N/T-M] [--args JSON] [--cwd D
 fleet resume <runId> [--script path] [--wait] [--json]   keeps the first launch's other options
 fleet ls [--all] [--json]              runs for this project (--all: every project)
 fleet clean [<runId>] [--all] [--dry-run] [--json]   finished runs' worktrees whose work is on main, removed with their branches (D137)
+fleet prune [--days N] [--dry-run] [--json]         finished runs older than N days (default 14)
 fleet status <runId> [--json]
 fleet watch <runId>                    live text view for a plain terminal
 fleet result <runId>
@@ -230,8 +232,8 @@ says on stderr how to follow the run.
 | `ntfy.jsonl` | engine, runs before D90 only | each start and phase push of every launch, recorded before it goes (`{at,launch,type,title}`), and each failure (`type: "failed"`); a phase in it is not pushed again (D46) |
 | `ntfy-end.<launch>` | `fleet summary` and watcher, runs before D90 only | the end push's claim for one launch, created with O_EXCL: `{by,at,summary,error}` (D46) |
 | `lock` | engine, watcher, launcher | pid and start time, there from the moment the file exists; a second engine on one run refuses (D37). The engine lets go of it once the outcome is written, before its end message, and on any exit, so one that throws before its watcher runs leaves none. The watcher of an engine that died without releasing it (SIGKILL) removes it, under the same claim a takeover needs, and so does the launcher for an engine killed before it recorded its terminal, so from another pid namespace the run does not look live |
-| `resume.lock` | `fleet resume` | held from its check of `lock` until its engine holds `lock`, so a second resume cannot reset a run the first has just started |
-| `sweep.lock` | `fleet clean`, `fleet run`, `fleet resume` | held while one of them sweeps the finished run's worktrees (D137), so two sweeps never work on one run at once; a sweep that finds it held leaves the run |
+| `resume.lock` | resume, prune | a resume holds it from its check of `lock` until its engine holds `lock`. Prune holds it through worktree sweep and until the run id is removed |
+| `sweep.lock` | clean, launch, resume, prune | held while sweeping the finished run's worktrees (D137), so two sweeps never work on one run at once |
 | `sweep-memo.json` | the sweep | each kept worktree's "not on main" verdict, under its tips' and main's commits, reused while they are the same (D137); not written by a dry run |
 | `resume.undo/` | `fleet resume` | copies of the files a resume changes, made before it changes any and removed once its engine holds `lock`. A resume killed in between leaves it, with a `run.json` that names no engine; the next `fleet` command to look at the run (status, ls, watch, result, stop, resume) takes `resume.lock` and puts the run back as it was. From another pid namespace it is left alone |
 
@@ -663,6 +665,18 @@ reason at the run's end and at `fleet clean`. Measured on Threadripper (2026-11-
 still named, a dry run would remove 75 and keep 73. With the verdicts remembered, re-checking the 49 kept in
 nexus-dialer took 139 ms and the 18 in a nexus linked worktree 320 ms (three kept for `.env` need `git status` each
 time); without the memo the first took 1.4 s. Nexus's `origin/HEAD` names `staging`, so there main is `staging`.
+
+### Run retention
+
+`fleet run` prunes local runs across repositories after the engine starts. It writes one stderr line when it removes
+runs. `fleet prune --days N` uses a non-negative whole number of days, with 14 as the default. It removes completed,
+failed and killed runs whose `endedAt` is strictly older than the cutoff, falling back to the run directory's
+modification time. It skips live engines, resumes, unfinished runs and runs being swept.
+
+Before removing a run, prune holds its resume and sweep locks and uses the D137 worktree checks. It reports kept
+worktrees with their paths and reasons. It detaches the run directory before deleting its contents and unlinks its
+activity marker. It does not follow symbolic links out of the runs directory. `--dry-run` takes no locks and reports
+the run count, estimated allocated bytes and worktree outcomes. `--json` gives the same information as structured data.
 
 ### End message
 

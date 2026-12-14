@@ -137,8 +137,8 @@ const fileId = (path) => {
 // before replacing, so one that arrives late finds the lock has changed. A claim is itself a lock, so
 // one left by an engine that died here is taken over in the same way.
 function takeLockFile(path) {
-  const tmp = `${path}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify({ pid: process.pid, start: processStart(process.pid), at: Date.now() }), { mode: 0o600 });
+  const tmp = `${path}.${randomUUID()}.tmp`;
+  writeFileSync(tmp, JSON.stringify({ pid: process.pid, start: processStart(process.pid), at: Date.now() }), { flag: 'wx', mode: 0o600 });
   try {
     for (let tries = 0; tries < 8; tries++) {
       try {

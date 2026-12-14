@@ -861,6 +861,11 @@ and yours is left alone:
 const { result, worktree, branch } = await agentDetail('Fix the login bug and commit', { kind: 'implement', isolation: 'worktree' });
 ```
 
+After it starts an engine, `fleet run` prunes finished runs older than 14 days on this machine. Pruning deletes the
+run's records and activity marker after the worktree sweep. Worktrees the sweep keeps stay on disk, and prune
+reports their paths and reasons. Use `fleet prune --dry-run` to preview or `fleet prune --days N` to set the age for
+a manual prune. Add `--json` for a machine-readable result.
+
 ## Profiles: mixing vendors
 
 A profile names a runner plus model, effort and tier. Two are built in, and `~/.config/fleet/config.json`

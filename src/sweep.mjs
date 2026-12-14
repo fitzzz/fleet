@@ -1,7 +1,7 @@
 // A finished run's kept worktrees, removed with their branches once their work is on main and nothing in them is
 // uncommitted (D137). Run by the engine at a run's end, for its own; by fleet run and fleet resume, for every finished
 // run of the same repository; by fleet clean; and by the panel's Dismiss, through fleet clean <runId>.
-import { appendFileSync, existsSync, readdirSync, readlinkSync, realpathSync } from 'node:fs';
+import { appendFileSync, existsSync, lstatSync, readdirSync, readlinkSync, realpathSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { checkouts, git, gitOk, gitRaw, markedChanged } from './git.mjs';
 import { readRows } from './journal.mjs';
@@ -60,10 +60,10 @@ async function leftovers(worktree) {
   const rebuilt = [];
   for (const dir of await checkouts(worktree)) {
     const at = (path) => (dir === worktree ? path : join(dir, path));
-    const changed = (await gitRaw(dir, 'status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=none')).split('\0').find(Boolean);
+    const changed = (await gitRaw(dir, '--no-optional-locks', 'status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=none')).split('\0').find(Boolean);
     if (changed) return { block: `${changed.startsWith('??') ? 'an untracked file' : 'an uncommitted change'}: ${at(changed.slice(3))}` };
     if (await markedChanged(dir)) return { block: `a change in a file marked assume-unchanged or skip-worktree, in ${dir}` };
-    const ignored = (await gitRaw(dir, 'status', '--porcelain=v1', '-z', '--untracked-files=normal', '--ignored=matching', '--ignore-submodules=none')).split('\0')
+    const ignored = (await gitRaw(dir, '--no-optional-locks', 'status', '--porcelain=v1', '-z', '--untracked-files=normal', '--ignored=matching', '--ignore-submodules=none')).split('\0')
       .filter((entry) => entry.startsWith('!! ')).map((entry) => entry.slice(3));
     for (const path of ignored) {
       if (!path.replace(/\/$/, '').split('/').some((part) => REBUILT.has(part))) return { block: `an ignored file that no command makes again: ${at(path)}` };
@@ -220,6 +220,23 @@ function recorded(runDir) {
 
 const running = (runDir) => engineHeld(runDir) || Boolean(lockOwner(runDir, 'resume.lock'));
 
+async function sweepEntries(runId, entries, sweep, stillOurs, memo) {
+  const outcomes = [];
+  for (const entry of entries) {
+    try {
+      outcomes.push({ ...entry, ...(await sweep.one(runId, entry, stillOurs, memo)) });
+    } catch (e) {
+      outcomes.push({ ...entry, action: 'kept', reason: `could not be checked: ${e.message.split('\n')[0]}` });
+    }
+  }
+  return outcomes;
+}
+
+// Prune holds the resume and sweep locks and is about to discard the records.
+export function sweepForPrune(runDir, runId, sweep) {
+  return sweepEntries(runId, recorded(runDir), sweep, () => !engineHeld(runDir), readJson(join(runDir, 'sweep-memo.json')) ?? {});
+}
+
 // The rows of the worktrees removed or gone lose their path, and each line goes into the run's log, unless the run has
 // started again (its new engine writes its own state).
 function record(runDir, cleared, lines) {
@@ -252,14 +269,7 @@ export async function sweepRun(runDir, sweep, { logKept = false } = {}) {
   const memo = readJson(memoPath) ?? {};
   const memoBefore = JSON.stringify(memo);
   try {
-    const outcomes = [];
-    for (const entry of entries) {
-      try {
-        outcomes.push({ ...entry, ...(await sweep.one(runId, entry, () => !running(runDir), memo)) });
-      } catch (e) {
-        outcomes.push({ ...entry, action: 'kept', reason: `could not be checked: ${e.message.split('\n')[0]}` });
-      }
-    }
+    const outcomes = await sweepEntries(runId, entries, sweep, () => !running(runDir), memo);
     if (!sweep.dryRun) {
       for (const path of Object.keys(memo)) if (!outcomes.some((o) => o.worktree === path && o.action === 'kept')) delete memo[path];
       if (JSON.stringify(memo) !== memoBefore) writeJsonAtomic(memoPath, memo);
@@ -280,7 +290,8 @@ export const repoOf = (dir) => git(dir, 'rev-parse', '--path-format=absolute', '
 // Every run whose records still name a worktree in that repository (null: every run), oldest first.
 export async function sweepRuns({ repo = null, runIds = null, dryRun = false, logKept = false } = {}) {
   const root = runsRoot();
-  const ids = runIds ?? (existsSync(root) ? readdirSync(root).filter((id) => /^wf_[a-z0-9-]{6,}$/.test(id)) : []);
+  if (!lstatSync(root, { throwIfNoEntry: false })?.isDirectory()) return [];
+  const ids = runIds ?? readdirSync(root).filter((id) => /^wf_[a-z0-9-]{6,}$/.test(id));
   const sweep = new Sweep({ dryRun });
   const repos = new Map();
   const repoOfTop = (top) => {
@@ -290,6 +301,7 @@ export async function sweepRuns({ repo = null, runIds = null, dryRun = false, lo
   const results = [];
   for (const id of ids.sort()) {
     const runDir = join(root, id);
+    if (!lstatSync(runDir, { throwIfNoEntry: false })?.isDirectory()) continue;
     if (!existsSync(join(runDir, 'run.json'))) continue;
     const entries = recorded(runDir);
     if (!entries.length) continue;

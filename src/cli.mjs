@@ -20,6 +20,7 @@ import { KIND_PAGE_BYTES, currentPicks, kindPage, kindRow } from './model-guide.
 import { ADVICE_BYTES, adviseScript, catalogItems, renderAdvice } from './advice.mjs';
 import { readPicks } from './kinds.mjs';
 import { PageError, TOPICS, readSegments, renderAll, renderPage } from './skill-pages.mjs';
+import { keptWorktrees, pruneAtLaunch, pruneRuns, pruneSummary, RETENTION_DAYS } from './prune.mjs';
 import { repoOf, sweepAtLaunch, sweepRuns } from './sweep.mjs';
 import { activityRoot, engineHeld, inOwnDir, lockOwner, pidNamespace, processStart, readJson, releaseDeadLock, releaseLock, runsRoot, takeLock, writeJsonAtomic, writeOwn } from './state.mjs';
 import { hookAsked, hookFits } from './permissions.mjs';
@@ -109,6 +110,14 @@ const SPECS = {
       'fleet run and fleet resume do the same for the repository at each launch, saying one line when they remove something, and a run does it for',
       "its own worktrees when it ends. Each removal, and here each kept worktree, goes into the run's log, and the agent's row stops naming the path.",
     ].join('\n'),
+  },
+  prune: {
+    about: 'remove old finished runs and their activity files on this machine, after sweeping their worktrees',
+    options: {
+      days: { type: 'string', value: 'N', about: `remove runs that ended more than N days ago (default: ${RETENTION_DAYS})` },
+      'dry-run': { type: 'boolean', about: 'show what would be removed and which worktrees would stay, without changing anything' },
+      json: JSON_OUT,
+    },
   },
   status: { args: '<runId>', positionals: 1, about: 'phases, agents, logs, and whether the end message arrived', options: { json: JSON_OUT } },
   watch: { args: '<runId>', positionals: 1, about: 'live text view, for a plain terminal' },
@@ -607,6 +616,7 @@ async function cmdRun(argv) {
   bindTask({ taskRef, runId: id, cwd });
   const terminal = await launchEngine(runDir, run);
   process.stderr.write(`${run.notice}\n`);
+  await pruneAtLaunch();
   // Finished runs' worktrees whose work a lead merged since (D137): after the launch, so it never holds one up.
   await sweepAtLaunch(cwd);
   if (o.wait) return waitAndPrint(runDir, o.json);
@@ -919,6 +929,20 @@ async function cmdClean(argv) {
   if (!rows.length && !skipped.length) return process.stdout.write('nothing to clean: no finished run here names a worktree\n');
   for (const x of rows) process.stdout.write(`${x.action.padEnd(12)} ${x.runId} ${x.label}  ${x.worktree} (${x.branch}): ${x.reason}\n`);
   for (const x of skipped) process.stdout.write(`${'skipped'.padEnd(12)} ${x.runId}: ${x.reason}\n`);
+}
+
+async function cmdPrune(argv) {
+  const o = args(argv, 'prune');
+  const days = o.days === undefined ? RETENTION_DAYS : Number(o.days);
+  if ((o.days !== undefined && !/^\d+$/.test(o.days)) || !Number.isSafeInteger(days)) fail('--days must be a non-negative whole number');
+  const result = await pruneRuns({ days, dryRun: Boolean(o['dry-run']) });
+  if (o.json) printJson(result);
+  else {
+    process.stdout.write(`${pruneSummary(result)}\n`);
+    for (const line of keptWorktrees(result.runs)) process.stdout.write(`${line}\n`);
+    for (const { runId, reason } of result.errors) process.stderr.write(`fleet prune: ${runId}: ${reason}\n`);
+  }
+  if (result.errors.length) process.exitCode = 1;
 }
 
 async function cmdWatch(argv) {
@@ -1806,6 +1830,7 @@ const COMMANDS = {
   resume: outsideSandbox('resume', cmdResume),
   ls: cmdLs,
   clean: cmdClean,
+  prune: cmdPrune,
   status: cmdStatus,
   watch: cmdWatch,
   result: cmdResult,
