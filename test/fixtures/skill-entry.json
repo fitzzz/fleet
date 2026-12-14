@@ -138,6 +138,7 @@
     "script",
     "ls",
     "clean",
+    "prune",
     "status",
     "watch",
     "result",
@@ -170,6 +171,9 @@
     "fleet run": [
       "skill",
       "core",
+      "topics"
+    ],
+    "fleet prune": [
       "topics"
     ],
     "--request": [
