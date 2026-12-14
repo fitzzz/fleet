@@ -256,7 +256,7 @@ test('models <kind> prints each kind\'s four columns with their roles, under 3,0
     // The review row's two roles, the final-review pair, and large-repo's sequence, in their order.
     const review = fleet(['--skill', 'models', 'review'], { FLEET_MODELS_DIR: models }).stdout;
     assert.match(review, /Start here:\*\* First and in loops: `gpt-6\.2-sol` medium .*verify a finding before fixing it/);
-    assert.match(review, /Step up when a miss is costly:\*\* One level: `gpt-6\.2-sol` high .*\. Final review \(merge, or for a person\): both `gpt-6\.2-astra` high, .* and `claude-fable-5-2` medium /);
+    assert.match(review, /Step up when a miss is costly:\*\* One level: `gpt-6\.2-sol` high .*\. Final review \(merge, or for a person\): both `gpt-6\.3-astra` high \(unmeasured successor of `gpt-6\.2-astra`\), .* and `claude-fable-5-2` medium /);
     const large = fleet(['--skill', 'models', 'large-repo'], { FLEET_MODELS_DIR: models }).stdout;
     assert.match(large, /The steering audit: `gpt-6\.1-sol` max TR .*a second pass `gpt-6\.1-terra` max .*the lead reconciles them\. Then design as `plan` at its step up/);
     // No picks: an error with the route to the boards, not an empty page.

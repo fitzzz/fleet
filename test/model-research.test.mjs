@@ -746,7 +746,7 @@ test('the roles come from the real picks and catalog: each step\'s model, effort
     graders: ['claude claude-opus-5-5 medium (judge)'],
     merge: 'claude claude-opus-5-5 medium (synthesize)',
     clerk: 'codex gpt-6.1-terra low (general)',
-    council: ['codex gpt-6.2-astra xhigh (plan)', 'claude claude-fable-5-2 high (plan)', 'agy gemini-4-carbon-medium (plan)', 'muse muse-wonder-1.0 medium (plan)'],
+    council: ['codex gpt-6.3-astra xhigh (plan)', 'claude claude-fable-5-2 high (plan)', 'agy gemini-4-carbon-medium (plan)', 'muse muse-wonder-1.0 medium (plan)'],
     decide: 'claude claude-fable-5-2 high (plan)',
     propose: 'claude claude-opus-5-5 medium (plan)',
     verify: 'codex gpt-6.2-sol medium (verify)',
@@ -761,7 +761,7 @@ test('the roles come from the real picks and catalog: each step\'s model, effort
   assert.equal(from.review, 'review start: gpt-6.2-sol medium');
   // No muse model is measured on plan, and Carbon left plan's step up in the research run of 2026-11-18 (D139), so
   // those two council seats run their fallback, and say so.
-  assert.match(from.council, /^fallback for carbon, wonder; astra: plan stepUp: gpt-6\.2-astra xhigh; fable: plan stepUp: claude-fable-5-2 high; carbon: fallback: models\/picks\.json has no plan stepUp for agy; ran gemini-4-carbon-medium; wonder: fallback: models\/picks\.json has no plan stepUp for muse; ran muse-wonder-1\.0 medium$/);
+  assert.match(from.council, /^fallback for carbon, wonder; astra: plan stepUp: gpt-6\.3-astra xhigh, the newer model of gpt-6\.2-astra xhigh \(D132\); fable: plan stepUp: claude-fable-5-2 high; carbon: fallback: models\/picks\.json has no plan stepUp for agy; ran gemini-4-carbon-medium; wonder: fallback: models\/picks\.json has no plan stepUp for muse; ran muse-wonder-1\.0 medium$/);
   // Since D139 implement starts every lead on gpt-6.2-sol, so it has no Claude start; the builder and the cleanup commit
   // with a Claude co-author, so they run their fallback, and say so.
   for (const k of ['build', 'cleanup']) assert.equal(from[k], 'fallback: models/picks.json has no implement start for claude; ran claude-opus-5-5 medium');

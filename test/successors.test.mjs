@@ -59,7 +59,7 @@ test('every id of the real catalog has a line and version, or is one of the know
   assert.ok(compareVersions([6, 2], [6, 1]) > 0 && compareVersions([6, 0], [5, 6]) > 0 && compareVersions([5], [5, 0]) === 0);
 });
 
-test('on the real catalog a successor is listed, of the same line, newer, and the newest; 6.2 replaces Sol 6.1 and Astra 6', () => {
+test('on the real catalog a successor is listed, of the same line, newer, and the newest', () => {
   for (const [runner, r] of Object.entries(REAL.runners)) {
     for (const id of Object.keys(r.models)) {
       const s = successorOf(REAL, runner, id);
@@ -71,8 +71,8 @@ test('on the real catalog a successor is listed, of the same line, newer, and th
       assert.equal(successorOf(REAL, runner, s.model), null, `${s.model} is not its line's newest`);
     }
   }
-  const expect = { 'gpt-6.1-sol': 'gpt-6.2-sol', 'gpt-6-sol': 'gpt-6.2-sol', 'gpt-5.6-sol': 'gpt-6.2-sol', 'gpt-6-astra': 'gpt-6.2-astra',
-    'gpt-6.2-sol': null, 'gpt-6.2-astra': null, 'gpt-6.1-terra': null, 'gpt-5.6-luna': 'gpt-6-luna', 'gpt-5.5': null };
+  const expect = { 'gpt-6.1-sol': 'gpt-6.2-sol', 'gpt-6-sol': 'gpt-6.2-sol', 'gpt-5.6-sol': 'gpt-6.2-sol', 'gpt-6-astra': 'gpt-6.3-astra',
+    'gpt-6.2-sol': null, 'gpt-6.2-astra': 'gpt-6.3-astra', 'gpt-6.3-astra': null, 'gpt-6.1-terra': null, 'gpt-5.6-luna': 'gpt-6-luna', 'gpt-5.5': null };
   for (const [id, want] of Object.entries(expect)) assert.equal(successorOf(REAL, 'codex', id)?.model ?? null, want, id);
   assert.equal(newest(REAL, 'claude', 'claude-opus-5'), 'claude-opus-5-5');
   assert.equal(newest(REAL, 'claude', 'claude-fable-5-1'), 'claude-fable-5-2');
@@ -180,7 +180,8 @@ const predecessorPicks = () => {
 
 test('the guide prints a moved pick as an unmeasured successor, never with its own numbers', () => {
   const old = predecessorPicks();
-  const shown = currentPicks(old, REAL);
+  const catalog = fake({ codex: ['gpt-6.1-sol', 'gpt-6.2-sol', 'gpt-6-astra', 'gpt-6.2-astra'] });
+  const shown = currentPicks(old, catalog);
   const general = kindRow(shown, 'general').columns.find((c) => c.col === 'start').text;
   assert.match(general, /^`gpt-6\.2-sol` medium, unmeasured successor of `gpt-6\.1-sol` \(its numbers: [\d.]+ · \$[\d.]+ · [\d.]+m\)/);
   const plan = kindRow(shown, 'plan').columns.find((c) => c.col === 'stepUp').text;
@@ -191,8 +192,8 @@ test('the guide prints a moved pick as an unmeasured successor, never with its o
   assert.match(kindRow(shown, 'implement').columns.find((c) => c.col === 'avoid').text, /Astra 6 low to max/);
   assert.equal(old.kinds.find((k) => k.kind === 'general').start.cells[0].model, 'gpt-6.1-sol');
   // A step on either model is no flag: the pick names both.
-  assert.equal(kindFlag(shown, REAL, 'plan', 'gpt-6.2-astra', 'xhigh'), null);
-  assert.equal(kindFlag(shown, REAL, 'plan', 'gpt-6-astra', 'xhigh'), null);
+  assert.equal(kindFlag(shown, catalog, 'plan', 'gpt-6.2-astra', 'xhigh'), null);
+  assert.equal(kindFlag(shown, catalog, 'plan', 'gpt-6-astra', 'xhigh'), null);
 });
 
 test('a pick with its successor measured on its board takes those numbers; keep leaves a pick alone', () => {
