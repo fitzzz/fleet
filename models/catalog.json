@@ -716,7 +716,7 @@
     },
     "agy": {
       "command": "agy models",
-      "version": "agy 1.5.29",
+      "version": "agy 1.6.0",
       "models": {
         "gemini-4-neon-high": {
           "name": "Gemini 4 Neon (High)",
@@ -903,7 +903,8 @@
           "spoken": [
             "orchestrator argon"
           ],
-          "firstSeen": "2026-11-13"
+          "firstSeen": "2026-11-13",
+          "removed": "2026-12-18"
         },
         "claude-opus-5-5-low": {
           "name": "Claude Opus 5.5 (Low)",
