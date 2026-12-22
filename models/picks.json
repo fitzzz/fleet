@@ -682,13 +682,13 @@
    "kind": "general",
    "label": "`general`: glue, short answers, sorting, anything unnamed. The index above",
    "start": {
-    "text": "{0:b} for every lead, Claude leads too (aan-181). The Claude default {1:b} (aa-1880)",
+    "text": "{0:b} for every lead, Claude leads too (aan-181). The measured Claude baseline {1:b} (aa-1880)",
     "cells": [
      {
       "board": "aa-index",
       "model": "gpt-6.2-sol",
       "effort": "medium",
-      "because": "Fitz (stated, 2026-11-19): \"For standard/routeine work lets do Sol 6.2 for all, but for the step up lets go to Astra 6.2 medium.... so for ex if last time we had Opus 5.5 medium as the general start, and Opus 5.5 high as the step up, now it should be Sol 6.2 medium -> Astra 6.2 medium in their place.\" On the index it is above the Claude default, Opus 5.5 medium, at 0.17x the dollars and 0.46x the minutes (aan-181, aa-1880). D139.",
+      "because": "Fitz (stated, 2026-11-19): \"For standard/routeine work lets do Sol 6.2 for all, but for the step up lets go to Astra 6.2 medium.... so for ex if last time we had Opus 5.5 medium as the general start, and Opus 5.5 high as the step up, now it should be Sol 6.2 medium -> Astra 6.2 medium in their place.\" On the index it is above the measured Claude baseline, Opus 5.5 medium, at 0.17x the dollars and 0.46x the minutes (aan-181, aa-1880). D139.",
       "quality": 52.6777,
       "cost": 0.406056,
       "minutes": 3.244,
@@ -858,13 +858,13 @@
    "kind": "implement",
    "label": "`implement`: write or change code. Terminal-Bench 4.0 (TB), FrontierCode (FC)",
    "start": {
-    "text": "{0} TB {0:v} for every lead, Claude leads too (bmn-237); FC {1:v} (bmn-239). The Claude default {2} TB {2:v} (r2c-58771)",
+    "text": "{0} TB {0:v} for every lead, Claude leads too (bmn-237); FC {1:v} (bmn-239). The measured Claude baseline {2} TB {2:v} (r2c-58771)",
     "cells": [
      {
       "board": "tb4-aa",
       "model": "gpt-6.2-sol",
       "effort": "medium",
-      "because": "Fitz (stated, 2026-11-19): \"For standard/routeine work lets do Sol 6.2 for all, but for the step up lets go to Astra 6.2 medium.... so for ex if last time we had Opus 5.5 medium as the general start, and Opus 5.5 high as the step up, now it should be Sol 6.2 medium -> Astra 6.2 medium in their place.\" On both ladder boards it is above the Claude default, Opus 5.5 medium, for a fraction of the dollars: TB +3.5 for 0.17x $, FC +8.3 for 0.27x $ (bmn-237, bmn-239, r2c-58771, r2c-58775). Both boards run Artificial Analysis's own harness, not Codex or Claude Code, and Sol 6.2 has no minutes below max. D139.",
+      "because": "Fitz (stated, 2026-11-19): \"For standard/routeine work lets do Sol 6.2 for all, but for the step up lets go to Astra 6.2 medium.... so for ex if last time we had Opus 5.5 medium as the general start, and Opus 5.5 high as the step up, now it should be Sol 6.2 medium -> Astra 6.2 medium in their place.\" On both ladder boards it is above the measured Claude baseline, Opus 5.5 medium, for a fraction of the dollars: TB +3.5 for 0.17x $, FC +8.3 for 0.27x $ (bmn-237, bmn-239, r2c-58771, r2c-58775). Both boards run Artificial Analysis's own harness, not Codex or Claude Code, and Sol 6.2 has no minutes below max. D139.",
       "quality": 56.0606,
       "cost": 0.677489,
       "minutes": null,

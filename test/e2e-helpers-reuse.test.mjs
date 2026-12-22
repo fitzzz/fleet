@@ -4,11 +4,14 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { readCatalog } from '../src/models.mjs';
+import { newest } from '../src/successors.mjs';
 import { HELPER } from '../src/config.mjs';
 import { helperId } from '../src/brief.mjs';
 import { agentKey, canonicalOpts, helperKey } from '../src/keys.mjs';
 import { META, finished, git, launch, project, promptFor, readJournal, readLines, readState, returns, startedSinceResume, turn, until } from './harness.mjs';
 
+const helperModel = newest(readCatalog(), HELPER.runner, HELPER.model);
 const TIMEOUT = { timeout: 180000 };
 const lit = (value) => JSON.stringify(value);
 const ask = (...questions) => ({ askHelpers: questions, returnAnswers: true });
@@ -108,7 +111,7 @@ test('a resume that takes an asker from the cache brings back its helpers as cac
   assert.deepEqual(startedSinceResume(second.journal), []);
   assert.deepEqual(second.state.agents.map((a) => [a.label, a.state, a.depth, a.parent, a.model, a.effort, a.tokens]), [
     ['asker', 'cached', 1, undefined, null, null, null],
-    ['asker/helper-1', 'cached', 2, 0, 'claude-sonnet-5-5', 'high', 43],
+    ['asker/helper-1', 'cached', 2, 0, helperModel, 'high', 43],
   ]);
   assert.equal(second.state.tokens, 43);
   assert.match(helperRows(second.state)[0].promptPreview, /^SCENARIO<</);
@@ -144,7 +147,7 @@ test('a request that names another attempt starts nothing; the same question fro
 
 test('a helper\'s key is in a space of its own: it differs from the script call that would follow its asker', () => {
   const asker = agentKey('', 'plan', canonicalOpts({}, { runner: 'claude', model: 'claude-opus-5-5', effort: 'medium' }));
-  const resolved = { runner: HELPER.runner, model: HELPER.model, effort: 'medium' };
+  const resolved = { runner: HELPER.runner, model: helperModel, effort: 'medium' };
   const next = agentKey(asker, 'where is X?', canonicalOpts({ readOnly: true, cwd: '/work' }, resolved));
   assert.notEqual(helperKey(asker, 'where is X?', '/work', resolved), next);
   assert.match(helperKey(asker, 'where is X?', undefined, resolved), /^h1:[0-9a-f]{64}$/);
@@ -163,6 +166,6 @@ test('a worktree asker\'s helper is keyed on the asker\'s own cwd option, not it
   const journal = readJournal(launched.runDir);
   const askerKey = journal.find((r) => r.type === 'starting' && r.label === 'asker').key;
   const helperStart = journal.find((r) => r.type === 'starting' && r.label === 'asker/helper-1');
-  assert.equal(helperStart.key, helperKey(askerKey, questionText(q), undefined, { runner: HELPER.runner, model: HELPER.model, effort: 'medium' }));
+  assert.equal(helperStart.key, helperKey(askerKey, questionText(q), undefined, { runner: HELPER.runner, model: helperModel, effort: 'medium' }));
   assert.equal(helperStart.parentKey, askerKey);
 });

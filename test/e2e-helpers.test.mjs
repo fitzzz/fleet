@@ -4,8 +4,13 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { readCatalog } from '../src/models.mjs';
+import { newest } from '../src/successors.mjs';
 import { META, finished, launch, project, promptFor, readJournal, readLines, readState, returns, rowWhen, turn, until } from './harness.mjs';
 
+const catalog = readCatalog();
+const helperModel = newest(catalog, 'claude', 'claude-sonnet-5-5');
+const opus = newest(catalog, 'claude', 'claude-opus-5-5');
 const TIMEOUT = { timeout: 180000 };
 const lit = (value) => JSON.stringify(value);
 const ask = (...questions) => ({ askHelpers: questions, returnAnswers: true });
@@ -26,7 +31,7 @@ return { answer, failures: failures() };`);
   assert.equal(state.agents.length, 2);
   assert.deepEqual(
     { label: helper.label, parent: helper.parent, depth: helper.depth, runner: helper.runner, model: helper.model, effort: helper.effort, readOnly: helper.readOnly, state: helper.state, phase: helper.phase },
-    { label: 'lead-worker/helper-1', parent: 0, depth: 2, runner: 'claude', model: 'claude-sonnet-5-5', effort: 'medium', readOnly: true, state: 'done', phase: state.agents[0].phase },
+    { label: 'lead-worker/helper-1', parent: 0, depth: 2, runner: 'claude', model: helperModel, effort: 'medium', readOnly: true, state: 'done', phase: state.agents[0].phase },
   );
   assert.equal(state.agents[0].depth, 1);
   assert.equal(state.agents[0].parent, undefined);
@@ -38,12 +43,12 @@ return { answer, failures: failures() };`);
   assert.match(brief(1), /^The task below was written by another agent in a workflow/);
   assert.doesNotMatch(brief(1), /fleet helper/, 'a helper is as deep as agents go, so it is not told about helpers');
   // The Models line counts it; the end message's usage counts it as an agent.
-  assert.match(readFileSync(join(launched.runDir, 'end.txt'), 'utf8'), /Models: .*1 claude-sonnet-5-5 medium/);
+  assert.match(readFileSync(join(launched.runDir, 'end.txt'), 'utf8'), new RegExp(`Models: .*1 ${helperModel} medium`));
   assert.equal(result.usage.agents, 2);
   // fleet status nests it under its agent.
   const status = await p.run(['status', launched.runId]);
   // Each row names the model that ran (D70: tokens and model in fleet status, as in the panel).
-  assert.match(status.stdout, /\n {3}0 done .* lead-worker  claude-opus-5-5\n {3}1 {3}done .* lead-worker\/helper-1  claude-sonnet-5-5\n/);
+  assert.match(status.stdout, new RegExp(`\n {3}0 done .* lead-worker  ${opus}\n {3}1 {3}done .* lead-worker/helper-1  ${helperModel}\n`));
 });
 
 test('effort: the asker\'s --effort, then the script\'s default, then medium; a bad one is refused before anything starts', TIMEOUT, async () => {
@@ -193,6 +198,6 @@ return await parallel([
   const allowed = (argv) => argv.slice(argv.indexOf('--allowedTools') + 1, argv.indexOf('--disallowedTools'));
   assert.ok(allowed(claude.argv).some((a) => /^Bash\(.*fleet helper:\*\)$/.test(a)), claude.argv.join(' '));
   assert.ok(!allowed(helper.argv).some((a) => /helper/.test(a)), 'a helper is not allowed to ask for one');
-  assert.equal(helper.argv[helper.argv.indexOf('--model') + 1], 'claude-sonnet-5-5');
+  assert.equal(helper.argv[helper.argv.indexOf('--model') + 1], helperModel);
   assert.ok(codex.argv.join(' ').includes('--disable multi_agent --disable multi_agent_v2'), codex.argv.join(' '));
 });

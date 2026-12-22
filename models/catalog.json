@@ -2,8 +2,8 @@
   "schema": 1,
   "runners": {
     "claude": {
-      "command": "the model table inside the claude program (claude --help for the efforts)",
-      "version": "2.1.322 (Claude Code)",
+      "command": "CLIProxyAPI /v1/models",
+      "version": "2.1.355 (Claude Code)",
       "models": {
         "claude-3-5-haiku": {
           "name": "Haiku 3.5",
@@ -151,8 +151,7 @@
           ],
           "spoken": [
             "sonnet 5.5",
-            "5.5 sonnet",
-            "sonnet"
+            "5.5 sonnet"
           ],
           "firstSeen": "2026-11-12"
         },
@@ -280,8 +279,7 @@
           ],
           "spoken": [
             "opus 5.5",
-            "5.5 opus",
-            "opus"
+            "5.5 opus"
           ],
           "firstSeen": "2026-11-12"
         },
@@ -387,6 +385,46 @@
             "5.2 mythos"
           ],
           "firstSeen": "2026-11-12"
+        },
+        "claude-opus-5-6": {
+          "name": "Opus 5.6",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "tiers": [],
+          "listed": true,
+          "source": "CLIProxyAPI /v1/models",
+          "spoken": [
+            "opus 5.6",
+            "5.6 opus",
+            "opus"
+          ],
+          "firstSeen": "2026-12-22"
+        },
+        "claude-sonnet-5-6": {
+          "name": "Sonnet 5.6",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "defaultEffort": "medium",
+          "tiers": [],
+          "listed": true,
+          "source": "CLIProxyAPI /v1/models",
+          "spoken": [
+            "sonnet 5.6",
+            "5.6 sonnet",
+            "sonnet"
+          ],
+          "firstSeen": "2026-12-22"
         }
       }
     },

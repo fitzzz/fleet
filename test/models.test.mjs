@@ -7,11 +7,12 @@ import { createServer } from 'node:http';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { loadConfig } from '../src/config.mjs';
+import { loadConfig, resolveProfile } from '../src/config.mjs';
 import { BUILTIN_STEP_DOWN, FALLBACK_MODELS } from '../src/lead.mjs';
 import { scanAgentModels } from '../src/meta.mjs';
 import { RUNNERS, closestModels, discoverAll, knownModel, mergeCatalog, modelFlag, newsMessage, parseAgyModels, parseClaudeBinary, parseCodexModels, parseMuseCatalog, readCatalog, spokenNames } from '../src/models.mjs';
 import { refresh } from '../src/models-refresh.mjs';
+import { successorMap } from '../src/successors.mjs';
 import { tempDir } from './tmp.mjs';
 
 const here = import.meta.dirname;
@@ -72,14 +73,14 @@ test('agy: models parsed from the saved `agy models` output, the effort being th
 });
 
 // 2026-12-11: a bare agy found first on a lead's PATH was mise's own binary, which bypasses the account bridge to the pool.
-test('the catalog asks agy through the configured command, else plain agy', () => {
+test('the catalog asks agy through the configured command, else plain agy', async () => {
   const called = [];
   const run = (cmd, args) => { called.push([cmd, ...args].join(' ')); return { status: 0, stdout: args[0] === '--version' ? '1.5.29\n' : 'Fetching available models...\ngemini-4-neon-high\tGemini 4 Neon (High)\n', stderr: '' }; };
-  const found = discoverAll({ run, only: ['agy'], commands: { agy: '/home/u/.local/bin/agy' } });
+  const found = await discoverAll({ run, only: ['agy'], commands: { agy: '/home/u/.local/bin/agy' } });
   assert.equal(found.agy.version, 'agy 1.5.29', JSON.stringify(found));
   assert.deepEqual(called, ['/home/u/.local/bin/agy --version', '/home/u/.local/bin/agy models']);
   called.length = 0;
-  discoverAll({ run, only: ['agy'] });
+  await discoverAll({ run, only: ['agy'] });
   assert.deepEqual(called, ['agy --version', 'agy models']);
 });
 
@@ -121,6 +122,76 @@ test('claude: the model table and the picker read from an excerpt of the real pr
   assert.deepEqual(models['claude-haiku-4-5'].accepts, ['claude-haiku-4-5-20251001']);
   assert.equal(models['claude-3-7-sonnet'].listed, false);
   assert.throws(() => parseClaudeBinary(fixture('agy-models.txt')), /no model table/);
+});
+
+test('Claude discovery uses a local proxy listing when the binary has no table and adds only newer versions of known lines', async () => {
+  const requests = [];
+  const models = ['claude-opus-7-3', 'claude-opus-4-2', 'claude-opus-7-3-20261222', 'claude-opus-20261222',
+    'claude-opus-7-3[1m]', 'claude-newline-7-3', 'gpt-7-sol'];
+  const server = createServer((req, res) => {
+    requests.push([req.url, req.headers.authorization]);
+    res.end(JSON.stringify({ data: models.map((id) => ({ id })) }));
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  const dir = tempDir('claude-proxy');
+  const keyFile = join(dir, 'keys.json');
+  const options = {
+    only: ['claude'],
+    run: (_cmd, args) => ({ status: 0, stdout: args[0] === '--version' ? '2.1.355 (Claude Code)' : read('claude-help.txt') }),
+    env: { FLEET_CLAUDE_BINARY: fixture('claude-binary-excerpt.bin') },
+    claudeProxy: { port: server.address().port, keyFile },
+  };
+  try {
+    const native = await discoverAll(options);
+    assert.equal(requests.length, 0);
+    const old = mergeCatalog(null, native, '2026-11-12').catalog;
+    const discover = () => discoverAll({ ...options, env: { FLEET_CLAUDE_BINARY: fixture('agy-models.txt') } });
+    const missing = mergeCatalog(old, await discover());
+    assert.equal(requests.length, 0);
+    assert.equal(missing.changed, false);
+    assert.deepEqual(missing.catalog, old);
+    assert.match(missing.notes.join(' '), /not refreshed: no model table.*CLIProxyAPI client key file is missing/);
+
+    writeFileSync(keyFile, '{}');
+    const noClient = mergeCatalog(old, await discover());
+    assert.equal(requests.length, 0);
+    assert.equal(noClient.changed, false);
+    assert.match(noClient.notes.join(' '), /not refreshed: no model table.*CLIProxyAPI client key is missing/);
+
+    writeFileSync(keyFile, JSON.stringify({ client: 'fixture-key' }));
+    const found = await discover();
+    assert.deepEqual(requests, [['/v1/models', 'Bearer fixture-key']]);
+    const merged = mergeCatalog(old, found, '2026-12-22');
+    const prior = old.runners.claude.models;
+    const updated = merged.catalog.runners.claude.models;
+    const successor = 'claude-opus-7-3';
+    assert.deepEqual(merged.added, { claude: [successor] });
+    assert.deepEqual(merged.removed, {});
+    assert.deepEqual(merged.switched, { claude: [{ model: successor, of: 'claude-opus-5-5' }] });
+    assert.deepEqual(updated[successor], {
+      name: 'Opus 7.3', efforts: prior['claude-opus-5-5'].efforts, defaultEffort: prior['claude-opus-5-5'].defaultEffort,
+      tiers: prior['claude-opus-5-5'].tiers, listed: true, source: 'CLIProxyAPI /v1/models',
+      spoken: ['opus 7.3', '7.3 opus', 'opus'], firstSeen: '2026-12-22',
+    });
+    assert.deepEqual(updated['claude-opus-5-5'], { ...prior['claude-opus-5-5'], spoken: ['opus 5.5', '5.5 opus'] });
+    for (const [id, model] of Object.entries(prior)) {
+      if (id !== 'claude-opus-5-5') assert.deepEqual(updated[id], model, id);
+    }
+    const repeated = mergeCatalog(merged.catalog, found, '2026-12-23');
+    assert.equal(repeated.changed, false);
+    assert.match(repeated.notes.join(' '), /no new same-line successors/);
+    const config = { ...loadConfig(join(dir, 'config.json')), successors: successorMap(merged.catalog) };
+    assert.equal(resolveProfile({ runner: 'claude' }, config).model, successor);
+    assert.equal(resolveProfile({ model: 'claude-opus-5-5' }, config).model, 'claude-opus-5-5');
+
+    await new Promise((done, reject) => server.close((err) => err ? reject(err) : done()));
+    const down = mergeCatalog(merged.catalog, await discover());
+    assert.equal(down.changed, false);
+    assert.deepEqual(down.catalog, merged.catalog);
+    assert.match(down.notes.join(' '), /not refreshed: no model table.*CLIProxyAPI model list is unreachable/);
+  } finally {
+    server.close();
+  }
 });
 
 test('a model the runner does not have is flagged with the closest ids; one it has, in any form it takes, is not', () => {
@@ -286,7 +357,7 @@ test('refresh: a new model is committed alone from its own worktree and main fas
   const { root, repo, git, options } = repoWith(seed('gpt-1'));
   try {
     const ran = [];
-    const result = await refresh({ ...options, test: (cwd) => (ran.push(cwd), { status: 0, stdout: '', stderr: '' }), discover: () => ({ codex: listing('gpt-1', 'gpt-2') }) });
+    const result = await refresh({ ...options, test: (cwd) => (ran.push(cwd), { status: 0, stdout: '', stderr: '' }), discover: async () => ({ codex: listing('gpt-1', 'gpt-2') }) });
     assert.deepEqual(result, { outcome: 'applied' });
     assert.deepEqual(ran, [options.worktree]);
     assert.equal(git(repo, 'show', '--name-only', '--format=', 'HEAD').trim(), 'models/catalog.json');

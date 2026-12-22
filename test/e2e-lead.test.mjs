@@ -6,8 +6,15 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSyn
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
+import { readCatalog } from '../src/models.mjs';
+import { newest } from '../src/successors.mjs';
 import { META, finished, hc, hcJson, launch, project, promptFor, returns, startVendorLead, turn, until } from './harness.mjs';
 
+const catalog = readCatalog();
+const opus = newest(catalog, 'claude', 'claude-opus-5-5');
+const sonnet = newest(catalog, 'claude', 'claude-sonnet-5');
+const opusDefault = { runner: 'claude', model: opus, ...(opus !== 'claude-opus-5-5' && { successorOf: 'claude-opus-5-5' }) };
+const opusSuccessorNote = opusDefault.successorOf ? `; ${opus} is the newer model of ${opusDefault.successorOf}'s line (D132)` : '';
 const TIMEOUT = { timeout: 180000 };
 const lit = (value) => JSON.stringify(value);
 
@@ -25,13 +32,13 @@ test('a Fable lead that runs fleet itself gets Opus agents at medium, Sol for a 
   const launched = JSON.parse(out.stdout);
   assert.equal(launched.defaults.leadModel.model, 'claude-fable-5-1');
   assert.equal(launched.defaults.leadModel.vendor, 'claude');
-  assert.match(launched.defaults.agents, /^claude claude-opus-5-5, effort medium \(the lead runs claude-fable-5-1; agents of another vendor: codex gpt-6\.2-sol, agy gemini-4-carbon-medium, muse muse-wonder-1\.0\)$/);
-  assert.match(launched.notice, /Agents default to: claude claude-opus-5-5, effort medium/);
-  assert.match(out.stderr, /Agents default to: claude claude-opus-5-5/);
-  assert.deepEqual(runJson(launched).leadDefault, { runner: 'claude', model: 'claude-opus-5-5' });
+  assert.equal(launched.defaults.agents, `claude ${opus}, effort medium (the lead runs claude-fable-5-1${opusSuccessorNote}; agents of another vendor: codex gpt-6.2-sol, agy gemini-4-carbon-medium, muse muse-wonder-1.0)`);
+  assert.ok(launched.notice.includes(`Agents default to: claude ${opus}, effort medium`));
+  assert.ok(out.stderr.includes(`Agents default to: claude ${opus}`));
+  assert.deepEqual(runJson(launched).leadDefault, opusDefault);
   const { state } = await finished(launched);
   assert.deepEqual(rowsOf(state), [
-    { runner: 'claude', model: 'claude-opus-5-5', effort: 'medium', tier: null },
+    { runner: 'claude', model: opus, effort: 'medium', tier: null },
     { runner: 'codex', model: 'gpt-6.2-sol', effort: 'medium', tier: null },
   ]);
   await hc(['kill', lead]);
@@ -91,7 +98,7 @@ test('a lead started by a UI is found through its terminal, and its latest model
   assert.equal(launched.defaults.leadModel.model, 'claude-sonnet-5');
   const { state } = await finished(launched);
   // Its agents run the newest model of its line (D132).
-  assert.deepEqual(rowsOf(state), [{ runner: 'claude', model: 'claude-sonnet-5-5', effort: 'medium', tier: null }]);
+  assert.deepEqual(rowsOf(state), [{ runner: 'claude', model: sonnet, effort: 'medium', tier: null }]);
   await hc(['kill', lead]);
 });
 
@@ -246,10 +253,10 @@ test('with no lead model, an unnamed agent gets Opus and a codex one Sol, at med
   const p = project({ vendors: true, config: { defaultProfile: 'sol' } });
   const launched = await launch(p, TWO);
   assert.deepEqual(launched.defaults.leadModel, { vendor: null, model: null, source: null, reason: 'no lead terminal' });
-  assert.match(launched.notice, /Agents default to: claude claude-opus-5-5, or codex gpt-6\.2-sol for a codex runner, effort medium \(lead model not detected: no lead terminal\)/);
+  assert.ok(launched.notice.includes(`Agents default to: claude ${opus}, or codex gpt-6.2-sol for a codex runner, effort medium (lead model not detected: no lead terminal)`));
   const { state } = await finished(launched);
   assert.deepEqual(rowsOf(state), [
-    { runner: 'claude', model: 'claude-opus-5-5', effort: 'medium', tier: null },
+    { runner: 'claude', model: opus, effort: 'medium', tier: null },
     { runner: 'codex', model: 'gpt-6.2-sol', effort: 'medium', tier: null },
   ]);
 
@@ -262,7 +269,7 @@ test('with no lead model, an unnamed agent gets Opus and a codex one Sol, at med
     return mapped.defaults.leadModel.model === 'claude-fable-5-1' || (await hc(['kill', runJson(mapped).engineTerminal]), false);
   }, 'the lead model to be read');
   // The step-down's target runs as the newest of its line (D132).
-  assert.equal((await finished(mapped)).state.agents[0].model, 'claude-sonnet-5-5');
+  assert.equal((await finished(mapped)).state.agents[0].model, sonnet);
   // A resume from a plain shell cannot read a model, so it keeps the launch's default and its cache.
   const resumed = JSON.parse((await q.run(['resume', mapped.runId], { env: { HC_TERMINAL_ID: '' } })).stdout);
   assert.match(resumed.defaults.leadModel.reason, /^kept from the earlier launch/);
@@ -282,43 +289,44 @@ test('a resume from a lead that now runs another model keeps the launch default,
     return launched.defaults.leadModel.model === 'claude-fable-5-1' || (await hc(['kill', runJson(launched).engineTerminal]), false);
   }, 'the lead model to be read');
   const first = await finished(launched);
-  assert.equal(first.state.agents[0].model, 'claude-opus-5-5');
+  assert.equal(first.state.agents[0].model, opus);
 
   // A lead switched to another model (/model, or another session resuming it), and readable as such.
-  const sonnet = await startVendorLead(p, 'claude', [{ status: 'idle' }, { model: 'claude-sonnet-5' }]);
-  await until(async () => (await hcJson(['get', sonnet])).reported, 'the second lead to report');
+  const sonnetLead = await startVendorLead(p, 'claude', [{ status: 'idle' }, { model: 'claude-sonnet-5' }]);
+  await until(async () => (await hcJson(['get', sonnetLead])).reported, 'the second lead to report');
   const projects = join(p.dir, '.claude', 'projects');
   const files = () => readdirSync(projects).flatMap((d) => readdirSync(join(projects, d)).map((f) => join(projects, d, f)));
   await until(() => files().some((f) => readFileSync(f, 'utf8').includes('claude-sonnet-5')), 'the second lead to write its model');
-  const out = await p.run(['resume', launched.runId], { env: { HC_TERMINAL_ID: sonnet } });
+  const out = await p.run(['resume', launched.runId], { env: { HC_TERMINAL_ID: sonnetLead } });
   assert.equal(out.code, 0, out.stderr);
   const resumed = JSON.parse(out.stdout);
   assert.equal(resumed.defaults.leadModel.model, 'claude-fable-5-1');
   assert.equal(resumed.defaults.leadModel.reason, 'kept from the earlier launch: the lead now runs claude-sonnet-5');
-  assert.match(resumed.defaults.agents, /^claude claude-opus-5-5, effort medium \(the lead ran claude-fable-5-1 at launch, kept from the earlier launch: the lead now runs claude-sonnet-5;/);
-  assert.deepEqual(runJson(launched).leadDefault, { runner: 'claude', model: 'claude-opus-5-5' });
+  assert.ok(resumed.defaults.agents.startsWith(`claude ${opus}, effort medium (the lead ran claude-fable-5-1 at launch, kept from the earlier launch: the lead now runs claude-sonnet-5;`));
+  assert.deepEqual(runJson(launched).leadDefault, opusDefault);
   const second = await finished(resumed);
   assert.equal(second.state.agents[0].state, 'cached');
-  assert.equal(second.state.agents[0].model, 'claude-opus-5-5');
+  assert.equal(second.state.agents[0].model, opus);
   await hc(['kill', fable]);
-  await hc(['kill', sonnet]);
+  await hc(['kill', sonnetLead]);
 });
 
 test('fleet profiles shows the step-down map, the fallbacks and the medium effort', TIMEOUT, async () => {
-  const p = project({ config: { stepDown: { 'claude-x': 'claude-y' } } });
+  const p = project({ vendors: true, config: { stepDown: { 'claude-x': 'claude-y' } } });
   const json = JSON.parse((await p.run(['profiles', '--json'])).stdout);
   assert.equal(json.defaults.effort, 'medium');
   assert.deepEqual(json.defaults.stepDown, { 'claude-fable-5-2': 'claude-opus-5-5', 'gpt-6.2-astra': 'gpt-6.2-sol', 'muse-wonder-full-1.0': 'muse-wonder-1.0', 'claude-x': 'claude-y' });
-  assert.deepEqual(json.defaults.fallback, { claude: 'claude-opus-5-5', codex: 'gpt-6.2-sol', agy: 'gemini-4-carbon-medium', muse: 'muse-wonder-1.0' });
+  assert.deepEqual(json.defaults.fallback, { claude: opus, codex: 'gpt-6.2-sol', agy: 'gemini-4-carbon-medium', muse: 'muse-wonder-1.0' });
   assert.equal(json.profiles.opus.effort, 'medium');
   assert.ok(!('defaultProfile' in json));
   assert.ok(!('defaultProfile' in json.defaults));
   const text = (await p.run(['profiles'])).stdout;
   assert.match(text, /lead gpt-6\.2-astra, or another version of its line -> agents gpt-6\.2-sol/);
-  assert.match(text, /lead claude-fable-5-2, or another version of its line -> agents claude-opus-5-5/);
+  const opusStepDown = 'lead claude-fable-5-2, or another version of its line -> agents claude-opus-5-5';
+  assert.ok(text.includes(opusDefault.successorOf ? `${opusStepDown} (runs ${opus}, the newer model of its line)` : opusStepDown));
   assert.match(text, /Any effort left unset is medium/);
   assert.match(text, /an agent that names no vendor is claude/);
-  assert.deepEqual(json.defaults.noLead, { runner: 'claude', model: 'claude-opus-5-5', effort: 'medium' });
+  assert.deepEqual(json.defaults.noLead, { runner: 'claude', model: opus, effort: 'medium' });
 });
 
 test('the end message says which models ran, grouped, for a mixed-vendor run with a resume', TIMEOUT, async () => {

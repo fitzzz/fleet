@@ -27,7 +27,7 @@ Codex's sandbox and a read-only agent's. The same question at the same effort ge
 default effort named or not, so a command cut off by a shell's time limit loses nothing: run it again. A request
 from another attempt of the agent (a terminal kept by `--keep-agents`) is passed over.
 
-- **Model.** Every helper is Claude Sonnet (`claude-sonnet-5-5`), whatever the agent that asks runs on. Its
+- **Model.** Every helper uses the newest Claude Sonnet in the run's catalog, starting from `claude-sonnet-5-5`, whatever the agent that asks runs on. Its
   effort is the asker's `--effort` (`low`, `medium`, `high`, `xhigh`, `max`), else the script's `helpers.effort`,
   else `medium`. Medium suits a plain lookup; the brief tells the agent to ask for more when the helper has to
   reason about what it reads.

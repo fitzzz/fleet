@@ -210,15 +210,18 @@ export function resolveProfile(opts, config) {
   }
   // Claude Code has no tier flag (D63), and agy and muse none either. The agent still runs: its row, key and argv carry no tier,
   // and the run says so.
-  if (kind !== 'codex' && resolved.tier !== undefined) return toSuccessor({ ...resolved, tier: undefined, ignoredTier: resolved.tier }, opts, config, kind);
-  return toSuccessor(resolved, opts, config, kind);
+  if (kind !== 'codex' && resolved.tier !== undefined) {
+    resolved.ignoredTier = resolved.tier;
+    resolved.tier = undefined;
+  }
+  return opts.model === undefined ? toSuccessor(resolved, config, kind) : resolved;
 }
 
 // A model fleet chose, a profile's, the lead's or the fallback, replaced by the newest of its line as the run's successor
 // map has it (config.successors, read from the catalog at launch, D132), with its effort and tier fitted to what that one
 // offers. A model the call names is kept. `successorOf` and `successorNotes` say what changed, for the run's log.
-function toSuccessor(resolved, opts, config, kind) {
-  const newer = opts.model === undefined ? config.successors?.[kind]?.[resolved.model] : null;
+export function toSuccessor(resolved, config, kind) {
+  const newer = config.successors?.[kind]?.[resolved.model];
   if (!newer) return resolved;
   const out = { ...resolved, model: newer.model, successorOf: resolved.model };
   const level = AGY_LEVEL.exec(newer.model)?.[1];

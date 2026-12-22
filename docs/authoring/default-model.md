@@ -1,6 +1,7 @@
 ## Which model your agents get
 
-An `agent()` call with no `profile` and no `model` gets a default that fleet enforces:
+An `agent()` call with no `profile` and no `model` gets a default that fleet enforces. The model IDs in
+the first three bullets are the base choices. Run `fleet profiles` to see the current defaults.
 
 - **Your own model, stepped down, at `medium`.** fleet reads which model you, the lead, are running when
   you call `fleet run`. A `claude-fable-5-2` lead gets `claude-opus-5-5` agents, a `gpt-6.2-astra` lead (or an older
@@ -14,7 +15,7 @@ An `agent()` call with no `profile` and no `model` gets a default that fleet enf
   `runner: 'muse'`), at `medium`.
 - **Effort is `medium`** whenever neither the call nor its profile sets one. No speed tier is set.
 - **The newest of the line.** Wherever fleet chooses the model (these defaults, the step-down, a profile, the picks in
-  `fleet --skill models`), a newer version of the same line that the installed CLI lists replaces the old one at once:
+  `fleet --skill models`), a newer version of the same line in the catalog replaces the old one at once:
   `gpt-6.2-sol` over `gpt-6.1-sol`, `gpt-6.2-astra` over `gpt-6-astra`, `claude-opus-5-5` over `claude-opus-5`
   (D132). Its effort and tier are kept, or its closest when it lacks one, and the run's log says so. A model your
   `agent()` call names is kept as named: `fleet check` and `fleet run` say a newer one exists. A moved pick with no

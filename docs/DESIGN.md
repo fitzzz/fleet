@@ -56,7 +56,7 @@ src/notify.mjs         outbox and delivery to the lead
 src/ntfy.mjs           push notifications through ntfy, for critical alerts only (D90)
 src/oracle.mjs         a run's start and end in Oracle's turn-inbox/, and its --task binding through ask (D151)
 src/lead.mjs           the lead's model and the agent default (D19)
-src/models.mjs         the model catalog: each CLI's own listing, merged into models/catalog.json (D89)
+src/models.mjs         the model catalog: runner listings and Claude's local proxy fallback, merged into models/catalog.json (D89)
 src/models-refresh.mjs the nightly refresh: finds each CLI's models again and commits a changed catalog (D89)
 src/successors.mjs     a newer model of the same line replaces the old one wherever fleet chooses (D132)
 src/model-data.mjs     the research rows, the index and the measures (D103, D111)

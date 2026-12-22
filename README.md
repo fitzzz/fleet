@@ -102,6 +102,12 @@ and regenerates the model guide in `~/.herdr/worktrees/fleet/models-nightly` (or
 `~/.herdr/worktrees/swarm`). It runs `npm run verify` there before committing or moving main. It records the result in
 `~/.local/state/fleet/models-refresh.log`. When a verified refresh commits added or removed models it sends one ntfy push
 (`FLEET_NTFY`, or `ntfy.url` in `~/.config/fleet/config.json`; see below).
+
+If Claude Code has no model table, both `fleet models --refresh` and the nightly refresh ask the local CLIProxyAPI
+for newer versions of known Claude model lines. New entries are marked with their source and inherit the prior
+version's efforts. Existing Claude IDs stay in the catalog. An unavailable proxy or client key leaves the Claude
+entries as they were and is reported in the refresh notes.
+
 To restore on Threadripper: clone this repository and run `./install.sh`; `systemctl --user list-timers fleet-models-refresh`
 shows it. To run it now: `systemctl --user start fleet-models-refresh.service`. `./install.sh --uninstall` removes the units.
 

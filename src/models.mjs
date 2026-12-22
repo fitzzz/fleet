@@ -1,9 +1,10 @@
 // The model catalog (D89): every model id each of the four CLIs accepts, found from the CLI itself and kept in
 // models/catalog.json, so a lead takes ids from `fleet models` instead of guessing them. This file reads each CLI's
-// own listing, merges it into the catalog, and says which agent() model is not in it. It imports nothing of the
+// own listing (or Claude's local proxy successors), merges it into the catalog, and says which agent() model is not in it. It imports nothing of the
 // engine: agents.mjs, cli.mjs and the nightly refresh all use it.
 import { spawnSync } from 'node:child_process';
 import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, readdirSync, writeFileSync } from 'node:fs';
+import { get } from 'node:http';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -145,9 +146,11 @@ function literalValue(node) {
 
 const literalAt = (text, start) => literalValue(acorn.parseExpressionAt(text, start, { ecmaVersion: 'latest' }));
 
+class NoClaudeModelTable extends Error {}
+
 export function parseClaudeBinary(path, helpText = '') {
   const baked = findInFile(path, BAKED_MARK);
-  if (!baked) throw new Error(`no model table found in ${path}`);
+  if (!baked) throw new NoClaudeModelTable(`no model table found in ${path}`);
   const table = literalAt(baked, 0);
   const picker = findInFile(path, PICKER_MARK);
   const pickerModels = picker ? literalAt(picker, PICKER_MARK.length - 1)?.[0]?.models ?? [] : [];
@@ -170,6 +173,65 @@ export function parseClaudeBinary(path, helpText = '') {
       accepts: [...new Set([...(alias[m.id] ?? []), ...(firstParty && firstParty !== m.id ? [firstParty] : [])])],
     };
   });
+}
+
+const CLAUDE_PROXY_SOURCE = 'CLIProxyAPI /v1/models';
+
+async function claudeProxyIds({ port = 8317, keyFile = join(homedir(), '.local', 'share', 'cliproxyapi', 'keys.json') } = {}) {
+  let key;
+  try {
+    key = JSON.parse(readFileSync(keyFile, 'utf8'))?.client;
+  } catch {
+    throw new Error('CLIProxyAPI client key file is missing or unreadable');
+  }
+  if (typeof key !== 'string' || !key.trim()) throw new Error('CLIProxyAPI client key is missing');
+
+  let status, body;
+  try {
+    // Connect directly to loopback and keep the bearer key out of subprocess arguments, redirects and diagnostics.
+    const response = await new Promise((resolve, reject) => {
+      get({ hostname: '127.0.0.1', port, path: '/v1/models', agent: false, signal: AbortSignal.timeout(5000),
+        headers: { Authorization: `Bearer ${key}` } }, resolve).on('error', reject);
+    });
+    status = response.statusCode;
+    response.setEncoding('utf8');
+    body = '';
+    for await (const chunk of response) body += chunk;
+  } catch {
+    throw new Error('CLIProxyAPI model list is unreachable');
+  }
+  if (status !== 200) throw new Error(`CLIProxyAPI model list returned HTTP ${status}`);
+  let doc;
+  try {
+    doc = JSON.parse(body);
+  } catch {
+    throw new Error('CLIProxyAPI returned an unreadable model list');
+  }
+  if (!Array.isArray(doc?.data)) throw new Error('CLIProxyAPI response has no model list');
+  return doc.data.map((m) => m?.id);
+}
+
+function claudeProxySuccessors(before, ids) {
+  const predecessors = new Map();
+  for (const [id, model] of Object.entries(before)) {
+    const own = lineOf('claude', id);
+    if (!own) continue;
+    const current = predecessors.get(own.line);
+    if (!current || compareVersions(own.version, current.version) > 0) predecessors.set(own.line, { ...own, model });
+  }
+  const models = [];
+  for (const id of [...new Set(ids)].filter((id) => typeof id === 'string').sort()) {
+    // Dated variants and context-window aliases are not new versions.
+    if (!id.startsWith('claude-') || /[^a-z0-9-]|-\d{8}(?:-|$)/.test(id) || Object.hasOwn(before, id)) continue;
+    const own = lineOf('claude', id);
+    const prev = predecessors.get(own?.line);
+    if (!prev || compareVersions(own.version, prev.version) <= 0) continue;
+    const family = own.line.slice('claude-'.length);
+    const name = `${family[0].toUpperCase()}${family.slice(1)} ${own.version.join('.')}`;
+    const { efforts, defaultEffort, tiers } = prev.model;
+    models.push({ id, name, efforts, defaultEffort, tiers, listed: true, source: CLAUDE_PROXY_SOURCE });
+  }
+  return models;
 }
 
 // --- Discovery: runs each CLI's own listing. `run(command, args)` returns {status, stdout, stderr}; tests give their own.
@@ -196,10 +258,20 @@ export function claudeBinary(run = sh, env = process.env) {
 export const DISCOVERY = {
   claude: {
     command: 'the model table inside the claude program (claude --help for the efforts)',
-    find(run, env) {
+    async find(run, env, _command, proxy) {
       const binary = claudeBinary(run, env);
       if (!binary) throw new Error('the claude program was not found (mise which claude; FLEET_CLAUDE_BINARY)');
-      return { version: firstLine(must(run, binary, ['--version'])), models: parseClaudeBinary(binary, must(run, binary, ['--help'])) };
+      const version = firstLine(must(run, binary, ['--version']));
+      try {
+        return { version, models: parseClaudeBinary(binary, must(run, binary, ['--help'])) };
+      } catch (e) {
+        if (!(e instanceof NoClaudeModelTable)) throw e;
+        try {
+          return { command: CLAUDE_PROXY_SOURCE, version, proxyIds: await claudeProxyIds(proxy), note: e.message };
+        } catch (proxyError) {
+          throw new Error(`${e.message}; ${proxyError.message}`);
+        }
+      }
     },
   },
   codex: {
@@ -230,11 +302,11 @@ export const DISCOVERY = {
 };
 
 // Every runner's listing, or its error: one CLI failing must not hide the others, nor remove its models from the catalog.
-export function discoverAll({ run = sh, env = process.env, only = RUNNERS, commands = {} } = {}) {
+export async function discoverAll({ run = sh, env = process.env, only = RUNNERS, commands = {}, claudeProxy } = {}) {
   const found = {};
   for (const runner of only) {
     try {
-      found[runner] = { command: DISCOVERY[runner].command, ...DISCOVERY[runner].find(run, env, commands[runner]) };
+      found[runner] = { command: DISCOVERY[runner].command, ...await DISCOVERY[runner].find(run, env, commands[runner], claudeProxy) };
     } catch (e) {
       found[runner] = { error: e.message };
     }
@@ -271,8 +343,19 @@ export function mergeCatalog(old, found, date = today()) {
       if (got?.error) notes.push(`${runner}: not refreshed: ${got.error}`);
       continue;
     }
-    const models = {};
-    for (const m of got.models) {
+    const priorModels = before?.models ?? {};
+    const fromProxy = Boolean(got.proxyIds);
+    const listed = fromProxy ? claudeProxySuccessors(priorModels, got.proxyIds) : got.models;
+    if (fromProxy) {
+      notes.push(`${runner}: ${got.note}; ${CLAUDE_PROXY_SOURCE}${listed.length ? '' : ' has no new same-line successors'}`);
+      if (!listed.length) {
+        if (before) runners[runner] = before;
+        continue;
+      }
+    }
+    const models = fromProxy ? Object.fromEntries(Object.entries(priorModels).map(([id, m]) =>
+      [id, { ...m, spoken: (m.spoken ?? []).filter((w) => !BARE_WORDS.has(w)) }])) : {};
+    for (const m of listed) {
       const prev = before?.models?.[m.id];
       const spoken = [...new Set([...(prev?.spoken ?? []).filter((w) => !BARE_WORDS.has(w)), ...(m.listed ? spokenNames(m.name) : []), ...(SPOKEN_BY_FITZ[m.id] ?? [])])];
       const { id, ...rest } = m;
@@ -381,6 +464,7 @@ export function describeModel(id, m, usableEfforts) {
   if (m.defaultEffort && efforts.includes(m.defaultEffort)) bits.push(`default ${m.defaultEffort}`);
   if (m.tiers.length) bits.push(`tiers ${m.tiers.join(',')}`);
   if (m.accepts?.length) bits.push(`also ${m.accepts.join(', ')}`);
+  if (m.source) bits.push(`source ${m.source}`);
   return `  ${id}  [${bits.join('; ')}]  say: ${m.spoken.join(', ')}`;
 }
 

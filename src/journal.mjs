@@ -50,7 +50,7 @@ export function fold(rows) {
       e.branch = row.branch ?? e.branch;
       e.baseCommit = row.baseCommit ?? e.baseCommit;
       // A helper's row names its asker's key, so a resume that takes the asker from the cache brings it back too.
-      if (row.parentKey) Object.assign(e, { parentKey: row.parentKey, effort: row.effort ?? null, promptPreview: row.promptPreview ?? '' });
+      if (row.parentKey) Object.assign(e, { parentKey: row.parentKey, model: row.model ?? null, effort: row.effort ?? null, promptPreview: row.promptPreview ?? '' });
       if (e.hasResult) {
         e.hasResult = false;
         delete e.result;

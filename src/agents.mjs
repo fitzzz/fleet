@@ -14,7 +14,7 @@ import { approveKeys, claudeAmending, claudeDenyMoves, claudeExternalImports, cl
 import { inOwnDir, ownDir, pidAlive, readJson, writeJsonAtomic, writeOwn } from './state.mjs';
 import { git, gitOk, hasChanges } from './git.mjs';
 import { Sweep, keptLine, removedLine } from './sweep.mjs';
-import { ACCOUNT_VENDORS, EFFORTS, POOL_VENDORS, HELPER, IGNORED_OPTS, MAX_CALLS, MAX_HELPERS, TIERS, checkOpts, helperSettings, nameWithSuffix, resolveProfile, runnerKind, runnerProvider, fleetCommand, terminalName } from './config.mjs';
+import { ACCOUNT_VENDORS, EFFORTS, POOL_VENDORS, HELPER, IGNORED_OPTS, MAX_CALLS, MAX_HELPERS, TIERS, checkOpts, helperSettings, nameWithSuffix, resolveProfile, runnerKind, runnerProvider, fleetCommand, terminalName, toSuccessor } from './config.mjs';
 import { MAX_DEPTH, MAX_INVALID, compileSchema, framePrompt, helperId } from './brief.mjs';
 import { outerClaudeMd, personalClaudeMd } from './runners/claude.mjs';
 import { CODEX_NO_BUNDLED_SKILLS, CODEX_NO_PLUGINS, atHookReview, codexPermissionsChosen, codexSkillPaths, codexTrustArgs, codexWorktreeGrant, folderHooks, onlyHerdrHooks, requestCodexSkills, serverName } from './runners/codex.mjs';
@@ -540,7 +540,7 @@ export class Fleet {
     const opts = { label: `${parent.row.label}/helper-${parent.helperCount + 1}`, runner: HELPER.runner, model: HELPER.model, effort, readOnly: true, cwd: parent.spawnCwd };
     let resolved;
     try {
-      resolved = resolveProfile(opts, this.config);
+      resolved = toSuccessor(resolveProfile(opts, this.config), this.config, 'claude');
       this.#checkReadOnly(opts, resolved);
     } catch (e) {
       return refuse(`no helper can start: ${e.message.replace(/^agent\(\): /, '')}`);
@@ -579,7 +579,7 @@ export class Fleet {
       : helper.row.state === 'failed' ? { status: 'failed', error: helper.row.error ?? 'it failed' }
       : { status: 'done', value, ...(helper.row.error ? { flagged: helper.row.error } : {}) });
     helper.reject = (e) => settled({ status: 'failed', error: helper.row.error ?? e.message });
-    this.hooks.log(`${parent.row.label}: asked helper ${helper.row.label} (effort ${effort})`);
+    this.hooks.log(`${parent.row.label}: asked helper ${helper.row.label} (${resolved.model}, effort ${resolved.effort})`);
     // Reused only as call() would reuse its asker's own result: from an asker whose lane nothing upstream has
     // changed, and newer than the newest result that lane built on and saw replaced (D53).
     const known = this.folded.get(key);
@@ -615,10 +615,11 @@ export class Fleet {
       this.#helpers++;
       parent.helperCount++;
       const effort = known.effort ?? HELPER.effort;
-      const opts = { label: `${parent.row.label}/helper-${parent.helperCount}`, runner: HELPER.runner, model: HELPER.model, effort, readOnly: true };
+      const model = known.model ?? HELPER.model;
+      const opts = { label: `${parent.row.label}/helper-${parent.helperCount}`, runner: HELPER.runner, model, effort, readOnly: true };
       const runner = this.config.runners[HELPER.runner] ?? {};
       const helper = this.#newRec({
-        key, prompt: known.promptPreview ?? '', opts, resolved: { runner: HELPER.runner, model: HELPER.model, effort }, validate: null,
+        key, prompt: known.promptPreview ?? '', opts, resolved: { runner: HELPER.runner, model, effort }, validate: null,
         provider: 'claude', accountKey: runnerKind(HELPER.runner, runner) === 'custom' ? `custom ${HELPER.runner}` : 'claude',
         label: opts.label, phase: parent.row.phase, depth: parent.depth + 1, helpers: parent.helpers, parent,
       });
@@ -834,8 +835,8 @@ export class Fleet {
       // The account it starts on, for a result harvested when the engine died before hc run answered (D119).
       account: rec.row.account,
       ...(rec.lanePrev !== undefined ? { lanePrev: rec.lanePrev } : {}),
-      // A helper names its asker's key, its effort and its question's start, for a resume that takes the asker from the cache.
-      ...(rec.parent ? { parentKey: rec.parent.key, effort: rec.row.effort, promptPreview: rec.row.promptPreview } : {}),
+      // A helper stores its asker's key and the launch details a resume needs to restore the cached row.
+      ...(rec.parent ? { parentKey: rec.parent.key, model: rec.row.model, effort: rec.row.effort, promptPreview: rec.row.promptPreview } : {}),
     });
     // Events for this terminal are held from here until it is claimed below.
     this.#spawning++;

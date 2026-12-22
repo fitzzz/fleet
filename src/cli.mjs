@@ -167,7 +167,7 @@ const SPECS = {
       gaps: { type: 'boolean', about: 'listed models and efforts with no quality row, price changes due for a re-read, and picked models no longer listed' },
       runner: { type: 'string', value: 'R', about: 'only this runner: claude, codex, agy or muse' },
       all: { type: 'boolean', about: 'also the models fleet does not offer: unlisted ones, removed ones, and agy\'s Claude and GPT models; with --kind, also the models the guide does not name' },
-      refresh: { type: 'boolean', about: "find the models again now, from each CLI, and rewrite this checkout's models/catalog.json (the nightly job commits it)" },
+      refresh: { type: 'boolean', about: "refresh this checkout's models/catalog.json from the runner listings (the nightly job commits it)" },
       json: JSON_OUT,
     },
   },
@@ -1726,7 +1726,7 @@ function modelGaps(o, catalog, runners) {
   process.stdout.write(`${lines.join('\n')}\n`);
 }
 
-function cmdModels(argv) {
+async function cmdModels(argv) {
   const o = args(argv, 'models');
   if (o.runner !== undefined && !RUNNERS.includes(o.runner)) fail(`unknown runner "${o.runner}". Known: ${RUNNERS.join(', ')}`);
   const lookups = [o.summary && '--summary', o.kind !== undefined && '--kind', o.row !== undefined && '--row', o.gaps && '--gaps', o._.length && 'a model id'].filter(Boolean);
@@ -1734,7 +1734,7 @@ function cmdModels(argv) {
   if (lookups.length && o.refresh) fail('--refresh rewrites the catalog; run it on its own');
   if (o.row !== undefined) return rowLookup(o);
   if (o.refresh) {
-    const found = discoverAll({ commands: { agy: loadConfig().runners.agy?.command?.[0] } });
+    const found = await discoverAll({ commands: { agy: loadConfig().runners.agy?.command?.[0] } });
     const merged = mergeCatalog(readModelCatalog(), found);
     for (const note of merged.notes) process.stderr.write(`${note}\n`);
     if (merged.changed) writeCatalog(merged.catalog);

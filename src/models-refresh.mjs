@@ -68,7 +68,7 @@ export async function refresh(options = {}) {
     } catch {
       log(`no catalog on main yet; making the first one`);
     }
-    const found = o.discover();
+    const found = await o.discover();
     const merged = mergeCatalog(old, found, o.date ?? today());
     for (const note of merged.notes) log(note);
     if (!merged.changed) {
