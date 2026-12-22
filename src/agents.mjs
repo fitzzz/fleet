@@ -7,9 +7,6 @@ import { CONTROL_LIMIT_MS, HcError, hc, hcJson, terminalLabel } from './hc.mjs';
 import { agentKey, canonicalOpts, helperKey } from './keys.mjs';
 import { TranscriptWatch, agyHome, agyTranscript, findMuseSession, museHome, readAgyLog, claudeProjectsDir, codexSqliteHome, codexThreadId, findClaudeTranscript, findCodexRollout, processesUnder, secondsSinceBoot, toolWorked } from './progress.mjs';
 import { modelFlag, readCatalog as readModelCatalog } from './models.mjs';
-import { keptNote } from './successors.mjs';
-import { currentPicks } from './model-guide.mjs';
-import { FAN_OUT, fanOutFlag, kindFlag, noKindFlag, readPicks, topEffort } from './kinds.mjs';
 import { approveKeys, claudeAmending, claudeDenyMoves, claudeExternalImports, claudeOnNo, codexDenyKeys, hookAsked, hookFits, pickHook, promptIdentity, readPermissionPrompt, sameIdentity, samePrompt, screenPrompt } from './permissions.mjs';
 import { inOwnDir, ownDir, pidAlive, readJson, writeJsonAtomic, writeOwn } from './state.mjs';
 import { git, gitOk, hasChanges } from './git.mjs';
@@ -185,7 +182,6 @@ export class Fleet {
   #spawning = 0;
   #loggedOnce = new Set();
   // models/picks.json, read at the first call that names a kind: { picks }, picks null when there is none (D105).
-  #picks = null;
   // The script's own agent() calls, and the helpers, counted apart (D53).
   #calls = 0;
   // Whether the lead was told of the first call refused for the cap (D85).
@@ -205,18 +201,6 @@ export class Fleet {
     Object.assign(this, { run, runDir, config, journal, folded, priorAttempts, priorTokens, kept, lanes, concurrency, keepAgents, engineTerminal, pool, hooks });
   }
 
-  // Counts the agents on one model at a top effort in the nearest parallel()/pipeline() fork; at FAN_OUT it flags once,
-  // after the calls the fork starts in the same turn, so the count it gives includes them.
-  #countFanOut(model, effort) {
-    let fork = null;
-    for (let lane = this.lanes.current(); lane && !fork; lane = lane.parent) fork = lane.fork ?? null;
-    if (!fork) return;
-    fork.top ??= new Map();
-    const key = `${model ?? ''} ${effort}`;
-    const n = (fork.top.get(key) ?? 0) + 1;
-    fork.top.set(key, n);
-    if (n === FAN_OUT) setImmediate(() => this.hooks.log(`agent(): ${fanOutFlag(fork.top.get(key), effort, model, fork.kind)}`));
-  }
 
   // agent() and agentDetail(). Throws synchronously on bad input, before the lane advances.
   call(prompt, rawOpts, detail) {
@@ -229,25 +213,9 @@ export class Fleet {
     const unknown = runnerKind(resolved.runner, this.config.runners[resolved.runner]) === 'custom' ? null : modelFlag(this.modelCatalog ??= readModelCatalog(), runnerKind(resolved.runner, this.config.runners[resolved.runner]), resolved.model);
     if (unknown) this.#logOnce(`agent(): ${unknown}`);
     // D132: a model fleet chose is the newest of its line; one the call names is kept, and said once.
-    const modelKind = runnerKind(resolved.runner, this.config.runners[resolved.runner]);
-    const kept = rawOpts.model !== undefined ? this.config.successors?.[modelKind]?.[resolved.model] : null;
-    if (resolved.successorOf) this.#logOnce(`agent(): ${resolved.model} runs where ${rawOpts.profile !== undefined ? `profile ${rawOpts.profile} names` : 'the default is'} ${resolved.successorOf}: the newer model of its line (D132)${resolved.successorNotes ? `; ${resolved.successorNotes.join('; ')}` : ''}`);
-    else if (kept) this.#logOnce(`agent(): ${keptNote({ of: resolved.model, model: kept.model })}`);
-    // A model and effort models/picks.json measures as weak for the step's kind, or a browser step above medium: flagged,
-    // never refused (D105, G48); said once per kind, model and effort.
-    if (rawOpts.kind) {
-      // The picks as fleet prints them, each moved to the newest model of its line (D132).
-      this.#picks ??= { picks: currentPicks(readPicks(), this.modelCatalog ??= readModelCatalog()) };
-      const weak = kindFlag(this.#picks.picks, this.modelCatalog ??= readModelCatalog(), rawOpts.kind, resolved.model, resolved.effort);
-      if (weak) this.#logOnce(`agent(): ${weak}`);
-    }
-    // D138: a step at xhigh or max with no kind, which no pick can be checked against, and many such agents on one model
-    // started by one parallel() or pipeline(). Flags, never refusals (G48).
-    const top = topEffort(resolved.model, resolved.effort);
-    if (top) {
-      if (!rawOpts.kind) this.#logOnce(`agent(): ${noKindFlag(resolved.model, top)}`);
-      this.#countFanOut(resolved.model, top);
-    }
+    // Which model a step runs is the lead's choice, and its row shows the model: the run's log says nothing about how it
+    // fits the picks (Fitz, 2026-12-22, D161: "when something doesnt match the model that we determined is optimal for it
+    // i dont want to see that"). fleet check still gives the lead the guide's advice before the launch.
     // Codex takes every sandbox; muse only danger-full-access, which turns its sandbox off (D129).
     const sandboxKind = runnerKind(resolved.runner, this.config.runners[resolved.runner]);
     if (rawOpts.sandbox !== undefined && sandboxKind !== 'codex' && !(sandboxKind === 'muse' && rawOpts.sandbox === 'danger-full-access')) {

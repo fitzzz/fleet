@@ -144,7 +144,7 @@ test('kind is not part of the cache key', () => {
 // it reads this checkout's models/picks.json. So the lines a run must log are what kindFlag gives for that file (the
 // lines themselves are checked on the fixture above), and the run checks that each is logged once per kind, model and
 // effort and that a pick and a step without a kind log none.
-test('a run records the kind on the agent and its starting row, and flags once per kind, model and effort', { timeout: 180000 }, async () => {
+test('a run records the kind on the agent and its starting row, and logs no pick advice (D161)', { timeout: 180000 }, async () => {
   const p = project({ vendors: true });
   const opts = (label, kind, effort) => ({ profile: 'cx', model: 'gpt-6.1-sol', effort, kind, label, stallMs: 10000 });
   const steps = [['a', 'browser', 'high'], ['b', 'browser', 'high'], ['c', 'browser', 'medium'], ['d', undefined, 'high'],
@@ -155,18 +155,13 @@ test('a run records the kind on the agent and its starting row, and flags once p
   const kinds = steps.map(([label, kind]) => [label, kind ?? null]);
   assert.deepEqual(state.agents.map((a) => [a.label, a.kind]), kinds);
   assert.deepEqual(journal.filter((r) => r.type === 'starting').map((r) => [r.label, r.kind]), kinds);
-  const repoPicks = readPicks(join(dirname(fileURLToPath(import.meta.url)), '..', 'models'));
-  const expected = [...new Set(steps.map(([, kind, effort]) => kindFlag(repoPicks, catalog, kind, 'gpt-6.1-sol', effort)).filter(Boolean))].map((line) => `agent(): ${line}`);
-  assert.equal(expected[0], "agent(): flagged: kind 'browser' at high: browser work runs at medium or lower");
-  // Sol 6.1 medium is a review pick, so step g adds nothing whatever the file holds.
-  assert.equal(kindFlag(repoPicks, catalog, 'review', 'gpt-6.1-sol', 'medium'), null);
-  const flags = state.logs.filter((l) => /kind '/.test(l.message));
-  assert.deepEqual(flags.map((l) => l.message), expected, JSON.stringify(state.logs));
+  // The run's log says nothing about how a step fits the picks (D161); fleet check gives that advice before the launch.
+  assert.deepEqual(state.logs.filter((l) => /kind '|no measured pick|does not pay/.test(l.message)), [], JSON.stringify(state.logs));
 });
 
 // D138: flags for every workflow, never refusals. A step at xhigh or max with no kind is flagged once per model and
 // effort; four agents on one model at xhigh or max started by one parallel() are flagged once, with their count.
-test('a run flags xhigh with no kind, and four agents at xhigh at once on one model, once each (D138)', { timeout: 180000 }, async () => {
+test('a run no longer logs xhigh with no kind or four agents at xhigh at once (D138 in fleet check only, D161)', { timeout: 180000 }, async () => {
   const p = project({ vendors: true });
   const opts = (label, more) => lit({ profile: 'cx', model: 'gpt-6.1-sol', label, stallMs: 10000, ...more });
   const call = (label, more) => `agent(${lit(promptFor(returns(label.toUpperCase()), label))}, ${opts(label, more)})`;
@@ -179,6 +174,6 @@ return [a, b, ...four, ...three];`;
   const { result, state } = await finished(await launch(p, source));
   assert.deepEqual(result.value, ['A', 'B', 'W', 'X', 'Y', 'Z', 'P', 'Q', 'R']);
   const said = state.logs.map((l) => l.message);
-  assert.deepEqual(said.filter((m) => /with no kind/.test(m)), ["agent(): flagged: gpt-6.1-sol at xhigh with no kind; the guide cannot check it (name the step's kind: fleet --skill models)"]);
-  assert.deepEqual(said.filter((m) => /at once on/.test(m)), ['agent(): flagged: 4 agents at xhigh at once on gpt-6.1-sol in one parallel(): re-pick for the smaller job (D136)']);
+  // D161: none of this is in the run's log any more; fleet check flags it before the launch (D138).
+  assert.deepEqual(said.filter((m) => /with no kind|at once on/.test(m)), []);
 });
