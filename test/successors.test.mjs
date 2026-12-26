@@ -36,16 +36,20 @@ function fake(spec) {
   return { schema: 1, runners };
 }
 
-// Ids of the real catalog that have no line, by design: no version, or no family after it.
-const NO_LINE = new Set(['gpt-5.5', 'gpt-daybreak-blue-latest', 'gpt-daybreak-red-latest', 'codex-auto-review', 'gemini-pro-orchestrator',
-  'gemini-pro-orchestrator-argon', 'gemini-pro-orchestrator-neon', 'claude-opus-5-5-low', 'claude-opus-5-5-medium', 'claude-opus-5-5-high', 'claude-sonnet-5-5-low',
+// An id with no number in it has no version, so no line: nothing newer can be told from it (codex-auto-review,
+// gemini-pro-orchestrator, agy's gemini-helium-high of 2026-12-24). The nightly refresh adds whatever the vendors list,
+// so such ids come and go without a change here. Ids of the real catalog that have a number and still no line, by
+// design: no family after the version, or an effort or size where the line would be.
+const unversioned = (id) => !/\d/.test(id);
+const NO_LINE = new Set(['gpt-5.5', 'claude-opus-5-5-low', 'claude-opus-5-5-medium', 'claude-opus-5-5-high', 'claude-sonnet-5-5-low',
   'claude-sonnet-5-5-medium', 'claude-sonnet-5-5-high', 'gpt-oss-120b-medium', 'assetgen-nano-1.0', 'assetgen-pro-1.0']);
 
 test('every id of the real catalog has a line and version, or is one of the known ids without one', () => {
   for (const [runner, r] of Object.entries(REAL.runners)) {
     for (const id of Object.keys(r.models)) {
       const line = lineOf(runner, id);
-      if (NO_LINE.has(id)) assert.equal(line, null, `${runner} ${id} should have no line`);
+      if (unversioned(id)) assert.equal(line, null, `${runner} ${id} has no version, so no line`);
+      else if (NO_LINE.has(id)) assert.equal(line, null, `${runner} ${id} should have no line`);
       else assert.ok(line && line.version.every(Number.isFinite), `${runner} ${id} has no line`);
     }
   }
@@ -56,6 +60,8 @@ test('every id of the real catalog has a line and version, or is one of the know
   assert.deepEqual(lineOf('agy', 'gemini-4-carbon-medium'), { line: 'gemini-carbon', version: [4, 0], effort: 'medium' });
   assert.deepEqual(lineOf('muse', 'muse-wonder-full-1.0'), { line: 'muse-wonder-full', version: [1, 0] });
   assert.equal(lineOf('muse', 'muse-spark-1.3-contributor').line, 'muse-spark-contributor');
+  assert.equal(lineOf('agy', 'gemini-helium-high'), null);
+  assert.equal(successorOf(fake({ agy: ['gemini-helium-high', 'gemini-helium-xhigh', 'gemini-4-carbon-medium'] }), 'agy', 'gemini-helium-high'), null);
   assert.ok(compareVersions([6, 2], [6, 1]) > 0 && compareVersions([6, 0], [5, 6]) > 0 && compareVersions([5], [5, 0]) === 0);
 });
 
