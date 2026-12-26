@@ -296,8 +296,6 @@
    "projects={\"/work/my repo\"={trust_level=\"trusted\"}}",
    "--sandbox",
    "workspace-write",
-   "--add-dir",
-   "/runs/wf_0123456789ab/agents/0",
    "thread-1",
    "Do the thing.\nThen say what you did."
   ],
@@ -707,8 +705,6 @@
    "projects={\"/work/my repo\"={trust_level=\"trusted\"}}",
    "--sandbox",
    "workspace-write",
-   "--add-dir",
-   "/runs/wf_0123456789ab/agents/0",
    "thread-3",
    "Do the thing.\nThen say what you did."
   ],

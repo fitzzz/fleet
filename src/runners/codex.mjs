@@ -210,8 +210,9 @@ export function codexArgv({ codexStart, resolved, opts, bypass, codexThread, cwd
     ...(opts.readOnly ? codexReadOnlyArgs(agentDir) : bypass ? ['--dangerously-bypass-approvals-and-sandbox'] : [
       '--sandbox', opts.sandbox ?? 'workspace-write',
       // Its own folder only: the rest of the run folder holds its siblings' results, the journal and the controls.
-      '--add-dir', agentDir,
-      ...(gitGrant ? ['--add-dir', gitGrant] : []),
+      // Not on a resume (D162): Codex 0.180.0 refuses --add-dir there ("Cannot confirm --add-dir in the current workspace
+      // before resuming") and exits, and the resumed session keeps the folders it was first given (measured).
+      ...(codexThread.length ? [] : ['--add-dir', agentDir, ...(gitGrant ? ['--add-dir', gitGrant] : [])]),
     ]),
     ...codexThread,
     prompt,

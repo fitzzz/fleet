@@ -1040,7 +1040,7 @@ test('codex argv: resume goes first, the flags stay, the thread comes before the
     '--disable', 'plugins', '--disable', 'apps',
     '-c', 'skills.bundled.enabled=false', '-c', 'skills.include_instructions=false', '-c', 'cloud.skills.enabled=false',
     '--sandbox', 'workspace-write',
-    '--add-dir', '/r/agents/0', 'th-1', 'go on',
+    'th-1', 'go on',
   ]);
 });
 

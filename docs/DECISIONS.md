@@ -167,3 +167,4 @@ whole text. How fleet works now is `docs/DESIGN.md`.
 | D159 | [No notifications for workflows](decisions/D159.md) | stated (Fitz, 2026-12-14) | 2026-12-14; replaces the notices of the Companion's tab-bar watcher, and their grouping (2026-11-20) |
 | D160 | [Claude models fleet knows come from the proxy when Claude Code has no model table](decisions/D160.md) | stated (Fitz, 2026-12-22: "opus 5.6 just came out and supported by cliproxy"; his standing successor rule, D132), inferred (discovery and merge implementation, helper launch and cache behavior), measured (local CLIProxyAPI and the installed Claude Code binary) | 2026-12-22 |
 | D161 | [A run's log says nothing about how a step's model fits the picks](decisions/D161.md) | stated (Fitz, 2026-12-22) | 2026-12-22; replaces the run-log flags of D105 and D138, and the run's notes on a newer model of a line (D132) |
+| D162 | [A resumed Codex agent gets no --add-dir](decisions/D162.md) | measured | 2026-12-26 |

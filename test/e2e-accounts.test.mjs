@@ -95,7 +95,9 @@ test('codex: a limit moves to the fallback with resume <thread>, after the write
   assert.equal(second.argv.at(-1), moved);
   // Real order: resume, then --no-daemon, then the flags it started with.
   assert.ok(second.argv.indexOf('--no-daemon') > second.argv.indexOf('resume'));
-  assert.ok(second.argv.includes('--add-dir'));
+  // Codex 0.180.0 refuses --add-dir on a resume; the session keeps the folders it was first given (D162).
+  assert.ok(first.argv.includes('--add-dir'));
+  assert.equal(second.argv.includes('--add-dir'), false);
   assert.ok(logged(state, /moved from codex:x@example.com to codex:y@example.com: workspace_owner_credits_depleted/));
 });
 
