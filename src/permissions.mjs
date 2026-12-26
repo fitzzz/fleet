@@ -14,6 +14,9 @@
 //    ❯ 1. Yes
 //      2. No
 //    Esc to cancel · Tab to amend
+// Claude Code 2.1.357 (measured 2026-12-26) puts "│ " before each command and reason line, may give the reason "Claude Code
+// can't be sure it read this command the way the shell will ...", and ends "tab to amend · ctrl+x r to report unwanted
+// prompt · esc to cancel", in lower case.
 // "2" or Esc ends the agent's turn ("Interrupted · What should Claude do instead?"). Tab on No opens "No, and tell
 // Claude what to do differently", and the text typed there reaches the agent, which carries on in the same turn.
 //
@@ -63,7 +66,7 @@ function readClaude(lines, statusMsg) {
   const yes = opts.find((o) => o.label === 'Yes');
   const no = opts.find((o) => /^No\b/.test(o.label));
   const after = lines.slice(q + 1 + opts.length).join('\n');
-  if (!yes || !no || yes.n !== 1 || !/Esc to cancel/.test(after)) return null;
+  if (!yes || !no || yes.n !== 1 || !/esc to cancel/i.test(after)) return null;
   // Up from the question: the reason, then the command between two dashed rules, then the tool's title under a rule.
   const dashes = [];
   for (let i = q - 1; i >= 0 && dashes.length < 2; i--) {
@@ -73,11 +76,11 @@ function readClaude(lines, statusMsg) {
   let rule = -1;
   for (let i = (dashes[1] ?? q) - 1; i >= 0; i--) if (RULE.test(lines[i])) { rule = i; break; }
   const title = rule >= 0 ? lines.slice(rule + 1).find((l) => l.trim())?.trim() ?? null : null;
-  const reasonLines = lines.slice((dashes[0] ?? q - 1) + 1, q).map((l) => l.trim()).filter(Boolean);
+  const reasonLines = lines.slice((dashes[0] ?? q - 1) + 1, q).map((l) => l.trim().replace(/^│ ?/, '')).filter(Boolean);
   const block = reasonLines.find((l) => AUTO_BLOCK.test(l));
   const m = block ? AUTO_BLOCK.exec(block) : null;
   const blocksInMs = !m ? null : m[1] !== undefined ? (Number(m[1]) * 60 + Number(m[2])) * 1000 : Number(m[3]) * (m[4] === 'minute' ? 60000 : 1000);
-  const shown = dashes.length === 2 ? lines.slice(dashes[1] + 1, dashes[0]).map((l) => l.replace(/^ /, '').trimEnd()).join('\n').trim() : null;
+  const shown = dashes.length === 2 ? lines.slice(dashes[1] + 1, dashes[0]).map((l) => l.replace(/^ /, '').replace(/^│ ?/, '').trimEnd()).join('\n').trim() : null;
   const status = fromStatus(statusMsg);
   return {
     vendor: 'claude',
