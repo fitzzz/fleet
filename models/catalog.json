@@ -754,10 +754,10 @@
     },
     "agy": {
       "command": "agy models",
-      "version": "agy 1.6.0",
+      "version": "agy 1.6.3",
       "models": {
         "gemini-4-neon-high": {
-          "name": "Gemini 4 Neon (High)",
+          "name": "Gemini Neon (High)",
           "efforts": [
             "high"
           ],
@@ -766,12 +766,14 @@
           "listed": true,
           "spoken": [
             "gemini 4 neon high",
-            "4 neon high"
+            "4 neon high",
+            "gemini neon high",
+            "neon high"
           ],
           "firstSeen": "2026-11-19"
         },
         "gemini-4-neon-xhigh": {
-          "name": "Gemini 4 Neon (XHigh)",
+          "name": "Gemini Neon (XHigh)",
           "efforts": [
             "xhigh"
           ],
@@ -780,12 +782,14 @@
           "listed": true,
           "spoken": [
             "gemini 4 neon xhigh",
-            "4 neon xhigh"
+            "4 neon xhigh",
+            "gemini neon xhigh",
+            "neon xhigh"
           ],
           "firstSeen": "2026-11-19"
         },
         "gemini-4-neon-medium": {
-          "name": "Gemini 4 Neon (Medium)",
+          "name": "Gemini Neon (Medium)",
           "efforts": [
             "medium"
           ],
@@ -794,12 +798,14 @@
           "listed": true,
           "spoken": [
             "gemini 4 neon medium",
-            "4 neon medium"
+            "4 neon medium",
+            "gemini neon medium",
+            "neon medium"
           ],
           "firstSeen": "2026-11-19"
         },
         "gemini-4-neon-low": {
-          "name": "Gemini 4 Neon (Low)",
+          "name": "Gemini Neon (Low)",
           "efforts": [
             "low"
           ],
@@ -808,12 +814,14 @@
           "listed": true,
           "spoken": [
             "gemini 4 neon low",
-            "4 neon low"
+            "4 neon low",
+            "gemini neon low",
+            "neon low"
           ],
           "firstSeen": "2026-11-19"
         },
         "gemini-4-carbon-medium": {
-          "name": "Gemini 4 Carbon (Medium)",
+          "name": "Gemini Carbon (Medium)",
           "efforts": [
             "medium"
           ],
@@ -822,12 +830,14 @@
           "listed": true,
           "spoken": [
             "gemini 4 carbon medium",
-            "4 carbon medium"
+            "4 carbon medium",
+            "gemini carbon medium",
+            "carbon medium"
           ],
           "firstSeen": "2026-11-12"
         },
         "gemini-4-carbon-high": {
-          "name": "Gemini 4 Carbon (High)",
+          "name": "Gemini Carbon (High)",
           "efforts": [
             "high"
           ],
@@ -836,12 +846,14 @@
           "listed": true,
           "spoken": [
             "gemini 4 carbon high",
-            "4 carbon high"
+            "4 carbon high",
+            "gemini carbon high",
+            "carbon high"
           ],
           "firstSeen": "2026-11-12"
         },
         "gemini-4-carbon-low": {
-          "name": "Gemini 4 Carbon (Low)",
+          "name": "Gemini Carbon (Low)",
           "efforts": [
             "low"
           ],
@@ -850,12 +862,70 @@
           "listed": true,
           "spoken": [
             "gemini 4 carbon low",
-            "4 carbon low"
+            "4 carbon low",
+            "gemini carbon low",
+            "carbon low"
           ],
           "firstSeen": "2026-11-12"
         },
+        "gemini-helium-high": {
+          "name": "Gemini Helium (High)",
+          "efforts": [
+            "high"
+          ],
+          "defaultEffort": "high",
+          "tiers": [],
+          "listed": true,
+          "spoken": [
+            "gemini helium high",
+            "helium high"
+          ],
+          "firstSeen": "2026-12-26"
+        },
+        "gemini-helium-xhigh": {
+          "name": "Gemini Helium (XHigh)",
+          "efforts": [
+            "xhigh"
+          ],
+          "defaultEffort": "xhigh",
+          "tiers": [],
+          "listed": true,
+          "spoken": [
+            "gemini helium xhigh",
+            "helium xhigh"
+          ],
+          "firstSeen": "2026-12-26"
+        },
+        "gemini-helium-medium": {
+          "name": "Gemini Helium (Medium)",
+          "efforts": [
+            "medium"
+          ],
+          "defaultEffort": "medium",
+          "tiers": [],
+          "listed": true,
+          "spoken": [
+            "gemini helium medium",
+            "helium medium"
+          ],
+          "firstSeen": "2026-12-26"
+        },
+        "gemini-helium-low": {
+          "name": "Gemini Helium (Low)",
+          "efforts": [
+            "low"
+          ],
+          "defaultEffort": "low",
+          "tiers": [],
+          "listed": true,
+          "spoken": [
+            "gemini helium low",
+            "helium low"
+          ],
+          "firstSeen": "2026-12-26"
+        },
         "gemini-4-hydrogen-high": {
-          "name": "Gemini 4 Hydrogen (High)",
+          "name": "Gemini Hydrogen (High)",
           "efforts": [
             "high"
           ],
@@ -864,12 +934,14 @@
           "listed": true,
           "spoken": [
             "gemini 4 hydrogen high",
-            "4 hydrogen high"
+            "4 hydrogen high",
+            "gemini hydrogen high",
+            "hydrogen high"
           ],
           "firstSeen": "2026-11-13"
         },
         "gemini-4-hydrogen-xhigh": {
-          "name": "Gemini 4 Hydrogen (XHigh)",
+          "name": "Gemini Hydrogen (XHigh)",
           "efforts": [
             "xhigh"
           ],
@@ -878,12 +950,14 @@
           "listed": true,
           "spoken": [
             "gemini 4 hydrogen xhigh",
-            "4 hydrogen xhigh"
+            "4 hydrogen xhigh",
+            "gemini hydrogen xhigh",
+            "hydrogen xhigh"
           ],
           "firstSeen": "2026-11-13"
         },
         "gemini-4-hydrogen-medium": {
-          "name": "Gemini 4 Hydrogen (Medium)",
+          "name": "Gemini Hydrogen (Medium)",
           "efforts": [
             "medium"
           ],
@@ -892,12 +966,14 @@
           "listed": true,
           "spoken": [
             "gemini 4 hydrogen medium",
-            "4 hydrogen medium"
+            "4 hydrogen medium",
+            "gemini hydrogen medium",
+            "hydrogen medium"
           ],
           "firstSeen": "2026-11-13"
         },
         "gemini-4-hydrogen-low": {
-          "name": "Gemini 4 Hydrogen (Low)",
+          "name": "Gemini Hydrogen (Low)",
           "efforts": [
             "low"
           ],
@@ -906,7 +982,9 @@
           "listed": true,
           "spoken": [
             "gemini 4 hydrogen low",
-            "4 hydrogen low"
+            "4 hydrogen low",
+            "gemini hydrogen low",
+            "hydrogen low"
           ],
           "firstSeen": "2026-11-13"
         },
@@ -1143,8 +1221,18 @@
     },
     "muse": {
       "command": "muse's model catalog cache, ~/.local/share/muse/model-catalog/*.json (muse rewrites it when it starts a session)",
-      "version": "Muse Code 1.4.28 (1.4.28-R10562.1)",
+      "version": "Muse Code 1.5.4 (1.5.4-R11531.1)",
       "models": {
+        "muse-image-2.0": {
+          "name": "muse-image-2.0",
+          "efforts": [],
+          "defaultEffort": null,
+          "tiers": [],
+          "listed": false,
+          "released": "2026-12-16",
+          "spoken": [],
+          "firstSeen": "2026-12-26"
+        },
         "assetgen-nano-1.0": {
           "name": "assetgen-nano-1.0",
           "efforts": [],
