@@ -9,7 +9,7 @@ paths:
   - "src/models.mjs"
   - "src/permissions.mjs"
   - "docs/authoring/**"
-  - "skill/**"
+  - "skills/**"
   - "install.sh"
 checks:
   - "test/e2e-recovery.test.mjs"

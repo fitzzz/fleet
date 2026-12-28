@@ -284,7 +284,7 @@ export const DISCOVERY = {
   },
   agy: {
     command: 'agy models',
-    // The configured program (2026-12-11): on Threadripper it is ~/.local/bin/agy, the account bridge to the proxy's pool;
+    // The configured program (2026-12-11): on the main workstation it is ~/.local/bin/agy, the account bridge to the proxy's pool;
     // a bare agy found first on a lead's PATH is mise's own binary and bypasses it.
     find: (run, env, bin = 'agy') => ({ version: `agy ${firstLine(must(run, bin, ['--version']))}`, models: parseAgyModels(must(run, bin, ['models'])) }),
   },

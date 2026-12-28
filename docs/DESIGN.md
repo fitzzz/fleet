@@ -67,11 +67,11 @@ src/kinds.mjs          the 11 kinds of work and their flags (D105, D138)
 src/docs.mjs           documentation manifest, resolver generation and contract checks
 src/decisions.mjs      the decision record; --write generates docs/DECISIONS.md from docs/decisions/, --check checks it
 models/                catalog.json, boards.json, measures.json, picks.json, guide.md, data/, research/
-skill/SKILL.md         thin skill pointing at `fleet --skill`
-skill-model-research/  the fleet-model-research skill (D106)
-skill-model-effectiveness-summary/  the fleet-model-effectiveness-summary skill (D97)
+skills/fleet/SKILL.md         thin skill pointing at `fleet --skill`
+skills/fleet-model-research/  the fleet-model-research skill (D106)
+skills/fleet-model-effectiveness-summary/  the fleet-model-effectiveness-summary skill (D97)
 docs/authoring/        the skill's text, one file per segment: edit these, then node src/skill-pages.mjs --write (D118)
-skill-swarm*-alias/   skill redirects for existing Claude Code and Codex invocations
+skills/aliases/       skill redirects for existing Claude Code and Codex invocations
 docs/AUTHORING.md      generated: every segment joined, the whole handbook for people; bare `fleet --skill` prints the core (D118)
 docs/decisions/        one file per decision, D<n>.md: add one, then node src/decisions.mjs --write
 docs/DECISIONS.md      generated: the index of docs/decisions/
@@ -661,10 +661,10 @@ run (`--all`), and `--dry-run` changes nothing, not even a lock; the panel's Dis
 sweep of a finished run holds `sweep.lock`, and checks the run is still finished just before removing anything and
 again before writing its records. A removed or already gone worktree's row gets `worktree: null, branch: null` in
 `state.json`; each removal is a line in `events.jsonl` and `state.json`'s logs, and so is each kept worktree with its
-reason at the run's end and at `fleet clean`. Measured on Threadripper (2026-11-18): reading all 1,009 runs' `state.json` took 90 ms; of the 148 worktrees runs
+reason at the run's end and at `fleet clean`. Measured on the main workstation (2026-11-18): reading all 1,009 runs' `state.json` took 90 ms; of the 148 worktrees runs
 still named, a dry run would remove 75 and keep 73. With the verdicts remembered, re-checking the 49 kept in
-nexus-dialer took 139 ms and the 18 in a nexus linked worktree 320 ms (three kept for `.env` need `git status` each
-time); without the memo the first took 1.4 s. Nexus's `origin/HEAD` names `staging`, so there main is `staging`.
+one private app took 139 ms and the 18 in a linked worktree 320 ms (three kept for `.env` need `git status` each
+time); without the memo the first took 1.4 s. another private app's `origin/HEAD` names `staging`, so there main is `staging`.
 
 ### Run retention
 

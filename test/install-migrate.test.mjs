@@ -11,7 +11,7 @@ const repo = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
 const oldTimer = 'swarm-models-refresh.timer';
 const newTimer = 'fleet-models-refresh.timer';
 
-function fixture(t, host = 'omarchy-threadripper') {
+function fixture(t, host = 'main-workstation') {
   const home = mkdtempSync(join(tmpdir(), 'fleet-install-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const state = join(home, 'state files');
@@ -100,8 +100,8 @@ test('migration keeps historical paths and stowed config links and relinks all t
   assert.equal(readFileSync(config, 'utf8'), '{"concurrency":4}');
   for (const bin of ['fleet', 'swarm']) assert.equal(readlinkSync(join(f.installBin, bin)), join(repo, 'bin', bin));
   for (const suffix of ['', '-model-research', '-model-effectiveness-summary']) {
-    for (const skills of [f.claude, f.codex, f.gemini]) assert.equal(readlinkSync(join(skills, 'fleet' + suffix)), join(repo, 'skill' + suffix));
-    for (const skills of [f.claude, f.codex]) assert.equal(readlinkSync(join(skills, 'swarm' + suffix)), join(repo, `skill-swarm${suffix}-alias`));
+    for (const skills of [f.claude, f.codex, f.gemini]) assert.equal(readlinkSync(join(skills, 'fleet' + suffix)), join(repo, 'skills', 'fleet' + suffix));
+    for (const skills of [f.claude, f.codex]) assert.equal(readlinkSync(join(skills, 'swarm' + suffix)), join(repo, `skills/aliases/swarm${suffix}`));
     assert.throws(() => lstatSync(join(f.gemini, 'swarm' + suffix)), { code: 'ENOENT' });
   }
   assert.equal(readlinkSync(custom), join(f.home, 'my-skill'));
@@ -142,7 +142,7 @@ test('live engine and resume locks stop migration before writing, including an e
 });
 
 test('destination conflicts stop migration and a retry repairs an interrupted rename', (t) => {
-  const f = fixture(t, 'omarchy-office');
+  const f = fixture(t, 'second-workstation');
   f.file(join(f.state, 'swarm/runs/wf_example/run.json'), '{}');
   f.file(join(f.config, 'swarm/config.json'), '{}');
   f.file(join(f.state, 'fleet/runs/wf_other/run.json'), '{}');
@@ -159,7 +159,7 @@ test('destination conflicts stop migration and a retry repairs an interrupted re
 });
 
 test('legacy state without runs merges into an existing Fleet directory without overwriting files', (t) => {
-  const f = fixture(t, 'omarchy-office');
+  const f = fixture(t, 'second-workstation');
   const old = join(f.state, 'swarm');
   const current = join(f.state, 'fleet');
   f.file(join(old, '.history'), 'legacy');
@@ -201,7 +201,7 @@ test('ordinary install leaves the existing schedule active until migration', (t)
 });
 
 test('migration invokes the Companion installer with the chosen base and preserves the layout and key', (t) => {
-  const f = fixture(t, 'omarchy-office');
+  const f = fixture(t, 'second-workstation');
   const layout = '{"children":[{"id":"swarm-bar","content":{"mod":"swarm-bar"}}]}';
   const keys = '{"global":{"ctrl-shift-s":"mod.open:swarm-start"}}';
   f.file(join(f.appHome, 'layouts/main.json'), '{}');
@@ -234,7 +234,7 @@ test('migration preflights foreign unit and skill collisions and Bahamut paths',
   const foreignSkill = join(f.codex, 'swarm/SKILL.md');
   f.file(join(f.state, 'swarm/runs/wf_example/run.json'), '{}');
   f.file(oldUnit, '# local unit\n');
-  assert.match(f.setup('--migrate', '--no-app').stderr, /belongs to another install/);
+  assert.match(f.setup('--migrate', '--no-app', '--nightly').stderr, /belongs to another install/);
   rmSync(oldUnit);
   f.file(foreignSkill, 'local skill');
   assert.match(f.setup('--migrate', '--no-app').stderr, /already exists and belongs to another install/);
@@ -244,4 +244,30 @@ test('migration preflights foreign unit and skill collisions and Bahamut paths',
   f.install('--migrate', '--no-app');
   assert.equal(readlinkSync(join(f.config, 'swarm')), join(f.home, 'Bahamut'));
   assert.equal(existsSync(join(f.config, 'fleet')), false);
+});
+
+test('an update takes over links that pointed at the skill folders of earlier versions, and leaves others alone', (t) => {
+  const f = fixture(t, 'laptop');
+  for (const suffix of ['', '-model-research', '-model-effectiveness-summary']) {
+    for (const skills of [f.claude, f.codex, f.gemini]) f.link(join(skills, 'fleet' + suffix), join(repo, 'skill' + suffix));
+    for (const skills of [f.claude, f.codex]) f.link(join(skills, 'swarm' + suffix), join(repo, `skill-swarm${suffix}-alias`));
+  }
+  f.install('--no-app');
+  for (const suffix of ['', '-model-research', '-model-effectiveness-summary']) {
+    for (const skills of [f.claude, f.codex, f.gemini]) assert.equal(readlinkSync(join(skills, 'fleet' + suffix)), join(repo, 'skills', 'fleet' + suffix));
+    for (const skills of [f.claude, f.codex]) assert.equal(readlinkSync(join(skills, 'swarm' + suffix)), join(repo, 'skills/aliases/swarm' + suffix));
+  }
+  assert.doesNotMatch(f.install('--no-app'), /^(?:link|remove) /m, 'a second run changes nothing');
+});
+
+test('the nightly refresh is installed only when asked for, and kept by later runs', (t) => {
+  const f = fixture(t, 'laptop');
+  f.install('--no-app');
+  assert.equal(existsSync(join(f.unitDir, newTimer)), false);
+  f.install('--no-app', '--nightly');
+  assert.equal(existsSync(join(f.unitDir, newTimer)), true);
+  f.install('--no-app');
+  assert.equal(existsSync(join(f.unitDir, newTimer)), true);
+  f.install('--uninstall', '--no-app');
+  assert.equal(existsSync(join(f.unitDir, newTimer)), false);
 });

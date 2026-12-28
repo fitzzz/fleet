@@ -2499,7 +2499,7 @@ test('Claude agents get no setting that turns its dangerous-removal prompt into 
 
 // Run wf_a2696d1c3b43's screen, as saved: the reason began mid-word and carried hc's own note.
 test('why a launch ended early is whole lines, from the error, cut at the end, without hc\'s notes', () => {
-  const line = 'Error adding directories: Ignoring --add-dir (/home/programmer/Work/Repos/portal-build-service/.git/worktrees/r4-wave0) because the effective permissions do not allow additional writable roots. Switch to workspace-write or danger-full-access to allow them.';
+  const line = 'Error adding directories: Ignoring --add-dir (/home/user/repos/build-service/.git/worktrees/r4-wave0) because the effective permissions do not allow additional writable roots. Switch to workspace-write or danger-full-access to allow them.';
   assert.equal(launchExcerpt(`${line}\n[hc] incomplete: older output may be missing\n`), `${line.slice(0, 199)}…`);
   assert.equal(launchExcerpt(`some banner\n  ${line}\n\n`), `${line.slice(0, 199)}…`);
   // The line naming the error and what follows it, not the lines before.

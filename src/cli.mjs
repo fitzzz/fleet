@@ -1521,7 +1521,7 @@ function picksBehindData(picks, doc, rest) {
     : null;
 }
 
-// fleet models --summary (D97): the two tables of skill-model-effectiveness-summary/, from the picks, the measures and the catalog.
+// fleet models --summary (D97): the two tables of skills/fleet-model-effectiveness-summary/, from the picks, the measures and the catalog.
 function modelsSummary(o, catalog) {
   const doc = measuresNeeded();
   const picks = needData(picksFile(), join(modelsDir(), 'picks.json'), 'it is committed with the model data (models/picks.json)');

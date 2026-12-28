@@ -1,12 +1,13 @@
 #!/bin/bash
-# install.sh [--dry-run] [--uninstall | --migrate] [--no-app | --app-only] [--base LAYOUT] [--activate]
+# install.sh [--dry-run] [--uninstall | --migrate] [--no-app | --app-only] [--base LAYOUT] [--activate] [--nightly]
 # Installs Fleet's commands in ~/.local/bin, its skills in Claude Code, Codex, and Antigravity, and
 # its Companion in the Herdr app home. --migrate also moves the XDG state with legacy
-# symlinks and swaps the nightly model refresh timer on Threadripper. Run it while launches and
-# resumes are paused. --uninstall removes only this installer's files. See README.md, "Install".
+# symlinks and swaps the nightly model refresh timer where it is installed. Run it while launches and
+# resumes are paused. --nightly installs that timer. --uninstall removes only this installer's files.
+# See docs/operations/install.md.
 set -euo pipefail
 REPO=$(cd "$(dirname "$0")" && pwd -P)
-DRY=0 UNINSTALL=0 MIGRATE=0 APP=1 CLI=1 UI=()
+DRY=0 UNINSTALL=0 MIGRATE=0 NIGHTLY=0 APP=1 CLI=1 UI=()
 die() { echo "$*" >&2; exit 1; }
 while [ $# -gt 0 ]; do
   case $1 in
@@ -15,6 +16,7 @@ while [ $# -gt 0 ]; do
     --migrate) MIGRATE=1; shift ;;
     --no-app) APP=0; shift ;;
     --app-only) CLI=0; shift ;;
+    --nightly) NIGHTLY=1; shift ;;
     --base) [ $# -ge 2 ] || die "--base needs a layout name"; UI+=(--base "$2"); shift 2 ;;
     --activate) UI+=("$1"); shift ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
@@ -39,21 +41,20 @@ CODEX_SKILLS=${CODEX_HOME:-$HOME/.codex}/skills
 GEMINI_SKILLS=$HOME/.gemini/config/skills
 LINKS=("$BIN_DIR/fleet" bin/fleet "" "$BIN_DIR/swarm" bin/swarm "")
 for suffix in '' -model-research -model-effectiveness-summary; do
-  skill=skill$suffix
+  # Third field: where earlier versions pointed the same link, so an update takes it over.
   for dir in "$CLAUDE_SKILLS" "$CODEX_SKILLS" "$GEMINI_SKILLS"; do
-    LINKS+=("$dir/fleet$suffix" "$skill" "")
+    LINKS+=("$dir/fleet$suffix" "skills/fleet$suffix" "skill$suffix")
   done
   for dir in "$CLAUDE_SKILLS" "$CODEX_SKILLS"; do
-    LINKS+=("$dir/swarm$suffix" "skill-swarm$suffix-alias" "$skill")
+    LINKS+=("$dir/swarm$suffix" "skills/aliases/swarm$suffix" "skill$suffix skill-swarm$suffix-alias")
   done
-  LINKS+=("$GEMINI_SKILLS/swarm$suffix" "" "$skill")
+  LINKS+=("$GEMINI_SKILLS/swarm$suffix" "" "skill$suffix")
 done
 
 UNITS=(fleet-models-refresh.service fleet-models-refresh.timer)
 OLD_UNITS=(swarm-models-refresh.service swarm-models-refresh.timer)
 UNIT_DIR=$CONFIG_HOME/systemd/user
-TIMER=0
-if [ "$(hostname)" = omarchy-threadripper ]; then TIMER=1; fi
+TIMER=0 # set below: asked for with --nightly, or already installed here
 
 say() { if [ $DRY = 1 ]; then echo "would $*"; else echo "$*"; fi; }
 present() { [ -e "$1" ] || [ -L "$1" ]; }
@@ -64,8 +65,13 @@ outside_bahamut() {
 # Resolve relative links and links through the old checkout name, including a dangling link
 # after the checkout has moved and before its compatibility symlink has been created.
 owned_link() {
+  local target
+  for target in $2; do if owned_target "$1" "$target"; then return 0; fi; done
+  return 1
+}
+owned_target() {
   local link=$1 target=$2 resolved raw
-  [ -n "$target" ] && [ -L "$link" ] || return 1
+  [ -L "$link" ] || return 1
   resolved=$(realpath -m -- "$link")
   if [ "$resolved" = "$REPO/$target" ]; then return 0; fi
   [ "${REPO##*/}" = fleet ] || return 1
@@ -87,6 +93,7 @@ unit_text() {
 managed_unit() {
   [ -f "$1" ] && [ ! -L "$1" ] && head -n 1 -- "$1" | grep -Eq "^# $2-managed([[:space:]:]|$)"
 }
+if [ $NIGHTLY = 1 ] || managed_unit "$UNIT_DIR/${UNITS[1]}" fleet || managed_unit "$UNIT_DIR/${OLD_UNITS[1]}" swarm; then TIMER=1; fi
 same_unit() { [ -f "$UNIT_DIR/$1" ] && [ ! -L "$UNIT_DIR/$1" ] && cmp -s "$UNIT_DIR/$1" <(unit_text "$1"); }
 write_unit() {
   local unit=$1 tmp

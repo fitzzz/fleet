@@ -339,7 +339,7 @@ test('our own eval is no source: --sources own-evals and --own-evals are refused
   assert.equal('ownEvals' in args, false);
   const run = await runScript(args);
   for (const src of defaults.sources) assert.match(run.calls.find((c) => c.opts.label === `check:${src}`).prompt, new RegExp(`You check the data gathered for source "${src}"`), src);
-  const skill = readFileSync(join(ROOT, 'skill-model-research', 'SKILL.md'), 'utf8');
+  const skill = readFileSync(join(ROOT, 'skills', 'fleet-model-research', 'SKILL.md'), 'utf8');
   assert.doesNotMatch(skill, /own-evals|fleet-model-evals|keys\.mjs/);
 });
 
@@ -613,7 +613,7 @@ test('the workflow starts no agent without the preparer\'s args', async () => {
 });
 
 test('the skill\'s work-folder setup runs as written in a new folder: the brief, the catalog, then the earlier rows under prior/', () => {
-  const skill = readFileSync(join(ROOT, 'skill-model-research', 'SKILL.md'), 'utf8');
+  const skill = readFileSync(join(ROOT, 'skills', 'fleet-model-research', 'SKILL.md'), 'utf8');
   const setup = /## 2\. The work folder\n\n```\n([\s\S]*?)```/.exec(skill)[1];
   assert.match(setup, /prepare\.mjs" brief --args "\$ARGS"/);
   assert.match(setup, /cp "\$[A-Z_]+\/models\/catalog\.json" <folder>\/catalog\.json/);
@@ -640,7 +640,7 @@ test('the skill\'s work-folder setup runs as written in a new folder: the brief,
 });
 
 test('the skill has a name and a description, and install.sh links it for each CLI', () => {
-  const skill = readFileSync(join(ROOT, 'skill-model-research', 'SKILL.md'), 'utf8');
+  const skill = readFileSync(join(ROOT, 'skills', 'fleet-model-research', 'SKILL.md'), 'utf8');
   const front = /^---\n([\s\S]*?)\n---\n/.exec(skill)?.[1] ?? '';
   assert.match(front, /^name: fleet-model-research$/m);
   assert.match(front, /^description: \S.{40,}$/m);
@@ -650,7 +650,7 @@ test('the skill has a name and a description, and install.sh links it for each C
     const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', FLEET_BIN_DIR: join(home, 'bin'), XDG_CONFIG_HOME: join(home, 'c'), BAHAMUT: join(home, 'Bahamut') };
     const out = execFileSync('bash', [join(ROOT, 'install.sh'), '--dry-run', '--no-app'], { env, encoding: 'utf8' });
     for (const link of [join(home, '.claude', 'skills', 'fleet-model-research'), join(home, '.codex', 'skills', 'fleet-model-research'), join(home, '.gemini', 'config', 'skills', 'fleet-model-research')]) {
-      assert.ok(out.includes(`would link ${link} -> ${join(ROOT, 'skill-model-research')}`), link);
+      assert.ok(out.includes(`would link ${link} -> ${join(ROOT, 'skills', 'fleet-model-research')}`), link);
     }
     assert.ok(!out.includes(`would link ${join(home, '.gemini', 'config', 'skills', 'swarm-model-research')}`));
     assert.equal(existsSync(join(home, '.claude')), false);

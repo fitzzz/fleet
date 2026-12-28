@@ -21,7 +21,7 @@ export const KIND_COLUMNS = ['label', 'start', 'stepUp', 'cheaper', 'avoid', 'ev
 export const GLOBAL_PARTS = ['guide', 'curve', 'facts'];
 const GUIDE_FILES = ['models/picks.json', 'models/guide.md', 'docs/authoring/models.md', 'docs/AUTHORING.md'];
 // What finish may commit: the files a cleanup of the data, the picks or the text can change.
-const FINISH_PREFIXES = ['models/', 'docs/', 'test/', 'src/', '.ai/', 'AGENTS.md', 'README.md', 'skill/', 'skill-model-research/'];
+const FINISH_PREFIXES = ['models/', 'docs/', 'test/', 'src/', '.ai/', 'AGENTS.md', 'README.md', 'skills/'];
 
 // "review=start,stepUp plan=cheaper" -> { review: ['start', 'stepUp'], plan: ['cheaper'] }
 export function parseTake(text) {

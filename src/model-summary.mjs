@@ -4,7 +4,7 @@
 // model family fleet offers that has a cell on the composite index (the guide's curve board), with its score, dollars
 // and minutes there at medium, or at its lowest measured effort, labelled; its score at every effort; and the kinds
 // whose picks name it. Families with no index cell are one last row: unknown, not good. The skill
-// skill-model-effectiveness-summary/ prints these tables and adds a verdict per model written from them.
+// skills/fleet-model-effectiveness-summary/ prints these tables and adds a verdict per model written from them.
 import { COLUMNS, column, dollars, minutes, num } from './model-guide.mjs';
 
 // Each kind's name in the table (Fitz's table of 2026-11-13); a kind not here shows its id.

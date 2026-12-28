@@ -1,11 +1,33 @@
 {
   "name": "fleet",
   "version": "0.1.0",
-  "description": "Dynamic workflows for herdr-core: a JavaScript script drives a fleet of live terminal agents of any vendor.",
+  "description": "Command a fleet of agents: run Claude Code, Codex, Antigravity CLI and Muse Code in parallel from one workflow.",
   "type": "module",
+  "author": "Fitz Blaku (https://x.com/fitzblaku)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fitzzz/fleet.git"
+  },
+  "bugs": "https://github.com/fitzzz/fleet/issues",
+  "homepage": "https://github.com/fitzzz/fleet#readme",
+  "keywords": [
+    "ai-agents",
+    "multi-agent",
+    "orchestration",
+    "claude-code",
+    "codex",
+    "workflows",
+    "herdr"
+  ],
+  "private": true,
   "license": "MIT",
-  "bin": { "fleet": "bin/fleet", "swarm": "bin/swarm" },
-  "engines": { "node": ">=22" },
+  "bin": {
+    "fleet": "bin/fleet",
+    "swarm": "bin/swarm"
+  },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "test": "node test/run.mjs",
     "docs:build": "node src/docs.mjs build",

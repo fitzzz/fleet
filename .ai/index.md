@@ -9,6 +9,7 @@
 | `**` | [.ai/rules/security-and-secrets.md](rules/security-and-secrets.md) |
 | `.ai/guidelines/**` | [docs/operations/human-in-the-loop.md](../docs/operations/human-in-the-loop.md) |
 | `bin/**` | [docs/rules/architecture.md](../docs/rules/architecture.md) |
+| `bin/fleet-models-refresh` | [docs/operations/models.md](../docs/operations/models.md) |
 | `docs/authoring/**` | [.ai/rules/authoring.md](rules/authoring.md) |
 | `docs/authoring/**` | [docs/capabilities/matrix.md](../docs/capabilities/matrix.md) |
 | `docs/authoring/**` | [docs/product/vision-and-preferences.md](../docs/product/vision-and-preferences.md) |
@@ -17,10 +18,12 @@
 | `docs/decisions/**` | [docs/product/vision-and-preferences.md](../docs/product/vision-and-preferences.md) |
 | `install.sh` | [docs/capabilities/matrix.md](../docs/capabilities/matrix.md) |
 | `install.sh` | [docs/operations/human-in-the-loop.md](../docs/operations/human-in-the-loop.md) |
+| `install.sh` | [docs/operations/install.md](../docs/operations/install.md) |
+| `models/**` | [docs/operations/models.md](../docs/operations/models.md) |
 | `models/**` | [docs/product/vision-and-preferences.md](../docs/product/vision-and-preferences.md) |
 | `models/**` | [docs/rules/architecture.md](../docs/rules/architecture.md) |
 | `models/**` | [docs/rules/naming.md](../docs/rules/naming.md) |
-| `skill/**` | [docs/capabilities/matrix.md](../docs/capabilities/matrix.md) |
+| `skills/**` | [docs/capabilities/matrix.md](../docs/capabilities/matrix.md) |
 | `src/**` | [docs/DESIGN.md](../docs/DESIGN.md) |
 | `src/**` | [docs/rules/architecture.md](../docs/rules/architecture.md) |
 | `src/**` | [docs/rules/naming.md](../docs/rules/naming.md) |
@@ -30,9 +33,13 @@
 | `src/agents.mjs` | [docs/product/vision-and-preferences.md](../docs/product/vision-and-preferences.md) |
 | `src/cli.mjs` | [docs/product/vision-and-preferences.md](../docs/product/vision-and-preferences.md) |
 | `src/config.mjs` | [docs/capabilities/matrix.md](../docs/capabilities/matrix.md) |
+| `src/config.mjs` | [docs/operations/running.md](../docs/operations/running.md) |
 | `src/lead.mjs` | [docs/capabilities/matrix.md](../docs/capabilities/matrix.md) |
 | `src/models-refresh.mjs` | [docs/operations/human-in-the-loop.md](../docs/operations/human-in-the-loop.md) |
+| `src/models-refresh.mjs` | [docs/operations/models.md](../docs/operations/models.md) |
 | `src/models.mjs` | [docs/capabilities/matrix.md](../docs/capabilities/matrix.md) |
+| `src/notify.mjs` | [docs/operations/running.md](../docs/operations/running.md) |
+| `src/ntfy.mjs` | [docs/operations/running.md](../docs/operations/running.md) |
 | `src/permissions.mjs` | [docs/RECOVERY.md](../docs/RECOVERY.md) |
 | `src/permissions.mjs` | [docs/capabilities/matrix.md](../docs/capabilities/matrix.md) |
 | `src/runners/**` | [.ai/rules/runners.md](rules/runners.md) |
@@ -44,6 +51,7 @@
 | `ui/companion/**` | [docs/rules/architecture.md](../docs/rules/architecture.md) |
 | `ui/companion/**` | [docs/rules/naming.md](../docs/rules/naming.md) |
 | `ui/companion/install.sh` | [docs/operations/human-in-the-loop.md](../docs/operations/human-in-the-loop.md) |
+| `ui/companion/install.sh` | [docs/operations/install.md](../docs/operations/install.md) |
 | `workflows/**` | [docs/rules/naming.md](../docs/rules/naming.md) |
 
 ### By failing check
@@ -51,6 +59,7 @@
 | Check | Guide |
 | --- | --- |
 | `test/companion-install.test.mjs` | [docs/operations/human-in-the-loop.md](../docs/operations/human-in-the-loop.md) |
+| `test/companion-install.test.mjs` | [docs/operations/install.md](../docs/operations/install.md) |
 | `test/companion-install.test.mjs` | [docs/rules/architecture.md](../docs/rules/architecture.md) |
 | `test/companion.test.mjs` | [docs/rules/architecture.md](../docs/rules/architecture.md) |
 | `test/companion.test.mjs` | [docs/rules/naming.md](../docs/rules/naming.md) |
@@ -59,16 +68,21 @@
 | `test/decisions.test.mjs` | [docs/product/vision-and-preferences.md](../docs/product/vision-and-preferences.md) |
 | `test/docs.test.mjs` | [docs/DESIGN.md](../docs/DESIGN.md) |
 | `test/docs.test.mjs` | [docs/operations/human-in-the-loop.md](../docs/operations/human-in-the-loop.md) |
+| `test/e2e-accounts.test.mjs` | [docs/operations/running.md](../docs/operations/running.md) |
 | `test/e2e-recovery.test.mjs` | [docs/RECOVERY.md](../docs/RECOVERY.md) |
 | `test/e2e-recovery.test.mjs` | [docs/capabilities/matrix.md](../docs/capabilities/matrix.md) |
+| `test/e2e-recovery.test.mjs` | [docs/operations/running.md](../docs/operations/running.md) |
 | `test/e2e-replay.test.mjs` | [docs/rules/architecture.md](../docs/rules/architecture.md) |
 | `test/e2e-stall.test.mjs` | [docs/RECOVERY.md](../docs/RECOVERY.md) |
 | `test/imports.test.mjs` | [docs/rules/architecture.md](../docs/rules/architecture.md) |
 | `test/install-migrate.test.mjs` | [docs/operations/human-in-the-loop.md](../docs/operations/human-in-the-loop.md) |
+| `test/install-migrate.test.mjs` | [docs/operations/install.md](../docs/operations/install.md) |
 | `test/launch-contract.test.mjs` | [docs/capabilities/matrix.md](../docs/capabilities/matrix.md) |
 | `test/launch-contract.test.mjs` | [docs/rules/architecture.md](../docs/rules/architecture.md) |
 | `test/model-guide.test.mjs` | [docs/product/vision-and-preferences.md](../docs/product/vision-and-preferences.md) |
+| `test/model-research.test.mjs` | [docs/operations/models.md](../docs/operations/models.md) |
 | `test/models.test.mjs` | [docs/operations/human-in-the-loop.md](../docs/operations/human-in-the-loop.md) |
+| `test/models.test.mjs` | [docs/operations/models.md](../docs/operations/models.md) |
 | `test/skill-pages.test.mjs` | [docs/capabilities/matrix.md](../docs/capabilities/matrix.md) |
 | `test/skill-pages.test.mjs` | [docs/product/vision-and-preferences.md](../docs/product/vision-and-preferences.md) |
 | `test/skill-pages.test.mjs` | [docs/rules/naming.md](../docs/rules/naming.md) |

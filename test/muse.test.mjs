@@ -92,7 +92,7 @@ test('muse session: the one whose lock names the process and that began at the s
   const day = join(home, 'sessions', '2026', '11', '11');
   const make = (id, pid) => {
     mkdirSync(join(day, id), { recursive: true });
-    writeFileSync(join(day, id, '.session.lock'), `pid=${pid}\nhost=omarchy-threadripper\n`);
+    writeFileSync(join(day, id, '.session.lock'), `pid=${pid}\nhost=main-workstation\n`);
     return id;
   };
   const old = make(uuid7(at - 3600000, '000-8000-000000000001'), 4242);

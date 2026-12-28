@@ -419,7 +419,7 @@ test('the core sends a lead to the default first, and the guide says where the d
 // NOTES item 2 of merge 5: SKILL.md sends a lead to bare fleet --skill, and the core names each kind's page.
 test('the skill points at the guide: the core names fleet --skill models <kind> for each kind it uses', () => {
   assert.match(readSegments(ROOT).core, /read `fleet --skill models <kind>` once for each kind you will use/);
-  assert.match(read(ROOT, 'skill', 'SKILL.md'), /Run `fleet --skill` and follow what it prints before you write a script\./);
+  assert.match(read(ROOT, 'skills', 'fleet', 'SKILL.md'), /Run `fleet --skill` and follow what it prints before you write a script\./);
 });
 
 test('--check passes on the repository and ends with the effort line; it fails with the problem on a doctored picks file', () => {

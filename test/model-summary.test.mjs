@@ -176,7 +176,7 @@ test('a citation in parentheses is left out, and other parentheses are kept', ()
 });
 
 test('the skill has a name and a description, runs the command, and install.sh links it for each CLI', () => {
-  const skill = readFileSync(join(ROOT, 'skill-model-effectiveness-summary', 'SKILL.md'), 'utf8');
+  const skill = readFileSync(join(ROOT, 'skills', 'fleet-model-effectiveness-summary', 'SKILL.md'), 'utf8');
   const front = /^---\n([\s\S]*?)\n---\n/.exec(skill)?.[1] ?? '';
   assert.match(front, /^name: fleet-model-effectiveness-summary$/m);
   assert.match(front, /^description: \S.{40,}$/m);
@@ -187,7 +187,7 @@ test('the skill has a name and a description, runs the command, and install.sh l
     const out = execFileSync('bash', [join(ROOT, 'install.sh'), '--dry-run', '--no-app'], { env, encoding: 'utf8' });
     for (const dir of [join(home, '.claude', 'skills'), join(home, '.codex', 'skills'), join(home, '.gemini', 'config', 'skills')]) {
       const link = join(dir, 'fleet-model-effectiveness-summary');
-      assert.ok(out.includes(`would link ${link} -> ${join(ROOT, 'skill-model-effectiveness-summary')}`), link);
+      assert.ok(out.includes(`would link ${link} -> ${join(ROOT, 'skills', 'fleet-model-effectiveness-summary')}`), link);
     }
     assert.ok(!out.includes(`would link ${join(home, '.gemini', 'config', 'skills', 'swarm-model-effectiveness-summary')}`));
     assert.equal(existsSync(join(home, '.claude')), false);

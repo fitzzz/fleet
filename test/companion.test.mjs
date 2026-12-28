@@ -1305,7 +1305,7 @@ test('companion: an agent\'s "working" is drawn in the foreground colour, its "d
 test('companion: agent columns take the width their widest value needs; an unknown account is blank, not "–"', async () => {
   const row = (over) => ({ phase: 'Build', state: 'done', runner: 'claude', runnerKind: 'claude', model: 'claude-opus-5-5', effort: 'high', depth: 1, ...over });
   const status = runStatus({ counts: { done: 2 }, phases: [{ title: 'Build', state: 'done' }], agents: [
-    row({ index: 0, label: 'a', account: 'claude:fitz@relfi.co', tokens: 256000, startedAt: 1000, endedAt: 61000 }),
+    row({ index: 0, label: 'a', account: 'claude:work@example.com', tokens: 256000, startedAt: 1000, endedAt: 61000 }),
     row({ index: 1, label: 'b', tokens: 99000 }),
   ] });
   const { pane, cx, settle } = companionFor({ exec: statusExec(() => status) });
@@ -1314,7 +1314,7 @@ test('companion: agent columns take the width their widest value needs; an unkno
   click(pane.render(), 'head-r1', cx);
   const ch = 0.6 * 12;
   const acct = (i) => byId(pane.render(), `acct-${i}`);
-  assert.equal(acct(0).width, Math.ceil('claude:fitz@relfi.co'.length * ch) + 2);
+  assert.equal(acct(0).width, Math.ceil('claude:work@example.com'.length * ch) + 2);
   assert.equal(acct(1).width, acct(0).width);
   assert.deepEqual(texts(acct(1)).filter(Boolean), []);
   assert.equal(byId(pane.render(), 'model-0').width, Math.ceil('opus 5.5'.length * ch) + 2 + 13 + 6);

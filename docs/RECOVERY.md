@@ -237,7 +237,7 @@ empty turn. The real test has to cover that.
 
 - **Plan:** `fleet run x.js --accounts claude=<id>,<id> --accounts codex=<id>,<id>`. The first id is the primary, the
   rest are fallbacks in order. Default from `accounts` in `config.json`. Stored in `run.json`, so a resume keeps it.
-  Ids are full agent-accounts ids such as `claude:fitimb@gmail.com`.
+  Ids are full agent-accounts ids such as `claude:me@example.com`.
 - **At launch:** read `agent-accounts list --json`. An unknown id, the wrong provider, or a `:main` alias is an error.
   `spawnable: false` or `login: needs_reauth` is skipped with a log line and is an error only if that leaves a provider
   in use with no account. A provider that the script reaches but the plan does not name uses the native login.
@@ -351,12 +351,12 @@ rejected on the pool (`authentication_failed`) is not waited for, as before.
 
 ## Sol ultrafast: settled
 
-Stated by Fitz on 2026-11-06: ultrafast needs a `promax` Codex account, such as `codex:krisblaku@gmail.com`. So a plan for
+Stated by Fitz on 2026-11-06: ultrafast needs a `promax` Codex account, such as `codex:pro-a@example.com`. So a plan for
 agents that want it names `promax` accounts. Probed on 2026-11-06 with one small turn per account,
-through `agent-accounts run` (`realtest/probe_tier6.py`): `codex:krisblaku@gmail.com` and `codex:clirimb@gmail.com`
-(`promax`) got `ultrafast`. `codex:fitimb@gmail.com`, `codex:fitz@relfi.co` and `codex:kb@relfi.co+personal` (`pro`) got
+through `agent-accounts run` (`realtest/probe_tier6.py`): `codex:pro-a@example.com` and `codex:pro-b@example.com`
+(`promax`) got `ultrafast`. `codex:me@example.com`, `codex:work@example.com` and `codex:work-b@example.com+personal` (`pro`) got
 `default`, and each one's `models_cache.json` lists only `fast`. Codex warns at startup that the tier "will be omitted
-from requests" and carries on. `admin@go.nexus` (`promax`) and the other accounts were not probed.
+from requests" and carries on. `admin@example.com` (`promax`) and the other accounts were not probed.
 
 The launcher and flag spelling are not at fault. fleet reads `thread_settings_applied` from the rollout, sets `tierApplied`
 on the row, and flags a difference. A move from a `promax` account to a `pro` one drops the tier the same way, and is
@@ -385,12 +385,12 @@ Scripts and outputs are in `~/.local/share/agent-work/herdr-dynamic-workflows-re
 | Codex runs the same command | No restart, attempt 1, value returned. Codex polls the command and writes a row about every 30 s, so its silence never reached the window, and the timer-off rule was not what kept it alive |
 | Claude and Codex frozen with `SIGSTOP`, window 45 s | Each restarted once and returned on attempt 2 |
 | Codex moves accounts and resumes | Passed: it kept its word and `--add-dir` worked on resume (Codex 0.180.0 refuses it; a resume now goes without it, D162). The signal was a limit row forged into that agent's own rollout, so a real Codex limit remains unseen. That test has been removed |
-| Real Claude usage limit, on `claude:fitz@relfi.co` with Fitz's go-ahead | Three Opus agents writing for 20 minutes hit "You've hit your weekly limit · resets Nov 8, 10am". Claude showed its own limit dialog, which reports as blocked. swarm read the transcript row, moved each agent to `claude:fitimb@gmail.com` with `--resume`, and each carried on and returned the word it was given plus its last round (27, 28, 37). Attempt 1 for all, no budget used. Forging a limit row into a Claude transcript was refused earlier by the auto-mode classifier as transcript tampering, rightly; this real run replaces that test |
+| Real Claude usage limit, on `claude:work@example.com` with Fitz's go-ahead | Three Opus agents writing for 20 minutes hit "You've hit your weekly limit · resets Nov 8, 10am". Claude showed its own limit dialog, which reports as blocked. swarm read the transcript row, moved each agent to `claude:me@example.com` with `--resume`, and each carried on and returned the word it was given plus its last round (27, 28, 37). Attempt 1 for all, no budget used. Forging a limit row into a Claude transcript was refused earlier by the auto-mode classifier as transcript tampering, rightly; this real run replaces that test |
 | Long replies, before the screen check | Two Opus agents were restarted as stalled twice each while writing replies longer than 10 minutes. After the fix, the same 20-minute run had no restarts |
 | Auto mode refuses a Claude agent's command | The refusal goes back to the agent, which reported it and returned, in 33 s, with nobody watching. One case |
 | Codex runs `curl \| bash` on a closed port | It ran, with no reviewer involved: sandboxed commands are not reviewed. `auto_review` decides only what asks to leave the sandbox |
 | Codex commits from a worktree | Passed once it could ask: `auto_review` allowed the request and the commit landed |
-| Sol at xhigh and ultrafast on `codex:krisblaku@gmail.com` | `tierApplied: ultrafast` |
+| Sol at xhigh and ultrafast on `codex:pro-a@example.com` | `tierApplied: ultrafast` |
 
 Still open with real agents: a real Codex limit, and the Codex hook review prompt.
 

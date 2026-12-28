@@ -128,7 +128,7 @@
    "cite": "r2o",
    "captured": "2026-11-12",
    "rows": 1730,
-   "sha256": "30c4f4630ec0169bdce2325ceb109ee7498b331de8afab9a6939a9309f0ead3f",
+   "sha256": "8f3fec34f3e02dd4e11c1679ba2f0ff09ea05a83c1c4bb9b1bb8447d454479d9",
    "evidence": "~/.local/share/agent-work/swarm-model-research/raw/",
    "checks": {
     "ok": 1703,
@@ -173,7 +173,7 @@
    "cite": "r2t",
    "captured": "2026-11-12",
    "rows": 55,
-   "sha256": "b4e2265888584a8d21bbac6cb588208f600d54fd2e5327e53a803f7148a265b7",
+   "sha256": "de82380b5727009d1f44ca2e5060bf311ce95ed2907ee66e15800e81dd61d771",
    "evidence": "~/.local/share/agent-work/swarm-model-research/raw/",
    "checks": {
     "ok": 47,
@@ -203,7 +203,7 @@
    "cite": "ve",
    "captured": "2026-11-12",
    "rows": 963,
-   "sha256": "755612e308fc711a935ed2fa5c0a1f2e3a06f4963a7dbbd778d4f7cfa1734046",
+   "sha256": "f0524cc06f43260307462e29f42a7b5dc87606e7b9b2b8e4441ecdb719c65b2e",
    "evidence": "~/.local/share/agent-work/swarm-model-research/raw/",
    "checks": {
     "ok": 961,
@@ -233,7 +233,7 @@
    "cite": "vi",
    "captured": "2026-11-12",
    "rows": 253,
-   "sha256": "06c59a7718bf04d9f3f84ef32aa27220d7307026583576c93e330f6105e72ec3",
+   "sha256": "e829984b7a2b8438957d037e0ac9a75b10a7919a2eca2e98609ddeed43c7cd9d",
    "evidence": "~/.local/share/agent-work/swarm-model-research/raw/",
    "checks": {
     "ok": 249,
@@ -368,7 +368,7 @@
    "cite": "oqn",
    "captured": "2026-11-18",
    "rows": 96,
-   "sha256": "20b0ff2d11dc0a96978d34e18a7d9714286b7a3a4e8ec8b891257955209886f0",
+   "sha256": "27111e5716958d4d2b32435f9212d5634922e8b79b906ac19477616ef927fb15",
    "evidence": "~/.local/share/agent-work/swarm-model-research-2026-11-18/raw/",
    "checks": {
     "ok": 96,

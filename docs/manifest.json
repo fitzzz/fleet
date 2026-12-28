@@ -5,6 +5,9 @@
       "docs/RECOVERY.md",
       "docs/capabilities/matrix.md",
       "docs/operations/human-in-the-loop.md",
+      "docs/operations/install.md",
+      "docs/operations/models.md",
+      "docs/operations/running.md",
       "docs/product/vision-and-preferences.md",
       "docs/rules/architecture.md",
       "docs/rules/naming.md"

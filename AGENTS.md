@@ -4,7 +4,7 @@
 
 ## Never edit the main checkout in place (Fitz, 2026-11-11)
 
-`~/Work/Repos/fleet` is the live install. The `fleet` command runs from it on every call: every `fleet status`, every agent's `fleet return` and every lead's `fleet run`, on this machine and on Office.
+`~/Work/Repos/fleet` is the live install. The `fleet` command runs from it on every call: every `fleet status`, every agent's `fleet return` and every lead's `fleet run`, on every machine that uses it.
 
 So a half-written file there breaks every live run at once. On 2026-11-11 an in-progress edit to `src/agents.mjs` made the CLI fail to load (`SyntaxError: Private field '#ownLoginReset' ...`). That stopped `swarm return` for other people's live runs until it was moved out.
 
@@ -14,11 +14,11 @@ So a half-written file there breaks every live run at once. On 2026-11-11 an in-
   ```
   Edit, test (`npm test`, and that worktree's own `bin/fleet`) and commit there.
 - Never leave it in a state where `node --check` fails on any file under `src/`, subfolders included (`find src -name '*.mjs' -exec node --check {} \;`).
-- A mod change reaches herdr-app only through `./ui/companion/install.sh`, run from the main checkout after the merge, here and on Office. It reuses the base layout recorded by an earlier `--base` (on Threadripper, `--base bahamut`) and never switches the window's layout without `--activate` (D120).
+- A mod change reaches herdr-app only through `./ui/companion/install.sh`, run from the main checkout after the merge, on every machine that shows it. It reuses the base layout recorded by an earlier `--base` (on the main workstation, `--base bahamut`) and never switches the window's layout without `--activate` (D120).
 
 ## The skill's text is docs/authoring/ (D118)
 
-`docs/AUTHORING.md` is generated. To change what `fleet --skill` prints, edit `docs/authoring/<segment>.md` (the order is `SEGMENTS` in `src/skill-pages.mjs`; bare `fleet --skill` prints `core.md`, the core, under 12,000 bytes, and `skill/SKILL.md` is the short bootstrap, under 2,000; D128: a rule Fitz asks for goes in and the cap is raised to fit, never a reason to cut it or hold it back), then run `node src/skill-pages.mjs --write`. The model guide's section in `docs/authoring/models.md` is written by `node src/model-guide.mjs --write`. `npm test` fails while AUTHORING.md differs from the segments.
+`docs/AUTHORING.md` is generated. To change what `fleet --skill` prints, edit `docs/authoring/<segment>.md` (the order is `SEGMENTS` in `src/skill-pages.mjs`; bare `fleet --skill` prints `core.md`, the core, under 12,000 bytes, and `skills/fleet/SKILL.md` is the short bootstrap, under 2,000; D128: a rule Fitz asks for goes in and the cap is raised to fit, never a reason to cut it or hold it back), then run `node src/skill-pages.mjs --write`. The model guide's section in `docs/authoring/models.md` is written by `node src/model-guide.mjs --write`. `npm test` fails while AUTHORING.md differs from the segments.
 
 ## Decisions are files: docs/decisions/D<n>.md
 
@@ -46,6 +46,9 @@ Use the table to find the guide for your task. Use the [path and check index](.a
 | Read when investigating an agent stall, retry or recovery behavior. | [docs/RECOVERY.md](docs/RECOVERY.md) |
 | Read when changing a runner capability, comparing vendor support, or verifying runner parity. | [docs/capabilities/matrix.md](docs/capabilities/matrix.md) |
 | Read when shipping a fleet change or when an install, approval, or operational exception needs someone to act. | [docs/operations/human-in-the-loop.md](docs/operations/human-in-the-loop.md) |
+| Read when installing, updating, migrating or removing Fleet on a machine. | [docs/operations/install.md](docs/operations/install.md) |
+| Read when refreshing the model catalog, scheduling the nightly refresh or gathering model data. | [docs/operations/models.md](docs/operations/models.md) |
+| Read when operating runs, including end messages, recovery, accounts, run state, configuration and notifications. | [docs/operations/running.md](docs/operations/running.md) |
 | Read when changing product behavior or model guidance and determining which choices Fitz has already made. | [docs/product/vision-and-preferences.md](docs/product/vision-and-preferences.md) |
 | Read when changing the run lifecycle, runner integration, persisted state, workflow API, or Companion. | [docs/rules/architecture.md](docs/rules/architecture.md) |
 | Read when naming a workflow concept, a CLI command, a state record, or text in the Companion. | [docs/rules/naming.md](docs/rules/naming.md) |

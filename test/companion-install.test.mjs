@@ -19,7 +19,7 @@ const SCRIPT = join(repo, 'ui/companion/install.sh');
 const tabs = { id: 'tabs', type: 'block', size: { px: 30 }, content: { mod: 'tabs' } };
 const MAIN = { id: 'root', type: 'column', children: [tabs, { id: 'main', type: 'block', content: { tab: 'active' } }] };
 const SLOTTED = { id: 'root', type: 'column', children: [
-  { id: 'tabs-row', type: 'row', children: [{ ...tabs, content: { mod: 'nexus-tabs' } }, { id: 'fleet-bar', type: 'block', content: { mod: 'fleet-bar' } }] },
+  { id: 'tabs-row', type: 'row', children: [{ ...tabs, content: { mod: 'house-tabs' } }, { id: 'fleet-bar', type: 'block', content: { mod: 'fleet-bar' } }] },
   { id: 'main', type: 'block', content: { tab: 'active' } },
 ] };
 // Says "fleet-bar" twice, but no node's content.mod is it.
@@ -39,7 +39,7 @@ case "$1" in
 esac
 `;
 
-function setup({ shown = 'main', linkedNexus = true } = {}) {
+function setup({ shown = 'main', linkedHouse = true } = {}) {
   const root = tempDir('swci-');
   const home = join(root, 'app');
   const bahamut = join(root, 'Bahamut');
@@ -49,7 +49,7 @@ function setup({ shown = 'main', linkedNexus = true } = {}) {
   writeFileSync(join(bin, 'herdr-app'), FAKE, { mode: 0o755 });
   writeFileSync(join(state, 'shown'), `${shown}\n`);
   writeJson(join(home, 'layouts/main.json'), MAIN);
-  if (linkedNexus) {
+  if (linkedHouse) {
     const target = join(bahamut, 'experiences/layout.json');
     writeJson(target, SLOTTED);
     symlinkSync(target, join(home, 'layouts/bahamut.json'));
@@ -295,7 +295,7 @@ test('a recorded base that is missing, unreadable or invalid stops before any wr
 });
 
 test('a recorded base whose slot was removed stops before any write, with the repair command', () => {
-  const t = setup({ linkedNexus: false });
+  const t = setup({ linkedHouse: false });
   let r = t.run(['--base', 'bahamut']);
   assert.equal(r.code, 0, r.out);
   const { children } = SLOTTED;
@@ -446,7 +446,7 @@ test('a retirement never overwrites an existing backup, even in the same second'
 
 
 function legacyInstall() {
-  const t = setup({ shown: 'bahamut', linkedNexus: false });
+  const t = setup({ shown: 'bahamut', linkedHouse: false });
   writeJson(join(t.home, 'layouts/bahamut.json'), LEGACY_SLOT);
   writeFileSync(join(t.home, '.swarm-companion.base'), 'bahamut slot\n');
   const tracked = ['mods/swarm/main.js', 'mods/swarm-bar/main.js', 'mods/swarm-start/main.js', 'layouts/swarm.json'];

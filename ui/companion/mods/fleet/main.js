@@ -897,7 +897,7 @@ export default class Companion extends View {
   }
 
   // The account an agent runs on, the same way from start to end: agent-accounts' full id
-  // ("claude:fitimb@gmail.com", Fitz 2026-11-09), "native" for the vendor's own login, blank before it starts and on the pool.
+  // ("claude:me@example.com", Fitz 2026-11-09), "native" for the vendor's own login, blank before it starts and on the pool.
   account(t, a, w, s) {
     const text = accountText(a, s);
     return div().id(`acct-${a.index}`).w(w).flex_none().truncate()

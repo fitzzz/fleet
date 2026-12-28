@@ -169,3 +169,4 @@ whole text. How fleet works now is `docs/DESIGN.md`.
 | D161 | [A run's log says nothing about how a step's model fits the picks](decisions/D161.md) | stated (Fitz, 2026-12-22) | 2026-12-22; replaces the run-log flags of D105 and D138, and the run's notes on a newer model of a line (D132) |
 | D162 | [A resumed Codex agent gets no --add-dir](decisions/D162.md) | measured | 2026-12-26 |
 | D163 | [The fleet pane keeps a weight, and a height set by hand stays](decisions/D163.md) | stated | 2026-12-28 |
+| D164 | [The repository is laid out for other developers](decisions/D164.md) | stated, inferred | 2026-12-28 |

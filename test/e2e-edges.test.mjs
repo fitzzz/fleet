@@ -457,7 +457,7 @@ test('every account refusing declines with the refusal text', TIMEOUT, async () 
 // Run wf_a2696d1c3b43: Codex refused a flag agent-accounts passed, on every account alike.
 test('a launch that exits early on every account says it could not start, with the error line whole', TIMEOUT, async () => {
   const { p, fake, env } = setup([{ id: X }, { id: Y }]);
-  const line = 'Error adding directories: Ignoring --add-dir (/home/programmer/Work/Repos/portal-build-service/.git/worktrees/r4-wave0) because the effective permissions do not allow additional writable roots. Switch to workspace-write or danger-full-access to allow them.';
+  const line = 'Error adding directories: Ignoring --add-dir (/home/user/repos/build-service/.git/worktrees/r4-wave0) because the effective permissions do not allow additional writable roots. Switch to workspace-write or danger-full-access to allow them.';
   const steps = [{ print: 'starting up' }, { print: line }, { print: '[hc] incomplete: older output may be missing' }, { exit: 1 }];
   const { result, state, journal } = await finished(await launch(p, nullable(steps, { label: 'x', profile: 'cx', stallMs: 10000 }), ['--accounts', `codex=${X},${Y}`], env), QUICK);
   assert.deepEqual(result.value, { v: null });

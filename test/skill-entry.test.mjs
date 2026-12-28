@@ -1,4 +1,4 @@
-// What a lead reads first: skill/SKILL.md, then everything bare `fleet --skill` prints. Merge 1 of the plan in
+// What a lead reads first: skills/fleet/SKILL.md, then everything bare `fleet --skill` prints. Merge 1 of the plan in
 // ~/.local/share/agent-work/swarm-skill-slim/PLAN.md recorded it here as fixtures, so a later change to the entry shows
 // as a changed fixture, not as a silent drift; when a change is meant, update the fixture in the same commit and say
 // why in its about. Merge 2 (D118) made an argument after --skill a route; merge 4 changed the handbook's text on
@@ -36,7 +36,7 @@ function fleet(args, env = {}) {
 const SEGS = readSegments(ROOT);
 // The core as bare --skill prints it, without the warnings before it.
 const core = renderPage(SEGS, 'core', KINDS);
-const skillFile = read('skill', 'SKILL.md');
+const skillFile = read('skills', 'fleet', 'SKILL.md');
 // Every topic page, as `all` prints them after the core.
 const all = renderAll(SEGS, KINDS);
 const topics = all.slice(all.indexOf(core.replace(/\n$/, '')) + core.length);
@@ -58,8 +58,8 @@ test('the three Fleet skills and their compatibility stubs declare separate name
   for (const suffix of ['', '-model-research', '-model-effectiveness-summary']) {
     const name = `fleet${suffix}`;
     const alias = `swarm${suffix}`;
-    const primary = read(`skill${suffix}`, 'SKILL.md');
-    const stub = read(`skill-swarm${suffix}-alias`, 'SKILL.md');
+    const primary = read('skills', name, 'SKILL.md');
+    const stub = read(`skills/aliases/swarm${suffix}`, 'SKILL.md');
     assert.ok(primary.startsWith(`---\nname: ${name}\n`), name);
     assert.ok(stub.startsWith(`---\nname: ${alias}\n`), alias);
     assert.ok(bytes(stub) < 300, alias);
@@ -203,7 +203,7 @@ test('fleet --skill puts the muse warning first (D82), then the data alerts (D10
 });
 
 test('the entry\'s caps: SKILL.md within 2,000 bytes, the core within 12,000 (D128, D131), and the lines before it within 1,200, however many models are new', () => {
-  assert.ok(bytes(skillFile) <= CAPS.skillMd, `skill/SKILL.md is ${bytes(skillFile)} bytes`);
+  assert.ok(bytes(skillFile) <= CAPS.skillMd, `skills/fleet/SKILL.md is ${bytes(skillFile)} bytes`);
   assert.ok(bytes(core) <= CAPS.core, `the core is ${bytes(core)} bytes`);
   assert.equal(PAGES.find((p) => p.name === 'core').cap, CAPS.core, 'the registry holds the same cap');
   const dir = scratch();
@@ -225,18 +225,18 @@ test('the entry\'s caps: SKILL.md within 2,000 bytes, the core within 12,000 (D1
 
 test('the entry\'s declared size and text: SKILL.md and the core exactly', () => {
   const say = 'a change to what a lead reads first; if it is meant, update test/fixtures/skill-entry.json in the same commit';
-  assert.equal(bytes(skillFile), FIXTURE.bytes.skillMd, `skill/SKILL.md: ${say}`);
+  assert.equal(bytes(skillFile), FIXTURE.bytes.skillMd, `skills/fleet/SKILL.md: ${say}`);
   assert.equal(bytes(core), FIXTURE.bytes.core, `the core: ${say}`);
   assert.equal(FIXTURE.bytes.entry, FIXTURE.bytes.skillMd + FIXTURE.bytes.core);
   // The same size can hide a changed meaning ("Always" for "Never "), so the text is pinned too.
-  assert.equal(sha256(skillFile), FIXTURE.sha256.skillMd, `skill/SKILL.md: ${say}`);
+  assert.equal(sha256(skillFile), FIXTURE.sha256.skillMd, `skills/fleet/SKILL.md: ${say}`);
   assert.equal(sha256(core), FIXTURE.sha256.core, `the core: ${say}`);
 });
 
 test('nothing a lead reads names agent-accounts or shows an --accounts example (D93)', () => {
   const dir = scratch();
   try {
-    const surfaces = { 'skill/SKILL.md': skillFile, 'fleet --skill (muse lead)': fleet(['--skill'], { MUSE_SESSION_ID: 's1', XDG_CONFIG_HOME: dir }).stdout, 'fleet --skill all': fleet(['--skill', 'all']).stdout, 'fleet --help': fleet(['--help']).stdout };
+    const surfaces = { 'skills/fleet/SKILL.md': skillFile, 'fleet --skill (muse lead)': fleet(['--skill'], { MUSE_SESSION_ID: 's1', XDG_CONFIG_HOME: dir }).stdout, 'fleet --skill all': fleet(['--skill', 'all']).stdout, 'fleet --help': fleet(['--help']).stdout };
     for (const topic of TOPICS) surfaces[`fleet --skill ${topic}`] = fleet(['--skill', topic]).stdout;
     for (const command of FIXTURE.commands) surfaces[`fleet help ${command}`] = fleet(['help', command]).stdout;
     for (const [where, text] of Object.entries(surfaces)) {
@@ -319,7 +319,7 @@ test('the lead protocol: each command, marker and call is named where the fixtur
 
 test('the lead protocol\'s contracts: each sentence a lead acts on is in its file, word for word', () => {
   const flat = (text) => text.replace(/\s+/g, ' ');
-  const files = { 'skill/SKILL.md': skillFile, 'docs/authoring/core.md': core };
+  const files = { 'skills/fleet/SKILL.md': skillFile, 'docs/authoring/core.md': core };
   assert.deepEqual(Object.keys(FIXTURE.contracts).sort(), Object.keys(files).sort());
   for (const [file, sentences] of Object.entries(FIXTURE.contracts)) {
     for (const sentence of sentences) assert.ok(flat(files[file]).includes(flat(sentence)), `${file} no longer says: ${sentence}`);

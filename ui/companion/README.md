@@ -104,8 +104,8 @@ once every agent in it is done, cached, skipped or stopped. A phase with a faile
 error shows, and its row says `· 1 failed`. A phase you opened or closed by hand stays as you left it, for
 that run. One line per agent shows its state, the vendor's icon (Herdr's own Claude icon, the OpenAI mark for
 Codex) with the model, the effort as signal bars in a column of their own (one to five lit, coloured calm to hot: green low, blue medium,
-purple high, amber xhigh, red max; ultra lights all five, each in its level's colour; hover for the word), and its account: the agent-accounts login in short (`fitimb` for
-`claude:fitimb@gmail.com`; hover for the full id), `native` for the vendor's own login, `–` before it
+purple high, amber xhigh, red max; ultra lights all five, each in its level's colour; hover for the word), and its account: the agent-accounts login in short (`me` for
+`claude:me@example.com`; hover for the full id), `native` for the vendor's own login, `–` before it
 starts. The tier column appears only when a tier was asked for or Codex applied a non-standard one; a
 difference shows as "⚑ ultrafast → standard". A finished agent with a text result shows its first line;
 one that returned a value (a schema object) shows nothing there (`fleet result` has it). Each flag fleet
@@ -179,8 +179,8 @@ machine's own terminal id.
 
 The first Fleet mod to read the registry seeds `fleet.runs` from `swarm.runs`. Runs are then kept in shared `fleet.runs` under their id for this computer and `<machine>/<id>` for another, so
 two machines never share a row. Two windows looking at the same machine each keep their own rows; the pane
-lives in that machine's layout, so both show it. Tested with an isolated window on omarchy-zenbook showing
-spaces on omarchy-threadripper, with fake agents and with a real Opus lead running Haiku low and Terra low
+lives in that machine's layout, so both show it. Tested with an isolated window on laptop showing
+spaces on main-workstation, with fake agents and with a real Opus lead running Haiku low and Terra low
 agents.
 
 **When no run gets a pane:** the tab bar's watcher gives up any look at fleet that has not answered in 90 s, and
