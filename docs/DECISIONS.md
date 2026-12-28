@@ -170,3 +170,4 @@ whole text. How fleet works now is `docs/DESIGN.md`.
 | D162 | [A resumed Codex agent gets no --add-dir](decisions/D162.md) | measured | 2026-12-26 |
 | D163 | [The fleet pane keeps a weight, and a height set by hand stays](decisions/D163.md) | stated | 2026-12-28 |
 | D164 | [The repository is laid out for other developers](decisions/D164.md) | stated, inferred | 2026-12-28 |
+| D165 | [No phone alerts](decisions/D165.md) | stated | 2026-12-28; replaces D90 |

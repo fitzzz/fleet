@@ -48,7 +48,7 @@ Use the table to find the guide for your task. Use the [path and check index](.a
 | Read when shipping a fleet change or when an install, approval, or operational exception needs someone to act. | [docs/operations/human-in-the-loop.md](docs/operations/human-in-the-loop.md) |
 | Read when installing, updating, migrating or removing Fleet on a machine. | [docs/operations/install.md](docs/operations/install.md) |
 | Read when refreshing the model catalog, scheduling the nightly refresh or gathering model data. | [docs/operations/models.md](docs/operations/models.md) |
-| Read when operating runs, including end messages, recovery, accounts, run state, configuration and notifications. | [docs/operations/running.md](docs/operations/running.md) |
+| Read when operating runs, including end messages, recovery, accounts, run state and configuration. | [docs/operations/running.md](docs/operations/running.md) |
 | Read when changing product behavior or model guidance and determining which choices Fitz has already made. | [docs/product/vision-and-preferences.md](docs/product/vision-and-preferences.md) |
 | Read when changing the run lifecycle, runner integration, persisted state, workflow API, or Companion. | [docs/rules/architecture.md](docs/rules/architecture.md) |
 | Read when naming a workflow concept, a CLI command, a state record, or text in the Companion. | [docs/rules/naming.md](docs/rules/naming.md) |

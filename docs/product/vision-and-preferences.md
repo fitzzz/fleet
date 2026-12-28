@@ -47,7 +47,7 @@ The entries summarize the stated part of each decision. In records marked “sta
 ### Companion and communication
 
 - **Stated.** Choose the UI through the three-way tournament. Fitz selected the Companion on 2026-11-06. Show runs for each machine with a space in the window and route actions to the run's machine. [D4](../decisions/D4.md), [D26](../decisions/D26.md), [Design](../DESIGN.md#ui-companion)
-- **Stated.** Use distinct end and attention tags in the lead's terminal. The end message names the models that actually ran. Use ntfy for critical alerts, starting with added or removed catalog models. [D21](../decisions/D21.md), [D22](../decisions/D22.md), [D89](../decisions/D89.md), [D90](../decisions/D90.md), [D108](../decisions/D108.md)
+- **Stated.** Use distinct end and attention tags in the lead's terminal. The end message names the models that actually ran. Fleet sends no push notifications. [D21](../decisions/D21.md), [D22](../decisions/D22.md), [D165](../decisions/D165.md)
 - **Stated.** Keep the launch notice collapsed by default, fix the top run's header above the scrolling area, and let its header fold and unfold the run. Match panel text size to the terminal. Minimize pane resizing. [D31](../decisions/D31.md), [D34](../decisions/D34.md), [D41](../decisions/D41.md), [D42](../decisions/D42.md)
 - **Stated.** Write the result card for the person, with the intention first, brief plain prose and real caveats in the sentences. Use a dim status line, a JSON disclosure on that line and soft spacing. Include the end time on completed runs. [D33](../decisions/D33.md), [D62](../decisions/D62.md)
 - **Stated.** Provide rerun. Show the lead's location as space and tab, and display the run name in the requested yellow without bold. [D43](../decisions/D43.md), [D44](../decisions/D44.md), [D45](../decisions/D45.md)
@@ -74,7 +74,7 @@ The entries summarize the stated part of each decision. In records marked “sta
 ### Earlier stated choices
 
 - **Stated, superseded.** Fitz kept an xhigh council, Opus 5.5 high builders, Astra xhigh review and Fable 5.2 medium cleanup in the research workflow before it moved to the current guide's picks. [D115](../decisions/D115.md), [D138](../decisions/D138.md)
-- **Stated, superseded.** The original name was swarm. Agent-accounts was expected to be used before the proxy pool became the lead-facing route. Routine run pushes were requested before ntfy was reserved for critical alerts. [D20](../decisions/D20.md), [D146](../decisions/D146.md), [D30](../decisions/D30.md), [D66](../decisions/D66.md), [D46](../decisions/D46.md), [D90](../decisions/D90.md)
+- **Stated, superseded.** The original name was swarm. Agent-accounts was expected to be used before the proxy pool became the lead-facing route. Run pushes, then alerts about new models, were requested and later dropped. [D20](../decisions/D20.md), [D146](../decisions/D146.md), [D30](../decisions/D30.md), [D66](../decisions/D66.md), [D46](../decisions/D46.md), [D90](../decisions/D90.md), [D165](../decisions/D165.md)
 - **Stated, since revised.** Fitz approved Terra 6.1 max for initial review and a Sol 6.1 max large-codebase steering audit with a second Terra 6.1 max pass on the evidence then available. Use the current review row, and preserve the later Sol 6.1 large-repo decision. [D98](../decisions/D98.md), [D99](../decisions/D99.md), [D134](../decisions/D134.md), [D139](../decisions/D139.md)
 
 ## Console implementation decision

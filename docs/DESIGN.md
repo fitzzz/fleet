@@ -53,7 +53,6 @@ src/advice.mjs         fleet check's advice: each kind's picks and the pages a s
 src/registry.mjs       saved workflows
 src/state.mjs          state.json batcher
 src/notify.mjs         outbox and delivery to the lead
-src/ntfy.mjs           push notifications through ntfy, for critical alerts only (D90)
 src/oracle.mjs         a run's start and end in Oracle's turn-inbox/, and its --task binding through ask (D151)
 src/lead.mjs           the lead's model and the agent default (D19)
 src/models.mjs         the model catalog: runner listings and Claude's local proxy fallback, merged into models/catalog.json (D89)
@@ -209,7 +208,7 @@ says on stderr how to follow the run.
 
 | File | Writer | Content |
 |---|---|---|
-| `run.json` | launcher, engine | id, name, description, phases, cwd, lead terminal, engine terminal, script sha256, fleet version, args (runs before D90 also have `ntfy`, the push URL or null, and `launch`, the launch's id for its end push, D46; neither is read) |
+| `run.json` | launcher, engine | id, name, description, phases, cwd, lead terminal, engine terminal, script sha256, fleet version, args (old runs may also have `ntfy` and `launch`, which nothing reads) |
 | `script.js` | launcher | exact script run, mode 0600 |
 | `journal.jsonl` | engine | `launched`, `starting` (just before `hc run`), `started`, `result`, `failed`, `resumed`, `tokens` (an agent's count, D55), `tier` (the tier a Codex agent's rollout says it ran on, for each start, D119), `ended` (the outcome was written; `ms` is what the launch took) |
 | `events.jsonl` | engine | append-only progress: `phase`, `log`, `agent` |
@@ -229,8 +228,6 @@ says on stderr how to follow the run.
 | `summary.json` | `fleet summary` | `{text,at,by,launch}`: the lead's plain answer to the request, which the panel shows as the run's result. `launch` is the engine terminal of the launch it answers: the end message's summary line names it with `--launch`, a summary naming an earlier launch is refused, and `fleet status` shows one only while `launch` is the run's current engine, so a lead still answering the first launch after a resume cannot put that answer on the resumed run (review item N) |
 | `attention.txt` | engine | every attention message of the run, one after another, whether or not there is a lead to type them into |
 | `end.txt`, `end.sent` | engine, watcher | outbox and delivery claim |
-| `ntfy.jsonl` | engine, runs before D90 only | each start and phase push of every launch, recorded before it goes (`{at,launch,type,title}`), and each failure (`type: "failed"`); a phase in it is not pushed again (D46) |
-| `ntfy-end.<launch>` | `fleet summary` and watcher, runs before D90 only | the end push's claim for one launch, created with O_EXCL: `{by,at,summary,error}` (D46) |
 | `lock` | engine, watcher, launcher | pid and start time, there from the moment the file exists; a second engine on one run refuses (D37). The engine lets go of it once the outcome is written, before its end message, and on any exit, so one that throws before its watcher runs leaves none. The watcher of an engine that died without releasing it (SIGKILL) removes it, under the same claim a takeover needs, and so does the launcher for an engine killed before it recorded its terminal, so from another pid namespace the run does not look live |
 | `resume.lock` | resume, prune | a resume holds it from its check of `lock` until its engine holds `lock`. Prune holds it through worktree sweep and until the run id is removed |
 | `sweep.lock` | clean, launch, resume, prune | held while sweeping the finished run's worktrees (D137), so two sweeps never work on one run at once |
@@ -336,7 +333,6 @@ slot held for the whole agent. 1000 `agent()` calls per run, cached included, co
 
 ```json
 {"concurrency":null,
- "ntfy":{"url":"https://ntfy.sh/<topic>"},
  "stepDown":{"claude-fable-5-2":"claude-opus-5-5","gpt-6.2-astra":"gpt-6.2-sol"},
  "profiles":{
    "opus":{"runner":"claude","model":"claude-opus-5-5","effort":"medium"},
@@ -579,8 +575,7 @@ The watcher is `src/notify.mjs` started detached at launch, without `HC_SCOPE`, 
 engine holds, so it wakes however the engine ended, SIGKILL included. It waits for core to mark the
 engine finished, ends what is left of that launch (`hc ls --all --label fleet.engine=<terminal>`, except
 terminals named by a `result` row), writes an "engine died" outbox if no outcome exists, takes over a
-send the engine left unfinished, delivers, then removes the engine's terminal record (until D90 it last sent the
-launch's ntfy end push). Delivery comes
+send the engine left unfinished, delivers, then removes the engine's terminal record. Delivery comes
 first: hc only tags the sender while its terminal exists. It looks at the socket before each `hc` call,
 because any such call would start a core that was stopped on purpose.
 

@@ -26,7 +26,7 @@ const dirs = { XDG_RUNTIME_DIR: join(root, 'r'), XDG_STATE_HOME: join(root, 's')
 for (const dir of Object.values(dirs)) mkdirSync(dir, { mode: 0o700 });
 
 const env = { ...process.env, ...dirs, HC_SESSION: session };
-for (const name of ['CODEX_THREAD_ID', 'HC_SOCKET', 'HC_TERMINAL_ID', 'HC_TERMINAL_SOCKET', 'HC_SCOPE', 'SWARM_CALL', 'SWARM_RUN_DIR', 'SWARM_ATTEMPT', 'SWARM_HC', 'SWARM_STALL_MS', 'SWARM_TOOL_STALL_MS', 'SWARM_NTFY', 'SWARM_AGENT_ACCOUNTS', 'AGENT_ACCOUNTS_ID', 'AGENT_ACCOUNTS_REQUIRED',
+for (const name of ['CODEX_THREAD_ID', 'HC_SOCKET', 'HC_TERMINAL_ID', 'HC_TERMINAL_SOCKET', 'HC_SCOPE', 'SWARM_CALL', 'SWARM_RUN_DIR', 'SWARM_ATTEMPT', 'SWARM_HC', 'SWARM_STALL_MS', 'SWARM_TOOL_STALL_MS', 'SWARM_AGENT_ACCOUNTS', 'AGENT_ACCOUNTS_ID', 'AGENT_ACCOUNTS_REQUIRED',
   // A Claude or muse fleet worker running npm test has its own memory switches (D69); the fake agents must not inherit them.
   'CLAUDE_CODE_DISABLE_AUTO_MEMORY', 'CLAUDE_CODE_DISABLE_ORG_MEMORY', 'MUSE_EXPERIMENTAL_MEMORY']) delete env[name];
 // A run's Oracle events and Task binding (D151) never reach the person's own store: this shell's Task and trace are

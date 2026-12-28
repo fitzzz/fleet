@@ -277,7 +277,6 @@ test('the nightly refresh says fleet switched to the new model, from which, and 
     writeFileSync(join(repo, 'docs', 'AUTHORING.md'), 'old handbook\n');
     git(repo, 'add', '.');
     git(repo, 'commit', '-q', '-m', 'first');
-    const sent = [];
     const regen = (cwd) => {
       writeFileSync(join(cwd, 'docs', 'authoring', 'models.md'), 'new guide\n');
       writeFileSync(join(cwd, 'docs', 'AUTHORING.md'), 'new handbook\n');
@@ -289,12 +288,11 @@ test('the nightly refresh says fleet switched to the new model, from which, and 
       return { status: 0 };
     };
     const result = await refresh({ repo, worktree: join(root, 'wt'), logFile: join(root, 'log'), push: false, date: '2026-11-18', test: verify, regen,
-      discover: () => ({ codex: listing }), ntfy: () => 'https://ntfy.invalid/t', notify: async (url, news) => (sent.push(news), null) });
+      discover: () => ({ codex: listing }) });
     assert.equal(result.outcome, 'applied');
     assert.deepEqual(git(repo, 'show', '--name-only', '--format=', 'HEAD').trim().split('\n').sort(), ['docs/AUTHORING.md', 'docs/authoring/models.md', 'models/catalog.json']);
     assert.equal(readFileSync(join(repo, 'docs', 'authoring', 'models.md'), 'utf8'), 'new guide\n');
-    assert.equal(sent.length, 1);
-    assert.match(sent[0].body, /fleet has switched to gpt-6\.2-sol \(from gpt-6\.1-sol\)/);
+    assert.match(readFileSync(join(root, 'log'), 'utf8'), /fleet has switched to gpt-6\.2-sol \(from gpt-6\.1-sol\)/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

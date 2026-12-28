@@ -7,7 +7,6 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { loadConfig, PKG_ROOT } from './config.mjs';
 import { discoverAll, mergeCatalog, newsMessage, today } from './models.mjs';
-import { ntfyUrl, push } from './ntfy.mjs';
 import { stateDir } from './state.mjs';
 import { bothNames } from './env.mjs';
 
@@ -35,22 +34,7 @@ const defaults = () => ({
     ? spawnSync(process.execPath, ['src/model-guide.mjs', '--write'], { cwd, encoding: 'utf8', env: Object.fromEntries(Object.entries(process.env).filter(([k]) => ![...bothNames('MODELS_DIR'), ...bothNames('MODEL_CATALOG')].includes(k))) })
     : null),
   push: true,
-  // Where the news of new models goes: ntfy, which carries critical alerts only (D90).
-  ntfy: () => ntfyUrl(loadConfig()),
-  notify: push,
 });
-
-async function tell(o, news, log) {
-  let url = null;
-  try {
-    url = o.ntfy();
-  } catch (e) {
-    log(`no ntfy push: ${e.message}`);
-    return;
-  }
-  const why = url ? await o.notify(url, news) : 'no ntfy url (FLEET_NTFY, or ntfy.url in config.json)';
-  log(why === null ? `ntfy push sent: ${news.title}: ${news.body.replace(/\n/g, ' | ')}` : `ntfy push not sent: ${why}: ${news.title}`);
-}
 
 export async function refresh(options = {}) {
   const o = { ...defaults(), ...options };
@@ -97,11 +81,10 @@ export async function refresh(options = {}) {
     const files = [CATALOG, ...GUIDE_FILES.filter((f) => git(o.worktree, 'status', '--porcelain', '--', f).trim())];
     git(o.worktree, 'add', '--', ...files);
     const news = newsMessage(merged.added, merged.removed, merged.switched);
-    git(o.worktree, 'commit', '-m', `models: refresh the catalog (${merged.notes.join('; ') || 'changed'})\n\nCo-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`, '--', ...files);
+    git(o.worktree, 'commit', '-m', `models: refresh the catalog (${merged.notes.join('; ').replaceAll(homedir(), '~') || 'changed'})\n\nCo-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`, '--', ...files);
     log(`committed ${git(o.worktree, 'rev-parse', '--short', 'HEAD').trim()}: ${merged.notes.join('; ')}`);
-    // Once, and only for models that came or went, and only now that the catalog holds them: a night whose tests failed
-    // leaves the news for the night they pass, so it is not told twice.
-    if (news) await tell(o, news, log);
+    // Only for models that came or went.
+    if (news) log(`${news.title}: ${news.body.replace(/\n/g, ' | ')}`);
     const branch = git(o.repo, 'rev-parse', '--abbrev-ref', 'HEAD').trim();
     if (branch !== 'main') {
       log(`the main checkout is on ${branch}, not main; the commit stays on ${BRANCH}`);

@@ -1,9 +1,8 @@
 ---
-read_when: Read when operating runs, including end messages, recovery, accounts, run state, configuration and notifications.
+read_when: Read when operating runs, including end messages, recovery, accounts, run state and configuration.
 paths:
   - "src/config.mjs"
   - "src/notify.mjs"
-  - "src/ntfy.mjs"
 checks:
   - "test/e2e-recovery.test.mjs"
   - "test/e2e-accounts.test.mjs"
@@ -48,17 +47,6 @@ outcomes and patterns. That file is generated: edit its segments in `docs/author
 
 Run state lives in `$XDG_STATE_HOME/fleet/runs/<runId>/`; `state.json` there is a compact snapshot for
 UIs, always under 1 MiB. Configuration is `~/.config/fleet/config.json`.
-
-Push notifications through [ntfy](https://ntfy.sh) carry critical alerts only, and are off until
-`config.json` names a topic:
-
-```json
-{"ntfy": {"url": "https://ntfy.sh/<your-topic>"}}
-```
-
-Today the one alert is the nightly model refresh's, when models were added or removed. A run sends no push:
-not at its start, its phases or its end. `FLEET_NTFY=<url>` overrides the key, and `FLEET_NTFY=` turns pushes
-off. A push that fails is never retried; the refresh logs it. See [D90](../decisions/D90.md).
 
 [docs/DESIGN.md](../DESIGN.md) describes how fleet works and its file formats. Each decision is its own file
 under `docs/decisions/`, listed in [docs/DECISIONS.md](../DECISIONS.md).

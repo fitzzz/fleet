@@ -18,8 +18,8 @@ checks:
 writes into `~/.config/systemd/user` and enables when run with `--nightly`, and keeps current from then on. It writes the catalog
 and regenerates the model guide in `~/.herdr/worktrees/fleet/models-nightly` (or an existing nightly worktree under
 `~/.herdr/worktrees/swarm`). It runs `npm run verify` there before committing or moving main. It records the result in
-`~/.local/state/fleet/models-refresh.log`. When a verified refresh commits added or removed models it sends one ntfy push
-(`FLEET_NTFY`, or `ntfy.url` in `~/.config/fleet/config.json`; see below).
+`~/.local/state/fleet/models-refresh.log`. The log also names
+the models a refresh added or removed.
 
 If Claude Code has no model table, both `fleet models --refresh` and the nightly refresh ask the local CLIProxyAPI
 for newer versions of known Claude model lines. New entries are marked with their source and inherit the prior
@@ -56,5 +56,5 @@ benchmarks, vendors and fleet's own runs, gathered and checked on 2026-11-12, ke
 To gather data for new models, run `/fleet-model-research` (`$fleet-model-research` in Codex) in a lead. It works out
 what changed first and starts nothing when nothing did, proposes picks by the same method, reports the picks per
 effort before and after, and ends on a branch for review; it never merges (D106, D115). The nightly model refresh's
-push about a new model says so (D108). [docs/DESIGN.md](../DESIGN.md), section "Model research", has the method and
+log says so for a new model (D108). [docs/DESIGN.md](../DESIGN.md), section "Model research", has the method and
 the checks.

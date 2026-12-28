@@ -486,5 +486,5 @@ export function newsMessage(added, removed, switched = {}) {
   const parts = [count(added) && `${count(added)} new`, count(removed) && `${count(removed)} removed`].filter(Boolean);
   const gather = moves.length ? 'the new ones yet, so the picks show their predecessors\' numbers as unmeasured. To gather it: /fleet-model-research in a fleet lead; nothing starts by itself.'
     : count(added) ? 'the new ones yet. To gather it: /fleet-model-research in a fleet lead; nothing starts by itself.' : 'them yet.';
-  return { title: `fleet: ${parts.join(', ')} model${count(added) + count(removed) === 1 ? '' : 's'}${moves.length ? `, switched to ${moves.map((m) => m.model).join(', ')}` : ''}`, tags: 'sparkles', body: `${lines.join('\n')}\nNo performance data exists for ${gather}` };
+  return { title: `fleet: ${parts.join(', ')} model${count(added) + count(removed) === 1 ? '' : 's'}${moves.length ? `, switched to ${moves.map((m) => m.model).join(', ')}` : ''}`, body: `${lines.join('\n')}\nNo performance data exists for ${gather}` };
 }

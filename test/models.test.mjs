@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
+import { homedir } from 'node:os';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -325,7 +326,7 @@ test('nightly refresh uses the Fleet worktree on a fresh install and can reuse a
       const result = spawnSync(process.execPath, ['--input-type=module', '--eval', [
         "import { refresh } from './src/models-refresh.mjs';",
         'const { repo, logFile, found } = JSON.parse(process.argv[1]);',
-        "console.log(JSON.stringify(await refresh({ repo, logFile, push: false, ntfy: () => null, test: () => ({ status: 0 }), discover: () => found })));",
+        "console.log(JSON.stringify(await refresh({ repo, logFile, push: false, test: () => ({ status: 0 }), discover: () => found })));",
       ].join('\n'), JSON.stringify({ repo, logFile: options.logFile, found: { codex: listing('gpt-1', 'gpt-2') } })], {
         cwd: join(here, '..'),
         env: { ...process.env, HOME: root },
@@ -382,15 +383,13 @@ test('refresh: failing tests commit nothing; a main checkout with edits, or on a
     git(repo, 'commit', '-qm', 'verification fixture');
     const head = git(repo, 'rev-parse', 'HEAD');
     const discover = () => ({ codex: listing('gpt-1', 'gpt-2') });
-    let notices = 0;
     const { worktree, logFile } = options;
-    const result = await refresh({ repo, worktree, logFile, push: false, discover, ntfy: () => 'https://ntfy.invalid/t', notify: async () => (++notices, null) });
+    const result = await refresh({ repo, worktree, logFile, push: false, discover });
     assert.equal(result.outcome, 'tests-failed');
     assert.match(result.error, /npm run verify failed/);
     assert.equal(git(repo, 'rev-parse', 'HEAD'), head);
     assert.equal(git(options.worktree, 'rev-parse', 'HEAD'), head);
     assert.match(readFileSync(options.logFile, 'utf8'), /verification fixture failed/);
-    assert.equal(notices, 0);
 
     writeFileSync(join(repo, 'other.txt'), 'an edit in progress\n');
     assert.equal((await refresh({ ...options, discover })).outcome, 'committed');
@@ -408,18 +407,6 @@ test('refresh: failing tests commit nothing; a main checkout with edits, or on a
   }
 });
 
-// A stand-in for ntfy on this machine; nothing here reaches ntfy.sh.
-async function ntfyStand() {
-  const posts = [];
-  const server = createServer((req, res) => {
-    let body = '';
-    req.on('data', (c) => { body += c; });
-    req.on('end', () => { posts.push({ title: req.headers.title, tags: req.headers.tags, body }); res.end('ok'); });
-  });
-  await new Promise((done) => server.listen(0, '127.0.0.1', done));
-  return { url: `http://127.0.0.1:${server.address().port}/t`, posts, close: () => server.close() };
-}
-
 test('the news names each new and removed model per runner, says nothing is measured for them, and how to gather it for new ones', () => {
   assert.equal(newsMessage({}, {}), null);
   const news = newsMessage({ codex: ['gpt-9'], muse: ['muse-a', 'muse-b'] }, { agy: ['gemini-1'] });
@@ -429,32 +416,21 @@ test('the news names each new and removed model per runner, says nothing is meas
   assert.equal(mergeCatalog(null, { codex: listing('gpt-1') }, '2026-01-01').added.codex, undefined);
 });
 
-test('refresh: one ntfy push when models were added or removed, none when nothing changed, and the failure of a push is only logged', async () => {
-  const stand = await ntfyStand();
-  const { root, repo, options } = repoWith(seed('gpt-1', 'gpt-2'));
+test('refresh: the log names models that came or went, and says nothing when none did; no home folder reaches the commit', async () => {
+  const { root, repo, git, options } = repoWith(seed('gpt-1', 'gpt-2'));
+  const log = () => readFileSync(options.logFile, 'utf8');
   try {
-    const config = { ...options, ntfy: () => stand.url };
-    await refresh({ ...config, discover: () => ({ codex: listing('gpt-1', 'gpt-2') }) });
-    assert.equal(stand.posts.length, 0);
-    assert.equal((await refresh({ ...config, discover: () => ({ codex: listing('gpt-1', 'gpt-3') }) })).outcome, 'applied');
-    assert.equal(stand.posts.length, 1);
-    assert.equal(stand.posts[0].title, 'fleet: 1 new, 1 removed models');
-    assert.equal(stand.posts[0].body, 'codex: new gpt-3\ncodex: no longer listed gpt-2\nNo performance data exists for the new ones yet. To gather it: /fleet-model-research in a fleet lead; nothing starts by itself.');
-    assert.match(readFileSync(options.logFile, 'utf8'), /ntfy push sent: fleet: 1 new, 1 removed models: codex: new gpt-3 \| codex: no longer listed gpt-2/);
-    // Only effort changes: a change, but no model came or went, so no push.
+    await refresh({ ...options, discover: () => ({ codex: listing('gpt-1', 'gpt-2') }) });
+    assert.doesNotMatch(log(), /fleet: \d/);
+    assert.equal((await refresh({ ...options, discover: () => ({ codex: listing('gpt-1', 'gpt-3'), claude: { error: `no model table in ${homedir()}/bin/claude` } }) })).outcome, 'applied');
+    assert.match(log(), /fleet: 1 new, 1 removed models: codex: new gpt-3 \| codex: no longer listed gpt-2/);
+    assert.equal(git(repo, 'log', '-1', '--format=%B').includes(homedir()), false);
+    // Only effort changes: a change, but no model came or went.
     const changed = listing('gpt-1', 'gpt-3');
     changed.models[0].efforts = ['low', 'high'];
-    await refresh({ ...config, discover: () => ({ codex: changed }) });
-    assert.equal(stand.posts.length, 1);
-    // No url, then an unreachable one: logged, and the catalog is applied all the same.
-    assert.equal((await refresh({ ...config, ntfy: () => null, discover: () => ({ codex: listing('gpt-1', 'gpt-3', 'gpt-4') }) })).outcome, 'applied');
-    assert.match(readFileSync(options.logFile, 'utf8'), /ntfy push not sent: no ntfy url/);
-    stand.close();
-    assert.equal((await refresh({ ...config, discover: () => ({ codex: listing('gpt-1', 'gpt-3', 'gpt-4', 'gpt-5') }) })).outcome, 'applied');
-    assert.match(readFileSync(options.logFile, 'utf8'), /ntfy push not sent: .*: fleet: 1 new model\b/);
-    assert.ok(JSON.parse(readFileSync(join(repo, 'models', 'catalog.json'), 'utf8')).runners.codex.models['gpt-5']);
+    await refresh({ ...options, discover: () => ({ codex: changed }) });
+    assert.equal(log().match(/fleet: \d/g).length, 1);
   } finally {
-    stand.close();
     rmSync(root, { recursive: true, force: true });
   }
 });

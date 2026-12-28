@@ -39,7 +39,6 @@
 | `src/models-refresh.mjs` | [docs/operations/models.md](../docs/operations/models.md) |
 | `src/models.mjs` | [docs/capabilities/matrix.md](../docs/capabilities/matrix.md) |
 | `src/notify.mjs` | [docs/operations/running.md](../docs/operations/running.md) |
-| `src/ntfy.mjs` | [docs/operations/running.md](../docs/operations/running.md) |
 | `src/permissions.mjs` | [docs/RECOVERY.md](../docs/RECOVERY.md) |
 | `src/permissions.mjs` | [docs/capabilities/matrix.md](../docs/capabilities/matrix.md) |
 | `src/runners/**` | [.ai/rules/runners.md](rules/runners.md) |

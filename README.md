@@ -108,7 +108,7 @@ fleet save <run> --name review   # keep it, then: fleet run review
 |---|---|
 | [Workflow reference](docs/AUTHORING.md) | Write workflows: the API, patterns and outcomes |
 | [Install guide](docs/operations/install.md) | Set up several machines, update or migrate |
-| [Operating runs](docs/operations/running.md) | Configure accounts, notifications and run state |
+| [Operating runs](docs/operations/running.md) | Configure accounts and run state |
 | [Recovery](docs/RECOVERY.md) | See what happens when an agent stalls, dies or hits a limit |
 | [Tool support](docs/capabilities/matrix.md) | Compare what works in each agent tool |
 | [Models](docs/operations/models.md) | Keep the model list current |
