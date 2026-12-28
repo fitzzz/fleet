@@ -10,18 +10,19 @@ const { default: Companion } = await import('../ui/companion/mods/fleet/main.js'
 function column({ px = false, height = 400, fleet = {}, first = false } = {}) {
   const calls = [];
   const store = { 'fleet.panes': { gone: { manual: true }, ...fleet } };
-  const world = { height, width: 900, panes: ['home', 'fp', 'below'], now: 0 };
+  const world = { height, width: 900, panes: ['home', 'fp', 'below'], now: 0, shown: true, zoomed: false };
   let timers = [];
   const copies = [];
   // The mod's own box is the pane less its 34 px header.
   const report = () => copies.forEach((c) => c.report());
   globalThis.herdrStub = {
-    settings: () => ({}), theme: () => ({}), spaces: () => [], props: () => ({ tab: 't1' }),
+    settings: () => ({}), theme: () => ({}), spaces: () => [{ active: world.shown, tabs: [{ id: 't1', active: true, zoomed: world.zoomed }] }, { active: !world.shown, tabs: [{ id: 't2', active: true, zoomed: false }] }], props: () => ({ tab: 't1' }),
     shared: (key) => store[key], setShared: (key, value) => { store[key] = value; },
     panes: () => world.panes.map((pane) => ({ pane, tab: 't1', mod: pane === 'fp' ? 'fleet' : undefined })),
     run: (name, args) => {
       calls.push([name, args]);
       if (name === 'layout.resize' && args.weight) world.height = 300;
+      if (name === 'pane.resize') assert.ok(world.shown && !world.zoomed, 'herdr-app: that pane isn\'t on screen');
       if (name === 'pane.resize' && (args.direction === 'down') === first) world.height += args.px;
     },
   };
@@ -32,11 +33,12 @@ function column({ px = false, height = 400, fleet = {}, first = false } = {}) {
     const cx = { timer: { after: (ms, f) => timers.push([world.now + ms, f]) } };
     Object.assign(pane, { cx, all: ['r1'], runs: { r1: { status: 'running' } }, wanted: null, pending: null, resizedAt: 0, resizeTimer: false, asked: null, shrunk: false, paneHeight: null, copy: copies.length + 1 });
     pane.report = () => {
+      if (!world.shown) return;
       if (pane.paneHeight === world.height) return;
       pane.paneHeight = world.height;
       pane.sized(cx, world.width);
     };
-    pane.show = (content) => pane.fit(content - 34, cx);
+    pane.show = (content) => { pane.content = content; pane.fit(content - 34, cx); };
     copies.push(pane);
     return pane;
   };
@@ -47,6 +49,8 @@ function column({ px = false, height = 400, fleet = {}, first = false } = {}) {
       const due = timers.filter(([at]) => at <= world.now);
       timers = timers.filter(([at]) => at > world.now);
       for (const [, f] of due) f();
+      // The mod's clock: read(), then redraw(), which calls fit().
+      if (world.now % 1000 === 0) for (const c of copies) if (c.content) { c.screen = { spaces: globalThis.herdrStub.spaces() }; c.show(c.content); }
     }
   };
   if (!px) store['fleet.panes'].fp = { weighted: true, ...store['fleet.panes'].fp };
@@ -135,5 +139,55 @@ test('fleet pane: with nothing above it, it moves its lower border', () => {
   c.pass(5000);
   assert.equal(c.world.height, 200);
   assert.deepEqual(resizes(c), [['up', -200], ['down', -200]]);
+  c.done();
+});
+
+test('fleet pane: in a tab that is not shown it asks nothing, and fits when the tab is shown', () => {
+  for (const px of [false, true]) {
+    const c = column({ px });
+    const pane = c.copy();
+    c.pass(100);
+    c.world.shown = false;
+    pane.show(200);
+    c.pass(6000);
+    assert.deepEqual(c.calls, []);
+    c.world.shown = true;
+    c.pass(5000);
+    assert.equal(c.world.height, 200);
+    assert.equal(c.store['fleet.panes'].fp.manual, undefined);
+    c.done();
+  }
+});
+
+test('fleet pane: leaving the tab just after an ask is not a failed ask, nor the person setting a height', () => {
+  const c = column();
+  const pane = c.copy();
+  c.pass(100);
+  pane.show(200);
+  assert.equal(c.world.height, 200);
+  c.world.shown = false;
+  c.pass(4000);
+  pane.show(320);
+  c.pass(4000);
+  assert.deepEqual(resizes(c), [['up', -200]]);
+  c.world.shown = true;
+  c.pass(5000);
+  assert.equal(c.world.height, 320);
+  assert.equal(c.store['fleet.panes'].fp.manual, undefined);
+  c.done();
+});
+
+test('fleet pane: with a pane of its tab zoomed it asks nothing', () => {
+  const c = column();
+  const pane = c.copy();
+  pane.show(200);
+  c.pass(4000);
+  c.world.zoomed = true;
+  pane.show(300);
+  c.pass(4000);
+  assert.equal(c.world.height, 200);
+  c.world.zoomed = false;
+  c.pass(4000);
+  assert.equal(c.world.height, 300);
   c.done();
 });

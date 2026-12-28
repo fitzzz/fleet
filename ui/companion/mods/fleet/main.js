@@ -160,7 +160,7 @@ const MIN_STEP = 4;
 // difference (pane.resize, relative), one ask at a time: the next waits for the height it asked for to be reported,
 // or ASK_MS. A pane sized in px by an older version is set back to a weight once. A height the person sets by hand
 // stays: fit() never resizes that pane again. A height that came with a new width, or with a pane added or closed in the
-// tab, is the window's or the tab's doing, not the person's. Two windows can show one pane, each with a copy of this
+// tab, or on coming back to the tab, is not the person's; a zoomed pane's height is not its own. Two windows can show one pane, each with a copy of this
 // mod: askedAt and askedBy, shared, keep them from both asking, and from taking each other's change for the person's.
 const ASK_MS = 1000;
 // Text is the terminals' size (Fitz, 2026-11-09): settings().font_size, px at zoom 1, which zoom scales for
@@ -433,7 +433,7 @@ export default class Companion extends View {
   // look() and a Part's render use this one.
   ids() {
     const reg = (this.reg = readRuns());
-    const tab = bare(props()?.tab);
+    const tab = (this.tab = bare(props()?.tab));
     return Object.keys(reg)
       .filter((id) => bare(reg[id].tab) === tab && !reg[id].dismissed)
       .sort((a, b) => (reg[b].startedAt ?? 0) - (reg[a].startedAt ?? 0));
@@ -683,6 +683,10 @@ export default class Companion extends View {
   fit(height, cx) {
     this.contentHeight = height;
     if (this.closing || this.manual || this.asked) return;
+    // Not on screen: redraw() calls this each second, so it fits once it is shown. From the screen as read() last
+    // read it; what asks the app looks again (onScreen()).
+    this.away = Boolean(this.screen) && !this.onScreen(this.screen.spaces);
+    if (this.away) return;
     const px = Math.min(MAX_PX, Math.ceil(height / (settings().zoom ?? 1)) + 34);
     // The tab's runs as last read (read()), which every redraw() follows: not the registry again for each one.
     const ids = this.all;
@@ -699,7 +703,7 @@ export default class Companion extends View {
       // Asked of the app once: this runs every second, and reads nothing more from it (see read()).
       if (!this.weighted) {
         const pane = this.myPane();
-        if (!pane) return;
+        if (!pane || !this.onScreen()) return;
         this.weighted = true;
         const record = paneRecord(pane);
         this.manual = record.manual === true;
@@ -732,7 +736,7 @@ export default class Companion extends View {
 
   resize() {
     const pane = this.myPane();
-    if (this.closing || this.pending === null || !pane || this.asked || this.paneHeight === null) return;
+    if (this.closing || this.pending === null || !pane || this.asked || this.paneHeight === null || !this.onScreen()) return;
     const record = paneRecord(pane);
     if (record.manual) {
       this.manual = true;
@@ -753,6 +757,12 @@ export default class Companion extends View {
     run("pane.resize", { pane, direction: "up", px: px - this.paneHeight });
   }
 
+  // Herdr refuses pane.resize, with an error the person sees, for a pane whose tab is not shown or has a zoomed pane.
+  onScreen(all = spaces()) {
+    const tab = this.tab ?? bare(props()?.tab);
+    return all.some((s) => s.active && s.tabs.some((t) => t.active && !t.zoomed && bare(t.id) === tab));
+  }
+
   ask(pane, asked, change = {}) {
     const mine = { ...asked };
     this.asked = mine;
@@ -767,6 +777,11 @@ export default class Companion extends View {
     const a = this.asked;
     if (!a) return;
     const pane = this.myPane();
+    if (late && !this.onScreen()) {
+      // Left before it reported: the ask was taken, and its height is reported when the tab is shown again.
+      this.asked = null;
+      return;
+    }
     if (late && a.direction === "up" && Math.abs(this.paneHeight - a.from) < MIN_STEP && pane) {
       this.ask(pane, { ...a, direction: "down" });
       run("pane.resize", { pane, direction: "down", px: a.target - this.paneHeight });
@@ -786,7 +801,7 @@ export default class Companion extends View {
     const pane = this.myPane();
     if (!pane || this.closing) return;
     const beside = panes().filter((p) => bare(p.tab) === bare(props()?.tab)).length;
-    const moved = this.width !== undefined && (this.width !== width || this.beside !== beside);
+    const moved = this.away || (this.width !== undefined && (this.width !== width || this.beside !== beside));
     Object.assign(this, { width, beside });
     const a = this.asked;
     if (a) {
@@ -1383,7 +1398,7 @@ export default class Companion extends View {
       .size_full()
       .on_size_change((size, cx) => {
         const height = Math.ceil(size.height / (settings().zoom ?? 1)) + 34;
-        if (height === this.paneHeight) return;
+        if (height === this.paneHeight || panes().some((p) => p.zoomed && p.pane === this.myPane())) return;
         this.paneHeight = height;
         this.sized(cx, size.width);
       })
