@@ -32,8 +32,6 @@ function readRuns() {
 }
 
 const FINAL = new Set(["completed", "failed", "killed"]);
-// What a new run's pane needs at first: its header, the launch notice and a few rows.
-const OPEN_PX = 220;
 // A remote folder cannot be watched. Its list is read every 5 s and its live runs' progress at this
 // pace; a machine that has no fleet is asked again only at the slower one.
 const REMOTE_PROGRESS_MS = 2000;
@@ -320,10 +318,10 @@ export default class FleetBar extends View {
     if (!pane) return;
     // The tab's id without its machine: props are stored as given, and that machine's own window knows it so.
     run("pane.split", { direction: "down", pane: pane.pane, mod: "fleet", props: { tab: e.tab.slice(e.tab.indexOf("/") + 1) } });
-    // A split starts at half the height. Size it before the next frame, so it opens near its own
-    // size and the companion's fit only nudges it.
+    // A split starts at half the height, with a weight, and the companion's fit moves its border from there. Never px
+    // here: a pane in px moves both neighbours when a divider beside it is dragged (see ASK_MS in fleet/main.js).
     const added = panes().find((p) => (p.mod === "fleet" || p.mod === "swarm") && p.tab === e.tab);
-    if (added) run("layout.resize", { id: added.pane, px: OPEN_PX });
+    if (added) setShared("fleet.panes", { ...(shared("fleet.panes") ?? {}), [added.pane]: { weighted: true } });
     run("pane.focus", { pane: pane.pane });
     if (f?.pane) run("pane.focus", { pane: f.pane });
     else if (f?.terminal) run("pane.focus", { terminal: f.terminal });

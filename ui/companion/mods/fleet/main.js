@@ -15,6 +15,16 @@ import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, v_virtual_list, Scrollbar } from "gpui-base";
 import { exec, readTextFile, watchFolder, panes, spaces, props, run, theme, settings, shared, setShared, nextCommand, notify } from "herdr";
 
+// What fit() knows of a pane across copies and reloads (see ASK_MS): { weighted, manual, askedAt, askedBy }. Only panes still
+// there are kept.
+const paneRecord = (pane) => (shared("fleet.panes") ?? {})[pane] ?? {};
+const setPaneRecord = (pane, change) => {
+  const all = shared("fleet.panes") ?? {};
+  const there = new Set(panes().map((p) => p.pane));
+  const kept = Object.fromEntries(Object.entries(all).filter(([id]) => there.has(id)));
+  setShared("fleet.panes", { ...kept, [pane]: { ...all[pane], ...change } });
+};
+
 // An empty Fleet registry still counts as migrated: deleted rows must stay deleted.
 function readRuns() {
   const runs = shared("fleet.runs");
@@ -144,6 +154,15 @@ const TICK_PX = 14;
 // most once after they have all ended, and resizes at most once per RESIZE_MS, to the latest height.
 const RESIZE_MS = 1500;
 const MIN_STEP = 4;
+// Dragging a divider beside the pane must move only the two panes it separates (Fitz, 2026-12-28). A pane sized in px
+// (layout.resize px) breaks that: Herdr then changes only the px on a drag and the weighted neighbours re-share the
+// rest, so both move (measured in herdr-app 0.1.21). So the pane keeps a weight and fit() moves its top border by the
+// difference (pane.resize, relative), one ask at a time: the next waits for the height it asked for to be reported,
+// or ASK_MS. A pane sized in px by an older version is set back to a weight once. A height the person sets by hand
+// stays: fit() never resizes that pane again. A height that came with a new width, or with a pane added or closed in the
+// tab, is the window's or the tab's doing, not the person's. Two windows can show one pane, each with a copy of this
+// mod: askedAt and askedBy, shared, keep them from both asking, and from taking each other's change for the person's.
+const ASK_MS = 1000;
 // Text is the terminals' size (Fitz, 2026-11-09): settings().font_size, px at zoom 1, which zoom scales for
 // terminals and mods alike (measured). The panel was drawn for 12 px; smaller text and the rows' heights
 // keep their proportion to it.
@@ -383,6 +402,9 @@ export default class Companion extends View {
     this.pending = null;
     this.resizedAt = 0;
     this.resizeTimer = false;
+    // The ask in flight: { from, target, at, direction }, until the pane reports the height or ASK_MS passes.
+    this.asked = null;
+    this.copy = Math.random();
     // Set once the pane has shrunk after its runs ended; a run that goes live again clears it.
     this.shrunk = false;
     // The pane's own height as laid out, in fit()'s terms, until this copy has asked for one.
@@ -660,7 +682,7 @@ export default class Companion extends View {
   // The pane grows to fit what it shows, up to MAX_PX, so a small run costs few lines. See RESIZE_MS.
   fit(height, cx) {
     this.contentHeight = height;
-    if (this.closing) return;
+    if (this.closing || this.manual || this.asked) return;
     const px = Math.min(MAX_PX, Math.ceil(height / (settings().zoom ?? 1)) + 34);
     // The tab's runs as last read (read()), which every redraw() follows: not the registry again for each one.
     const ids = this.all;
@@ -670,10 +692,23 @@ export default class Companion extends View {
     let shrink;
     if (this.wanted === null) {
       // This copy's first ask sets the pane's opening size, either way: a new split starts at half the tab
-      // (measured; fleet-bar's OPEN_PX resize finds no pane yet), a reloaded copy at what it had. It waits
-      // for the pane's own height (the content can report first; the pane's report calls this again) and
-      // for every run to be read, so it is not sized to "Reading the run…".
+      // (measured), a reloaded copy at what it had. It waits for the pane's own height (the content can report
+      // first; the pane's report calls this again) and for every run to be read, so it is not sized to
+      // "Reading the run…".
       if (this.paneHeight === null || !ids.every((id) => this.runs[id])) return;
+      // Asked of the app once: this runs every second, and reads nothing more from it (see read()).
+      if (!this.weighted) {
+        const pane = this.myPane();
+        if (!pane) return;
+        this.weighted = true;
+        const record = paneRecord(pane);
+        this.manual = record.manual === true;
+        if (this.manual || record.weighted) return this.fit(height, cx);
+        // It may be in px from an older version. A weight first; the height that gives calls this again.
+        this.ask(pane, { from: this.paneHeight, target: null, direction: null }, { weighted: true });
+        run("layout.resize", { id: pane, weight: 1 });
+        return;
+      }
       grow = px >= this.paneHeight + MIN_STEP;
       shrink = px <= this.paneHeight - MIN_STEP;
     } else {
@@ -681,7 +716,7 @@ export default class Companion extends View {
       shrink = px <= this.wanted - MIN_STEP && !live && !this.shrunk;
     }
     // The latest height wins; content back within what the pane has cancels an ask still waiting.
-    this.pending = grow || shrink ? px : null;
+    this.pending = (grow || shrink) && px !== this.unreached ? px : null;
     if (this.pending === null) return;
     // The one shrink after the end waits for the content to settle (the result card arrives just after).
     const wait = shrink && this.wanted !== null ? RESIZE_MS : this.resizedAt + RESIZE_MS - Date.now();
@@ -697,13 +732,77 @@ export default class Companion extends View {
 
   resize() {
     const pane = this.myPane();
-    if (this.closing || this.pending === null || !pane) return;
+    if (this.closing || this.pending === null || !pane || this.asked || this.paneHeight === null) return;
+    const record = paneRecord(pane);
+    if (record.manual) {
+      this.manual = true;
+      return;
+    }
+    if (record.askedBy !== this.copy && Date.now() - (record.askedAt ?? 0) < ASK_MS) {
+      // Another window's copy has just asked: look again at the height that gives.
+      this.cx?.timer.after(ASK_MS, () => this.contentHeight !== undefined && this.fit(this.contentHeight, this.cx));
+      return;
+    }
     const px = this.pending;
     if (this.wanted !== null && px < this.wanted) this.shrunk = true;
     this.wanted = px;
     this.pending = null;
     this.resizedAt = Date.now();
-    run("layout.resize", { id: pane, px });
+    // The border it shares with the pane above (its home pane); "down" only if "up" moved nothing (nothing above).
+    this.ask(pane, { from: this.paneHeight, target: px, direction: "up" });
+    run("pane.resize", { pane, direction: "up", px: px - this.paneHeight });
+  }
+
+  ask(pane, asked, change = {}) {
+    const mine = { ...asked };
+    this.asked = mine;
+    setPaneRecord(pane, { ...change, askedAt: Date.now(), askedBy: this.copy });
+    this.cx?.timer.after(ASK_MS, () => {
+      if (this.asked === mine) this.answered(true);
+    });
+  }
+
+  // The pane reported a height (or ASK_MS passed, late): the ask is done, and fit() may ask again.
+  answered(late) {
+    const a = this.asked;
+    if (!a) return;
+    const pane = this.myPane();
+    if (late && a.direction === "up" && Math.abs(this.paneHeight - a.from) < MIN_STEP && pane) {
+      this.ask(pane, { ...a, direction: "down" });
+      run("pane.resize", { pane, direction: "down", px: a.target - this.paneHeight });
+      return;
+    }
+    this.asked = null;
+    // What the pane really has, not what was asked: a target it could not reach is not asked for again.
+    if (a.target !== null) {
+      this.wanted = this.paneHeight;
+      this.unreached = Math.abs(this.paneHeight - a.target) < MIN_STEP ? null : a.target;
+    }
+    if (this.contentHeight !== undefined && this.cx) this.fit(this.contentHeight, this.cx);
+  }
+
+  // The pane has a new height. One nobody asked for, with the same width and the same panes beside it, is the person's.
+  sized(cx, width) {
+    const pane = this.myPane();
+    if (!pane || this.closing) return;
+    const beside = panes().filter((p) => bare(p.tab) === bare(props()?.tab)).length;
+    const moved = this.width !== undefined && (this.width !== width || this.beside !== beside);
+    Object.assign(this, { width, beside });
+    const a = this.asked;
+    if (a) {
+      if (a.target === null || Math.abs(this.paneHeight - a.target) < MIN_STEP) this.answered(false);
+      return;
+    }
+    const record = paneRecord(pane);
+    if (record.manual) return;
+    if (this.wanted !== null && (moved || Date.now() - (record.askedAt ?? 0) < 2 * ASK_MS)) this.wanted = this.paneHeight;
+    if (this.wanted !== null && Math.abs(this.paneHeight - this.wanted) >= MIN_STEP) {
+      setPaneRecord(pane, { manual: true });
+      this.manual = true;
+      this.pending = null;
+      return;
+    }
+    if (this.contentHeight !== undefined) this.fit(this.contentHeight, cx);
   }
 
   button(t, id, label, color, onClick) {
@@ -1283,9 +1382,10 @@ export default class Companion extends View {
       .id("fleet-root")
       .size_full()
       .on_size_change((size, cx) => {
-        const first = this.paneHeight === null;
-        this.paneHeight = Math.ceil(size.height / (settings().zoom ?? 1)) + 34;
-        if (first && this.contentHeight !== undefined) this.fit(this.contentHeight, cx);
+        const height = Math.ceil(size.height / (settings().zoom ?? 1)) + 34;
+        if (height === this.paneHeight) return;
+        this.paneHeight = height;
+        this.sized(cx, size.width);
       })
       .bg(t.background)
       .font_family(settings().font_family ?? "JetBrains Mono")
