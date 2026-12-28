@@ -1,9 +1,10 @@
-<picture>
+<a href="https://fitzzz.github.io/fleet/"><picture>
   <source media="(prefers-color-scheme: light)" srcset=".github/assets/hero-light.png">
   <img src=".github/assets/hero-dark.png" alt="Command a Fleet of agents. Unleash multiple models across reasoning levels. It's Claude Ultracode across harnesses in Herdr." width="100%">
-</picture>
+</picture></a>
 
 <p align="center">
+  <a href="https://fitzzz.github.io/fleet/">Website</a> ·
   <a href="#install">Install</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#write-a-workflow">Write a workflow</a> ·

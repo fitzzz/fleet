@@ -14,6 +14,12 @@ show their picture:
 node site/build.mjs --url https://example.org/fleet/
 ```
 
+## Publish
+
+The site is at https://fitzzz.github.io/fleet/, served by GitHub Pages from the `gh-pages` branch. Pushing to `main` does
+not change it. To publish, build with `--url https://fitzzz.github.io/fleet/`, replace the files on `gh-pages` with those
+in `site/dist/` (keep `.nojekyll`), commit and push that branch.
+
 ## Change the words or the examples
 
 All of them are in `src/data/`, one file per part of the page. The HTML and the scripts read the same files.
