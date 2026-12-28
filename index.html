@@ -1,0 +1,735 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fleet | Run AI agents in parallel</title>
+  <meta name="description" content="Give your agent one task. Fleet runs Claude Code, Codex, Antigravity CLI and Muse Code together and brings the result back to your terminal.">
+  <meta name="theme-color" content="#08090b">
+  <link rel="canonical" href="https://fitzzz.github.io/fleet/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Fleet">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="https://fitzzz.github.io/fleet/">
+  <meta property="og:title" content="Fleet | Command a Fleet of agents.">
+  <meta property="og:description" content="Unleash multiple models across reasoning levels. It's Claude Ultracode across harnesses in Herdr.">
+  <meta property="og:image" content="https://fitzzz.github.io/fleet/og-image.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Command a Fleet of agents. Eight streams of light meet at a Fleet via Herdr chip.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Fleet | Command a Fleet of agents.">
+  <meta name="twitter:description" content="Unleash multiple models across reasoning levels. It's Claude Ultracode across harnesses in Herdr.">
+  <meta name="twitter:image" content="https://fitzzz.github.io/fleet/og-image.png">
+  <meta name="twitter:image:alt" content="Command a Fleet of agents. Eight streams of light meet at a Fleet via Herdr chip.">
+  <style>
+    html { color-scheme: dark; background: #08090b; }
+    html[data-theme=light] { color-scheme: light; background: #fbfbff; }
+  </style>
+  <script>
+    (function showTheme({ storageKey, background }, choice) {
+      if (!choice) {
+        try {
+          choice = localStorage.getItem(storageKey);
+        } catch {} // storage can be blocked
+      }
+      const systemIsDark = matchMedia('(prefers-color-scheme: dark)').matches;
+      const theme = choice === 'dark' || (choice !== 'light' && systemIsDark) ? 'dark' : 'light';
+      document.documentElement.dataset.theme = theme;
+      document.querySelector('[name="theme-color"]').content = background[theme];
+      return theme;
+    })({"storageKey":"fleet.landing.theme","background":{"dark":"#08090b","light":"#fbfbff"}});
+    // The opening plays once, for visitors who have not asked for less motion.
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('opening');
+  </script>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="preload" as="font" type="font/woff2" href="./fonts/Inter.woff2" crossorigin>
+  <link rel="preload" as="font" type="font/woff2" href="./fonts/GeistMono.woff2" crossorigin>
+  <link rel="preload" as="font" type="font/ttf" href="./fonts/Geist.ttf" crossorigin>
+  <link rel="preload" as="image" href="./images/chip.svg">
+  <link rel="stylesheet" href="./styles/fleet.f8fe42b8b7.css">
+  <link rel="modulepreload" href="./data/large-build.f6abef1c70.js">
+  <link rel="modulepreload" href="./data/hero.4ba94d9af5.js">
+  <link rel="modulepreload" href="./data/site.2804b00ace.js">
+  <link rel="modulepreload" href="./data/tools.b881325e87.js">
+  <link rel="modulepreload" href="./data/install.6df8b01f6f.js">
+  <link rel="modulepreload" href="./scripts/copy-buttons.ebdb51e627.js">
+  <link rel="modulepreload" href="./data/ensemble.762b9d5d5e.js">
+  <link rel="modulepreload" href="./scripts/environment.db209c7391.js">
+  <link rel="modulepreload" href="./scripts/numbers.0faecc3abb.js">
+  <link rel="modulepreload" href="./scripts/pixels/noise.e342a1bf6d.js">
+  <link rel="modulepreload" href="./scripts/pixels/band.e0de92a808.js">
+  <link rel="modulepreload" href="./scripts/pixels/fleet-word.1aa6b9472c.js">
+  <link rel="modulepreload" href="./scripts/pixels/pixel-canvas.8034b29eff.js">
+  <link rel="modulepreload" href="./scripts/scenes.db6d329302.js">
+  <link rel="modulepreload" href="./scripts/ensemble-race.73a4a97fe7.js">
+  <link rel="modulepreload" href="./data/examples.1faa7aa90c.js">
+  <link rel="modulepreload" href="./scripts/examples/results.a6bb0a71ca.js">
+  <link rel="modulepreload" href="./scripts/examples/handoff-picture.22af44f693.js">
+  <link rel="modulepreload" href="./scripts/examples/timeline.032c575f28.js">
+  <link rel="modulepreload" href="./scripts/examples/examples.9241503d1c.js">
+  <link rel="modulepreload" href="./scripts/hero/light.d5aec62817.js">
+  <link rel="modulepreload" href="./scripts/hero/opening.3bb8f66bf3.js">
+  <link rel="modulepreload" href="./scripts/hero/strands.58db32b845.js">
+  <link rel="modulepreload" href="./scripts/hero/streams.5e82b823a8.js">
+  <link rel="modulepreload" href="./data/how-it-works.49d91af6a7.js">
+  <link rel="modulepreload" href="./scripts/how-it-works.64df2bcf5f.js">
+  <link rel="modulepreload" href="./scripts/install-dialog.c1a8aa1062.js">
+  <link rel="modulepreload" href="./scripts/install-options.3f20053551.js">
+  <link rel="modulepreload" href="./scripts/menu.55f236442d.js">
+  <link rel="modulepreload" href="./scripts/theme.5654247dd8.js">
+  <script type="module" src="./scripts/main.47308f1353.js"></script>
+</head>
+<body id="top">
+  <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="icons">
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h18m-7-7 7 7-7 7"/></symbol>
+    <symbol id="angle" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="terminal" viewBox="0 0 24 24"><path d="m3 5 7 7-7 7m10-1h8"/></symbol>
+    <symbol id="sparkle" viewBox="0 0 24 24"><path d="M10 4q0 8 8 8-8 0-8 9 0-9-8-9 8 0 8-8ZM19 2v6m-3-3h6"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24">
+      <rect x="8" y="8" width="13" height="13" rx="2.5"/>
+      <path d="M4 16q-1-1-1-2V6a3 3 0 0 1 3-3h8q1 0 2 1"/>
+    </symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+    <symbol id="cross" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  </svg>
+  <a href="#main" class="skip">Skip to content</a>
+  <header>
+    <div class="wrap">
+      <a href="#top" aria-label="Fleet home"><img class="logo" src="./logos/fleet.svg" alt="Fleet"></a>
+      <nav id="main-nav" aria-label="Main">
+        <a href="#how">How it works</a>
+        <a href="#examples">Examples</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <button id="theme" type="button" role="switch" aria-checked="false" aria-label="Dark mode">
+        <svg class="icon sun" aria-hidden="true" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="4"/>
+          <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>
+        </svg>
+        <svg class="icon moon" aria-hidden="true" viewBox="0 0 24 24">
+          <path d="M21 14.2A9.4 9.4 0 0 1 9.8 3 9.3 9.3 0 1 0 21 14.2Z"/>
+        </svg>
+      </button>
+      <button class="menu-toggle round" type="button" aria-label="Menu" aria-controls="main-nav" aria-expanded="false">
+        <i></i><i></i>
+      </button>
+    </div>
+  </header>
+  <main id="main">
+    <section class="hero" aria-labelledby="headline">
+      <div class="hero-copy">
+        <h1 id="headline">Command a <span>Fleet of agents.</span></h1>
+        <p class="tagline">Unleash multiple models across reasoning levels. It's Claude Ultracode across harnesses in Herdr.</p>
+        <div class="actions">
+          <button class="button primary" type="button" aria-haspopup="dialog" data-open-install>
+            Install Fleet
+            <svg class="icon"><use href="#arrow"/></svg>
+          </button>
+          <a class="button outline" href="https://github.com/fitzzz/fleet" target="_blank" rel="noopener">
+            GitHub Repo
+            <svg class="icon"><use href="#arrow"/></svg>
+          </a>
+        </div>
+        <p class="built">
+          Built for
+          <a href="https://omarchy.org" target="_blank" rel="noopener" aria-label="Omarchy">
+            <i class="omarchy" aria-hidden="true"></i>
+          </a>
+          Linux
+        </p>
+      </div>
+      <figure class="streams" aria-label="Eight agents add live editing to shared notes.">
+        <div class="scene">
+          <canvas id="strands" aria-hidden="true"></canvas>
+          <canvas id="lights" aria-hidden="true"></canvas>
+          <div class="chip" role="img" aria-label="Fleet via Herdr">
+            <img class="chip-name" src="./logos/fleet.svg" alt="">
+            <span class="via">via <img src="./logos/herdr.svg" alt=""><strong>Herdr</strong></span>
+          </div>
+          <div id="team">
+            <div class="agent tinted claude" style="--tint-dark: #ffac66; --tint-light: #a6450c">
+              <img src="./logos/claude.svg" alt="">
+              <span class="role">Builder 1<small>Opus 5.6 high</small></span>
+            </div>
+            <div class="agent tinted claude" style="--tint-dark: #ffbd6b; --tint-light: #a0460c">
+              <img src="./logos/claude.svg" alt="">
+              <span class="role">Builder 2<small>Opus 5.6 high</small></span>
+            </div>
+            <div class="agent tinted agy" style="--tint-dark: #ff808e; --tint-light: #b62149">
+              <img src="./logos/antigravity.svg" alt="">
+              <span class="role">Networking<small>Neon high</small></span>
+            </div>
+            <div class="agent tinted agy" style="--tint-dark: #ff7d9f; --tint-light: #b6224c">
+              <img src="./logos/antigravity.svg" alt="">
+              <span class="role">Docs<small>Neon high</small></span>
+            </div>
+            <div class="agent tinted codex" style="--tint-dark: #bc96ff; --tint-light: #6934ba">
+              <img src="./logos/codex.svg" alt="">
+              <span class="role">Integrate<small>Astra 6.3 high</small></span>
+            </div>
+            <div class="agent tinted claude" style="--tint-dark: #ae94ff; --tint-light: #6734c3">
+              <img src="./logos/claude.svg" alt="">
+              <span class="role">Review<small>Fable 5.2 high</small></span>
+            </div>
+            <div class="agent tinted codex" style="--tint-dark: #69c5ff; --tint-light: #1259ab">
+              <img src="./logos/codex.svg" alt="">
+              <span class="role">Fix<small>Astra 6.3 high</small></span>
+            </div>
+            <div class="agent tinted agy" style="--tint-dark: #62dbef; --tint-light: #096581">
+              <img src="./logos/antigravity.svg" alt="">
+              <span class="role">Verify<small>Neon high</small></span>
+            </div>
+          </div>
+        </div>
+        <figcaption><code><b>/fleet</b> Add live editing to shared notes.</code></figcaption>
+      </figure>
+      <div class="works-with wrap" role="group" aria-label="Supported tools">
+        <span>Works with</span>
+        <span class="claude"><img src="./logos/claude.svg" alt="">Claude Code</span>
+        <span class="codex"><img src="./logos/codex.svg" alt="">Codex</span>
+        <span class="agy"><img src="./logos/antigravity.svg" alt="">Antigravity CLI</span>
+        <span class="muse"><img src="./logos/muse-code.svg" alt="">Muse Code</span>
+      </div>
+    </section>
+
+    <section aria-labelledby="mix-title">
+      <div id="ensemble" class="dotted">
+        <canvas id="race" aria-hidden="true"></canvas>
+        <div class="wrap mix-title">
+          <div class="kicker">The ensemble</div>
+          <h2 id="mix-title">Mix models in one run.</h2>
+          <p>Each agent can use its own model and reasoning level.</p>
+        </div>
+        <div class="lineup">
+          <div id="roster" role="group" aria-label="Eight models and reasoning levels">
+            <div class="racer tinted" style="--tint-dark: rgb(255 130 41); --tint-light: rgb(233 88 8)">
+              <i></i>
+              <span class="model"><b>Claude Fable 5.2</b></span>
+              <span class="meter" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="off"></i></span>
+              <span class="level">xhigh</span>
+            </div>
+            <div class="racer tinted" style="--tint-dark: rgb(255 171 57); --tint-light: rgb(240 138 5)">
+              <i></i>
+              <span class="model"><b>Claude Opus 5.6</b></span>
+              <span class="meter" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="off"></i></span>
+              <span class="level">xhigh</span>
+            </div>
+            <div class="racer tinted" style="--tint-dark: rgb(255 96 99); --tint-light: rgb(225 50 65)">
+              <i></i>
+              <span class="model"><b>GPT-6.3 Astra</b></span>
+              <span class="meter" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="off"></i></span>
+              <span class="level">xhigh</span>
+            </div>
+            <div class="racer tinted" style="--tint-dark: rgb(255 75 144); --tint-light: rgb(232 22 111)">
+              <i></i>
+              <span class="model"><b>Gemini 4 Neon</b></span>
+              <span class="meter" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="off"></i></span>
+              <span class="level">xhigh</span>
+            </div>
+            <div class="racer tinted" style="--tint-dark: rgb(207 110 255); --tint-light: rgb(170 45 215)">
+              <i></i>
+              <span class="model"><b>Gemini 4 Carbon</b></span>
+              <span class="meter" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="off"></i><i class="off"></i></span>
+              <span class="level">high</span>
+            </div>
+            <div class="racer tinted" style="--tint-dark: rgb(155 119 255); --tint-light: rgb(111 62 238)">
+              <i></i>
+              <span class="model"><b>GPT-6.2 Sol</b></span>
+              <span class="meter" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="off"></i><i class="off"></i></span>
+              <span class="level">high</span>
+            </div>
+            <div class="racer tinted" style="--tint-dark: rgb(71 163 255); --tint-light: rgb(29 108 228)">
+              <i></i>
+              <span class="model"><b>Muse Wonder 1.0</b></span>
+              <span class="meter" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="off"></i><i class="off"></i></span>
+              <span class="level">high</span>
+            </div>
+            <div class="racer tinted" style="--tint-dark: rgb(43 212 242); --tint-light: rgb(6 154 198)">
+              <i></i>
+              <span class="model"><b>Gemini 4 Neon</b></span>
+              <span class="meter" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="off"></i></span>
+              <span class="level">xhigh</span>
+            </div>
+          </div>
+          <div id="tracks" role="img" aria-label="Each agent draws one colored band of pixels. Together they spell Fleet."></div>
+        </div>
+        <div class="lineup-note"><span><span class="live"></span>8 agents <span class="slash">/</span> 4 tools</span></div>
+      </div>
+    </section>
+
+    <section class="wrap block split" id="how" aria-labelledby="how-title">
+      <div class="story">
+        <div class="kicker">How it works</div>
+        <h2 id="how-title">From one prompt <br>to one answer.</h2>
+        <ol>
+          <li><h3>Ask your usual agent.</h3><p>Type <code>/fleet</code> and your task, or <code>$fleet</code> in Codex. Your agent writes the workflow and starts it.</p></li>
+          <li><h3>Step in when you want.</h3><p>Each agent works in its own terminal. Open any one to read along or give it a new instruction.</p></li>
+          <li><h3>Get the result where you started.</h3><p>Your lead agent brings the work together and replies in the same conversation.</p></li>
+        </ol>
+      </div>
+      <figure class="panel" id="workflow" role="img" aria-label="You type one prompt. Claude Code, Codex, Antigravity and Muse Code work on it at the same time, then check each other's findings. You get one verified report.">
+        <canvas aria-hidden="true"></canvas>
+        <div class="flow" aria-hidden="true">
+          <p class="step-name">You type</p>
+          <div class="middle">
+            <div class="request-line">
+              <svg class="icon"><use href="#terminal"/></svg>
+              <code><b>/fleet</b> <span class="typed"></span><i class="caret"></i><span class="untyped">check our login for security holes</span></code>
+            </div>
+          </div>
+          <svg class="wires to-tools" viewBox="0 0 600 58">
+            <g class="claude"><path class="rail" d="M300 0C300 34 75 18 75 58"/><path class="signal" pathLength="100" d="M300 0C300 34 75 18 75 58"/></g>
+            <g class="codex"><path class="rail" d="M300 0C300 34 225 18 225 58"/><path class="signal" pathLength="100" d="M300 0C300 34 225 18 225 58"/></g>
+            <g class="agy"><path class="rail" d="M300 0C300 34 375 18 375 58"/><path class="signal" pathLength="100" d="M300 0C300 34 375 18 375 58"/></g>
+            <g class="muse"><path class="rail" d="M300 0C300 34 525 18 525 58"/><path class="signal" pathLength="100" d="M300 0C300 34 525 18 525 58"/></g>
+          </svg>
+          <p class="step-name">Four agents work at once</p>
+          <div class="members at-work">
+            <div class="member claude">
+              <span class="tile"><img src="./logos/claude-code.svg" alt=""></span>
+              <b>Claude Code</b>
+              <span class="pixels"></span>
+            </div>
+            <div class="member codex">
+              <span class="tile"><img src="./logos/codex.svg" alt=""></span>
+              <b>Codex</b>
+              <span class="pixels"></span>
+            </div>
+            <div class="member agy">
+              <span class="tile"><img src="./logos/antigravity.svg" alt=""></span>
+              <b>Antigravity</b>
+              <span class="pixels"></span>
+            </div>
+            <div class="member muse">
+              <span class="tile"><img src="./logos/meta.svg" alt=""></span>
+              <b>Muse Code</b>
+              <span class="pixels"></span>
+            </div>
+          </div>
+          <svg class="wires to-neighbours" viewBox="0 0 600 50">
+            <g class="claude"><path class="rail" d="M75 0C75 36 225 14 225 50"/><path class="signal" pathLength="100" d="M75 0C75 36 225 14 225 50"/></g>
+            <g class="codex"><path class="rail" d="M225 0C225 36 75 14 75 50"/><path class="signal" pathLength="100" d="M225 0C225 36 75 14 75 50"/></g>
+            <g class="agy"><path class="rail" d="M375 0C375 36 525 14 525 50"/><path class="signal" pathLength="100" d="M375 0C375 36 525 14 525 50"/></g>
+            <g class="muse"><path class="rail" d="M525 0C525 36 375 14 375 50"/><path class="signal" pathLength="100" d="M525 0C525 36 375 14 375 50"/></g>
+          </svg>
+          <p class="step-name">They check each other</p>
+          <div class="members checking">
+            <div class="member claude">
+              <span class="tile"><img src="./logos/claude-code.svg" alt=""></span>
+              <i class="stamp"><svg class="icon"><use href="#check"/></svg></i>
+            </div>
+            <div class="member codex">
+              <span class="tile"><img src="./logos/codex.svg" alt=""></span>
+              <i class="stamp"><svg class="icon"><use href="#check"/></svg></i>
+            </div>
+            <div class="member agy">
+              <span class="tile"><img src="./logos/antigravity.svg" alt=""></span>
+              <i class="stamp"><svg class="icon"><use href="#check"/></svg></i>
+            </div>
+            <div class="member muse">
+              <span class="tile"><img src="./logos/meta.svg" alt=""></span>
+              <i class="stamp"><svg class="icon"><use href="#check"/></svg></i>
+            </div>
+          </div>
+          <svg class="wires to-report" viewBox="0 0 600 58">
+            <g class="claude"><path class="rail" d="M75 0C75 40 300 24 300 58"/><path class="signal" pathLength="100" d="M75 0C75 40 300 24 300 58"/></g>
+            <g class="codex"><path class="rail" d="M225 0C225 40 300 24 300 58"/><path class="signal" pathLength="100" d="M225 0C225 40 300 24 300 58"/></g>
+            <g class="agy"><path class="rail" d="M375 0C375 40 300 24 300 58"/><path class="signal" pathLength="100" d="M375 0C375 40 300 24 300 58"/></g>
+            <g class="muse"><path class="rail" d="M525 0C525 40 300 24 300 58"/><path class="signal" pathLength="100" d="M525 0C525 40 300 24 300 58"/></g>
+          </svg>
+          <p class="step-name">You get one answer</p>
+          <div class="middle">
+            <div class="report">
+              <span class="verified"><svg class="icon"><use href="#check"/></svg>Verified report</span>
+              <span class="pixels"></span>
+            </div>
+          </div>
+        </div>
+      </figure>
+    </section>
+
+    <section class="wrap block" id="examples" aria-labelledby="examples-title">
+      <div class="kicker">Examples</div>
+      <h2 id="examples-title">Give your agent a job.</h2>
+      <div class="panel examples-panel" role="region" aria-label="Example workflows">
+        <div class="picker" role="group" aria-label="Choose a job">
+          <button type="button" aria-controls="example" aria-pressed="true">Research</button>
+          <button type="button" aria-controls="example" aria-pressed="false">Large build</button>
+          <button type="button" aria-controls="example" aria-pressed="false">Migration</button>
+          <button type="button" aria-controls="example" aria-pressed="false">Root cause</button>
+          <button type="button" aria-controls="example" aria-pressed="false">Designs</button>
+        </div>
+        <div id="example">
+          <div class="request">
+            <h3 id="example-title">Can we move to Postgres without downtime?</h3>
+            <p id="explain">Five models independently plan the move from MySQL. A separate Neon agent checks their evidence, ranks the options and writes one plan.</p>
+          </div>
+          <div class="illustration dotted">
+            <div id="handoff" role="img"><canvas aria-hidden="true"></canvas></div>
+            <figure class="timeline" hidden aria-label="Build timeline grouped by wave">
+              <div class="plot">
+                <div id="rows">
+                  <h4><span>Wave 1</span>Build in parallel</h4>
+                  <div class="row tinted" style="--tint-dark: rgb(255 140 52); --tint-light: rgb(240 106 7)" aria-label="Builder 1, Opus 5.6 high, 0 to 20 minutes">
+                    <i></i><b>Builder 1</b><span>Opus 5.6 high</span><time>0 - 20 min</time>
+                  </div>
+                  <div class="row tinted" style="--tint-dark: rgb(255 140 52); --tint-light: rgb(240 106 7)" aria-label="Builder 2, Opus 5.6 high, 0 to 15 minutes">
+                    <i></i><b>Builder 2</b><span>Opus 5.6 high</span><time>0 - 15 min</time>
+                  </div>
+                  <div class="row tinted" style="--tint-dark: rgb(167 119 255); --tint-light: rgb(115 60 218)" aria-label="Networking, Neon high, 0 to 20 minutes">
+                    <i></i><b>Networking</b><span>Neon high</span><time>0 - 20 min</time>
+                  </div>
+                  <div class="row tinted" style="--tint-dark: rgb(167 119 255); --tint-light: rgb(115 60 218)" aria-label="Docs, Neon high, 0 to 10 minutes">
+                    <i></i><b>Docs</b><span>Neon high</span><time>0 - 10 min</time>
+                  </div>
+                  <h4><span>Wave 2</span>Integrate and review</h4>
+                  <div class="row tinted" style="--tint-dark: rgb(255 82 126); --tint-light: rgb(232 34 96)" aria-label="Integrate, Astra 6.3 high, 20 to 30 minutes">
+                    <i></i><b>Integrate</b><span>Astra 6.3 high</span><time>20 - 30 min</time>
+                  </div>
+                  <div class="row tinted" style="--tint-dark: rgb(255 140 52); --tint-light: rgb(240 106 7)" aria-label="Review, Fable 5.2 high, 30 to 40 minutes">
+                    <i></i><b>Review</b><span>Fable 5.2 high</span><time>30 - 40 min</time>
+                  </div>
+                  <h4><span>Wave 3</span>Fix and verify</h4>
+                  <div class="row tinted" style="--tint-dark: rgb(255 82 126); --tint-light: rgb(232 34 96)" aria-label="Fix, Astra 6.3 high, 40 to 50 minutes">
+                    <i></i><b>Fix</b><span>Astra 6.3 high</span><time>40 - 50 min</time>
+                  </div>
+                  <div class="row tinted" style="--tint-dark: rgb(167 119 255); --tint-light: rgb(115 60 218)" aria-label="Verify, Neon high, 50 to 60 minutes">
+                    <i></i><b>Verify</b><span>Neon high</span><time>50 - 60 min</time>
+                  </div>
+                </div>
+                <div class="track dotted">
+                  <canvas aria-hidden="true"></canvas>
+                  <span class="cursor"></span>
+                  <input id="scrub" type="range" min="0" max="60" value="0" step="1" aria-label="Example build time in minutes">
+                  <div class="axis" aria-hidden="true"><span>0</span><span>15</span><span>30</span><span>45</span><span>60 min</span></div>
+                </div>
+              </div>
+            </figure>
+          </div>
+          <div class="transport">
+            <span id="elapsed"></span><span id="narration"></span>
+          </div>
+          <div class="example-foot">
+            <code id="ask">/fleet Plan a live MySQL to Postgres migration. Run Fable 5.2, Opus 5.6, Astra 6.3 and Gemini Neon at xhigh, plus Gemini Carbon at high. Have Neon xhigh review, rank and combine their plans.</code>
+            <button type="button" class="copy" data-copy="ask" title="Copy prompt">
+              <svg class="icon"><use href="#copy"/></svg>
+              <span>Copy prompt</span>
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="jobs">
+        <article class="panel">
+          <div class="art review" aria-hidden="true">
+            <svg viewBox="0 0 380 178" style="color: var(--illustration)" fill="none">
+  <defs>
+    <radialGradient id="review-glow">
+      <stop stop-color="var(--illustration)" stop-opacity=".18"/>
+      <stop offset="1" stop-color="var(--illustration)" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="review-grid" width="12" height="12" patternUnits="userSpaceOnUse">
+      <circle cx="6" cy="6" r=".85" fill="var(--illustration)" opacity=".24"/>
+    </pattern>
+    <radialGradient id="review-fade">
+      <stop offset=".4" stop-color="white"/>
+      <stop offset="1" stop-color="black"/>
+    </radialGradient>
+    <mask id="review-mask"><ellipse cx="190" cy="93" rx="205" ry="110" fill="url(#review-fade)"/></mask>
+  </defs>
+  <ellipse cx="190" cy="93" rx="194" ry="97" fill="url(#review-glow)"/>
+  <g mask="url(#review-mask)"><rect x="0" y="0" width="380" height="178" rx="0" fill="url(#review-grid)" opacity="1"/></g>
+  <g stroke="currentColor">
+  <path stroke-dasharray="3 4" opacity=".65" d="M32 88h78m161 0h80"/>
+  <rect x="106" y="42" width="168" height="100" rx="9" fill="var(--screen)" stroke-opacity=".6"/>
+  <path d="M106 63h168" opacity=".26"/>
+</g>
+<rect x="117" y="51" width="4" height="4" rx="2" fill="currentColor" opacity="0.8"/>
+<rect x="125" y="51" width="4" height="4" rx="2" fill="currentColor" opacity="0.8"/>
+<rect x="133" y="51" width="4" height="4" rx="2" fill="currentColor" opacity="0.8"/>
+<rect x="117" y="74" width="145" height="22" rx="3" fill="#ff816b" opacity="0.14"/>
+<rect x="117" y="101" width="145" height="22" rx="3" fill="#7bffb1" opacity="0.12"/>
+<path d="M125 85h10" stroke="var(--minus)" stroke-width="2"/>
+<path d="M125 112h10m-5-5v10" stroke="var(--plus)" stroke-width="2"/>
+<rect x="145" y="83" width="16" height="4" rx="2" fill="var(--minus)" opacity="1"/>
+<rect x="167" y="83" width="28" height="4" rx="2" fill="var(--sample)" opacity="0.6"/>
+<rect x="201" y="83" width="19" height="4" rx="2" fill="var(--minus)" opacity="0.68"/>
+<rect x="145" y="110" width="34" height="4" rx="2" fill="var(--plus)" opacity="1"/>
+<rect x="185" y="110" width="28" height="4" rx="2" fill="var(--sample)" opacity="0.6"/>
+<rect x="219" y="110" width="19" height="4" rx="2" fill="var(--plus)" opacity="0.68"/>
+<svg x="75" y="65" width="44" height="33" viewBox="0 0 16 12" shape-rendering="crispEdges">
+  <path fill="currentColor" d="M3 0h1v1h-1zM4 0h1v1h-1zM11 0h1v1h-1zM12 0h1v1h-1zM4 1h1v1h-1zM5 1h1v1h-1zM10 1h1v1h-1zM11 1h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM5 2h1v1h-1zM6 2h1v1h-1zM7 2h1v1h-1zM8 2h1v1h-1zM9 2h1v1h-1zM10 2h1v1h-1zM11 2h1v1h-1zM12 2h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM5 3h1v1h-1zM6 3h1v1h-1zM7 3h1v1h-1zM8 3h1v1h-1zM9 3h1v1h-1zM10 3h1v1h-1zM11 3h1v1h-1zM12 3h1v1h-1zM13 3h1v1h-1zM1 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM7 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM10 4h1v1h-1zM11 4h1v1h-1zM12 4h1v1h-1zM13 4h1v1h-1zM14 4h1v1h-1zM1 5h1v1h-1zM2 5h1v1h-1zM3 5h1v1h-1zM4 5h1v1h-1zM7 5h1v1h-1zM8 5h1v1h-1zM11 5h1v1h-1zM12 5h1v1h-1zM13 5h1v1h-1zM14 5h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM7 6h1v1h-1zM8 6h1v1h-1zM11 6h1v1h-1zM12 6h1v1h-1zM13 6h1v1h-1zM14 6h1v1h-1zM1 7h1v1h-1zM2 7h1v1h-1zM3 7h1v1h-1zM4 7h1v1h-1zM5 7h1v1h-1zM6 7h1v1h-1zM7 7h1v1h-1zM8 7h1v1h-1zM9 7h1v1h-1zM10 7h1v1h-1zM11 7h1v1h-1zM12 7h1v1h-1zM13 7h1v1h-1zM14 7h1v1h-1zM0 8h1v1h-1zM1 8h1v1h-1zM3 8h1v1h-1zM4 8h1v1h-1zM5 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM8 8h1v1h-1zM9 8h1v1h-1zM10 8h1v1h-1zM11 8h1v1h-1zM12 8h1v1h-1zM14 8h1v1h-1zM15 8h1v1h-1zM0 9h1v1h-1zM1 9h1v1h-1zM3 9h1v1h-1zM4 9h1v1h-1zM5 9h1v1h-1zM6 9h1v1h-1zM7 9h1v1h-1zM8 9h1v1h-1zM9 9h1v1h-1zM10 9h1v1h-1zM11 9h1v1h-1zM12 9h1v1h-1zM14 9h1v1h-1zM15 9h1v1h-1zM3 10h1v1h-1zM4 10h1v1h-1zM5 10h1v1h-1zM10 10h1v1h-1zM11 10h1v1h-1zM12 10h1v1h-1zM2 11h1v1h-1zM3 11h1v1h-1zM4 11h1v1h-1zM11 11h1v1h-1zM12 11h1v1h-1zM13 11h1v1h-1z"/>
+  <path fill="#fff" opacity=".32" d="M3 0h1v1h-1zM4 0h1v1h-1zM11 0h1v1h-1zM12 0h1v1h-1zM5 1h1v1h-1zM10 1h1v1h-1zM3 2h1v1h-1zM6 2h1v1h-1zM7 2h1v1h-1zM8 2h1v1h-1zM9 2h1v1h-1zM12 2h1v1h-1zM2 3h1v1h-1zM13 3h1v1h-1zM1 4h1v1h-1zM14 4h1v1h-1z"/>
+  <path opacity=".24" d="M2 7h1v1h-1zM13 7h1v1h-1zM0 9h1v1h-1zM1 9h1v1h-1zM6 9h1v1h-1zM7 9h1v1h-1zM8 9h1v1h-1zM9 9h1v1h-1zM14 9h1v1h-1zM15 9h1v1h-1zM5 10h1v1h-1zM10 10h1v1h-1zM2 11h1v1h-1zM3 11h1v1h-1zM4 11h1v1h-1zM11 11h1v1h-1zM12 11h1v1h-1zM13 11h1v1h-1z"/>
+  <path fill="currentColor" d="M3 5h10v2H3z"/><path fill="#110f17" d="M4 5h2v2H4zm6 0h2v2h-2z"/>
+</svg>
+<svg x="260" y="109" width="42" height="31.5" viewBox="0 0 16 12" shape-rendering="crispEdges">
+  <path fill="currentColor" d="M5 0h1v1h-1zM6 0h1v1h-1zM7 0h1v1h-1zM8 0h1v1h-1zM9 0h1v1h-1zM10 0h1v1h-1zM3 1h1v1h-1zM4 1h1v1h-1zM5 1h1v1h-1zM6 1h1v1h-1zM7 1h1v1h-1zM8 1h1v1h-1zM9 1h1v1h-1zM10 1h1v1h-1zM11 1h1v1h-1zM12 1h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM5 2h1v1h-1zM6 2h1v1h-1zM7 2h1v1h-1zM8 2h1v1h-1zM9 2h1v1h-1zM10 2h1v1h-1zM11 2h1v1h-1zM12 2h1v1h-1zM13 2h1v1h-1zM1 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM5 3h1v1h-1zM6 3h1v1h-1zM7 3h1v1h-1zM8 3h1v1h-1zM9 3h1v1h-1zM10 3h1v1h-1zM11 3h1v1h-1zM12 3h1v1h-1zM13 3h1v1h-1zM14 3h1v1h-1zM1 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM7 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM10 4h1v1h-1zM11 4h1v1h-1zM12 4h1v1h-1zM13 4h1v1h-1zM14 4h1v1h-1zM0 5h1v1h-1zM1 5h1v1h-1zM4 5h1v1h-1zM5 5h1v1h-1zM10 5h1v1h-1zM11 5h1v1h-1zM14 5h1v1h-1zM15 5h1v1h-1zM0 6h1v1h-1zM1 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM10 6h1v1h-1zM11 6h1v1h-1zM14 6h1v1h-1zM15 6h1v1h-1zM0 7h1v1h-1zM1 7h1v1h-1zM14 7h1v1h-1zM15 7h1v1h-1zM1 8h1v1h-1zM2 8h1v1h-1zM3 8h1v1h-1zM4 8h1v1h-1zM5 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM8 8h1v1h-1zM9 8h1v1h-1zM10 8h1v1h-1zM11 8h1v1h-1zM12 8h1v1h-1zM13 8h1v1h-1zM14 8h1v1h-1zM1 9h1v1h-1zM2 9h1v1h-1zM3 9h1v1h-1zM4 9h1v1h-1zM5 9h1v1h-1zM6 9h1v1h-1zM7 9h1v1h-1zM8 9h1v1h-1zM9 9h1v1h-1zM10 9h1v1h-1zM11 9h1v1h-1zM12 9h1v1h-1zM13 9h1v1h-1zM14 9h1v1h-1zM1 10h1v1h-1zM2 10h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1zM9 10h1v1h-1zM10 10h1v1h-1zM13 10h1v1h-1zM14 10h1v1h-1zM1 11h1v1h-1zM2 11h1v1h-1zM5 11h1v1h-1zM6 11h1v1h-1zM9 11h1v1h-1zM10 11h1v1h-1zM13 11h1v1h-1zM14 11h1v1h-1z"/>
+  <path fill="#fff" opacity=".32" d="M5 0h1v1h-1zM6 0h1v1h-1zM7 0h1v1h-1zM8 0h1v1h-1zM9 0h1v1h-1zM10 0h1v1h-1zM3 1h1v1h-1zM4 1h1v1h-1zM11 1h1v1h-1zM12 1h1v1h-1zM2 2h1v1h-1zM13 2h1v1h-1zM1 3h1v1h-1zM14 3h1v1h-1zM0 5h1v1h-1zM15 5h1v1h-1z"/>
+  <path opacity=".24" d="M0 7h1v1h-1zM15 7h1v1h-1zM3 9h1v1h-1zM4 9h1v1h-1zM7 9h1v1h-1zM8 9h1v1h-1zM11 9h1v1h-1zM12 9h1v1h-1zM1 11h1v1h-1zM2 11h1v1h-1zM5 11h1v1h-1zM6 11h1v1h-1zM9 11h1v1h-1zM10 11h1v1h-1zM13 11h1v1h-1zM14 11h1v1h-1z"/>
+  <path fill="#151320" d="M2 5h12v3H2z"/><path fill="currentColor" d="M4 5h2v2H4zm6 0h2v2h-2z"/>
+</svg>
+</svg>
+          </div>
+          <h3>Find the slow commit</h3>
+          <p id="review-prompt">Use Fleet to time startup across recent commits. Find the first slowdown and show me the line that caused it.</p>
+          <button type="button" class="copy" data-copy="review-prompt" title="Copy prompt" aria-label="Copy prompt to find the slow commit">
+            <svg class="icon"><use href="#copy"/></svg>
+            <span>Copy prompt</span>
+          </button>
+        </article>
+        <article class="panel">
+          <div class="art design" aria-hidden="true">
+            <svg viewBox="0 0 380 178" style="color: var(--illustration)" fill="none">
+  <defs>
+    <radialGradient id="design-glow">
+      <stop stop-color="var(--illustration)" stop-opacity=".18"/>
+      <stop offset="1" stop-color="var(--illustration)" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="design-grid" width="12" height="12" patternUnits="userSpaceOnUse">
+      <circle cx="6" cy="6" r=".85" fill="var(--illustration)" opacity=".24"/>
+    </pattern>
+    <radialGradient id="design-fade">
+      <stop offset=".4" stop-color="white"/>
+      <stop offset="1" stop-color="black"/>
+    </radialGradient>
+    <mask id="design-mask"><ellipse cx="190" cy="93" rx="205" ry="110" fill="url(#design-fade)"/></mask>
+  </defs>
+  <ellipse cx="190" cy="93" rx="194" ry="97" fill="url(#design-glow)"/>
+  <g mask="url(#design-mask)"><rect x="0" y="0" width="380" height="178" rx="0" fill="url(#design-grid)" opacity="1"/></g>
+  <g transform="rotate(-9 145 87)">
+  <rect x="78" y="45" width="149" height="98" rx="10" fill="var(--screen)" stroke="#9862c5"/>
+  <rect x="89" y="55" width="127" height="14" rx="4" fill="#d093ff" opacity="0.2"/>
+  <rect x="90" y="77" width="51" height="55" rx="5" fill="#cc93ff" opacity="0.74"/>
+  <rect x="149" y="78" width="50" height="7" rx="2" fill="var(--wireframe)" opacity="0.72"/>
+  <rect x="149" y="92" width="62" height="3" rx="1" fill="#d19aff" opacity="0.35"/>
+<rect x="149" y="100" width="62" height="3" rx="1" fill="#d19aff" opacity="0.35"/>
+<rect x="149" y="108" width="62" height="3" rx="1" fill="#d19aff" opacity="0.35"/>
+</g>
+<g transform="rotate(8 224 88)">
+  <rect x="162" y="49" width="140" height="97" rx="10" fill="var(--screen)" stroke="#d29aff"/>
+  <rect x="174" y="61" width="116" height="73" rx="5" fill="#c688ff" opacity="0.13"/>
+  <path d="M175 106V85C194 85 196 70 213 77S246 114 263 103 275 84 289 87V125H175Z" fill="#ae83eb" opacity=".38"/>
+  <rect x="182" y="92" width="55" height="6" rx="2" fill="var(--wireframe)" opacity="1"/>
+  <rect x="182" y="104" width="74" height="3" rx="1" fill="var(--wireframe)" opacity="0.7"/>
+  <rect x="182" y="115" width="22" height="8" rx="3" fill="var(--wireframe)" opacity="1"/>
+</g>
+<svg x="144" y="27" width="43" height="32.25" viewBox="0 0 16 12" shape-rendering="crispEdges">
+  <path fill="currentColor" d="M7 0h1v1h-1zM8 0h1v1h-1zM5 1h1v1h-1zM6 1h1v1h-1zM7 1h1v1h-1zM8 1h1v1h-1zM9 1h1v1h-1zM10 1h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM5 2h1v1h-1zM6 2h1v1h-1zM7 2h1v1h-1zM8 2h1v1h-1zM9 2h1v1h-1zM10 2h1v1h-1zM11 2h1v1h-1zM12 2h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM5 3h1v1h-1zM6 3h1v1h-1zM7 3h1v1h-1zM8 3h1v1h-1zM9 3h1v1h-1zM10 3h1v1h-1zM11 3h1v1h-1zM12 3h1v1h-1zM13 3h1v1h-1zM1 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM7 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM10 4h1v1h-1zM11 4h1v1h-1zM12 4h1v1h-1zM13 4h1v1h-1zM14 4h1v1h-1zM2 5h1v1h-1zM3 5h1v1h-1zM4 5h1v1h-1zM7 5h1v1h-1zM8 5h1v1h-1zM11 5h1v1h-1zM12 5h1v1h-1zM13 5h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM7 6h1v1h-1zM8 6h1v1h-1zM11 6h1v1h-1zM12 6h1v1h-1zM13 6h1v1h-1zM2 7h1v1h-1zM3 7h1v1h-1zM4 7h1v1h-1zM5 7h1v1h-1zM6 7h1v1h-1zM7 7h1v1h-1zM8 7h1v1h-1zM9 7h1v1h-1zM10 7h1v1h-1zM11 7h1v1h-1zM12 7h1v1h-1zM13 7h1v1h-1zM0 8h1v1h-1zM1 8h1v1h-1zM2 8h1v1h-1zM3 8h1v1h-1zM4 8h1v1h-1zM5 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM8 8h1v1h-1zM9 8h1v1h-1zM10 8h1v1h-1zM11 8h1v1h-1zM12 8h1v1h-1zM13 8h1v1h-1zM14 8h1v1h-1zM15 8h1v1h-1zM1 9h1v1h-1zM2 9h1v1h-1zM3 9h1v1h-1zM4 9h1v1h-1zM5 9h1v1h-1zM6 9h1v1h-1zM7 9h1v1h-1zM8 9h1v1h-1zM9 9h1v1h-1zM10 9h1v1h-1zM11 9h1v1h-1zM12 9h1v1h-1zM13 9h1v1h-1zM14 9h1v1h-1zM2 10h1v1h-1zM3 10h1v1h-1zM6 10h1v1h-1zM7 10h1v1h-1zM8 10h1v1h-1zM9 10h1v1h-1zM12 10h1v1h-1zM13 10h1v1h-1zM1 11h1v1h-1zM2 11h1v1h-1zM6 11h1v1h-1zM9 11h1v1h-1zM13 11h1v1h-1zM14 11h1v1h-1z"/>
+  <path fill="#fff" opacity=".32" d="M7 0h1v1h-1zM8 0h1v1h-1zM5 1h1v1h-1zM6 1h1v1h-1zM9 1h1v1h-1zM10 1h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM11 2h1v1h-1zM12 2h1v1h-1zM2 3h1v1h-1zM13 3h1v1h-1zM1 4h1v1h-1zM14 4h1v1h-1z"/>
+  <path opacity=".24" d="M0 8h1v1h-1zM15 8h1v1h-1zM1 9h1v1h-1zM4 9h1v1h-1zM5 9h1v1h-1zM10 9h1v1h-1zM11 9h1v1h-1zM14 9h1v1h-1zM3 10h1v1h-1zM7 10h1v1h-1zM8 10h1v1h-1zM12 10h1v1h-1zM1 11h1v1h-1zM2 11h1v1h-1zM6 11h1v1h-1zM9 11h1v1h-1zM13 11h1v1h-1zM14 11h1v1h-1z"/>
+  <path fill="currentColor" d="M3 5h10v2H3z"/><path fill="#110f17" d="M4 5h2v2H4zm6 0h2v2h-2z"/>
+</svg>
+<svg x="269" y="100" width="42" height="31.5" viewBox="0 0 16 12" shape-rendering="crispEdges">
+  <path fill="currentColor" d="M3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM10 0h1v1h-1zM11 0h1v1h-1zM12 0h1v1h-1zM2 1h1v1h-1zM3 1h1v1h-1zM4 1h1v1h-1zM5 1h1v1h-1zM6 1h1v1h-1zM9 1h1v1h-1zM10 1h1v1h-1zM11 1h1v1h-1zM12 1h1v1h-1zM13 1h1v1h-1zM1 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM5 2h1v1h-1zM6 2h1v1h-1zM7 2h1v1h-1zM8 2h1v1h-1zM9 2h1v1h-1zM10 2h1v1h-1zM11 2h1v1h-1zM12 2h1v1h-1zM13 2h1v1h-1zM14 2h1v1h-1zM0 3h1v1h-1zM1 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM5 3h1v1h-1zM6 3h1v1h-1zM7 3h1v1h-1zM8 3h1v1h-1zM9 3h1v1h-1zM10 3h1v1h-1zM11 3h1v1h-1zM12 3h1v1h-1zM13 3h1v1h-1zM14 3h1v1h-1zM15 3h1v1h-1zM0 4h1v1h-1zM1 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM7 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM10 4h1v1h-1zM11 4h1v1h-1zM12 4h1v1h-1zM13 4h1v1h-1zM14 4h1v1h-1zM15 4h1v1h-1zM0 5h1v1h-1zM1 5h1v1h-1zM4 5h1v1h-1zM5 5h1v1h-1zM10 5h1v1h-1zM11 5h1v1h-1zM14 5h1v1h-1zM15 5h1v1h-1zM0 6h1v1h-1zM1 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM10 6h1v1h-1zM11 6h1v1h-1zM14 6h1v1h-1zM15 6h1v1h-1zM1 7h1v1h-1zM2 7h1v1h-1zM3 7h1v1h-1zM4 7h1v1h-1zM5 7h1v1h-1zM6 7h1v1h-1zM7 7h1v1h-1zM8 7h1v1h-1zM9 7h1v1h-1zM10 7h1v1h-1zM11 7h1v1h-1zM12 7h1v1h-1zM13 7h1v1h-1zM14 7h1v1h-1zM2 8h1v1h-1zM3 8h1v1h-1zM4 8h1v1h-1zM5 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM8 8h1v1h-1zM9 8h1v1h-1zM10 8h1v1h-1zM11 8h1v1h-1zM12 8h1v1h-1zM13 8h1v1h-1zM3 9h1v1h-1zM4 9h1v1h-1zM5 9h1v1h-1zM6 9h1v1h-1zM7 9h1v1h-1zM8 9h1v1h-1zM9 9h1v1h-1zM10 9h1v1h-1zM11 9h1v1h-1zM12 9h1v1h-1zM4 10h1v1h-1zM5 10h1v1h-1zM10 10h1v1h-1zM11 10h1v1h-1zM2 11h1v1h-1zM3 11h1v1h-1zM4 11h1v1h-1zM5 11h1v1h-1zM10 11h1v1h-1zM11 11h1v1h-1zM12 11h1v1h-1zM13 11h1v1h-1z"/>
+  <path fill="#fff" opacity=".32" d="M3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM10 0h1v1h-1zM11 0h1v1h-1zM12 0h1v1h-1zM2 1h1v1h-1zM6 1h1v1h-1zM9 1h1v1h-1zM13 1h1v1h-1zM1 2h1v1h-1zM7 2h1v1h-1zM8 2h1v1h-1zM14 2h1v1h-1zM0 3h1v1h-1zM15 3h1v1h-1z"/>
+  <path opacity=".24" d="M1 7h1v1h-1zM14 7h1v1h-1zM2 8h1v1h-1zM13 8h1v1h-1zM3 9h1v1h-1zM6 9h1v1h-1zM7 9h1v1h-1zM8 9h1v1h-1zM9 9h1v1h-1zM12 9h1v1h-1zM2 11h1v1h-1zM3 11h1v1h-1zM4 11h1v1h-1zM5 11h1v1h-1zM10 11h1v1h-1zM11 11h1v1h-1zM12 11h1v1h-1zM13 11h1v1h-1z"/>
+  <path fill="#151320" d="M2 5h12v3H2z"/><path fill="currentColor" d="M4 5h2v2H4zm6 0h2v2h-2z"/>
+</svg>
+</svg>
+          </div>
+          <h3>Catch layout bugs</h3>
+          <p id="design-prompt">Use Fleet to check each screen on a phone with large text. Send me a screenshot of every clipped button.</p>
+          <button type="button" class="copy" data-copy="design-prompt" title="Copy prompt" aria-label="Copy prompt to catch layout bugs">
+            <svg class="icon"><use href="#copy"/></svg>
+            <span>Copy prompt</span>
+          </button>
+        </article>
+        <article class="panel">
+          <div class="art video" aria-hidden="true">
+            <svg viewBox="0 0 380 178" style="color: var(--illustration)" fill="none">
+  <defs>
+    <radialGradient id="video-glow">
+      <stop stop-color="var(--illustration)" stop-opacity=".18"/>
+      <stop offset="1" stop-color="var(--illustration)" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="video-grid" width="12" height="12" patternUnits="userSpaceOnUse">
+      <circle cx="6" cy="6" r=".85" fill="var(--illustration)" opacity=".24"/>
+    </pattern>
+    <radialGradient id="video-fade">
+      <stop offset=".4" stop-color="white"/>
+      <stop offset="1" stop-color="black"/>
+    </radialGradient>
+    <mask id="video-mask"><ellipse cx="190" cy="93" rx="205" ry="110" fill="url(#video-fade)"/></mask>
+  </defs>
+  <ellipse cx="190" cy="93" rx="194" ry="97" fill="url(#video-glow)"/>
+  <g mask="url(#video-mask)"><rect x="0" y="0" width="380" height="178" rx="0" fill="url(#video-grid)" opacity="1"/></g>
+  <rect x="66" y="65" width="248" height="66" rx="8" fill="var(--screen)" stroke="#75bbff" stroke-opacity=".58"/>
+<rect x="76" y="84" width="2.7" height="28" rx="1.35" fill="currentColor" opacity="0.95"/>
+<rect x="80.6" y="77" width="2.7" height="42" rx="1.35" fill="currentColor" opacity="0.95"/>
+<rect x="85.2" y="85" width="2.7" height="26" rx="1.35" fill="currentColor" opacity="0.95"/>
+<rect x="89.8" y="94" width="2.7" height="8" rx="1.35" fill="currentColor" opacity="0.95"/>
+<rect x="94.4" y="94" width="2.7" height="8" rx="1.35" fill="currentColor" opacity="0.95"/>
+<rect x="99" y="93" width="2.7" height="10" rx="1.35" fill="currentColor" opacity="0.95"/>
+<rect x="103.6" y="93" width="2.7" height="10" rx="1.35" fill="currentColor" opacity="0.95"/>
+<rect x="108.19999999999999" y="94" width="2.7" height="8" rx="1.35" fill="currentColor" opacity="0.95"/>
+<rect x="112.8" y="93" width="2.7" height="10" rx="1.35" fill="currentColor" opacity="0.95"/>
+<rect x="117.4" y="83" width="2.7" height="30" rx="1.35" fill="currentColor" opacity="0.95"/>
+<rect x="122" y="77" width="2.7" height="42" rx="1.35" fill="currentColor" opacity="0.95"/>
+<rect x="126.6" y="86" width="2.7" height="24" rx="1.35" fill="currentColor" opacity="0.95"/>
+<rect x="131.2" y="92" width="2.7" height="12" rx="1.35" fill="currentColor" opacity="0.95"/>
+<rect x="135.8" y="87" width="2.7" height="22" rx="1.35" fill="currentColor" opacity="0.95"/>
+<rect x="140.39999999999998" y="86" width="2.7" height="24" rx="1.35" fill="currentColor" opacity="0.95"/>
+<rect x="145" y="93" width="2.7" height="10" rx="1.35" fill="currentColor" opacity="0.95"/>
+<rect x="149.6" y="96" width="2.7" height="4" rx="1.35" fill="currentColor" opacity="0.95"/>
+<rect x="154.2" y="94" width="2.7" height="8" rx="1.35" fill="currentColor" opacity="0.95"/>
+<rect x="158.8" y="89" width="2.7" height="18" rx="1.35" fill="currentColor" opacity="0.95"/>
+<rect x="163.39999999999998" y="86" width="2.7" height="24" rx="1.35" fill="currentColor" opacity="0.95"/>
+<rect x="168" y="91" width="2.7" height="14" rx="1.35" fill="currentColor" opacity="0.95"/>
+<rect x="172.6" y="89" width="2.7" height="18" rx="1.35" fill="currentColor" opacity="0.95"/>
+<rect x="177.2" y="79" width="2.7" height="38" rx="1.35" fill="currentColor" opacity="0.95"/>
+<rect x="181.8" y="79" width="2.7" height="38" rx="1.35" fill="currentColor" opacity="0.95"/>
+<rect x="186.39999999999998" y="90" width="2.7" height="16" rx="1.35" fill="currentColor" opacity="0.95"/>
+<rect x="191" y="94" width="2.7" height="8" rx="1.35" fill="currentColor" opacity="0.95"/>
+<rect x="195.6" y="93" width="2.7" height="10" rx="1.35" fill="currentColor" opacity="0.95"/>
+<rect x="200.2" y="93" width="2.7" height="10" rx="1.35" fill="currentColor" opacity="0.95"/>
+<rect x="204.79999999999998" y="94" width="2.7" height="8" rx="1.35" fill="currentColor" opacity="0.95"/>
+<rect x="209.39999999999998" y="95" width="2.7" height="6" rx="1.35" fill="currentColor" opacity="0.49"/>
+<rect x="214" y="89" width="2.7" height="18" rx="1.35" fill="currentColor" opacity="0.49"/>
+<rect x="218.6" y="79" width="2.7" height="38" rx="1.35" fill="currentColor" opacity="0.49"/>
+<rect x="223.2" y="81" width="2.7" height="34" rx="1.35" fill="currentColor" opacity="0.49"/>
+<rect x="227.79999999999998" y="91" width="2.7" height="14" rx="1.35" fill="currentColor" opacity="0.49"/>
+<rect x="232.39999999999998" y="89" width="2.7" height="18" rx="1.35" fill="currentColor" opacity="0.49"/>
+<rect x="237" y="84" width="2.7" height="28" rx="1.35" fill="currentColor" opacity="0.49"/>
+<rect x="241.6" y="89" width="2.7" height="18" rx="1.35" fill="currentColor" opacity="0.49"/>
+<rect x="246.2" y="95" width="2.7" height="6" rx="1.35" fill="currentColor" opacity="0.49"/>
+<rect x="250.79999999999998" y="96" width="2.7" height="4" rx="1.35" fill="currentColor" opacity="0.49"/>
+<rect x="255.39999999999998" y="92" width="2.7" height="12" rx="1.35" fill="currentColor" opacity="0.49"/>
+<rect x="260" y="87" width="2.7" height="22" rx="1.35" fill="currentColor" opacity="0.49"/>
+<rect x="264.6" y="89" width="2.7" height="18" rx="1.35" fill="currentColor" opacity="0.49"/>
+<rect x="269.2" y="92" width="2.7" height="12" rx="1.35" fill="currentColor" opacity="0.49"/>
+<rect x="273.79999999999995" y="84" width="2.7" height="28" rx="1.35" fill="currentColor" opacity="0.49"/>
+<rect x="278.4" y="76" width="2.7" height="44" rx="1.35" fill="currentColor" opacity="0.49"/>
+<rect x="283" y="84" width="2.7" height="28" rx="1.35" fill="currentColor" opacity="0.49"/>
+<rect x="287.6" y="93" width="2.7" height="10" rx="1.35" fill="currentColor" opacity="0.49"/>
+<rect x="292.2" y="93" width="2.7" height="10" rx="1.35" fill="currentColor" opacity="0.49"/>
+<rect x="296.79999999999995" y="92" width="2.7" height="12" rx="1.35" fill="currentColor" opacity="0.49"/>
+<rect x="301.4" y="93" width="2.7" height="10" rx="1.35" fill="currentColor" opacity="0.49"/>
+<path d="M205 53v88M201 53h8l-4 5z" stroke="var(--playhead)" stroke-width="2" fill="var(--playhead)"/>
+<rect x="74" y="137" width="38" height="4" rx="2" fill="currentColor" opacity="0.63"/>
+<rect x="115" y="137" width="38" height="4" rx="2" fill="currentColor" opacity="0.63"/>
+<rect x="156" y="137" width="32" height="4" rx="2" fill="currentColor" opacity="0.63"/>
+<svg x="83" y="36" width="44" height="33" viewBox="0 0 16 12" shape-rendering="crispEdges">
+  <path fill="currentColor" d="M2 0h1v1h-1zM3 0h1v1h-1zM12 0h1v1h-1zM13 0h1v1h-1zM2 1h1v1h-1zM3 1h1v1h-1zM4 1h1v1h-1zM5 1h1v1h-1zM10 1h1v1h-1zM11 1h1v1h-1zM12 1h1v1h-1zM13 1h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM5 2h1v1h-1zM6 2h1v1h-1zM7 2h1v1h-1zM8 2h1v1h-1zM9 2h1v1h-1zM10 2h1v1h-1zM11 2h1v1h-1zM12 2h1v1h-1zM13 2h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM5 3h1v1h-1zM6 3h1v1h-1zM7 3h1v1h-1zM8 3h1v1h-1zM9 3h1v1h-1zM10 3h1v1h-1zM11 3h1v1h-1zM12 3h1v1h-1zM13 3h1v1h-1zM1 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM7 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM10 4h1v1h-1zM11 4h1v1h-1zM12 4h1v1h-1zM13 4h1v1h-1zM14 4h1v1h-1zM1 5h1v1h-1zM2 5h1v1h-1zM3 5h1v1h-1zM6 5h1v1h-1zM7 5h1v1h-1zM8 5h1v1h-1zM9 5h1v1h-1zM12 5h1v1h-1zM13 5h1v1h-1zM14 5h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM6 6h1v1h-1zM7 6h1v1h-1zM8 6h1v1h-1zM9 6h1v1h-1zM12 6h1v1h-1zM13 6h1v1h-1zM14 6h1v1h-1zM1 7h1v1h-1zM2 7h1v1h-1zM3 7h1v1h-1zM4 7h1v1h-1zM5 7h1v1h-1zM6 7h1v1h-1zM7 7h1v1h-1zM8 7h1v1h-1zM9 7h1v1h-1zM10 7h1v1h-1zM11 7h1v1h-1zM12 7h1v1h-1zM13 7h1v1h-1zM14 7h1v1h-1zM2 8h1v1h-1zM3 8h1v1h-1zM4 8h1v1h-1zM5 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM8 8h1v1h-1zM9 8h1v1h-1zM10 8h1v1h-1zM11 8h1v1h-1zM12 8h1v1h-1zM13 8h1v1h-1zM4 9h1v1h-1zM5 9h1v1h-1zM6 9h1v1h-1zM7 9h1v1h-1zM8 9h1v1h-1zM9 9h1v1h-1zM10 9h1v1h-1zM11 9h1v1h-1zM3 10h1v1h-1zM4 10h1v1h-1zM5 10h1v1h-1zM10 10h1v1h-1zM11 10h1v1h-1zM12 10h1v1h-1zM2 11h1v1h-1zM3 11h1v1h-1zM12 11h1v1h-1zM13 11h1v1h-1z"/>
+  <path fill="#fff" opacity=".32" d="M2 0h1v1h-1zM3 0h1v1h-1zM12 0h1v1h-1zM13 0h1v1h-1zM4 1h1v1h-1zM5 1h1v1h-1zM10 1h1v1h-1zM11 1h1v1h-1zM6 2h1v1h-1zM7 2h1v1h-1zM8 2h1v1h-1zM9 2h1v1h-1zM1 4h1v1h-1zM14 4h1v1h-1z"/>
+  <path opacity=".24" d="M1 7h1v1h-1zM14 7h1v1h-1zM2 8h1v1h-1zM3 8h1v1h-1zM12 8h1v1h-1zM13 8h1v1h-1zM6 9h1v1h-1zM7 9h1v1h-1zM8 9h1v1h-1zM9 9h1v1h-1zM4 10h1v1h-1zM5 10h1v1h-1zM10 10h1v1h-1zM11 10h1v1h-1zM2 11h1v1h-1zM3 11h1v1h-1zM12 11h1v1h-1zM13 11h1v1h-1z"/>
+  <path fill="currentColor" d="M3 5h10v2H3z"/><path fill="#110f17" d="M4 5h2v2H4zm6 0h2v2h-2z"/>
+</svg>
+<svg x="266" y="111" width="42" height="31.5" viewBox="0 0 16 12" shape-rendering="crispEdges">
+  <path fill="currentColor" d="M1 0h1v1h-1zM2 0h1v1h-1zM13 0h1v1h-1zM14 0h1v1h-1zM2 1h1v1h-1zM3 1h1v1h-1zM12 1h1v1h-1zM13 1h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM5 2h1v1h-1zM6 2h1v1h-1zM7 2h1v1h-1zM8 2h1v1h-1zM9 2h1v1h-1zM10 2h1v1h-1zM11 2h1v1h-1zM12 2h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM5 3h1v1h-1zM6 3h1v1h-1zM7 3h1v1h-1zM8 3h1v1h-1zM9 3h1v1h-1zM10 3h1v1h-1zM11 3h1v1h-1zM12 3h1v1h-1zM13 3h1v1h-1zM0 4h1v1h-1zM1 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM7 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM10 4h1v1h-1zM11 4h1v1h-1zM12 4h1v1h-1zM13 4h1v1h-1zM14 4h1v1h-1zM15 4h1v1h-1zM0 5h1v1h-1zM1 5h1v1h-1zM2 5h1v1h-1zM3 5h1v1h-1zM4 5h1v1h-1zM7 5h1v1h-1zM8 5h1v1h-1zM11 5h1v1h-1zM12 5h1v1h-1zM13 5h1v1h-1zM14 5h1v1h-1zM15 5h1v1h-1zM0 6h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM7 6h1v1h-1zM8 6h1v1h-1zM11 6h1v1h-1zM12 6h1v1h-1zM13 6h1v1h-1zM14 6h1v1h-1zM15 6h1v1h-1zM2 7h1v1h-1zM3 7h1v1h-1zM4 7h1v1h-1zM5 7h1v1h-1zM6 7h1v1h-1zM7 7h1v1h-1zM8 7h1v1h-1zM9 7h1v1h-1zM10 7h1v1h-1zM11 7h1v1h-1zM12 7h1v1h-1zM13 7h1v1h-1zM3 8h1v1h-1zM4 8h1v1h-1zM5 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM8 8h1v1h-1zM9 8h1v1h-1zM10 8h1v1h-1zM11 8h1v1h-1zM12 8h1v1h-1zM3 9h1v1h-1zM4 9h1v1h-1zM6 9h1v1h-1zM7 9h1v1h-1zM8 9h1v1h-1zM9 9h1v1h-1zM11 9h1v1h-1zM12 9h1v1h-1zM2 10h1v1h-1zM3 10h1v1h-1zM6 10h1v1h-1zM9 10h1v1h-1zM12 10h1v1h-1zM13 10h1v1h-1zM1 11h1v1h-1zM2 11h1v1h-1zM13 11h1v1h-1zM14 11h1v1h-1z"/>
+  <path fill="#fff" opacity=".32" d="M1 0h1v1h-1zM2 0h1v1h-1zM13 0h1v1h-1zM14 0h1v1h-1zM3 1h1v1h-1zM12 1h1v1h-1zM4 2h1v1h-1zM5 2h1v1h-1zM6 2h1v1h-1zM7 2h1v1h-1zM8 2h1v1h-1zM9 2h1v1h-1zM10 2h1v1h-1zM11 2h1v1h-1zM2 3h1v1h-1zM13 3h1v1h-1zM0 4h1v1h-1zM1 4h1v1h-1zM14 4h1v1h-1zM15 4h1v1h-1z"/>
+  <path opacity=".24" d="M2 7h1v1h-1zM13 7h1v1h-1zM5 8h1v1h-1zM10 8h1v1h-1zM4 9h1v1h-1zM7 9h1v1h-1zM8 9h1v1h-1zM11 9h1v1h-1zM3 10h1v1h-1zM6 10h1v1h-1zM9 10h1v1h-1zM12 10h1v1h-1zM1 11h1v1h-1zM2 11h1v1h-1zM13 11h1v1h-1zM14 11h1v1h-1z"/>
+  <path fill="currentColor" d="M3 5h10v2H3z"/><path fill="#110f17" d="M4 5h2v2H4zm6 0h2v2h-2z"/>
+</svg>
+</svg>
+          </div>
+          <h3>Turn a demo into tickets</h3>
+          <p id="video-prompt">Use Fleet to split my recording among agents. Turn each bug into a ticket with a timestamp and steps to reproduce it.</p>
+          <button type="button" class="copy" data-copy="video-prompt" title="Copy prompt" aria-label="Copy prompt to turn a demo into tickets">
+            <svg class="icon"><use href="#copy"/></svg>
+            <span>Copy prompt</span>
+          </button>
+        </article>
+      </div>
+    </section>
+
+    <section class="wrap block split" id="install" aria-labelledby="install-title">
+      <div class="story">
+        <div class="kicker">Get started</div>
+        <h2 id="install-title">Install Fleet.</h2>
+        <p>You'll need Node.js 22 or later, npm, Git, <span class="keep">herdr-core</span> and at least one supported agent tool. Tested on Linux.</p>
+        <p>Use the Herdr app to see a run under your agent's terminal, or follow it with <code class="keep">fleet watch &lt;run&gt;</code>.</p>
+      </div>
+      <div>
+        <div class="setup">
+          <h3>Run in your terminal</h3>
+          <label><input id="app" type="checkbox" checked><span></span>With Herdr app</label>
+        </div>
+        <div class="panel snippet">
+          <pre id="commands">git clone https://github.com/fitzzz/fleet.git
+cd fleet
+./install.sh</pre>
+          <button type="button" class="copy round" data-copy="commands" title="Copy install commands" aria-label="Copy install commands">
+            <svg class="icon"><use href="#copy"/></svg>
+          </button>
+        </div>
+        <div class="setup">
+          <h3>Try your first run</h3>
+          <div class="select">
+            <select aria-label="Choose your agent tool" id="tool">
+              <option>Claude Code</option>
+              <option>Codex</option>
+              <option>Antigravity CLI</option>
+              <option>Muse Code</option>
+            </select>
+            <svg class="icon"><use href="#angle"/></svg>
+          </div>
+        </div>
+        <div class="panel snippet">
+          <pre id="first"><b>/fleet</b> review my last commit <span class="keep">from three angles</span></pre>
+          <button type="button" class="copy round" data-copy="first" title="Copy first prompt" aria-label="Copy first prompt">
+            <svg class="icon"><use href="#copy"/></svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap block split" id="faq" aria-labelledby="faq-title">
+      <div class="story"><h2 id="faq-title">Common questions.</h2></div>
+      <div>
+        <details>
+          <summary>How does Fleet compare with Claude Code's ultracode?</summary>
+          <p>Both let your agent write a workflow that runs agents in parallel. With Fleet, Claude Code, Codex, Antigravity CLI and Muse Code can each lead the run or take a part in it. You can mix all four in one workflow.</p>
+        </details>
+        <details>
+          <summary>Can agents edit the same repository?</summary>
+          <p>Yes. Give each agent a separate Git worktree so they can edit files in parallel. Then have another agent combine and test their changes.</p>
+        </details>
+        <details>
+          <summary>What if a run stops?</summary>
+          <p>Resume the run and Fleet reuses the results of finished agents. If an agent hits a usage limit, it can wait for a reset or switch to another account you've configured.</p>
+        </details>
+        <details>
+          <summary>Can I run the same workflow again?</summary>
+          <p>Yes. Save the workflow by name and run it again. Your agent writes it in JavaScript, so you can also read it or change the steps yourself.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap">
+    <a href="#top" aria-label="Fleet home"><img class="logo" src="./logos/fleet.svg" alt="Fleet"></a>
+    <div class="credits">
+      <small>Product names and logos show compatibility. Their makers do not endorse Fleet.</small>
+      <small>Open-source product by <a href="https://x.com/fitzblaku" target="_blank" rel="noopener">Fitz Blaku</a></small>
+    </div>
+  </footer>
+  <dialog id="install-dialog" class="panel" aria-labelledby="install-dialog-title">
+    <form method="dialog">
+      <button class="round" aria-label="Close install dialog"><svg class="icon"><use href="#cross"/></svg></button>
+    </form>
+    <h2 id="install-dialog-title">Install Fleet</h2>
+    <div class="install-tabs" role="tablist" aria-label="Install method">
+      <button type="button" id="by-terminal" role="tab" aria-controls="install-pane" aria-selected="true">
+        <svg class="icon"><use href="#terminal"/></svg>
+        Terminal
+      </button>
+      <button type="button" id="by-agent" role="tab" aria-controls="install-pane" aria-selected="false" tabindex="-1">
+        <svg class="icon"><use href="#sparkle"/></svg>
+        Ask your agent
+      </button>
+    </div>
+    <div id="install-pane" role="tabpanel" aria-labelledby="by-terminal">
+      <pre id="install-command">git clone https://github.com/fitzzz/fleet.git &amp;&amp; fleet/install.sh</pre>
+      <div class="install-end">
+        <p>Paste into your Linux terminal.</p>
+        <button type="button" class="button copy" data-copy="install-command" title="Copy">
+          <svg class="icon"><use href="#copy"/></svg>
+          <span aria-live="polite">Copy</span>
+        </button>
+      </div>
+    </div>
+  </dialog>
+  <div role="status" class="toast"></div>
+</body>
+</html>
