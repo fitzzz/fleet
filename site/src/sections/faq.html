@@ -1,0 +1,11 @@
+<section class="wrap block split" id="faq" aria-labelledby="faq-title">
+  <div class="story"><h2 id="faq-title">{{faq.title}}</h2></div>
+  <div>
+    {{#each faq.questions}}
+    <details>
+      <summary>{{question}}</summary>
+      <p>{{answer}}</p>
+    </details>
+    {{/each}}
+  </div>
+</section>

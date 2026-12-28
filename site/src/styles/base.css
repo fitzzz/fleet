@@ -1,0 +1,521 @@
+/* What every section uses: fonts, plain elements, the page's width, and the shared pieces. */
+
+/* The fonts' licences are beside them: fonts/Inter-OFL.txt and fonts/Geist-OFL.txt. */
+@font-face {
+  font-family: Inter;
+  src: url('../fonts/Inter.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('../fonts/GeistMono.woff2') format('woff2');
+  font-weight: 400;
+  font-display: block;
+}
+
+@font-face {
+  font-family: Geist;
+  src: url('../fonts/Geist.ttf') format('truetype');
+  font-weight: 400;
+  font-display: block;
+}
+
+/* Elements */
+
+:root {
+  font: clamp(16px, 1vw, 40px) / 1.5 var(--sans);
+  letter-spacing: -.022em;
+  scroll-behavior: smooth;
+  scroll-padding-top: calc(var(--header-height) + 1rem);
+}
+
+:root:has(dialog[open]) {
+  overflow: hidden;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body,
+h1,
+h2,
+h3,
+h4,
+p,
+ol,
+figure,
+pre {
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.05;
+  text-wrap: balance;
+}
+
+h2 {
+  margin-top: 1.25rem;
+  font-size: clamp(2.75rem, 3.85vw, 3.75rem);
+  font-weight: 560;
+  letter-spacing: -.045em;
+}
+
+h3 {
+  font-size: 1.25rem;
+  font-weight: 555;
+  line-height: 1.32;
+  letter-spacing: -.025em;
+}
+
+p {
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+a {
+  text-decoration: none;
+}
+
+button,
+a,
+input,
+summary,
+select,
+label {
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+button,
+input,
+select {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+button,
+nav a,
+summary,
+footer a {
+  transition: background .18s, color .18s, border-color .18s, transform .18s;
+}
+
+:focus-visible {
+  outline: 2px solid #91c3ff;
+  outline-offset: .325rem;
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+code,
+pre {
+  color: #d2d3de;
+  font: 400 .875rem / 1.7 var(--mono);
+  letter-spacing: -.015em;
+}
+
+code b,
+pre b {
+  color: #c6a6ff;
+  font-weight: 400;
+}
+
+svg {
+  display: block;
+}
+
+/* The page's width, and its sections */
+
+.wrap {
+  width: 86%;
+  max-width: 75rem;
+  margin-inline: auto;
+}
+
+.block {
+  padding: 7.5rem 0;
+  border-top: 1px solid var(--line);
+}
+
+/* A title on the left and its content on the right */
+.split {
+  display: grid;
+  grid-template-columns: .81fr 1.19fr;
+  gap: 8%;
+  align-items: start;
+}
+
+.kicker {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  color: #b6b7c1;
+  font: 400 .79rem / 1.6 var(--mono);
+  letter-spacing: .075em;
+  text-transform: uppercase;
+}
+
+.kicker::before {
+  content: '';
+  width: 1.5rem;
+  height: 2px;
+  background: var(--spectrum);
+}
+
+.keep {
+  white-space: nowrap;
+}
+
+.skip {
+  position: fixed;
+  z-index: 60;
+  top: -10rem;
+  left: 1rem;
+  padding: .8rem;
+  background: #fff;
+  color: #000;
+}
+
+.skip:focus {
+  top: 1rem;
+}
+
+/* Shared pieces */
+
+.logo {
+  display: block;
+  width: 6.5rem;
+  filter: brightness(0) invert(1);
+}
+
+/* The symbols that every <use> refers to */
+.icons {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.icon {
+  flex-shrink: 0;
+  width: 1.125rem;
+  height: 1.125rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* An element whose colour comes from the data, which gives it one for each theme */
+.tinted {
+  --tint: var(--tint-dark);
+}
+
+.panel {
+  border: 1px solid #ffffff1c;
+  border-radius: 1.35rem;
+  background: var(--panel);
+  box-shadow: inset 0 1px 0 #ffffff06;
+}
+
+/* The faint grid of dots behind the pixel drawings */
+.dotted::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, var(--dots) 0 .044rem, transparent .067rem) center / .38rem .38rem;
+  pointer-events: none;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .7rem;
+  min-height: 3.125rem;
+  padding: .75rem 1.4rem;
+  border-radius: 10rem;
+  font-weight: 570;
+  line-height: 1.15;
+  letter-spacing: -.027em;
+  transition: background .2s, transform .2s, border-color .2s;
+}
+
+.button:hover {
+  transform: translateY(-.12rem);
+}
+
+.button:active,
+.round:active {
+  transform: translateY(.08rem);
+}
+
+.primary {
+  background: #fbfbfc;
+  box-shadow: 0 1px 6px #fff1, inset 0 -.15rem .25rem #1111;
+  color: #111215;
+}
+
+.primary .icon {
+  stroke-width: 2.25;
+}
+
+.outline {
+  border: 1px solid #ffffff2b;
+  background: #ffffff07;
+  box-shadow: inset 0 1px 1px #ffffff06;
+}
+
+.outline:hover {
+  border-color: #ffffff52;
+  background: #ffffff12;
+}
+
+.round {
+  flex: none;
+  width: 2.375rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  color: #c5c6ce;
+}
+
+.round:hover {
+  background: #ffffff12;
+}
+
+.round .icon {
+  width: 1rem;
+  height: 1rem;
+}
+
+.copy {
+  gap: .57rem;
+  min-height: 2.65rem;
+  color: #e2e2ea;
+  font-size: .9rem;
+  font-weight: 510;
+  line-height: 1;
+  letter-spacing: -.018em;
+}
+
+.copy:hover {
+  color: white;
+}
+
+.copy.copied {
+  color: #9af4c2;
+}
+
+.copy .icon {
+  width: 1rem;
+}
+
+.toast {
+  position: fixed;
+  z-index: 5;
+  bottom: 1.7rem;
+  left: 50%;
+  padding: .8rem 1.2rem;
+  border-radius: 2rem;
+  background: #f3f4f9;
+  color: #141416;
+  font-size: .875rem;
+  font-weight: 550;
+  line-height: 1.25;
+  letter-spacing: -.015em;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 1rem);
+  transition: opacity .2s, transform .2s;
+}
+
+.toast.on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+[data-theme='light'] {
+  :focus-visible {
+    outline-color: #5637b3;
+  }
+
+  code,
+  pre {
+    color: #252a3d;
+  }
+
+  code b,
+  pre b {
+    color: #6541b5;
+  }
+
+  .kicker {
+    color: #555a6a;
+  }
+
+  .logo {
+    filter: none;
+  }
+
+  .tinted {
+    --tint: var(--tint-light);
+  }
+
+  /* The Codex logo is white on white here */
+  .codex img {
+    border-radius: 19%;
+    box-shadow: 0 0 0 1px #17234b14, 0 2px 6px #28469715;
+  }
+
+  .panel {
+    border-color: #d9dce6;
+    box-shadow: 0 .2rem .4rem #28334a04, 0 .6rem 2rem #27346607;
+  }
+
+  .primary {
+    background: #121521;
+    box-shadow: 0 .15rem .4rem #1c284420, inset 0 1px 0 #ffffff1a;
+    color: #fff;
+  }
+
+  .primary:hover {
+    background: #272d40;
+  }
+
+  .outline {
+    border-color: #c8ccd9;
+    background: #ffffffb8;
+    box-shadow: 0 .12rem .24rem #23254508;
+  }
+
+  .outline:hover {
+    border-color: #aab0c1;
+    background: #edf0f8;
+  }
+
+  .round {
+    color: #414658;
+  }
+
+  .round:hover {
+    background: #edf0f8;
+  }
+
+  .copy {
+    color: #252a3d;
+  }
+
+  .copy:hover {
+    color: #040611;
+  }
+
+  .copy.copied {
+    color: #066644;
+  }
+
+  .toast {
+    background: #111420;
+    color: white;
+  }
+}
+
+@media (max-width: 1160px) {
+  .wrap {
+    width: 89%;
+  }
+
+  .split {
+    gap: 5%;
+  }
+}
+
+@media (max-width: 1000px) {
+  main .wrap {
+    max-width: 44rem;
+  }
+
+  .block {
+    padding: 5rem 0;
+  }
+
+  .split {
+    grid-template-columns: 1fr;
+    gap: 2.4rem;
+  }
+}
+
+@media (max-width: 760px) {
+  .logo {
+    width: 5.75rem;
+  }
+}
+
+@media (max-width: 699px) {
+  .wrap {
+    width: 89.75%;
+  }
+
+  .block {
+    padding: 4rem 0;
+  }
+
+  .split {
+    gap: 2rem;
+  }
+
+  h2 {
+    margin-top: .95rem;
+    font-size: clamp(2.2rem, 9.4vw, 2.85rem);
+    line-height: 1.08;
+  }
+
+  h3 {
+    font-size: 1.13rem;
+  }
+
+  .kicker {
+    font-size: .75rem;
+  }
+
+  .panel {
+    border-radius: 1.05rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::after,
+  *::before {
+    transition: none !important;
+  }
+}

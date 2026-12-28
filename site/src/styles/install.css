@@ -1,0 +1,211 @@
+#install .story p {
+  max-width: 24rem;
+  margin-top: 1.25rem;
+  font-size: 1.0625rem;
+  line-height: 1.65;
+}
+
+/* A heading with its choice beside it, over the box it belongs to */
+.setup {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  min-height: 2rem;
+  margin-bottom: .9rem;
+}
+
+.snippet + .setup {
+  margin-top: 2rem;
+}
+
+.setup h3 {
+  font-size: 1.0625rem;
+}
+
+.setup label,
+.select {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  min-height: 2.25rem;
+  color: #c5c6d0;
+  font-size: .875rem;
+  letter-spacing: -.02em;
+}
+
+/* The checkbox is a switch: the box itself is unseen over the drawn one */
+.setup input {
+  position: absolute;
+  left: 0;
+  width: 2rem;
+  height: 1.25rem;
+  margin: 0;
+  appearance: none;
+}
+
+.setup label span {
+  display: flex;
+  width: 2rem;
+  height: 1.25rem;
+  padding: .19rem;
+  border-radius: 1rem;
+  background: #4e505a;
+  pointer-events: none;
+  transition: background .2s;
+}
+
+.setup label span::before {
+  content: '';
+  aspect-ratio: 1;
+  border-radius: 100%;
+  background: #fcfcff;
+  transition: transform .2s;
+}
+
+.setup input:checked + span {
+  background: #7965d5;
+}
+
+.setup input:checked + span::before {
+  transform: translateX(.75rem);
+}
+
+.select select {
+  padding: .5rem 1.35rem .5rem .4rem;
+  appearance: none;
+  field-sizing: content;
+  text-align: right;
+}
+
+.select option {
+  background: #101115;
+}
+
+.select .icon {
+  position: absolute;
+  right: 0;
+  width: .92rem;
+  pointer-events: none;
+}
+
+.snippet {
+  position: relative;
+  padding: 1.25rem 3.8rem 1.25rem 1.5rem;
+  border-radius: 1rem;
+}
+
+.snippet pre {
+  color: #ebebf0;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.snippet button {
+  position: absolute;
+  top: .76rem;
+  right: .75rem;
+  min-height: 0;
+  border: 1px solid transparent;
+}
+
+.snippet button:hover {
+  border-color: #ffffff52;
+}
+
+[data-theme='light'] {
+  .setup label,
+  .select {
+    color: #414658;
+  }
+
+  .setup label span {
+    background: #81899c;
+  }
+
+  .setup input:checked + span {
+    background: #6445bc;
+  }
+
+  .select option {
+    background: white;
+    color: var(--ink);
+  }
+
+  .snippet {
+    background: #f2f4fa;
+  }
+
+  .snippet pre {
+    color: #252a3d;
+  }
+
+  .snippet button:hover {
+    border-color: #aab0c1;
+    background: #e3e6f1;
+  }
+}
+
+@media (max-width: 1000px) {
+  #install .story p {
+    max-width: none;
+  }
+}
+
+@media (max-width: 699px) {
+  #install .story p {
+    margin-top: .85rem;
+    font-size: .94rem;
+    line-height: 1.6;
+  }
+
+  .setup {
+    margin-bottom: .6rem;
+  }
+
+  .snippet + .setup {
+    margin-top: 1.25rem;
+  }
+
+  .setup h3 {
+    font-size: .95rem;
+  }
+
+  .setup label,
+  .select {
+    font-size: .8rem;
+  }
+
+  .snippet {
+    padding: 1rem 2.85rem 1rem 1rem;
+    border-radius: .75rem;
+  }
+
+  .snippet pre {
+    font-size: clamp(.75rem, 3.16vw, .85rem);
+  }
+
+  .snippet button {
+    top: .5rem;
+    right: .28rem;
+  }
+
+  /* The first command is as wide as the box, so its button sits at the end of the last one */
+  .snippet:has(#commands) {
+    padding-inline: .85rem;
+  }
+
+  .snippet #commands + button {
+    top: auto;
+    bottom: .55rem;
+  }
+}
+
+@media (max-width: 360px) {
+  .setup {
+    flex-wrap: wrap;
+  }
+}

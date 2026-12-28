@@ -171,3 +171,4 @@ whole text. How fleet works now is `docs/DESIGN.md`.
 | D163 | [The fleet pane keeps a weight, and a height set by hand stays](decisions/D163.md) | stated | 2026-12-28 |
 | D164 | [The repository is laid out for other developers](decisions/D164.md) | stated, inferred | 2026-12-28 |
 | D165 | [No phone alerts](decisions/D165.md) | stated | 2026-12-28; replaces D90 |
+| D166 | [The website lives in site/ and is hosted on GitHub Pages](decisions/D166.md) | stated, inferred | 2026-12-28 |

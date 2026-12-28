@@ -1,0 +1,157 @@
+/* The picture of agents handing work over. src/scripts/examples/handoff-picture.mjs draws it on the canvas, adds the
+   labels and gives a narrow box the class `narrow`. */
+#handoff {
+  position: relative;
+  width: 93%;
+  height: 100%;
+  margin: auto;
+}
+
+#handoff canvas,
+.track canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.label {
+  position: absolute;
+  display: grid;
+  gap: .2rem;
+  line-height: 1.3;
+  text-align: center;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+}
+
+.label small,
+.label.action b {
+  color: var(--muted);
+  font: 400 .86rem / 1.3 var(--mono);
+  letter-spacing: -.035em;
+}
+
+.label b {
+  font-weight: 550;
+}
+
+/* The headings, and under them what happens there */
+.label.stage b {
+  font-size: 1.14rem;
+  letter-spacing: -.028em;
+}
+
+/* An agent's name, left of its band */
+.label.name {
+  text-align: right;
+  transform: translate(-100%, -50%);
+}
+
+.label.name b {
+  font: 400 .98rem / 1.2 var(--mono);
+  letter-spacing: -.04em;
+}
+
+/* What every agent reads, when they all read the same things */
+.label.input b {
+  font-size: .94rem;
+}
+
+/* What an agent found, right of its band */
+.label.finding {
+  text-align: left;
+  transform: translateY(-50%);
+}
+
+.label.finding:not(.input) b {
+  color: var(--muted);
+  font-size: .92rem;
+  font-weight: 480;
+}
+
+/* In a narrow box the names stand over the start of the bands and the findings under them */
+.narrow .label.name {
+  text-align: left;
+  transform: translateY(-50%);
+}
+
+@media (max-width: 1150px) {
+  .label.stage b {
+    font-size: 1rem;
+  }
+
+  .label.action b {
+    font-size: .75rem;
+  }
+
+  .label.name b {
+    font-size: .84rem;
+  }
+
+  .label.input b,
+  .label.finding:not(.input) b {
+    font-size: .79rem;
+  }
+}
+
+@media (max-width: 960px) {
+  .label.name small {
+    font-size: .72rem;
+  }
+
+  .label.input b,
+  .label.finding:not(.input) b {
+    font-size: .74rem;
+  }
+}
+
+@media (max-width: 850px) {
+  .label.name b {
+    font-size: .77rem;
+  }
+
+  .label.stage small {
+    font-size: .75rem;
+  }
+}
+
+.narrow .label.input b {
+  font-size: clamp(.62rem, 2.6vw, .8rem);
+  letter-spacing: -.035em;
+}
+
+.narrow .label.finding:not(.input) b {
+  font-size: .75rem;
+}
+
+@media (max-width: 782px) {
+  .label.stage b {
+    font-size: .95rem;
+  }
+
+  .narrow .label.name b {
+    font-size: .86rem;
+  }
+}
+
+@media (max-width: 699px) {
+  .label.stage b {
+    font-size: .85rem;
+  }
+
+  .label.stage small {
+    font-size: .69rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .narrow .label.name b {
+    font-size: .8rem;
+  }
+
+  .label.name small {
+    font-size: .67rem;
+  }
+}

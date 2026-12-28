@@ -1,0 +1,47 @@
+/* The page's colours and fonts, in the dark theme and then in the light one. The page's head sets data-theme. */
+:root {
+  color-scheme: dark;
+  --bg: #08090b;
+  --panel: #101115;
+  --ink: #fafafa;
+  --muted: #adafb9;
+  --line: #27282d;
+  --accent: #cdbeff;
+  --spectrum: linear-gradient(104deg, #ffb973 4%, #ff8b77 24%, #f692cc 48%, #ad9dff 72%, #75c2ff 98%);
+
+  /* The ensemble race and the examples */
+  --sky: #12131a;
+  --paper: #101116;
+  --dots: #7379913d;
+  --field: radial-gradient(ellipse at 50% 45%, #1b1c25, #111218 78%);
+  --selection: #ffffff10;
+  --glint: #fcfcff;
+
+  --sans: Inter, Arial, sans-serif;
+  --mono: 'Geist Mono', monospace;
+  --chip-sans: Geist, sans-serif;
+  --header-height: 5.75rem;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #fbfbff;
+  --panel: #fff;
+  --ink: #11142a;
+  --muted: #464c67;
+  --line: #dcdfe8;
+  --accent: #6541b5;
+  --spectrum: linear-gradient(104deg, #c54900 4%, #de2b42 24%, #ca1679 46%, #7030d9 70%, #095dd2 98%);
+  --sky: #ecf0ff;
+  --paper: white;
+  --dots: #7981a539;
+  --field: radial-gradient(ellipse at 50% 45%, #f0f3ff, #fff 76%);
+  --selection: #52588510;
+  --glint: #161827;
+}
+
+@media (max-width: 760px) {
+  :root {
+    --header-height: 4.65rem;
+  }
+}

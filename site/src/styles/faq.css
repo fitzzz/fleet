@@ -1,0 +1,69 @@
+#faq h2 {
+  margin-top: .65rem;
+}
+
+details {
+  border-bottom: 1px solid var(--line);
+}
+
+summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 4.75rem;
+  padding: 1.25rem 0;
+  font-size: 1.125rem;
+  font-weight: 510;
+  line-height: 1.35;
+  letter-spacing: -.03em;
+  list-style: none;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+/* A plus that becomes a minus */
+summary::after {
+  content: '';
+  flex: 0 0 1rem;
+  height: 1rem;
+  background:
+    linear-gradient(#cbcdd8 0 0) center / 100% 1.5px no-repeat,
+    linear-gradient(#cbcdd8 0 0) center / 1.5px 100% no-repeat;
+}
+
+details[open] summary::after {
+  background-size: 100% 1.5px, 0;
+}
+
+summary:hover {
+  color: #cec2ff;
+}
+
+details p {
+  padding: 0 2rem 1.5rem 0;
+  line-height: 1.7;
+}
+
+[data-theme='light'] summary::after {
+  filter: brightness(.39);
+}
+
+@media (max-width: 699px) {
+  #faq {
+    gap: 1.1rem;
+  }
+
+  summary {
+    min-height: 4.2rem;
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+
+  details p {
+    font-size: .94rem;
+    line-height: 1.6;
+  }
+}

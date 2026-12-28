@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" fill="none">
+  <defs>
+    <linearGradient id="nickel" x1="0" y1="0" x2="1" y2="0">
+      <stop stop-color="#485160"/><stop offset=".2" stop-color="#f9fcff"/><stop offset=".45" stop-color="#cad4e3"/>
+      <stop offset=".74" stop-color="#75859b"/><stop offset="1" stop-color="#323d4a"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2=".81" y2="1">
+      <stop stop-color="#fafcff"/><stop offset=".13" stop-color="#899bad"/><stop offset=".27" stop-color="#384256"/>
+      <stop offset=".48" stop-color="#8995ad"/><stop offset=".52" stop-color="#424961"/><stop offset=".7" stop-color="#687189"/>
+      <stop offset=".87" stop-color="#191f2e"/><stop offset="1" stop-color="#b9c2ce"/>
+    </linearGradient>
+    <linearGradient id="frame" x1="0" y1="0" x2=".8" y2="1">
+      <stop stop-color="#646e81"/><stop offset=".29" stop-color="#242b3c"/><stop offset=".53" stop-color="#101724"/>
+      <stop offset=".78" stop-color="#343a4c"/><stop offset="1" stop-color="#090d17"/>
+    </linearGradient>
+    <linearGradient id="die" x1=".04" y1="0" x2=".76" y2="1">
+      <stop stop-color="#394252"/><stop offset=".16" stop-color="#192337"/>
+      <stop offset=".46" stop-color="#070c16"/><stop offset=".78" stop-color="#0a101d"/><stop offset="1" stop-color="#1e2635"/>
+    </linearGradient>
+    <radialGradient id="bloom"><stop stop-color="#37cdff" stop-opacity=".36"/><stop offset="1" stop-color="#3799ee" stop-opacity="0"/></radialGradient>
+    <linearGradient id="shimmer" x1=".08" y1=".03" x2="1" y2=".96">
+      <stop stop-color="#ffcba7"/><stop offset=".32" stop-color="#70e7ff"/><stop offset=".68" stop-color="#bf9aff"/><stop offset="1" stop-color="#71f6fc"/>
+    </linearGradient>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="3.3"/></filter>
+    <g id="leg">
+      <rect x="-4.5" y="2" rx="2.3" width="9" height="21" fill="url(#nickel)" stroke="#364559" stroke-width=".7"/>
+      <path d="M-3 4h6" stroke="#fff" stroke-width="1.3" opacity=".9"/>
+      <path d="M-4 9h8m-8 2h8" stroke="#161d31" opacity=".5"/>
+      <rect x="-2.1" y="10" width="4.2" height="11" rx="1" fill="currentColor"/>
+      <path d="M0 11v8" stroke="white" opacity=".75"/>
+    </g>
+    <g id="pinrow">
+      <use href="#leg" x="54" color="#7d8ea6"/><use href="#leg" x="66" color="#5ae5ff"/><use href="#leg" x="78" color="#7d8ea6"/><use href="#leg" x="90" color="#7d8ea6"/><use href="#leg" x="102" color="#5ae5ff"/><use href="#leg" x="114" color="#7d8ea6"/><use href="#leg" x="126" color="#7d8ea6"/><use href="#leg" x="138" color="#5ae5ff"/><use href="#leg" x="150" color="#7d8ea6"/><use href="#leg" x="162" color="#7d8ea6"/><use href="#leg" x="174" color="#5ae5ff"/><use href="#leg" x="186" color="#7d8ea6"/>
+    </g>
+    <g id="side">
+      <use href="#pinrow"/>
+      <use href="#leg" x="66" color="#ff9947"/><use href="#leg" x="102" color="#ff4c86"/><use href="#leg" x="138" color="#b172ff"/><use href="#leg" x="174" color="#28c1ff"/>
+    </g>
+    <g id="screw">
+      <circle r="6.6" fill="#090e18" stroke="url(#rim)"/>
+      <circle r="4.8" fill="url(#rim)"/>
+      <path d="M-2.9 2.9 2.9-2.9" stroke="#151e30" stroke-width="1.65"/>
+      <path d="M-2.45 3.4 3.4-2.45" stroke="#f8fcff" stroke-width=".53"/>
+    </g>
+    <g id="led">
+      <path d="M57 32h21m84 0h21" stroke="#879ab5" stroke-opacity=".6" stroke-width="2.7"/>
+      <path d="M83 32h74" stroke="#06080f" stroke-width="6.8"/>
+      <path d="M91 32h58" stroke="currentColor" stroke-width="7" filter="url(#glow)"/>
+      <path d="M91 32h58" stroke="currentColor" stroke-width="3.8"/>
+      <path d="M93 31h54" stroke="white" opacity=".87"/>
+    </g>
+  </defs>
+  <use href="#pinrow"/><use href="#pinrow" transform="rotate(180 120 120)"/>
+  <use href="#side" transform="matrix(0 1 1 0 0 0)"/><use href="#side" transform="matrix(0 1 -1 0 240 0)"/>
+  <rect x="19" y="19" width="202" height="202" rx="24" fill="#030611" stroke="#7f8caa" stroke-width="1"/>
+  <rect x="23.5" y="23.5" width="193" height="193" rx="20" fill="url(#frame)" stroke="url(#rim)" stroke-width="4"/>
+  <rect x="26.5" y="26.5" width="187" height="187" rx="17.5" stroke="#101622" stroke-width="1.5"/>
+  <rect x="38" y="38" width="164" height="164" rx="11" fill="url(#die)" stroke="#040815" stroke-width="5"/>
+  <rect x="40" y="40" width="160" height="160" rx="10" stroke="url(#shimmer)" stroke-width="4" filter="url(#glow)" opacity=".52"/>
+  <rect x="39" y="39" width="162" height="162" rx="10" stroke="url(#shimmer)" stroke-width="1.35"/>
+  <rect x="43" y="43" width="154" height="154" rx="9" stroke="url(#rim)" stroke-width="2" opacity=".4"/>
+  <ellipse cx="120" cy="48" rx="60" ry="18" fill="url(#bloom)"/>
+  <ellipse cx="120" cy="193" rx="64" ry="21" fill="url(#bloom)" opacity=".6"/>
+  <use href="#screw" x="39" y="39"/><use href="#screw" x="201" y="39"/>
+  <use href="#screw" x="39" y="201"/><use href="#screw" x="201" y="201"/>
+  <use href="#led" color="#64eaff"/><use href="#led" transform="rotate(90 120 120)" color="#c49cff"/>
+  <use href="#led" transform="rotate(180 120 120)" color="#60dfff"/><use href="#led" transform="rotate(270 120 120)" color="#ffa66d"/>
+</svg>

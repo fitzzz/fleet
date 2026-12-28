@@ -1,5 +1,7 @@
 node_modules/
 *.log
+# The website as built by npm run site:build.
+site/dist/
 # Written by the Herdr app into each mod folder it loads; not ours.
 ui/**/gpui-kit.d.ts
 ui/**/herdr.d.ts

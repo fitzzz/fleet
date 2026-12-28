@@ -1,0 +1,65 @@
+<section class="wrap block" id="examples" aria-labelledby="examples-title">
+  <div class="kicker">{{examplesIntro.kicker}}</div>
+  <h2 id="examples-title">{{examplesIntro.title}}</h2>
+  <div class="panel examples-panel" role="region" aria-label="{{examplesIntro.panelDescription}}">
+    <div class="picker" role="group" aria-label="{{examplesIntro.chooserDescription}}">
+      {{#each examples}}
+      <button type="button" aria-controls="example" aria-pressed="{{pressed}}">{{tab}}</button>
+      {{/each}}
+    </div>
+    <div id="example">
+      <div class="request">
+        <h3 id="example-title">{{firstExample.title}}</h3>
+        <p id="explain">{{firstExample.intro}}</p>
+      </div>
+      <div class="illustration dotted">
+        <div id="handoff" role="img"><canvas aria-hidden="true"></canvas></div>
+        <figure class="timeline" hidden aria-label="{{examplesIntro.timelineDescription}}">
+          <div class="plot">
+            <div id="rows">
+              {{#each largeBuild.waves}}
+              <h4><span>{{label}}</span>{{name}}</h4>
+              {{#each agents}}
+              <div class="row tinted" style="{{tint}}" aria-label="{{description}}">
+                <i></i><b>{{role}}</b><span>{{model}} {{level}}</span><time>{{start}} - {{end}} min</time>
+              </div>
+              {{/each}}
+              {{/each}}
+            </div>
+            <div class="track dotted">
+              <canvas aria-hidden="true"></canvas>
+              <span class="cursor"></span>
+              <input id="scrub" type="range" min="0" max="{{largeBuild.minutes}}" value="0" step="1" aria-label="{{examplesIntro.sliderDescription}}">
+              <div class="axis" aria-hidden="true">{{#each largeBuild.marks}}<span>{{item}}</span>{{/each}}</div>
+            </div>
+          </div>
+        </figure>
+      </div>
+      <div class="transport">
+        <span id="elapsed"></span><span id="narration"></span>
+      </div>
+      <div class="example-foot">
+        <code id="ask">{{install.command.usual}} {{firstExample.prompt}}</code>
+        <button type="button" class="copy" data-copy="ask" title="{{copying.copyPrompt}}">
+          <svg class="icon"><use href="#copy"/></svg>
+          <span>{{copying.copyPrompt}}</span>
+        </button>
+      </div>
+    </div>
+  </div>
+  <div class="jobs">
+    {{#each moreJobs}}
+    <article class="panel">
+      <div class="art {{drawing}}" aria-hidden="true">
+        {{{picture}}}
+      </div>
+      <h3>{{title}}</h3>
+      <p id="{{drawing}}-prompt">{{prompt}}</p>
+      <button type="button" class="copy" data-copy="{{drawing}}-prompt" title="{{copying.copyPrompt}}" aria-label="{{copyLabel}}">
+        <svg class="icon"><use href="#copy"/></svg>
+        <span>{{copying.copyPrompt}}</span>
+      </button>
+    </article>
+    {{/each}}
+  </div>
+</section>

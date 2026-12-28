@@ -1,0 +1,300 @@
+/* "Mix models in one run": eight agents and the race that spells FLEET (src/scripts/ensemble-race.mjs, which sets --row,
+   the height of one agent's row of pixels). */
+#ensemble {
+  position: relative;
+  isolation: isolate;
+  padding: 2.65rem 0 4.55rem;
+  background: linear-gradient(var(--bg), var(--sky) 36%);
+}
+
+#ensemble::before {
+  z-index: -1;
+  mask-image: linear-gradient(transparent, #000 32%, #000 84%, transparent);
+}
+
+#ensemble::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 0;
+  height: 6rem;
+  background: linear-gradient(transparent, var(--bg));
+}
+
+#race {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.mix-title {
+  text-align: center;
+}
+
+.mix-title .kicker {
+  justify-content: center;
+}
+
+.mix-title .kicker::after {
+  content: '';
+  width: 1.5rem;
+  height: 2px;
+  background: var(--spectrum);
+  transform: scaleX(-1);
+}
+
+.mix-title h2 {
+  margin-top: .85rem;
+}
+
+.mix-title p {
+  margin-top: 1.05rem;
+  font-size: 1.1rem;
+  line-height: 1.5;
+}
+
+.lineup,
+.lineup-note {
+  width: 90%;
+  max-width: 85rem;
+  margin: 3.35rem auto 0;
+}
+
+.lineup {
+  display: grid;
+  grid-template-columns: 19.75rem minmax(0, 1fr);
+}
+
+.lineup-note {
+  display: flex;
+  margin-top: 1.45rem;
+}
+
+.lineup-note > span {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  color: var(--muted);
+  font: 400 .81rem var(--mono);
+}
+
+.live {
+  width: .5rem;
+  height: .5rem;
+  border-radius: 100%;
+  background: #5cdbb0;
+  box-shadow: 0 0 .65rem #5cdbb044;
+}
+
+.slash {
+  opacity: .55;
+}
+
+#roster {
+  padding-right: 1.75rem;
+}
+
+.racer {
+  display: flex;
+  align-items: center;
+  gap: .63rem;
+  height: var(--row);
+}
+
+.racer > i {
+  flex: none;
+  width: .72rem;
+  height: .72rem;
+  background: var(--tint);
+}
+
+.model {
+  display: grid;
+  flex: auto;
+  line-height: 1.16;
+}
+
+.model b {
+  font: 400 1rem / 1.25 var(--mono);
+  letter-spacing: -.035em;
+  white-space: nowrap;
+  -webkit-text-stroke: .014em;
+}
+
+/* Five bars, as many lit as the reasoning level is high */
+.meter {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: .12rem;
+}
+
+.meter i {
+  width: .25rem;
+  height: .32rem;
+  background: var(--tint);
+}
+
+.meter i:nth-child(2) {
+  height: .5rem;
+}
+
+.meter i:nth-child(3) {
+  height: .66rem;
+}
+
+.meter i:nth-child(4) {
+  height: .82rem;
+}
+
+.meter i:nth-child(5) {
+  height: 1rem;
+}
+
+.meter .off {
+  opacity: .18;
+}
+
+.level {
+  width: 3.25rem;
+  color: var(--muted);
+  font-size: .835rem;
+  letter-spacing: -.005em;
+}
+
+[data-theme='light'] {
+  .live {
+    background: #12876d;
+  }
+
+  .level {
+    color: #33395d;
+  }
+
+  .meter .off {
+    opacity: .22;
+  }
+}
+
+@media (max-width: 1100px) {
+  .racer {
+    gap: .75rem;
+  }
+
+  .model b {
+    font-size: .91rem;
+    -webkit-text-stroke: 0;
+  }
+
+  .level {
+    font-size: .78rem;
+  }
+}
+
+@media (max-width: 1000px) {
+  .lineup {
+    grid-template-columns: 17rem 1fr;
+  }
+
+  #roster {
+    padding-right: 1.4rem;
+  }
+
+  .racer {
+    gap: .5rem;
+  }
+
+  .model b {
+    font-size: .82rem;
+  }
+}
+
+/* The race on top, and the agents in two columns under it */
+@media (max-width: 799px) {
+  #ensemble {
+    padding-block: 2rem 3rem;
+  }
+
+  #ensemble::before {
+    mask-image: linear-gradient(transparent 15%, #000 29%, #000 45%, transparent 62%);
+  }
+
+  .lineup {
+    display: flex;
+    flex-direction: column;
+    gap: 1.8rem;
+    margin-top: 2rem;
+  }
+
+  #tracks {
+    order: -1;
+    height: calc(8 * var(--row));
+  }
+
+  #roster {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: .4rem 1rem;
+    padding: 0;
+  }
+
+  .racer {
+    display: grid;
+    grid-template-columns: .58rem auto 1fr;
+    grid-template-rows: auto auto;
+    gap: .4rem .5rem;
+    height: auto;
+    padding: .5rem 0;
+  }
+
+  .racer > i {
+    align-self: start;
+    width: .55rem;
+    height: .55rem;
+    margin-top: .2rem;
+  }
+
+  .model {
+    grid-column: 2 / 4;
+  }
+
+  .model b {
+    font-size: .78rem;
+  }
+
+  .meter {
+    grid-column: 2;
+  }
+
+  .meter i {
+    width: .2rem;
+  }
+
+  .level {
+    width: auto;
+    font: .68rem var(--mono);
+  }
+}
+
+@media (max-width: 699px) {
+  .mix-title p {
+    margin-top: .85rem;
+    font-size: 1rem;
+    text-wrap: balance;
+  }
+
+  #roster {
+    gap: .2rem 1rem;
+  }
+
+  .racer {
+    gap: .2rem .4rem;
+  }
+
+  .model b {
+    font-size: clamp(.64rem, 3.18vw, .8rem);
+  }
+}

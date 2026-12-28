@@ -1,0 +1,541 @@
+#how {
+  align-items: center;
+  padding-top: 5.5rem;
+  border: 0;
+}
+
+/* The numbered steps */
+
+ol {
+  margin-top: 2.75rem;
+  padding: 0;
+  list-style: none;
+  counter-reset: steps;
+}
+
+li {
+  position: relative;
+  padding: 0 0 2rem 2.85rem;
+  counter-increment: steps;
+}
+
+li:last-child {
+  padding-bottom: 0;
+}
+
+li::before {
+  content: counter(steps);
+  position: absolute;
+  top: -.16rem;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 1.95rem;
+  aspect-ratio: 1;
+  border: 1px solid #37383c;
+  border-radius: 50%;
+  background: #14151a;
+  color: #dfdfe6;
+  font: 400 .875rem var(--mono);
+  transition: background .3s, border-color .3s, color .3s;
+}
+
+li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 2.22rem;
+  bottom: .6rem;
+  left: 1rem;
+  width: 1px;
+  background: var(--line);
+}
+
+li p {
+  margin-top: .48rem;
+  line-height: 1.58;
+}
+
+/* The picture (src/scripts/how-it-works.mjs moves it): a name on the left of each row, and wires between the rows */
+
+#workflow {
+  --good: #63dfad;
+  position: relative;
+  overflow: hidden;
+  padding: 2rem 1.75rem 2rem 2rem;
+  background: linear-gradient(165deg, #16171d, #0e0f12 78%);
+}
+
+#workflow::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, #9191a6 0 .75px, transparent 1px) center / 1.1rem 1.1rem;
+  mask-image: radial-gradient(ellipse at 60% 50%, #000 5%, transparent 78%);
+  opacity: .3;
+}
+
+#workflow canvas {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.flow {
+  position: relative;
+  display: grid;
+  grid-template-columns: 6.4rem minmax(0, 1fr);
+  column-gap: 1rem;
+  align-items: center;
+}
+
+.flow .claude {
+  color: #ff9a45;
+}
+
+.flow .codex {
+  color: #ff5f8b;
+}
+
+.flow .agy {
+  color: #a881ff;
+}
+
+.flow .muse {
+  color: #4fb2ff;
+}
+
+.step-name {
+  font-size: .875rem;
+  font-weight: 520;
+  line-height: 1.35;
+  letter-spacing: -.015em;
+  text-wrap: balance;
+  transition: color .3s;
+}
+
+.step-name.now,
+.request-line code,
+.member b {
+  color: var(--ink);
+}
+
+.middle {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+}
+
+.request-line {
+  display: flex;
+  align-items: center;
+  gap: .62rem;
+  max-width: 100%;
+  padding: .72rem 1.05rem;
+  border-radius: .85rem;
+  background: #ffffff0a;
+  box-shadow: inset 0 0 0 1px #ffffff2e;
+}
+
+.request-line .icon {
+  color: var(--accent);
+}
+
+.request-line code {
+  font-size: .9rem;
+  line-height: 1.4;
+}
+
+/* The words still to come hold their place, so the line does not grow while it is typed */
+.untyped {
+  visibility: hidden;
+}
+
+.caret {
+  display: inline-block;
+  width: .5em;
+  height: 1.05em;
+  margin: 0 -.5em -.15em 0;
+  background: var(--accent);
+  opacity: 0;
+}
+
+.typing .caret {
+  opacity: 1;
+}
+
+.wires {
+  grid-column: 2;
+  width: 100%;
+  overflow: visible;
+}
+
+.to-tools {
+  margin: .1rem 0 .35rem;
+}
+
+.to-neighbours {
+  margin: .35rem 0;
+}
+
+.to-report {
+  margin: .45rem 0 .1rem;
+}
+
+.wires path {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+}
+
+.rail {
+  stroke-width: 1.8;
+  opacity: .28;
+  transition: opacity .4s;
+}
+
+.lit .rail {
+  opacity: .75;
+}
+
+.wires .signal {
+  stroke-width: 5;
+  stroke-dasharray: 14 200;
+  stroke-dashoffset: 18;
+  filter: drop-shadow(0 0 5px currentColor);
+  opacity: 0;
+}
+
+.members {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.member {
+  display: grid;
+  justify-items: center;
+  gap: .5rem;
+  min-width: 0;
+  font-size: .92rem;
+  letter-spacing: -.025em;
+}
+
+.member b {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Where src/scripts/how-it-works.mjs draws a band of pixels */
+.pixels {
+  display: block;
+  min-width: 0;
+}
+
+.member .pixels {
+  width: 84%;
+  height: 1.75rem;
+  margin-top: .2rem;
+}
+
+.tile {
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  aspect-ratio: 1;
+  border-radius: 1rem;
+  background: #0b0c10;
+  box-shadow: inset 0 0 0 1px #ffffff24;
+  transition: box-shadow .35s;
+}
+
+.tile img {
+  width: 62%;
+  height: 62%;
+  object-fit: contain;
+}
+
+.on > .tile {
+  box-shadow: inset 0 0 0 1.5px currentColor, 0 0 1.3rem color-mix(in srgb, currentColor 36%, transparent);
+}
+
+.checking .member {
+  position: relative;
+}
+
+.checking .tile {
+  width: 2.4rem;
+  border-radius: .72rem;
+}
+
+.stamp {
+  position: absolute;
+  top: 1.3rem;
+  left: calc(50% + .62rem);
+  display: grid;
+  place-items: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 50%;
+  background: #52dca6;
+  box-shadow: 0 0 0 .16rem var(--panel);
+  color: #062a1e;
+  opacity: 0;
+  transform: scale(.5);
+  transition: opacity .2s, transform .3s cubic-bezier(.3, 1.7, .6, 1);
+}
+
+.checked > .stamp {
+  opacity: 1;
+  transform: none;
+}
+
+.stamp .icon {
+  width: .85rem;
+  height: .85rem;
+  stroke-width: 3.4;
+}
+
+.report {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .75rem;
+  width: 17rem;
+  max-width: 100%;
+  padding: .85rem 1.1rem 1rem;
+  border-radius: 1.05rem;
+  background: #ffffff08;
+  box-shadow: inset 0 0 0 1px #ffffff24;
+  letter-spacing: -.025em;
+  transition: box-shadow .4s, background .4s;
+}
+
+.flow .report.on {
+  background: color-mix(in srgb, var(--good) 9%, var(--panel));
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in srgb, var(--good) 62%, transparent),
+    0 0 2rem color-mix(in srgb, var(--good) 18%, transparent);
+}
+
+.report .pixels {
+  width: 100%;
+  height: 1.5rem;
+}
+
+.verified {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  color: var(--muted);
+  font-size: 1.03rem;
+  font-weight: 580;
+  transition: color .4s;
+}
+
+.on > .verified {
+  color: var(--good);
+}
+
+.verified .icon {
+  stroke-width: 2.8;
+  opacity: .35;
+  transition: opacity .4s;
+}
+
+.on > .verified .icon {
+  opacity: 1;
+}
+
+[data-theme='light'] {
+  li::before {
+    border-color: #cbd0df;
+    background: #fff;
+    color: #343849;
+  }
+
+  #workflow {
+    --good: #00835a;
+    background: linear-gradient(165deg, #fff, #f8f4ff);
+  }
+
+  #workflow::before {
+    background-image: radial-gradient(circle, #a58cf0 0 .75px, transparent 1px);
+  }
+
+  .flow .claude {
+    color: #f06400;
+  }
+
+  .flow .codex {
+    color: #ec1f61;
+  }
+
+  .flow .agy {
+    color: #7a3af0;
+  }
+
+  .flow .muse {
+    color: #0f7dec;
+  }
+
+  .request-line {
+    background: #fff;
+    box-shadow: 0 0 0 1px #d3c9f3, 0 .3rem .9rem #3b1f9a14;
+  }
+
+  .tile {
+    background: #fff;
+    box-shadow: inset 0 0 0 1px #ded5f8, 0 .25rem .7rem #3b1f9a14;
+  }
+
+  .on > .tile {
+    box-shadow: inset 0 0 0 1.5px currentColor, 0 .3rem 1rem color-mix(in srgb, currentColor 26%, transparent);
+  }
+
+  .stamp {
+    background: #00a06d;
+    color: #fff;
+  }
+
+  .report {
+    background: #fff;
+    box-shadow: 0 0 0 1px #ded5f8, 0 .3rem .9rem #3b1f9a14;
+  }
+
+  .flow .report.on {
+    background: #e2fbf0;
+  }
+}
+
+/* The step the picture has reached */
+#how li.now::before {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+}
+
+@media (min-width: 1001px) and (max-width: 1150px) {
+  .member {
+    font-size: .81rem;
+  }
+}
+
+@media (max-width: 1000px) {
+  .story h2 br {
+    display: none;
+  }
+
+  li p {
+    max-width: 35rem;
+  }
+}
+
+@media (max-width: 699px) {
+  #how {
+    padding-top: 3rem;
+  }
+
+  .story h2 br {
+    display: initial;
+  }
+
+  ol {
+    margin-top: 2rem;
+  }
+
+  li {
+    padding-bottom: 1.65rem;
+    padding-left: 2.5rem;
+  }
+
+  li::before {
+    top: -.15rem;
+    width: 1.74rem;
+    font-size: .77rem;
+  }
+
+  li:not(:last-child)::after {
+    top: 1.95rem;
+    left: .9rem;
+  }
+
+  li p {
+    font-size: .94rem;
+    line-height: 1.6;
+  }
+
+  #workflow {
+    padding: 1.2rem .7rem 1.2rem .9rem;
+  }
+
+  .flow {
+    grid-template-columns: 3.9rem minmax(0, 1fr);
+    column-gap: .35rem;
+  }
+
+  .step-name {
+    font-size: .72rem;
+    line-height: 1.3;
+  }
+
+  .request-line {
+    gap: .4rem;
+    padding: .6rem .7rem;
+  }
+
+  .request-line code {
+    font-size: .72rem;
+  }
+
+  .rail {
+    stroke-width: 2.6;
+  }
+
+  .wires .signal {
+    stroke-width: 7;
+  }
+
+  .member {
+    gap: .35rem;
+    font-size: .67rem;
+    letter-spacing: -.035em;
+  }
+
+  .member .pixels {
+    width: 90%;
+    height: 1.2rem;
+  }
+
+  .tile {
+    width: 2.6rem;
+    border-radius: .75rem;
+  }
+
+  .checking .tile {
+    width: 2rem;
+  }
+
+  .stamp {
+    top: 1rem;
+    left: calc(50% + .45rem);
+    width: 1.1rem;
+    height: 1.1rem;
+  }
+
+  .stamp .icon {
+    width: .7rem;
+    height: .7rem;
+  }
+
+  .report {
+    gap: .55rem;
+    width: 13rem;
+    padding: .7rem .8rem .8rem;
+  }
+
+  .verified {
+    font-size: .92rem;
+  }
+}

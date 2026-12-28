@@ -1,0 +1,24 @@
+<section aria-labelledby="mix-title">
+  <div id="ensemble" class="dotted">
+    <canvas id="race" aria-hidden="true"></canvas>
+    <div class="wrap mix-title">
+      <div class="kicker">{{ensemble.kicker}}</div>
+      <h2 id="mix-title">{{ensemble.title}}</h2>
+      <p>{{ensemble.intro}}</p>
+    </div>
+    <div class="lineup">
+      <div id="roster" role="group" aria-label="{{ensemble.rosterDescription}}">
+        {{#each ensemble.racers}}
+        <div class="racer tinted" style="{{tint}}">
+          <i></i>
+          <span class="model"><b>{{model}}</b></span>
+          <span class="meter" aria-hidden="true">{{#each meter}}<i class="{{item}}"></i>{{/each}}</span>
+          <span class="level">{{level}}</span>
+        </div>
+        {{/each}}
+      </div>
+      <div id="tracks" role="img" aria-label="{{ensemble.raceDescription}}"></div>
+    </div>
+    <div class="lineup-note"><span><span class="live"></span>{{ensemble.agentCount}} <span class="slash">/</span> {{ensemble.toolCount}}</span></div>
+  </div>
+</section>

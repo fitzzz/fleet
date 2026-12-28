@@ -1,0 +1,171 @@
+#install-dialog {
+  width: min(37.5rem, 92vw);
+  max-width: none;
+  max-height: 92dvh;
+  padding: 1.65rem;
+  border-radius: 1.35rem;
+  color: var(--ink);
+  overscroll-behavior: contain;
+}
+
+#install-dialog::backdrop {
+  background: #020307b5;
+  backdrop-filter: blur(.38rem);
+}
+
+#install-dialog form {
+  position: absolute;
+  top: 1.19rem;
+  right: 1.2rem;
+}
+
+/* On the dark panel the cross gets no background, not even under the pointer */
+[data-theme='dark'] #install-dialog .round:hover {
+  background: none;
+}
+
+#install-dialog h2 {
+  margin: 0 0 1.55rem;
+  font-size: 1.45rem;
+  letter-spacing: -.038em;
+}
+
+.install-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: .28rem;
+  border-radius: .75rem;
+  background: #1d1f28;
+}
+
+.install-tabs button {
+  gap: .46rem;
+  padding: .58rem .35rem;
+  border-radius: .54rem;
+  color: var(--muted);
+  font-size: .92rem;
+  font-weight: 540;
+}
+
+.install-tabs button[aria-selected='true'] {
+  background: #353844;
+  box-shadow: 0 2px 5px #03050e30;
+  color: white;
+}
+
+.install-tabs .icon {
+  width: 1.1rem;
+}
+
+#install-command {
+  margin: 1.05rem 0 1rem;
+  padding: 1.15rem 1rem;
+  border: 1px solid #2e3042;
+  border-radius: .85rem;
+  background: #060914;
+  color: #f8f9ff;
+  letter-spacing: -.033em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.install-end {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .7rem;
+}
+
+.install-end p {
+  font-size: .9rem;
+  line-height: 1.35;
+}
+
+.install-end .copy {
+  gap: .55rem;
+  min-width: 6.4rem;
+  padding: .5rem 1rem;
+  border-radius: .65rem;
+  background: #f6f6ff;
+  box-shadow: 0 1px 6px #fff1, inset 0 -.15rem .25rem #1111;
+  color: #101325;
+}
+
+.install-end .copy:hover {
+  background: #d6dcff;
+}
+
+.install-end .copy .icon {
+  stroke-width: 2;
+}
+
+[data-theme='light'] {
+  #install-dialog {
+    box-shadow: 0 1rem 6rem #12162940;
+  }
+
+  #install-dialog::backdrop {
+    background: #282c4659;
+  }
+
+  .install-tabs {
+    background: #edf0f7;
+  }
+
+  .install-tabs button[aria-selected='true'] {
+    background: white;
+    box-shadow: 0 2px 6px #17256b25;
+    color: #2446bf;
+  }
+
+  #install-command {
+    border-color: #1b3262;
+    background: #091431;
+  }
+
+  .install-end .copy {
+    background: #2751ea;
+    box-shadow: 0 2px 8px #2751ea30;
+    color: white;
+  }
+
+  .install-end .copy:hover {
+    background: #1a37ba;
+  }
+}
+
+@media (max-width: 699px) {
+  .install-end .copy {
+    gap: .43rem;
+    padding: .45rem .8rem;
+  }
+}
+
+@media (max-width: 630px) {
+  #install-dialog {
+    padding: 1.25rem;
+  }
+
+  #install-dialog form {
+    top: .8rem;
+    right: .7rem;
+  }
+
+  .install-tabs button {
+    gap: .35rem;
+    font-size: .82rem;
+  }
+
+  #install-command {
+    padding: 1rem .75rem;
+    font-size: .75rem;
+  }
+
+  .install-end p {
+    font-size: .82rem;
+  }
+
+  .install-end .copy {
+    min-width: 5.6rem;
+  }
+}

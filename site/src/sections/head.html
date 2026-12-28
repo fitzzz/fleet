@@ -1,0 +1,43 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{site.title}}</title>
+<meta name="description" content="{{site.description}}">
+<meta name="theme-color" content="{{theme.background.dark}}">
+{{#each address.canonical}}
+<link rel="canonical" href="{{item}}">
+{{/each}}
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="{{site.name}}">
+<meta property="og:locale" content="en_US">
+<meta property="og:url" content="{{address.page}}">
+<meta property="og:title" content="{{site.preview.title}}">
+<meta property="og:description" content="{{site.preview.description}}">
+<meta property="og:image" content="{{address.previewImage}}">
+<meta property="og:image:type" content="{{site.preview.imageType}}">
+<meta property="og:image:width" content="{{site.preview.imageWidth}}">
+<meta property="og:image:height" content="{{site.preview.imageHeight}}">
+<meta property="og:image:alt" content="{{site.preview.imageDescription}}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{site.preview.title}}">
+<meta name="twitter:description" content="{{site.preview.description}}">
+<meta name="twitter:image" content="{{address.previewImage}}">
+<meta name="twitter:image:alt" content="{{site.preview.imageDescription}}">
+<style>
+  html { color-scheme: dark; background: {{theme.background.dark}}; }
+  html[data-theme=light] { color-scheme: light; background: {{theme.background.light}}; }
+</style>
+<script>
+  {{{assets.themeScript}}}
+  // The opening plays once, for visitors who have not asked for less motion.
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('opening');
+</script>
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<link rel="preload" as="font" type="font/woff2" href="./fonts/Inter.woff2" crossorigin>
+<link rel="preload" as="font" type="font/woff2" href="./fonts/GeistMono.woff2" crossorigin>
+<link rel="preload" as="font" type="font/ttf" href="./fonts/Geist.ttf" crossorigin>
+<link rel="preload" as="image" href="./images/chip.svg">
+<link rel="stylesheet" href="{{assets.stylesheet}}">
+{{#each assets.modules}}
+<link rel="modulepreload" href="{{item}}">
+{{/each}}
+<script type="module" src="{{assets.main}}"></script>

@@ -1,0 +1,267 @@
+/* One panel holds the choice of example, its request, its picture, what is happening and the prompt to copy. The two
+   kinds of picture are in example-handoff.css and example-timeline.css. */
+.examples-panel {
+  overflow: hidden;
+  margin-top: 3rem;
+  background: var(--paper);
+}
+
+.picker {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: .2rem;
+  padding: .65rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.picker button {
+  position: relative;
+  min-width: 0;
+  min-height: 3.12rem;
+  border-radius: .78rem;
+  color: var(--muted);
+  font-size: .94rem;
+  font-weight: 500;
+  letter-spacing: -.022em;
+}
+
+.picker button:hover,
+.picker button[aria-pressed='true'] {
+  background: var(--selection);
+  color: var(--ink);
+}
+
+.picker button:focus-visible {
+  outline-offset: -2px;
+}
+
+/* How long until the next example: src/scripts/examples/examples.mjs sets --remaining, from 1 to 0 */
+.picker button[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 18%;
+  width: 64%;
+  height: 2px;
+  border-radius: 4px;
+  background: var(--spectrum);
+  transform: scaleX(var(--remaining, 1));
+  transform-origin: left;
+}
+
+.request {
+  padding: 2rem 2rem 0;
+  text-align: center;
+}
+
+.request h3 {
+  font-size: 1.85rem;
+  font-weight: 560;
+  letter-spacing: -.035em;
+}
+
+/* The height of the longest text, so the picture stays where it is from one example to the next */
+.request p {
+  max-width: 40rem;
+  min-height: 3.1em;
+  margin: .6rem auto 0;
+  line-height: 1.55;
+  text-wrap: balance;
+}
+
+.illustration {
+  position: relative;
+  height: 27.5rem;
+  margin-top: .75rem;
+  background: var(--field);
+}
+
+.illustration::before {
+  mask-image: radial-gradient(ellipse, #000b, transparent 83%);
+}
+
+/* The timeline has dots of its own */
+.illustration:has(.timeline:not([hidden]))::before {
+  content: none;
+}
+
+.transport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .87rem;
+  min-height: 4.6rem;
+  padding: .75rem 1.25rem 1rem;
+}
+
+#elapsed {
+  color: var(--muted);
+  font: 400 .88rem / 1.4 var(--mono);
+  white-space: nowrap;
+}
+
+#narration {
+  font-size: 1rem;
+  font-weight: 480;
+  letter-spacing: -.015em;
+}
+
+.example-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3rem;
+  min-height: 6.4rem;
+  padding: 1.25rem 2rem;
+  border-top: 1px solid var(--line);
+}
+
+.example-foot code {
+  flex: auto;
+  color: var(--accent);
+  font-size: .865rem;
+}
+
+.example-foot .copy {
+  min-width: 7rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 1150px) {
+  .request h3 {
+    font-size: 1.68rem;
+  }
+}
+
+@media (max-width: 1100px) {
+  .picker button {
+    font-size: .84rem;
+  }
+}
+
+@media (max-width: 1000px) {
+  #examples {
+    max-width: 55rem;
+  }
+
+  .picker button {
+    font-size: .8rem;
+  }
+
+  .request h3 {
+    font-size: 1.85rem;
+  }
+}
+
+@media (max-width: 850px) {
+  .request {
+    padding-inline: 1rem;
+  }
+
+  #narration {
+    font-size: .92rem;
+  }
+
+  .example-foot {
+    gap: 1rem;
+    padding: 1rem 1.25rem;
+  }
+
+  .example-foot code {
+    font-size: .8rem;
+  }
+}
+
+@media (max-width: 799px) {
+  .picker button {
+    min-height: 2.75rem;
+    font-size: .85rem;
+  }
+}
+
+@media (max-width: 782px) {
+  .transport {
+    gap: .6rem;
+  }
+}
+
+@media (max-width: 699px) {
+  .examples-panel {
+    margin-top: 1.8rem;
+  }
+
+  .picker {
+    display: flex;
+    flex-wrap: wrap;
+    padding: .4rem;
+  }
+
+  .picker button {
+    flex: 1 0 31%;
+    min-height: 2.4rem;
+    border-radius: .6rem;
+    font-size: .8rem;
+  }
+
+  .picker button:nth-child(n + 4) {
+    flex-basis: 44%;
+  }
+
+  .request {
+    padding: 1.15rem .85rem 0;
+  }
+
+  .request h3 {
+    display: grid;
+    align-items: center;
+    min-height: 2.64em;
+    font-size: 1.32rem;
+  }
+
+  .request p {
+    min-height: 6.08em;
+    font-size: .875rem;
+    line-height: 1.52;
+  }
+
+  .illustration {
+    height: 25rem;
+    margin-top: .85rem;
+  }
+
+  .transport {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0 .72rem;
+    align-content: center;
+    justify-content: flex-start;
+    min-height: 4.75rem;
+    padding: .7rem .9rem 1rem;
+  }
+
+  #elapsed {
+    font-size: .7rem;
+  }
+
+  #narration {
+    grid-column: 2;
+    font-size: .875rem;
+    line-height: 1.35;
+  }
+
+  .example-foot {
+    display: grid;
+    justify-items: start;
+    gap: .42rem;
+    padding: 1rem;
+  }
+
+  .example-foot code {
+    font-size: .765rem;
+  }
+
+  .example-foot .copy {
+    justify-content: start;
+    font-size: .85rem;
+  }
+}

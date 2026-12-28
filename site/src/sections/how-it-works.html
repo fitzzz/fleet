@@ -1,0 +1,64 @@
+<section class="wrap block split" id="how" aria-labelledby="how-title">
+  <div class="story">
+    <div class="kicker">{{howItWorks.kicker}}</div>
+    <h2 id="how-title">{{howItWorks.title.0}} <br>{{howItWorks.title.1}}</h2>
+    <ol>
+      {{#each howItWorks.steps}}
+      <li><h3>{{title}}</h3><p>{{{text}}}</p></li>
+      {{/each}}
+    </ol>
+  </div>
+  <figure class="panel" id="workflow" role="img" aria-label="{{howItWorks.picture.description}}">
+    <canvas aria-hidden="true"></canvas>
+    <div class="flow" aria-hidden="true">
+      <p class="step-name">{{howItWorks.picture.ask}}</p>
+      <div class="middle">
+        <div class="request-line">
+          <svg class="icon"><use href="#terminal"/></svg>
+          <code><b>{{install.command.usual}}</b> <span class="typed"></span><i class="caret"></i><span class="untyped">{{howItWorks.picture.request}}</span></code>
+        </div>
+      </div>
+      <svg class="wires to-tools" viewBox="0 0 600 58">
+        {{#each wires.toTools}}
+        <g class="{{tool}}"><path class="rail" d="{{path}}"/><path class="signal" pathLength="100" d="{{path}}"/></g>
+        {{/each}}
+      </svg>
+      <p class="step-name">{{howItWorks.picture.work}}</p>
+      <div class="members at-work">
+        {{#each howItWorks.tools}}
+        <div class="member {{id}}">
+          <span class="tile"><img src="{{mark}}" alt=""></span>
+          <b>{{shortName}}</b>
+          <span class="pixels"></span>
+        </div>
+        {{/each}}
+      </div>
+      <svg class="wires to-neighbours" viewBox="0 0 600 50">
+        {{#each wires.toNeighbours}}
+        <g class="{{tool}}"><path class="rail" d="{{path}}"/><path class="signal" pathLength="100" d="{{path}}"/></g>
+        {{/each}}
+      </svg>
+      <p class="step-name">{{howItWorks.picture.check}}</p>
+      <div class="members checking">
+        {{#each howItWorks.tools}}
+        <div class="member {{id}}">
+          <span class="tile"><img src="{{mark}}" alt=""></span>
+          <i class="stamp"><svg class="icon"><use href="#check"/></svg></i>
+        </div>
+        {{/each}}
+      </div>
+      <svg class="wires to-report" viewBox="0 0 600 58">
+        {{#each wires.toReport}}
+        <g class="{{tool}}"><path class="rail" d="{{path}}"/><path class="signal" pathLength="100" d="{{path}}"/></g>
+        {{/each}}
+      </svg>
+      <p class="step-name">{{howItWorks.picture.answer}}</p>
+      <div class="middle">
+        <div class="report">
+          <span class="verified"><svg class="icon"><use href="#check"/></svg>{{howItWorks.picture.report}}</span>
+          <span class="pixels"></span>
+        </div>
+      </div>
+    </div>
+  </figure>
+</section>

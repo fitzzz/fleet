@@ -31,6 +31,7 @@ npm test
 | `ui/companion/` | The panel and tab-bar mods for the Herdr app |
 | `skills/` | The skills that teach Claude Code, Codex, Antigravity CLI and Muse Code to use Fleet |
 | `workflows/` | Built-in workflows |
+| `site/` | Fleet's website. Its own [README](site/README.md) says how to build and change it |
 | `docs/authoring/` | The workflow reference that `fleet --skill` prints. `docs/AUTHORING.md` is generated from it |
 | `docs/decisions/` | Why things are the way they are, one file per decision |
 | `test/` | Tests, with a fake agent that stands in for every tool |
