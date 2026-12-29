@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>When a coding agent stalls or hits a usage limit | Fleet</title>
+  <meta name="description" content="What to do when an agent freezes, waits at a permission prompt or runs out of quota, and how to resume a run without repeating the work that is finished.">
+  <meta name="theme-color" content="#08090b">
+  <link rel="canonical" href="https://fitzzz.github.io/fleet/recovery-and-resume/">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Fleet">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="https://fitzzz.github.io/fleet/recovery-and-resume/">
+  <meta property="og:title" content="When a coding agent stalls or hits a usage limit | Fleet">
+  <meta property="og:description" content="What to do when an agent freezes, waits at a permission prompt or runs out of quota, and how to resume a run without repeating the work that is finished.">
+  <meta property="og:image" content="https://fitzzz.github.io/fleet/og-image.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Command a Fleet of agents. Eight streams of light meet at a Fleet via Herdr chip.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="When a coding agent stalls or hits a usage limit | Fleet">
+  <meta name="twitter:description" content="What to do when an agent freezes, waits at a permission prompt or runs out of quota, and how to resume a run without repeating the work that is finished.">
+  <meta name="twitter:image" content="https://fitzzz.github.io/fleet/og-image.png">
+  <meta name="twitter:image:alt" content="Command a Fleet of agents. Eight streams of light meet at a Fleet via Herdr chip.">
+  <style>
+    html { color-scheme: dark; background: #08090b; }
+    html[data-theme=light] { color-scheme: light; background: #fbfbff; }
+  </style>
+  <script>
+    (function showTheme({ storageKey, background }, choice) {
+      if (!choice) {
+        try {
+          choice = localStorage.getItem(storageKey);
+        } catch {} // storage can be blocked
+      }
+      const systemIsDark = matchMedia('(prefers-color-scheme: dark)').matches;
+      const theme = choice === 'dark' || (choice !== 'light' && systemIsDark) ? 'dark' : 'light';
+      document.documentElement.dataset.theme = theme;
+      document.querySelector('[name="theme-color"]').content = background[theme];
+      return theme;
+    })({"storageKey":"fleet.landing.theme","background":{"dark":"#08090b","light":"#fbfbff"}});
+  </script>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../favicon.png" type="image/png" sizes="96x96">
+  <link rel="apple-touch-icon" href="../apple-touch-icon.png">
+  <link rel="preload" as="font" type="font/woff2" href="../fonts/Inter.woff2" crossorigin>
+  <link rel="preload" as="font" type="font/woff2" href="../fonts/GeistMono.woff2" crossorigin>
+  <link rel="stylesheet" href="../styles/guide.3910f394f5.css">
+  <script type="module" src="../scripts/guide.4337b39de5.js"></script>
+  <noscript>
+    <style>
+      /* Without JavaScript: every example is written out, and what could do nothing is gone. */
+      .copy, #theme, .menu-toggle, [data-open-install], #install label, #install .select,
+      .picker, .illustration, .transport { display: none !important; }
+      #example { display: flex; flex-direction: column; }
+      .request[hidden] { display: block !important; }
+      .example-foot[hidden] { display: flex !important; }
+      #main-nav { right: 0; left: auto; display: flex; gap: 1.2rem; transform: none; }
+    </style>
+  </noscript>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"TechArticle","headline":"When a coding agent stalls or hits a usage limit","description":"What to do when an agent freezes, waits at a permission prompt or runs out of quota, and how to resume a run without repeating the work that is finished.","url":"https://fitzzz.github.io/fleet/recovery-and-resume/","mainEntityOfPage":"https://fitzzz.github.io/fleet/recovery-and-resume/","image":"https://fitzzz.github.io/fleet/og-image.png","datePublished":"2026-12-29T17:38:06Z","dateModified":"2026-12-29T17:38:06Z","inLanguage":"en","about":{"@id":"https://fitzzz.github.io/fleet/#fleet"},"isPartOf":{"@id":"https://fitzzz.github.io/fleet/#website"},"author":{"@type":"Person","name":"Fitz Blaku","url":"https://x.com/fitzblaku"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Fleet","item":"https://fitzzz.github.io/fleet/"},{"@type":"ListItem","position":2,"name":"Recovery and resume","item":"https://fitzzz.github.io/fleet/recovery-and-resume/"}]}]}</script>
+</head>
+<body id="top">
+  <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="icons">
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h18m-7-7 7 7-7 7"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24">
+      <rect x="8" y="8" width="13" height="13" rx="2.5"/>
+      <path d="M4 16q-1-1-1-2V6a3 3 0 0 1 3-3h8q1 0 2 1"/>
+    </symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+  </svg>
+  <a href="#main" class="skip">Skip to content</a>
+  <header>
+    <div class="wrap">
+      <a href="../" aria-label="Fleet home"><img class="logo" src="../logos/fleet.svg" width="301" height="64" alt="Fleet"></a>
+      <nav id="main-nav" aria-label="Main">
+        <a href="../#how">How it works</a>
+        <a href="../#examples">Examples</a>
+        <a href="../#faq">FAQ</a>
+      </nav>
+      <button id="theme" type="button" role="switch" aria-checked="false" aria-label="Dark mode">
+        <svg class="icon sun" aria-hidden="true" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="4"/>
+          <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>
+        </svg>
+        <svg class="icon moon" aria-hidden="true" viewBox="0 0 24 24">
+          <path d="M21 14.2A9.4 9.4 0 0 1 9.8 3 9.3 9.3 0 1 0 21 14.2Z"/>
+        </svg>
+      </button>
+      <button class="menu-toggle round" type="button" aria-label="Menu" aria-controls="main-nav" aria-expanded="false">
+        <i></i><i></i>
+      </button>
+    </div>
+  </header>
+  <main id="main">
+    <div class="wrap title">
+      <nav class="kicker trail" aria-label="Breadcrumb">
+        <a href="../">Fleet</a>
+        <span aria-hidden="true">/</span>
+        <span aria-current="page">Recovery and resume</span>
+      </nav>
+      <h1>When a coding agent stalls or hits a usage limit</h1>
+    </div>
+
+    <section class="wrap split opening-words">
+      <p class="lead">A frozen agent, a permission prompt nobody answers and a used-up quota look the same from outside: nothing happens. This is how to tell them apart, and what Fleet does about each one without being asked.</p>
+      <figure class="chart">
+        <div class="panel plot" role="img" aria-label="An agent that freezes is started again. One that asks for permission waits for an answer and goes on. One that reaches a usage limit waits for the reset and goes on.">
+          <div class="line">
+            <b>freezes</b><span>starts again</span>
+            <div class="track dotted"><svg viewBox="0 0 100 6"><path class="claude" opacity="1" stroke-width=".84" transform="translate(.08 .5)" d="M0 0h.84M1 0h.84M2 0h.84M3 0h.84M4 0h.84M5 0h.84M6 0h.84M7 0h.84M8 0h.84M9 0h.84M10 0h.84M11 0h.84M18 0h.84M19 0h.84M20 0h.84M0 1h.84M1 1h.84M2 1h.84M3 1h.84M4 1h.84M5 1h.84M6 1h.84M7 1h.84M8 1h.84M9 1h.84M10 1h.84M11 1h.84M12 1h.84M13 1h.84M19 1h.84M20 1h.84M21 1h.84M0 2h.84M1 2h.84M2 2h.84M3 2h.84M4 2h.84M5 2h.84M6 2h.84M7 2h.84M8 2h.84M9 2h.84M10 2h.84M11 2h.84M0 3h.84M1 3h.84M2 3h.84M3 3h.84M4 3h.84M5 3h.84M6 3h.84M7 3h.84M8 3h.84M9 3h.84M10 3h.84M11 3h.84M19 3h.84M20 3h.84M0 4h.84M1 4h.84M2 4h.84M3 4h.84M4 4h.84M5 4h.84M6 4h.84M7 4h.84M8 4h.84M15 4h.84M16 4h.84M0 5h.84M1 5h.84M2 5h.84M3 5h.84M4 5h.84M5 5h.84M6 5h.84M7 5h.84M8 5h.84M9 5h.84M10 5h.84M11 5h.84M12 5h.84M13 5h.84M14 5h.84M15 5h.84M22 5h.84M24 5h.84M44 0h.84M45 0h.84M46 0h.84M47 0h.84M48 0h.84M49 0h.84M50 0h.84M51 0h.84M52 0h.84M53 0h.84M54 0h.84M55 0h.84M56 0h.84M57 0h.84M58 0h.84M59 0h.84M60 0h.84M61 0h.84M62 0h.84M63 0h.84M64 0h.84M65 0h.84M66 0h.84M67 0h.84M68 0h.84M69 0h.84M70 0h.84M71 0h.84M72 0h.84M73 0h.84M74 0h.84M75 0h.84M76 0h.84M77 0h.84M78 0h.84M79 0h.84M80 0h.84M81 0h.84M82 0h.84M83 0h.84M84 0h.84M85 0h.84M86 0h.84M87 0h.84M88 0h.84M89 0h.84M90 0h.84M91 0h.84M92 0h.84M93 0h.84M94 0h.84M95 0h.84M96 0h.84M97 0h.84M98 0h.84M99 0h.84M44 1h.84M45 1h.84M46 1h.84M47 1h.84M48 1h.84M49 1h.84M50 1h.84M51 1h.84M52 1h.84M53 1h.84M54 1h.84M55 1h.84M56 1h.84M57 1h.84M58 1h.84M59 1h.84M60 1h.84M61 1h.84M62 1h.84M63 1h.84M64 1h.84M65 1h.84M66 1h.84M67 1h.84M68 1h.84M69 1h.84M70 1h.84M71 1h.84M72 1h.84M73 1h.84M74 1h.84M75 1h.84M76 1h.84M77 1h.84M78 1h.84M79 1h.84M80 1h.84M81 1h.84M82 1h.84M83 1h.84M84 1h.84M85 1h.84M86 1h.84M87 1h.84M88 1h.84M89 1h.84M90 1h.84M91 1h.84M92 1h.84M93 1h.84M94 1h.84M95 1h.84M96 1h.84M97 1h.84M98 1h.84M99 1h.84M44 2h.84M45 2h.84M46 2h.84M47 2h.84M48 2h.84M49 2h.84M50 2h.84M51 2h.84M52 2h.84M53 2h.84M54 2h.84M55 2h.84M56 2h.84M57 2h.84M58 2h.84M59 2h.84M60 2h.84M61 2h.84M62 2h.84M63 2h.84M64 2h.84M65 2h.84M66 2h.84M67 2h.84M68 2h.84M69 2h.84M70 2h.84M71 2h.84M72 2h.84M73 2h.84M74 2h.84M75 2h.84M76 2h.84M77 2h.84M78 2h.84M79 2h.84M80 2h.84M81 2h.84M82 2h.84M83 2h.84M84 2h.84M85 2h.84M86 2h.84M87 2h.84M88 2h.84M89 2h.84M90 2h.84M91 2h.84M92 2h.84M93 2h.84M94 2h.84M95 2h.84M96 2h.84M97 2h.84M98 2h.84M99 2h.84M44 3h.84M45 3h.84M46 3h.84M47 3h.84M48 3h.84M49 3h.84M50 3h.84M51 3h.84M52 3h.84M53 3h.84M54 3h.84M55 3h.84M56 3h.84M57 3h.84M58 3h.84M59 3h.84M60 3h.84M61 3h.84M62 3h.84M63 3h.84M64 3h.84M65 3h.84M66 3h.84M67 3h.84M68 3h.84M69 3h.84M70 3h.84M71 3h.84M72 3h.84M73 3h.84M74 3h.84M75 3h.84M76 3h.84M77 3h.84M78 3h.84M79 3h.84M80 3h.84M81 3h.84M82 3h.84M83 3h.84M84 3h.84M85 3h.84M86 3h.84M87 3h.84M88 3h.84M89 3h.84M90 3h.84M91 3h.84M92 3h.84M93 3h.84M94 3h.84M95 3h.84M96 3h.84M97 3h.84M98 3h.84M99 3h.84M44 4h.84M45 4h.84M46 4h.84M47 4h.84M48 4h.84M49 4h.84M50 4h.84M51 4h.84M52 4h.84M53 4h.84M54 4h.84M55 4h.84M56 4h.84M57 4h.84M58 4h.84M59 4h.84M60 4h.84M61 4h.84M62 4h.84M63 4h.84M64 4h.84M65 4h.84M66 4h.84M67 4h.84M68 4h.84M69 4h.84M70 4h.84M71 4h.84M72 4h.84M73 4h.84M74 4h.84M75 4h.84M76 4h.84M77 4h.84M78 4h.84M79 4h.84M80 4h.84M81 4h.84M82 4h.84M83 4h.84M84 4h.84M85 4h.84M86 4h.84M87 4h.84M88 4h.84M89 4h.84M90 4h.84M91 4h.84M92 4h.84M93 4h.84M94 4h.84M95 4h.84M96 4h.84M97 4h.84M98 4h.84M99 4h.84M44 5h.84M45 5h.84M46 5h.84M47 5h.84M48 5h.84M49 5h.84M50 5h.84M51 5h.84M52 5h.84M53 5h.84M54 5h.84M55 5h.84M56 5h.84M57 5h.84M58 5h.84M59 5h.84M60 5h.84M61 5h.84M62 5h.84M63 5h.84M64 5h.84M65 5h.84M66 5h.84M67 5h.84M68 5h.84M69 5h.84M70 5h.84M71 5h.84M72 5h.84M73 5h.84M74 5h.84M75 5h.84M76 5h.84M77 5h.84M78 5h.84M79 5h.84M80 5h.84M81 5h.84M82 5h.84M83 5h.84M84 5h.84M85 5h.84M86 5h.84M87 5h.84M88 5h.84M89 5h.84M90 5h.84M91 5h.84M92 5h.84M93 5h.84M94 5h.84M95 5h.84M96 5h.84M97 5h.84M98 5h.84M99 5h.84"/><path class="claude" opacity=".48" stroke-width=".44" transform="translate(.28 .5)" d="M13 0h.44M14 0h.44M15 0h.44M16 1h.44M17 1h.44M13 2h.44M14 2h.44M15 2h.44M16 2h.44M12 3h.44M13 3h.44M15 3h.44M9 4h.44M12 4h.44M17 5h.44M18 5h.44M19 5h.44"/><path class="claude" opacity=".74" stroke-width=".64" transform="translate(.18 .5)" d="M16 0h.64M17 0h.64M18 1h.64M19 2h.64M20 2h.64"/><path class="claude" opacity=".61" stroke-width=".54" transform="translate(.23 .5)" d="M15 1h.54M17 2h.54M14 3h.54M16 3h.54M17 3h.54M10 4h.54M11 4h.54M13 4h.54M20 5h.54M21 5h.54"/><path class="claude" opacity=".87" stroke-width=".74" transform="translate(.13 .5)" d="M22 1h.74M18 2h.74M18 3h.74M14 4h.74M17 4h.74M23 5h.74"/><path class="wait" opacity=".74" stroke-width=".64" transform="translate(.18 .5)" d="M26 3h.64M29 3h.64M32 3h.64M35 3h.64M38 3h.64M41 3h.64"/></svg></div>
+          </div>
+          <div class="line">
+            <b>asks first</b><span>gets an answer</span>
+            <div class="track dotted"><svg viewBox="0 0 100 6"><path class="codex" opacity="1" stroke-width=".84" transform="translate(.08 .5)" d="M0 0h.84M1 0h.84M2 0h.84M3 0h.84M4 0h.84M5 0h.84M6 0h.84M7 0h.84M8 0h.84M9 0h.84M10 0h.84M11 0h.84M12 0h.84M13 0h.84M14 0h.84M15 0h.84M16 0h.84M17 0h.84M18 0h.84M19 0h.84M20 0h.84M21 0h.84M22 0h.84M23 0h.84M24 0h.84M25 0h.84M26 0h.84M27 0h.84M28 0h.84M29 0h.84M30 0h.84M31 0h.84M32 0h.84M33 0h.84M34 0h.84M35 0h.84M36 0h.84M37 0h.84M0 1h.84M1 1h.84M2 1h.84M3 1h.84M4 1h.84M5 1h.84M6 1h.84M7 1h.84M8 1h.84M9 1h.84M10 1h.84M11 1h.84M12 1h.84M13 1h.84M14 1h.84M15 1h.84M16 1h.84M17 1h.84M18 1h.84M19 1h.84M20 1h.84M21 1h.84M22 1h.84M23 1h.84M24 1h.84M25 1h.84M26 1h.84M27 1h.84M28 1h.84M29 1h.84M30 1h.84M31 1h.84M32 1h.84M33 1h.84M34 1h.84M35 1h.84M36 1h.84M37 1h.84M0 2h.84M1 2h.84M2 2h.84M3 2h.84M4 2h.84M5 2h.84M6 2h.84M7 2h.84M8 2h.84M9 2h.84M10 2h.84M11 2h.84M12 2h.84M13 2h.84M14 2h.84M15 2h.84M16 2h.84M17 2h.84M18 2h.84M19 2h.84M20 2h.84M21 2h.84M22 2h.84M23 2h.84M24 2h.84M25 2h.84M26 2h.84M27 2h.84M28 2h.84M29 2h.84M30 2h.84M31 2h.84M32 2h.84M33 2h.84M34 2h.84M35 2h.84M36 2h.84M37 2h.84M0 3h.84M1 3h.84M2 3h.84M3 3h.84M4 3h.84M5 3h.84M6 3h.84M7 3h.84M8 3h.84M9 3h.84M10 3h.84M11 3h.84M12 3h.84M13 3h.84M14 3h.84M15 3h.84M16 3h.84M17 3h.84M18 3h.84M19 3h.84M20 3h.84M21 3h.84M22 3h.84M23 3h.84M24 3h.84M25 3h.84M26 3h.84M27 3h.84M28 3h.84M29 3h.84M30 3h.84M31 3h.84M32 3h.84M33 3h.84M34 3h.84M35 3h.84M36 3h.84M37 3h.84M0 4h.84M1 4h.84M2 4h.84M3 4h.84M4 4h.84M5 4h.84M6 4h.84M7 4h.84M8 4h.84M9 4h.84M10 4h.84M11 4h.84M12 4h.84M13 4h.84M14 4h.84M15 4h.84M16 4h.84M17 4h.84M18 4h.84M19 4h.84M20 4h.84M21 4h.84M22 4h.84M23 4h.84M24 4h.84M25 4h.84M26 4h.84M27 4h.84M28 4h.84M29 4h.84M30 4h.84M31 4h.84M32 4h.84M33 4h.84M34 4h.84M35 4h.84M36 4h.84M37 4h.84M0 5h.84M1 5h.84M2 5h.84M3 5h.84M4 5h.84M5 5h.84M6 5h.84M7 5h.84M8 5h.84M9 5h.84M10 5h.84M11 5h.84M12 5h.84M13 5h.84M14 5h.84M15 5h.84M16 5h.84M17 5h.84M18 5h.84M19 5h.84M20 5h.84M21 5h.84M22 5h.84M23 5h.84M24 5h.84M25 5h.84M26 5h.84M27 5h.84M28 5h.84M29 5h.84M30 5h.84M31 5h.84M32 5h.84M33 5h.84M34 5h.84M35 5h.84M36 5h.84M37 5h.84M50 0h.84M51 0h.84M52 0h.84M53 0h.84M54 0h.84M55 0h.84M56 0h.84M57 0h.84M58 0h.84M59 0h.84M60 0h.84M61 0h.84M62 0h.84M63 0h.84M64 0h.84M65 0h.84M66 0h.84M67 0h.84M68 0h.84M69 0h.84M70 0h.84M71 0h.84M72 0h.84M73 0h.84M74 0h.84M75 0h.84M76 0h.84M77 0h.84M78 0h.84M79 0h.84M80 0h.84M81 0h.84M82 0h.84M83 0h.84M84 0h.84M85 0h.84M86 0h.84M87 0h.84M88 0h.84M89 0h.84M90 0h.84M91 0h.84M50 1h.84M51 1h.84M52 1h.84M53 1h.84M54 1h.84M55 1h.84M56 1h.84M57 1h.84M58 1h.84M59 1h.84M60 1h.84M61 1h.84M62 1h.84M63 1h.84M64 1h.84M65 1h.84M66 1h.84M67 1h.84M68 1h.84M69 1h.84M70 1h.84M71 1h.84M72 1h.84M73 1h.84M74 1h.84M75 1h.84M76 1h.84M77 1h.84M78 1h.84M79 1h.84M80 1h.84M81 1h.84M82 1h.84M83 1h.84M84 1h.84M85 1h.84M86 1h.84M87 1h.84M88 1h.84M89 1h.84M90 1h.84M91 1h.84M50 2h.84M51 2h.84M52 2h.84M53 2h.84M54 2h.84M55 2h.84M56 2h.84M57 2h.84M58 2h.84M59 2h.84M60 2h.84M61 2h.84M62 2h.84M63 2h.84M64 2h.84M65 2h.84M66 2h.84M67 2h.84M68 2h.84M69 2h.84M70 2h.84M71 2h.84M72 2h.84M73 2h.84M74 2h.84M75 2h.84M76 2h.84M77 2h.84M78 2h.84M79 2h.84M80 2h.84M81 2h.84M82 2h.84M83 2h.84M84 2h.84M85 2h.84M86 2h.84M87 2h.84M88 2h.84M89 2h.84M90 2h.84M91 2h.84M50 3h.84M51 3h.84M52 3h.84M53 3h.84M54 3h.84M55 3h.84M56 3h.84M57 3h.84M58 3h.84M59 3h.84M60 3h.84M61 3h.84M62 3h.84M63 3h.84M64 3h.84M65 3h.84M66 3h.84M67 3h.84M68 3h.84M69 3h.84M70 3h.84M71 3h.84M72 3h.84M73 3h.84M74 3h.84M75 3h.84M76 3h.84M77 3h.84M78 3h.84M79 3h.84M80 3h.84M81 3h.84M82 3h.84M83 3h.84M84 3h.84M85 3h.84M86 3h.84M87 3h.84M88 3h.84M89 3h.84M90 3h.84M91 3h.84M50 4h.84M51 4h.84M52 4h.84M53 4h.84M54 4h.84M55 4h.84M56 4h.84M57 4h.84M58 4h.84M59 4h.84M60 4h.84M61 4h.84M62 4h.84M63 4h.84M64 4h.84M65 4h.84M66 4h.84M67 4h.84M68 4h.84M69 4h.84M70 4h.84M71 4h.84M72 4h.84M73 4h.84M74 4h.84M75 4h.84M76 4h.84M77 4h.84M78 4h.84M79 4h.84M80 4h.84M81 4h.84M82 4h.84M83 4h.84M84 4h.84M85 4h.84M86 4h.84M87 4h.84M88 4h.84M89 4h.84M90 4h.84M91 4h.84M50 5h.84M51 5h.84M52 5h.84M53 5h.84M54 5h.84M55 5h.84M56 5h.84M57 5h.84M58 5h.84M59 5h.84M60 5h.84M61 5h.84M62 5h.84M63 5h.84M64 5h.84M65 5h.84M66 5h.84M67 5h.84M68 5h.84M69 5h.84M70 5h.84M71 5h.84M72 5h.84M73 5h.84M74 5h.84M75 5h.84M76 5h.84M77 5h.84M78 5h.84M79 5h.84M80 5h.84M81 5h.84M82 5h.84M83 5h.84M84 5h.84M85 5h.84M86 5h.84M87 5h.84M88 5h.84M89 5h.84M90 5h.84M91 5h.84"/><path class="wait" opacity=".74" stroke-width=".64" transform="translate(.18 .5)" d="M39 3h.64M42 3h.64M45 3h.64M48 3h.64"/></svg></div>
+          </div>
+          <div class="line">
+            <b>hits a limit</b><span>waits for the reset</span>
+            <div class="track dotted"><svg viewBox="0 0 100 6"><path class="agy" opacity="1" stroke-width=".84" transform="translate(.08 .5)" d="M0 0h.84M1 0h.84M2 0h.84M3 0h.84M4 0h.84M5 0h.84M6 0h.84M7 0h.84M8 0h.84M9 0h.84M10 0h.84M11 0h.84M12 0h.84M13 0h.84M14 0h.84M15 0h.84M16 0h.84M17 0h.84M18 0h.84M19 0h.84M20 0h.84M21 0h.84M22 0h.84M23 0h.84M24 0h.84M25 0h.84M26 0h.84M27 0h.84M28 0h.84M29 0h.84M0 1h.84M1 1h.84M2 1h.84M3 1h.84M4 1h.84M5 1h.84M6 1h.84M7 1h.84M8 1h.84M9 1h.84M10 1h.84M11 1h.84M12 1h.84M13 1h.84M14 1h.84M15 1h.84M16 1h.84M17 1h.84M18 1h.84M19 1h.84M20 1h.84M21 1h.84M22 1h.84M23 1h.84M24 1h.84M25 1h.84M26 1h.84M27 1h.84M28 1h.84M29 1h.84M0 2h.84M1 2h.84M2 2h.84M3 2h.84M4 2h.84M5 2h.84M6 2h.84M7 2h.84M8 2h.84M9 2h.84M10 2h.84M11 2h.84M12 2h.84M13 2h.84M14 2h.84M15 2h.84M16 2h.84M17 2h.84M18 2h.84M19 2h.84M20 2h.84M21 2h.84M22 2h.84M23 2h.84M24 2h.84M25 2h.84M26 2h.84M27 2h.84M28 2h.84M29 2h.84M0 3h.84M1 3h.84M2 3h.84M3 3h.84M4 3h.84M5 3h.84M6 3h.84M7 3h.84M8 3h.84M9 3h.84M10 3h.84M11 3h.84M12 3h.84M13 3h.84M14 3h.84M15 3h.84M16 3h.84M17 3h.84M18 3h.84M19 3h.84M20 3h.84M21 3h.84M22 3h.84M23 3h.84M24 3h.84M25 3h.84M26 3h.84M27 3h.84M28 3h.84M29 3h.84M0 4h.84M1 4h.84M2 4h.84M3 4h.84M4 4h.84M5 4h.84M6 4h.84M7 4h.84M8 4h.84M9 4h.84M10 4h.84M11 4h.84M12 4h.84M13 4h.84M14 4h.84M15 4h.84M16 4h.84M17 4h.84M18 4h.84M19 4h.84M20 4h.84M21 4h.84M22 4h.84M23 4h.84M24 4h.84M25 4h.84M26 4h.84M27 4h.84M28 4h.84M29 4h.84M0 5h.84M1 5h.84M2 5h.84M3 5h.84M4 5h.84M5 5h.84M6 5h.84M7 5h.84M8 5h.84M9 5h.84M10 5h.84M11 5h.84M12 5h.84M13 5h.84M14 5h.84M15 5h.84M16 5h.84M17 5h.84M18 5h.84M19 5h.84M20 5h.84M21 5h.84M22 5h.84M23 5h.84M24 5h.84M25 5h.84M26 5h.84M27 5h.84M28 5h.84M29 5h.84M70 0h.84M71 0h.84M72 0h.84M73 0h.84M74 0h.84M75 0h.84M76 0h.84M77 0h.84M78 0h.84M79 0h.84M80 0h.84M81 0h.84M82 0h.84M83 0h.84M84 0h.84M85 0h.84M86 0h.84M87 0h.84M88 0h.84M89 0h.84M90 0h.84M91 0h.84M92 0h.84M93 0h.84M94 0h.84M95 0h.84M96 0h.84M97 0h.84M98 0h.84M99 0h.84M70 1h.84M71 1h.84M72 1h.84M73 1h.84M74 1h.84M75 1h.84M76 1h.84M77 1h.84M78 1h.84M79 1h.84M80 1h.84M81 1h.84M82 1h.84M83 1h.84M84 1h.84M85 1h.84M86 1h.84M87 1h.84M88 1h.84M89 1h.84M90 1h.84M91 1h.84M92 1h.84M93 1h.84M94 1h.84M95 1h.84M96 1h.84M97 1h.84M98 1h.84M99 1h.84M70 2h.84M71 2h.84M72 2h.84M73 2h.84M74 2h.84M75 2h.84M76 2h.84M77 2h.84M78 2h.84M79 2h.84M80 2h.84M81 2h.84M82 2h.84M83 2h.84M84 2h.84M85 2h.84M86 2h.84M87 2h.84M88 2h.84M89 2h.84M90 2h.84M91 2h.84M92 2h.84M93 2h.84M94 2h.84M95 2h.84M96 2h.84M97 2h.84M98 2h.84M99 2h.84M70 3h.84M71 3h.84M72 3h.84M73 3h.84M74 3h.84M75 3h.84M76 3h.84M77 3h.84M78 3h.84M79 3h.84M80 3h.84M81 3h.84M82 3h.84M83 3h.84M84 3h.84M85 3h.84M86 3h.84M87 3h.84M88 3h.84M89 3h.84M90 3h.84M91 3h.84M92 3h.84M93 3h.84M94 3h.84M95 3h.84M96 3h.84M97 3h.84M98 3h.84M99 3h.84M70 4h.84M71 4h.84M72 4h.84M73 4h.84M74 4h.84M75 4h.84M76 4h.84M77 4h.84M78 4h.84M79 4h.84M80 4h.84M81 4h.84M82 4h.84M83 4h.84M84 4h.84M85 4h.84M86 4h.84M87 4h.84M88 4h.84M89 4h.84M90 4h.84M91 4h.84M92 4h.84M93 4h.84M94 4h.84M95 4h.84M96 4h.84M97 4h.84M98 4h.84M99 4h.84M70 5h.84M71 5h.84M72 5h.84M73 5h.84M74 5h.84M75 5h.84M76 5h.84M77 5h.84M78 5h.84M79 5h.84M80 5h.84M81 5h.84M82 5h.84M83 5h.84M84 5h.84M85 5h.84M86 5h.84M87 5h.84M88 5h.84M89 5h.84M90 5h.84M91 5h.84M92 5h.84M93 5h.84M94 5h.84M95 5h.84M96 5h.84M97 5h.84M98 5h.84M99 5h.84"/><path class="wait" opacity=".74" stroke-width=".64" transform="translate(.18 .5)" d="M31 3h.64M34 3h.64M37 3h.64M40 3h.64M43 3h.64M46 3h.64M49 3h.64M52 3h.64M55 3h.64M58 3h.64M61 3h.64M64 3h.64M67 3h.64"/></svg></div>
+          </div>
+        </div>
+        <figcaption>Bands are work. Dots are waiting.</figcaption>
+      </figure>
+    </section>
+
+    <section class="wrap block split">
+      <div class="story">
+        <h2>What stops an agent</h2>
+        <p>Fleet follows what each agent writes, and which programs run under it. A long build that prints or computes counts as work, however long it takes.</p>
+        <p>An agent gets up to six attempts. After that, the workflow is told that it failed and can go on without it.</p>
+      </div>
+      <div class="panel table" role="region" aria-label="What stops an agent and what Fleet does" tabindex="0">
+        <table>
+          <thead><tr><th scope="col">What you see</th><th scope="col">What Fleet does</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Nothing new for 10 minutes, and no command running</th><td>Starts the agent again with the same prompt</td></tr>
+            <tr><th scope="row">A command that has done nothing for 30 minutes</th><td>The same</td></tr>
+            <tr><th scope="row">Its terminal closed</th><td>Opens a new one and continues the conversation</td></tr>
+            <tr><th scope="row">An error from the model's servers</th><td>Waits, then lets the agent continue</td></tr>
+            <tr><th scope="row">A permission prompt</th><td>Tells your lead agent what the command is and why it is needed</td></tr>
+            <tr><th scope="row">A usage limit</th><td>Waits for the reset if it is less than 24 hours away, or moves to another account you've set up</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="wrap block split" id="permissions">
+      <div class="story">
+        <h2>Answer a permission prompt</h2>
+        <p>Your lead agent sees the command and the reason, judges it and answers. You can do the same from any terminal. An approval is for that one command.</p>
+        <p>Fleet never says yes by itself. If nobody answers, Claude Code refuses its own prompt after about two minutes, and Fleet refuses any other after five. The agent then carries on without that command.</p>
+      </div>
+      <div class="panel sample">
+  <div class="sample-head">
+    <span>Terminal</span>
+    <button type="button" class="copy round" data-copy="code-answer" data-copied="Code copied" title="Copy code" aria-label="Copy code">
+      <svg class="icon" aria-hidden="true"><use href="#copy"/></svg>
+    </button>
+  </div>
+  <pre id="code-answer" class="sh"><i># which agent waits, what it wants to run, and why</i>
+<b>fleet status</b> &lt;run&gt;
+
+<i># yes, this once</i>
+<b>fleet approve</b> &lt;run&gt; &lt;agent&gt;
+
+<i># no, and what to do instead</i>
+<b>fleet deny</b> &lt;run&gt; &lt;agent&gt; &quot;Delete only the build folder&quot;</pre>
+</div>
+    </section>
+
+    <section class="wrap block split" id="resume">
+      <div class="story">
+        <h2>Resume a run that stopped</h2>
+        <p>Say your computer restarted, or you stopped the run yourself. Fleet goes through the script again from the top, and every agent that had finished gives its stored result at once. Only the rest is run.</p>
+        <p>An agent counts as finished only while its prompt, its settings and its place in the script stay the same. If you change step three, steps one and two are kept, and three and what follows it run again. In <code>parallel()</code>, each agent is on its own: changing one leaves the others alone.</p>
+      </div>
+      <div class="samples">
+        <div class="panel sample">
+  <div class="sample-head">
+    <span>Terminal</span>
+    <button type="button" class="copy round" data-copy="code-resume" data-copied="Code copied" title="Copy code" aria-label="Copy code">
+      <svg class="icon" aria-hidden="true"><use href="#copy"/></svg>
+    </button>
+  </div>
+  <pre id="code-resume" class="sh"><b>fleet resume</b> &lt;run&gt;
+
+<i># or carry on with a corrected script</i>
+<b>fleet resume</b> &lt;run&gt; --script fixed.js</pre>
+</div>
+        <p class="note">This is why a workflow can't call <code>Date.now()</code> or <code>Math.random()</code>. A prompt with the time in it would be new on every run, and nothing could be reused. Pass the date in with <code>--args</code>.</p>
+      </div>
+    </section>
+
+    <section class="wrap block split" id="amend">
+      <div class="story">
+        <h2>Change a run while it works</h2>
+        <p>You see the first results and want a different second half. Change the phases that haven't started yet. Agents that are working finish first. Then the run carries on with the new script, and nothing that is done is lost.</p>
+      </div>
+      <div class="panel sample">
+  <div class="sample-head">
+    <span>Terminal</span>
+    <button type="button" class="copy round" data-copy="code-amend" data-copied="Code copied" title="Copy code" aria-label="Copy code">
+      <svg class="icon" aria-hidden="true"><use href="#copy"/></svg>
+    </button>
+  </div>
+  <pre id="code-amend" class="sh"><i># make a copy of the running script and print its path</i>
+<b>fleet script</b> &lt;run&gt; --edit-copy
+
+<i># edit the copy, then hand it over</i>
+<b>fleet amend</b> &lt;run&gt; --script &lt;copy&gt;</pre>
+</div>
+    </section>
+
+    <section class="wrap block split">
+      <div class="story">
+        <h2>Give a slow step more time</h2>
+        <p>One kind of step looks frozen and isn't: a command that waits for another machine and does nothing on yours. Tell Fleet how long that is allowed to take.</p>
+        <p><code>stallMs</code> does the same for an agent that is silent with no command running.</p>
+      </div>
+      <div class="panel sample">
+  <div class="sample-head">
+    <span>In your workflow</span>
+    <button type="button" class="copy round" data-copy="code-patience" data-copied="Code copied" title="Copy code" aria-label="Copy code">
+      <svg class="icon" aria-hidden="true"><use href="#copy"/></svg>
+    </button>
+  </div>
+  <pre id="code-patience" class="js">await <b>agent</b>('Start the nightly build and wait for its result.', {
+  label: 'nightly',
+  toolStallMs: 2 * 60 * 60 * 1000, <i>// two hours</i>
+});</pre>
+</div>
+    </section>
+
+    <section class="wrap block split next" aria-labelledby="next-title">
+      <div class="story">
+        <h2 id="next-title">Try it on your own code</h2>
+        <p>Fleet is free and open source. You need Linux, Node.js 22 or later, npm, Git, herdr-core and at least one of the four agent tools.</p>
+        <div class="actions">
+          <a class="button primary" href="../#install">
+            Install Fleet
+            <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
+          </a>
+          <a class="button outline" href="https://github.com/fitzzz/fleet" target="_blank" rel="noopener">
+            GitHub Repo
+            <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
+          </a>
+        </div>
+      </div>
+      <div>
+        <h2 class="small">Read next</h2>
+        <ul class="related">
+          <li><a href="../workflow-patterns/"><b>Workflow patterns</b><span>Pipeline, merged reviews, refuted findings, blind judge.</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a></li>
+          <li><a href="../tools/"><b>What works in each tool</b><span>Claude Code, Codex, Antigravity CLI and Muse Code, row by row.</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a></li>
+          <li><a href="../git-worktrees/"><b>Git worktrees</b><span>Several agents, one repository, no overwritten files.</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a></li>
+        </ul>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap">
+    <nav class="guides" aria-label="Guides">
+      <a href="../ultracode-across-models/">Ultracode across models</a>
+      <a href="../claude-code-and-codex/">Claude Code with Codex</a>
+      <a href="../git-worktrees/">Git worktrees</a>
+      <a href="../workflow-patterns/">Workflow patterns</a>
+      <a href="../recovery-and-resume/">Recovery and resume</a>
+      <a href="../tools/">What works in each tool</a>
+    </nav>
+    <a href="../" aria-label="Fleet home"><img class="logo" src="../logos/fleet.svg" width="301" height="64" alt="Fleet"></a>
+    <div class="credits">
+      <small>Product names and logos show compatibility. Their makers do not endorse Fleet.</small>
+      <small>Open-source product by <a href="https://x.com/fitzblaku" target="_blank" rel="noopener">Fitz Blaku</a></small>
+    </div>
+  </footer>
+  <div role="status" class="toast"></div>
+</body>
+</html>

@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Page not found | Fleet</title>
+  <meta name="description" content="There is no page at this address. Go to Fleet's home page, or pick one of the guides.">
+  <meta name="theme-color" content="#08090b">
+  <meta name="robots" content="noindex">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Fleet">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="https://fitzzz.github.io/fleet/404.html">
+  <meta property="og:title" content="Page not found | Fleet">
+  <meta property="og:description" content="There is no page at this address. Go to Fleet's home page, or pick one of the guides.">
+  <meta property="og:image" content="https://fitzzz.github.io/fleet/og-image.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Command a Fleet of agents. Eight streams of light meet at a Fleet via Herdr chip.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Page not found | Fleet">
+  <meta name="twitter:description" content="There is no page at this address. Go to Fleet's home page, or pick one of the guides.">
+  <meta name="twitter:image" content="https://fitzzz.github.io/fleet/og-image.png">
+  <meta name="twitter:image:alt" content="Command a Fleet of agents. Eight streams of light meet at a Fleet via Herdr chip.">
+  <style>
+    html { color-scheme: dark; background: #08090b; }
+    html[data-theme=light] { color-scheme: light; background: #fbfbff; }
+  </style>
+  <script>
+    (function showTheme({ storageKey, background }, choice) {
+      if (!choice) {
+        try {
+          choice = localStorage.getItem(storageKey);
+        } catch {} // storage can be blocked
+      }
+      const systemIsDark = matchMedia('(prefers-color-scheme: dark)').matches;
+      const theme = choice === 'dark' || (choice !== 'light' && systemIsDark) ? 'dark' : 'light';
+      document.documentElement.dataset.theme = theme;
+      document.querySelector('[name="theme-color"]').content = background[theme];
+      return theme;
+    })({"storageKey":"fleet.landing.theme","background":{"dark":"#08090b","light":"#fbfbff"}});
+  </script>
+  <link rel="icon" href="/fleet/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/fleet/favicon.png" type="image/png" sizes="96x96">
+  <link rel="apple-touch-icon" href="/fleet/apple-touch-icon.png">
+  <link rel="preload" as="font" type="font/woff2" href="/fleet/fonts/Inter.woff2" crossorigin>
+  <link rel="preload" as="font" type="font/woff2" href="/fleet/fonts/GeistMono.woff2" crossorigin>
+  <link rel="stylesheet" href="/fleet/styles/guide.3910f394f5.css">
+  <script type="module" src="/fleet/scripts/guide.4337b39de5.js"></script>
+  <noscript>
+    <style>
+      /* Without JavaScript: every example is written out, and what could do nothing is gone. */
+      .copy, #theme, .menu-toggle, [data-open-install], #install label, #install .select,
+      .picker, .illustration, .transport { display: none !important; }
+      #example { display: flex; flex-direction: column; }
+      .request[hidden] { display: block !important; }
+      .example-foot[hidden] { display: flex !important; }
+      #main-nav { right: 0; left: auto; display: flex; gap: 1.2rem; transform: none; }
+    </style>
+  </noscript>
+</head>
+<body id="top">
+  <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="icons">
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h18m-7-7 7 7-7 7"/></symbol>
+  </svg>
+  <a href="#main" class="skip">Skip to content</a>
+  <header>
+    <div class="wrap">
+      <a href="/fleet/" aria-label="Fleet home"><img class="logo" src="/fleet/logos/fleet.svg" width="301" height="64" alt="Fleet"></a>
+      <nav id="main-nav" aria-label="Main">
+        <a href="/fleet/#how">How it works</a>
+        <a href="/fleet/#examples">Examples</a>
+        <a href="/fleet/#faq">FAQ</a>
+      </nav>
+      <button id="theme" type="button" role="switch" aria-checked="false" aria-label="Dark mode">
+        <svg class="icon sun" aria-hidden="true" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="4"/>
+          <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>
+        </svg>
+        <svg class="icon moon" aria-hidden="true" viewBox="0 0 24 24">
+          <path d="M21 14.2A9.4 9.4 0 0 1 9.8 3 9.3 9.3 0 1 0 21 14.2Z"/>
+        </svg>
+      </button>
+      <button class="menu-toggle round" type="button" aria-label="Menu" aria-controls="main-nav" aria-expanded="false">
+        <i></i><i></i>
+      </button>
+    </div>
+  </header>
+  <main id="main">
+    <section class="wrap split missing">
+      <div class="story">
+        <div class="kicker">404</div>
+        <h1>There is no page here</h1>
+        <p class="lead">The address may be mistyped, or the page has moved. Start from the home page, or pick a guide.</p>
+        <div class="actions">
+          <a class="button primary" href="/fleet/">
+            Go to the home page
+            <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
+          </a>
+        </div>
+      </div>
+      <div>
+        <h2 class="small">Guides</h2>
+        <ul class="related">
+          <li><a href="/fleet/ultracode-across-models/"><b>Ultracode across models</b><span>The same kind of workflow, with Codex and others in it.</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a></li>
+          <li><a href="/fleet/claude-code-and-codex/"><b>Claude Code with Codex</b><span>One writes the change, the other reviews it.</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a></li>
+          <li><a href="/fleet/git-worktrees/"><b>Git worktrees</b><span>Several agents, one repository, no overwritten files.</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a></li>
+          <li><a href="/fleet/workflow-patterns/"><b>Workflow patterns</b><span>Pipeline, merged reviews, refuted findings, blind judge.</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a></li>
+          <li><a href="/fleet/recovery-and-resume/"><b>Recovery and resume</b><span>What Fleet does when an agent stops, and what you can do.</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a></li>
+          <li><a href="/fleet/tools/"><b>What works in each tool</b><span>Claude Code, Codex, Antigravity CLI and Muse Code, row by row.</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a></li>
+        </ul>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap">
+    <nav class="guides" aria-label="Guides">
+      <a href="/fleet/ultracode-across-models/">Ultracode across models</a>
+      <a href="/fleet/claude-code-and-codex/">Claude Code with Codex</a>
+      <a href="/fleet/git-worktrees/">Git worktrees</a>
+      <a href="/fleet/workflow-patterns/">Workflow patterns</a>
+      <a href="/fleet/recovery-and-resume/">Recovery and resume</a>
+      <a href="/fleet/tools/">What works in each tool</a>
+    </nav>
+    <a href="/fleet/" aria-label="Fleet home"><img class="logo" src="/fleet/logos/fleet.svg" width="301" height="64" alt="Fleet"></a>
+    <div class="credits">
+      <small>Product names and logos show compatibility. Their makers do not endorse Fleet.</small>
+      <small>Open-source product by <a href="https://x.com/fitzblaku" target="_blank" rel="noopener">Fitz Blaku</a></small>
+    </div>
+  </footer>
+  <div role="status" class="toast"></div>
+</body>
+</html>

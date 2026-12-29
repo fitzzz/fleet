@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Fleet | Run AI agents in parallel</title>
-  <meta name="description" content="Give your agent one task. Fleet runs Claude Code, Codex, Antigravity CLI and Muse Code together and brings the result back to your terminal.">
+  <title>Run Claude Code and Codex agents in parallel | Fleet</title>
+  <meta name="description" content="Give your agent one big task. Fleet runs Claude Code, Codex, Antigravity CLI and Muse Code side by side on Linux and returns one answer to your terminal.">
   <meta name="theme-color" content="#08090b">
   <link rel="canonical" href="https://fitzzz.github.io/fleet/">
   <meta property="og:type" content="website">
@@ -40,46 +40,29 @@
       document.querySelector('[name="theme-color"]').content = background[theme];
       return theme;
     })({"storageKey":"fleet.landing.theme","background":{"dark":"#08090b","light":"#fbfbff"}});
-    // The opening plays once, for visitors who have not asked for less motion.
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('opening');
   </script>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="./favicon.png" type="image/png" sizes="96x96">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
   <link rel="preload" as="font" type="font/woff2" href="./fonts/Inter.woff2" crossorigin>
   <link rel="preload" as="font" type="font/woff2" href="./fonts/GeistMono.woff2" crossorigin>
-  <link rel="preload" as="font" type="font/ttf" href="./fonts/Geist.ttf" crossorigin>
+  <link rel="preload" as="font" type="font/woff2" href="./fonts/Geist.woff2" crossorigin>
   <link rel="preload" as="image" href="./images/chip.svg">
-  <link rel="stylesheet" href="./styles/fleet.f8fe42b8b7.css">
-  <link rel="modulepreload" href="./data/large-build.f6abef1c70.js">
-  <link rel="modulepreload" href="./data/hero.4ba94d9af5.js">
-  <link rel="modulepreload" href="./data/site.2804b00ace.js">
-  <link rel="modulepreload" href="./data/tools.b881325e87.js">
-  <link rel="modulepreload" href="./data/install.6df8b01f6f.js">
-  <link rel="modulepreload" href="./scripts/copy-buttons.ebdb51e627.js">
-  <link rel="modulepreload" href="./data/ensemble.762b9d5d5e.js">
-  <link rel="modulepreload" href="./scripts/environment.db209c7391.js">
-  <link rel="modulepreload" href="./scripts/numbers.0faecc3abb.js">
-  <link rel="modulepreload" href="./scripts/pixels/noise.e342a1bf6d.js">
-  <link rel="modulepreload" href="./scripts/pixels/band.e0de92a808.js">
-  <link rel="modulepreload" href="./scripts/pixels/fleet-word.1aa6b9472c.js">
-  <link rel="modulepreload" href="./scripts/pixels/pixel-canvas.8034b29eff.js">
-  <link rel="modulepreload" href="./scripts/scenes.db6d329302.js">
-  <link rel="modulepreload" href="./scripts/ensemble-race.73a4a97fe7.js">
-  <link rel="modulepreload" href="./data/examples.1faa7aa90c.js">
-  <link rel="modulepreload" href="./scripts/examples/results.a6bb0a71ca.js">
-  <link rel="modulepreload" href="./scripts/examples/handoff-picture.22af44f693.js">
-  <link rel="modulepreload" href="./scripts/examples/timeline.032c575f28.js">
-  <link rel="modulepreload" href="./scripts/examples/examples.9241503d1c.js">
-  <link rel="modulepreload" href="./scripts/hero/light.d5aec62817.js">
-  <link rel="modulepreload" href="./scripts/hero/opening.3bb8f66bf3.js">
-  <link rel="modulepreload" href="./scripts/hero/strands.58db32b845.js">
-  <link rel="modulepreload" href="./scripts/hero/streams.5e82b823a8.js">
-  <link rel="modulepreload" href="./data/how-it-works.49d91af6a7.js">
-  <link rel="modulepreload" href="./scripts/how-it-works.64df2bcf5f.js">
-  <link rel="modulepreload" href="./scripts/install-dialog.c1a8aa1062.js">
-  <link rel="modulepreload" href="./scripts/install-options.3f20053551.js">
-  <link rel="modulepreload" href="./scripts/menu.55f236442d.js">
-  <link rel="modulepreload" href="./scripts/theme.5654247dd8.js">
-  <script type="module" src="./scripts/main.47308f1353.js"></script>
+  <link rel="stylesheet" href="./styles/fleet.d00d18bb5f.css">
+  <script type="module" src="./scripts/main.c47de43f9e.js"></script>
+  <noscript>
+    <style>
+      /* Without JavaScript: every example is written out, and what could do nothing is gone. */
+      .copy, #theme, .menu-toggle, [data-open-install], #install label, #install .select,
+      .picker, .illustration, .transport { display: none !important; }
+      #example { display: flex; flex-direction: column; }
+      .request[hidden] { display: block !important; }
+      .example-foot[hidden] { display: flex !important; }
+      #main-nav { right: 0; left: auto; display: flex; gap: 1.2rem; transform: none; }
+    </style>
+  </noscript>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://fitzzz.github.io/fleet/#website","name":"Fleet","url":"https://fitzzz.github.io/fleet/","description":"Give your agent one big task. Fleet runs Claude Code, Codex, Antigravity CLI and Muse Code side by side on Linux and returns one answer to your terminal.","inLanguage":"en"},{"@type":"SoftwareApplication","@id":"https://fitzzz.github.io/fleet/#fleet","name":"Fleet","headline":"Run Claude Code and Codex agents in parallel | Fleet","description":"Give your agent one big task. Fleet runs Claude Code, Codex, Antigravity CLI and Muse Code side by side on Linux and returns one answer to your terminal.","url":"https://fitzzz.github.io/fleet/","image":"https://fitzzz.github.io/fleet/og-image.png","applicationCategory":"DeveloperApplication","operatingSystem":"Linux","softwareRequirements":"Node.js 22 or later, npm, Git, herdr-core and at least one of Claude Code, Codex, Antigravity CLI and Muse Code","installUrl":"https://fitzzz.github.io/fleet/#install","sameAs":"https://github.com/fitzzz/fleet","license":"https://github.com/fitzzz/fleet/blob/main/LICENSE","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Fitz Blaku","url":"https://x.com/fitzblaku"}}]}</script>
 </head>
 <body id="top">
   <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="icons">
@@ -97,7 +80,7 @@
   <a href="#main" class="skip">Skip to content</a>
   <header>
     <div class="wrap">
-      <a href="#top" aria-label="Fleet home"><img class="logo" src="./logos/fleet.svg" alt="Fleet"></a>
+      <a href="#top" aria-label="Fleet home"><img class="logo" src="./logos/fleet.svg" width="301" height="64" alt="Fleet"></a>
       <nav id="main-nav" aria-label="Main">
         <a href="#how">How it works</a>
         <a href="#examples">Examples</a>
@@ -125,11 +108,11 @@
         <div class="actions">
           <button class="button primary" type="button" aria-haspopup="dialog" data-open-install>
             Install Fleet
-            <svg class="icon"><use href="#arrow"/></svg>
+            <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
           </button>
           <a class="button outline" href="https://github.com/fitzzz/fleet" target="_blank" rel="noopener">
             GitHub Repo
-            <svg class="icon"><use href="#arrow"/></svg>
+            <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
           </a>
         </div>
         <p class="built">
@@ -145,40 +128,40 @@
           <canvas id="strands" aria-hidden="true"></canvas>
           <canvas id="lights" aria-hidden="true"></canvas>
           <div class="chip" role="img" aria-label="Fleet via Herdr">
-            <img class="chip-name" src="./logos/fleet.svg" alt="">
-            <span class="via">via <img src="./logos/herdr.svg" alt=""><strong>Herdr</strong></span>
+            <img class="chip-name" src="./logos/fleet.svg" width="301" height="64" alt="">
+            <span class="via">via <img src="./logos/herdr.svg" width="1024" height="1024" alt=""><strong>Herdr</strong></span>
           </div>
           <div id="team">
             <div class="agent tinted claude" style="--tint-dark: #ffac66; --tint-light: #a6450c">
-              <img src="./logos/claude.svg" alt="">
+              <img src="./logos/claude.svg" width="24" height="24" alt="">
               <span class="role">Builder 1<small>Opus 5.6 high</small></span>
             </div>
             <div class="agent tinted claude" style="--tint-dark: #ffbd6b; --tint-light: #a0460c">
-              <img src="./logos/claude.svg" alt="">
+              <img src="./logos/claude.svg" width="24" height="24" alt="">
               <span class="role">Builder 2<small>Opus 5.6 high</small></span>
             </div>
             <div class="agent tinted agy" style="--tint-dark: #ff808e; --tint-light: #b62149">
-              <img src="./logos/antigravity.svg" alt="">
+              <img src="./logos/antigravity.svg" width="24" height="24" alt="">
               <span class="role">Networking<small>Neon high</small></span>
             </div>
             <div class="agent tinted agy" style="--tint-dark: #ff7d9f; --tint-light: #b6224c">
-              <img src="./logos/antigravity.svg" alt="">
+              <img src="./logos/antigravity.svg" width="24" height="24" alt="">
               <span class="role">Docs<small>Neon high</small></span>
             </div>
             <div class="agent tinted codex" style="--tint-dark: #bc96ff; --tint-light: #6934ba">
-              <img src="./logos/codex.svg" alt="">
+              <img src="./logos/codex.svg" width="24" height="24" alt="">
               <span class="role">Integrate<small>Astra 6.3 high</small></span>
             </div>
             <div class="agent tinted claude" style="--tint-dark: #ae94ff; --tint-light: #6734c3">
-              <img src="./logos/claude.svg" alt="">
+              <img src="./logos/claude.svg" width="24" height="24" alt="">
               <span class="role">Review<small>Fable 5.2 high</small></span>
             </div>
             <div class="agent tinted codex" style="--tint-dark: #69c5ff; --tint-light: #1259ab">
-              <img src="./logos/codex.svg" alt="">
+              <img src="./logos/codex.svg" width="24" height="24" alt="">
               <span class="role">Fix<small>Astra 6.3 high</small></span>
             </div>
             <div class="agent tinted agy" style="--tint-dark: #62dbef; --tint-light: #096581">
-              <img src="./logos/antigravity.svg" alt="">
+              <img src="./logos/antigravity.svg" width="24" height="24" alt="">
               <span class="role">Verify<small>Neon high</small></span>
             </div>
           </div>
@@ -187,10 +170,10 @@
       </figure>
       <div class="works-with wrap" role="group" aria-label="Supported tools">
         <span>Works with</span>
-        <span class="claude"><img src="./logos/claude.svg" alt="">Claude Code</span>
-        <span class="codex"><img src="./logos/codex.svg" alt="">Codex</span>
-        <span class="agy"><img src="./logos/antigravity.svg" alt="">Antigravity CLI</span>
-        <span class="muse"><img src="./logos/muse-code.svg" alt="">Muse Code</span>
+        <span class="claude"><img src="./logos/claude.svg" width="24" height="24" alt="">Claude Code</span>
+        <span class="codex"><img src="./logos/codex.svg" width="24" height="24" alt="">Codex</span>
+        <span class="agy"><img src="./logos/antigravity.svg" width="24" height="24" alt="">Antigravity CLI</span>
+        <span class="muse"><img src="./logos/muse-code.svg" width="24" height="24" alt="">Muse Code</span>
       </div>
     </section>
 
@@ -275,7 +258,7 @@
           <p class="step-name">You type</p>
           <div class="middle">
             <div class="request-line">
-              <svg class="icon"><use href="#terminal"/></svg>
+              <svg class="icon" aria-hidden="true"><use href="#terminal"/></svg>
               <code><b>/fleet</b> <span class="typed"></span><i class="caret"></i><span class="untyped">check our login for security holes</span></code>
             </div>
           </div>
@@ -288,22 +271,22 @@
           <p class="step-name">Four agents work at once</p>
           <div class="members at-work">
             <div class="member claude">
-              <span class="tile"><img src="./logos/claude-code.svg" alt=""></span>
+              <span class="tile"><img src="./logos/claude-code.svg" width="24" height="24" alt=""></span>
               <b>Claude Code</b>
               <span class="pixels"></span>
             </div>
             <div class="member codex">
-              <span class="tile"><img src="./logos/codex.svg" alt=""></span>
+              <span class="tile"><img src="./logos/codex.svg" width="24" height="24" alt=""></span>
               <b>Codex</b>
               <span class="pixels"></span>
             </div>
             <div class="member agy">
-              <span class="tile"><img src="./logos/antigravity.svg" alt=""></span>
+              <span class="tile"><img src="./logos/antigravity.svg" width="24" height="24" alt=""></span>
               <b>Antigravity</b>
               <span class="pixels"></span>
             </div>
             <div class="member muse">
-              <span class="tile"><img src="./logos/meta.svg" alt=""></span>
+              <span class="tile"><img src="./logos/meta.svg" width="24" height="24" alt=""></span>
               <b>Muse Code</b>
               <span class="pixels"></span>
             </div>
@@ -317,20 +300,20 @@
           <p class="step-name">They check each other</p>
           <div class="members checking">
             <div class="member claude">
-              <span class="tile"><img src="./logos/claude-code.svg" alt=""></span>
-              <i class="stamp"><svg class="icon"><use href="#check"/></svg></i>
+              <span class="tile"><img src="./logos/claude-code.svg" width="24" height="24" alt=""></span>
+              <i class="stamp"><svg class="icon" aria-hidden="true"><use href="#check"/></svg></i>
             </div>
             <div class="member codex">
-              <span class="tile"><img src="./logos/codex.svg" alt=""></span>
-              <i class="stamp"><svg class="icon"><use href="#check"/></svg></i>
+              <span class="tile"><img src="./logos/codex.svg" width="24" height="24" alt=""></span>
+              <i class="stamp"><svg class="icon" aria-hidden="true"><use href="#check"/></svg></i>
             </div>
             <div class="member agy">
-              <span class="tile"><img src="./logos/antigravity.svg" alt=""></span>
-              <i class="stamp"><svg class="icon"><use href="#check"/></svg></i>
+              <span class="tile"><img src="./logos/antigravity.svg" width="24" height="24" alt=""></span>
+              <i class="stamp"><svg class="icon" aria-hidden="true"><use href="#check"/></svg></i>
             </div>
             <div class="member muse">
-              <span class="tile"><img src="./logos/meta.svg" alt=""></span>
-              <i class="stamp"><svg class="icon"><use href="#check"/></svg></i>
+              <span class="tile"><img src="./logos/meta.svg" width="24" height="24" alt=""></span>
+              <i class="stamp"><svg class="icon" aria-hidden="true"><use href="#check"/></svg></i>
             </div>
           </div>
           <svg class="wires to-report" viewBox="0 0 600 58">
@@ -342,7 +325,7 @@
           <p class="step-name">You get one answer</p>
           <div class="middle">
             <div class="report">
-              <span class="verified"><svg class="icon"><use href="#check"/></svg>Verified report</span>
+              <span class="verified"><svg class="icon" aria-hidden="true"><use href="#check"/></svg>Verified report</span>
               <span class="pixels"></span>
             </div>
           </div>
@@ -362,12 +345,28 @@
           <button type="button" aria-controls="example" aria-pressed="false">Designs</button>
         </div>
         <div id="example">
-          <div class="request">
-            <h3 id="example-title">Can we move to Postgres without downtime?</h3>
-            <p id="explain">Five models independently plan the move from MySQL. A separate Neon agent checks their evidence, ranks the options and writes one plan.</p>
+          <div class="request" style="order: 1">
+            <h3>Can we move to Postgres without downtime?</h3>
+            <p>Five models independently plan the move from MySQL. A separate Neon agent checks their evidence, ranks the options and writes one plan.</p>
+          </div>
+          <div class="request" style="order: 2" hidden>
+            <h3>Add live editing to shared notes.</h3>
+            <p>Your lead plans the feature. Four agents build it in parallel, then the next two waves combine the changes and test simultaneous edits.</p>
+          </div>
+          <div class="request" style="order: 3" hidden>
+            <h3>Replace a date library across an app.</h3>
+            <p>Each agent updates one set of imports. A separate agent runs the old and new code against the same dates, including time changes.</p>
+          </div>
+          <div class="request" style="order: 4" hidden>
+            <h3>Why did one order trigger two receipts?</h3>
+            <p>Each model reads the app logs, queue retries and mail logs for the same order. A test agent replays all three findings together.</p>
+          </div>
+          <div class="request" style="order: 5" hidden>
+            <h3>Which signup flow is easiest on a phone?</h3>
+            <p>Four agents build from one brief. A single judge tries each design without seeing the author and picks the clearest path to signup.</p>
           </div>
           <div class="illustration dotted">
-            <div id="handoff" role="img"><canvas aria-hidden="true"></canvas></div>
+            <div id="handoff" role="img" aria-label="Fable 5.2 xhigh, Opus 5.6 xhigh, Astra 6.3 xhigh, Gemini Neon xhigh, Gemini Carbon high. Five proposals to Neon · xhigh to Migration plan. Research in parallel. Rank and review. Combine findings"><canvas aria-hidden="true"></canvas></div>
             <figure class="timeline" hidden aria-label="Build timeline grouped by wave">
               <div class="plot">
                 <div id="rows">
@@ -411,10 +410,38 @@
           <div class="transport">
             <span id="elapsed"></span><span id="narration"></span>
           </div>
-          <div class="example-foot">
-            <code id="ask">/fleet Plan a live MySQL to Postgres migration. Run Fable 5.2, Opus 5.6, Astra 6.3 and Gemini Neon at xhigh, plus Gemini Carbon at high. Have Neon xhigh review, rank and combine their plans.</code>
-            <button type="button" class="copy" data-copy="ask" title="Copy prompt">
-              <svg class="icon"><use href="#copy"/></svg>
+          <div class="example-foot" style="order: 1">
+            <code id="ask-1">/fleet Plan a live MySQL to Postgres migration. Run Fable 5.2, Opus 5.6, Astra 6.3 and Gemini Neon at xhigh, plus Gemini Carbon at high. Have Neon xhigh review, rank and combine their plans.</code>
+            <button type="button" class="copy" data-copy="ask-1" title="Copy prompt">
+              <svg class="icon" aria-hidden="true"><use href="#copy"/></svg>
+              <span>Copy prompt</span>
+            </button>
+          </div>
+          <div class="example-foot" style="order: 2" hidden>
+            <code id="ask-2">/fleet Add live editing to shared notes. Plan the work, then split the editor, conflict handling, networking and docs across agents. Integrate, review and fix the changes. Verify that two people can edit the same note without losing text.</code>
+            <button type="button" class="copy" data-copy="ask-2" title="Copy prompt">
+              <svg class="icon" aria-hidden="true"><use href="#copy"/></svg>
+              <span>Copy prompt</span>
+            </button>
+          </div>
+          <div class="example-foot" style="order: 3" hidden>
+            <code id="ask-3">/fleet Replace our date library module by module in separate worktrees. Compare both versions across time zones and daylight saving changes. Add tests for any mismatch.</code>
+            <button type="button" class="copy" data-copy="ask-3" title="Copy prompt">
+              <svg class="icon" aria-hidden="true"><use href="#copy"/></svg>
+              <span>Copy prompt</span>
+            </button>
+          </div>
+          <div class="example-foot" style="order: 4" hidden>
+            <code id="ask-4">/fleet Find out why one order triggered two receipts. Give Astra 6.3, Neon and Fable 5.2 the same app logs, queue retries and mail logs. Run each at xhigh. Have a test agent combine their findings and reproduce the duplicate with a fake mailer.</code>
+            <button type="button" class="copy" data-copy="ask-4" title="Copy prompt">
+              <svg class="icon" aria-hidden="true"><use href="#copy"/></svg>
+              <span>Copy prompt</span>
+            </button>
+          </div>
+          <div class="example-foot" style="order: 5" hidden>
+            <code id="ask-5">/fleet Build four mobile signup flows in separate worktrees. Hide the authors. Have one judge compare taps, typing and error recovery on a phone. Return the best screen and explain the choice.</code>
+            <button type="button" class="copy" data-copy="ask-5" title="Copy prompt">
+              <svg class="icon" aria-hidden="true"><use href="#copy"/></svg>
               <span>Copy prompt</span>
             </button>
           </div>
@@ -475,7 +502,7 @@
           <h3>Find the slow commit</h3>
           <p id="review-prompt">Use Fleet to time startup across recent commits. Find the first slowdown and show me the line that caused it.</p>
           <button type="button" class="copy" data-copy="review-prompt" title="Copy prompt" aria-label="Copy prompt to find the slow commit">
-            <svg class="icon"><use href="#copy"/></svg>
+            <svg class="icon" aria-hidden="true"><use href="#copy"/></svg>
             <span>Copy prompt</span>
           </button>
         </article>
@@ -532,7 +559,7 @@
           <h3>Catch layout bugs</h3>
           <p id="design-prompt">Use Fleet to check each screen on a phone with large text. Send me a screenshot of every clipped button.</p>
           <button type="button" class="copy" data-copy="design-prompt" title="Copy prompt" aria-label="Copy prompt to catch layout bugs">
-            <svg class="icon"><use href="#copy"/></svg>
+            <svg class="icon" aria-hidden="true"><use href="#copy"/></svg>
             <span>Copy prompt</span>
           </button>
         </article>
@@ -627,7 +654,7 @@
           <h3>Turn a demo into tickets</h3>
           <p id="video-prompt">Use Fleet to split my recording among agents. Turn each bug into a ticket with a timestamp and steps to reproduce it.</p>
           <button type="button" class="copy" data-copy="video-prompt" title="Copy prompt" aria-label="Copy prompt to turn a demo into tickets">
-            <svg class="icon"><use href="#copy"/></svg>
+            <svg class="icon" aria-hidden="true"><use href="#copy"/></svg>
             <span>Copy prompt</span>
           </button>
         </article>
@@ -638,7 +665,7 @@
       <div class="story">
         <div class="kicker">Get started</div>
         <h2 id="install-title">Install Fleet.</h2>
-        <p>You'll need Node.js 22 or later, npm, Git, <span class="keep">herdr-core</span> and at least one supported agent tool. Tested on Linux.</p>
+        <p>You'll need Node.js 22 or later, npm, Git, <a class="keep" href="https://herdr.dev" target="_blank" rel="noopener">herdr-core</a> and at least one supported agent tool. Tested on Linux.</p>
         <p>Use the Herdr app to see a run under your agent's terminal, or follow it with <code class="keep">fleet watch &lt;run&gt;</code>.</p>
       </div>
       <div>
@@ -650,8 +677,8 @@
           <pre id="commands">git clone https://github.com/fitzzz/fleet.git
 cd fleet
 ./install.sh</pre>
-          <button type="button" class="copy round" data-copy="commands" title="Copy install commands" aria-label="Copy install commands">
-            <svg class="icon"><use href="#copy"/></svg>
+          <button type="button" class="copy round" data-copy="commands" data-copied="Commands copied" title="Copy install commands" aria-label="Copy install commands">
+            <svg class="icon" aria-hidden="true"><use href="#copy"/></svg>
           </button>
         </div>
         <div class="setup">
@@ -663,13 +690,13 @@ cd fleet
               <option>Antigravity CLI</option>
               <option>Muse Code</option>
             </select>
-            <svg class="icon"><use href="#angle"/></svg>
+            <svg class="icon" aria-hidden="true"><use href="#angle"/></svg>
           </div>
         </div>
         <div class="panel snippet">
           <pre id="first"><b>/fleet</b> review my last commit <span class="keep">from three angles</span></pre>
           <button type="button" class="copy round" data-copy="first" title="Copy first prompt" aria-label="Copy first prompt">
-            <svg class="icon"><use href="#copy"/></svg>
+            <svg class="icon" aria-hidden="true"><use href="#copy"/></svg>
           </button>
         </div>
       </div>
@@ -698,7 +725,15 @@ cd fleet
     </section>
   </main>
   <footer class="wrap">
-    <a href="#top" aria-label="Fleet home"><img class="logo" src="./logos/fleet.svg" alt="Fleet"></a>
+    <nav class="guides" aria-label="Guides">
+      <a href="./ultracode-across-models/">Ultracode across models</a>
+      <a href="./claude-code-and-codex/">Claude Code with Codex</a>
+      <a href="./git-worktrees/">Git worktrees</a>
+      <a href="./workflow-patterns/">Workflow patterns</a>
+      <a href="./recovery-and-resume/">Recovery and resume</a>
+      <a href="./tools/">What works in each tool</a>
+    </nav>
+    <a href="#top" aria-label="Fleet home"><img class="logo" src="./logos/fleet.svg" width="301" height="64" alt="Fleet"></a>
     <div class="credits">
       <small>Product names and logos show compatibility. Their makers do not endorse Fleet.</small>
       <small>Open-source product by <a href="https://x.com/fitzblaku" target="_blank" rel="noopener">Fitz Blaku</a></small>
@@ -706,16 +741,16 @@ cd fleet
   </footer>
   <dialog id="install-dialog" class="panel" aria-labelledby="install-dialog-title">
     <form method="dialog">
-      <button class="round" aria-label="Close install dialog"><svg class="icon"><use href="#cross"/></svg></button>
+      <button class="round" aria-label="Close install dialog"><svg class="icon" aria-hidden="true"><use href="#cross"/></svg></button>
     </form>
-    <h2 id="install-dialog-title">Install Fleet</h2>
+    <p id="install-dialog-title">Install Fleet</p>
     <div class="install-tabs" role="tablist" aria-label="Install method">
       <button type="button" id="by-terminal" role="tab" aria-controls="install-pane" aria-selected="true">
-        <svg class="icon"><use href="#terminal"/></svg>
+        <svg class="icon" aria-hidden="true"><use href="#terminal"/></svg>
         Terminal
       </button>
       <button type="button" id="by-agent" role="tab" aria-controls="install-pane" aria-selected="false" tabindex="-1">
-        <svg class="icon"><use href="#sparkle"/></svg>
+        <svg class="icon" aria-hidden="true"><use href="#sparkle"/></svg>
         Ask your agent
       </button>
     </div>
@@ -724,7 +759,7 @@ cd fleet
       <div class="install-end">
         <p>Paste into your Linux terminal.</p>
         <button type="button" class="button copy" data-copy="install-command" title="Copy">
-          <svg class="icon"><use href="#copy"/></svg>
+          <svg class="icon" aria-hidden="true"><use href="#copy"/></svg>
           <span aria-live="polite">Copy</span>
         </button>
       </div>

@@ -1,0 +1,1455 @@
+/* The page's colours and fonts, in the dark theme and then in the light one. The page's head sets data-theme. */
+:root {
+  color-scheme: dark;
+  --bg: #08090b;
+  --panel: #101115;
+  --ink: #fafafa;
+  --muted: #adafb9;
+  --line: #27282d;
+  --accent: #cdbeff;
+  --spectrum: linear-gradient(104deg, #ffb973 4%, #ff8b77 24%, #f692cc 48%, #ad9dff 72%, #75c2ff 98%);
+
+  /* The ensemble race and the examples */
+  --sky: #12131a;
+  --paper: #101116;
+  --dots: #7379913d;
+  --field: radial-gradient(ellipse at 50% 45%, #1b1c25, #111218 78%);
+  --selection: #ffffff10;
+  --glint: #fcfcff;
+
+  --sans: Inter, Arial, sans-serif;
+  --mono: 'Geist Mono', monospace;
+  --chip-sans: Geist, sans-serif;
+  --header-height: 5.75rem;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #fbfbff;
+  --panel: #fff;
+  --ink: #11142a;
+  --muted: #464c67;
+  --line: #dcdfe8;
+  --accent: #6541b5;
+  --spectrum: linear-gradient(104deg, #c54900 4%, #de2b42 24%, #ca1679 46%, #7030d9 70%, #095dd2 98%);
+  --sky: #ecf0ff;
+  --paper: white;
+  --dots: #7981a539;
+  --field: radial-gradient(ellipse at 50% 45%, #f0f3ff, #fff 76%);
+  --selection: #52588510;
+  --glint: #161827;
+}
+
+@media (max-width: 760px) {
+  :root {
+    --header-height: 4.65rem;
+  }
+}
+
+/* What every section uses: fonts, plain elements, the page's width, and the shared pieces. */
+
+/* The fonts' licences are beside them: fonts/Inter-OFL.txt and fonts/Geist-OFL.txt. Inter and Geist hold only the
+   characters the site uses; site/README.md says how to add one. */
+@font-face {
+  font-family: Inter;
+  src: url('../fonts/Inter.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('../fonts/GeistMono.woff2') format('woff2');
+  font-weight: 400;
+  font-display: block;
+}
+
+@font-face {
+  font-family: Geist;
+  src: url('../fonts/Geist.woff2') format('woff2');
+  font-weight: 400;
+  font-display: block;
+}
+
+/* Elements */
+
+:root {
+  font: clamp(16px, 1vw, 40px) / 1.5 var(--sans);
+  letter-spacing: -.022em;
+  scroll-behavior: smooth;
+  scroll-padding-top: calc(var(--header-height) + 1rem);
+}
+
+:root:has(dialog[open]) {
+  overflow: hidden;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body,
+h1,
+h2,
+h3,
+h4,
+p,
+ol,
+figure,
+pre {
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.05;
+  text-wrap: balance;
+}
+
+h2 {
+  margin-top: 1.25rem;
+  font-size: clamp(2.75rem, 3.85vw, 3.75rem);
+  font-weight: 560;
+  letter-spacing: -.045em;
+}
+
+h3 {
+  font-size: 1.25rem;
+  font-weight: 555;
+  line-height: 1.32;
+  letter-spacing: -.025em;
+}
+
+p {
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+a {
+  text-decoration: none;
+}
+
+button,
+a,
+input,
+summary,
+select,
+label {
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+button,
+input,
+select {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+button,
+nav a,
+summary,
+footer a {
+  transition: background .18s, color .18s, border-color .18s, transform .18s;
+}
+
+:focus-visible {
+  outline: 2px solid #91c3ff;
+  outline-offset: .325rem;
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+code,
+pre {
+  color: #d2d3de;
+  font: 400 .875rem / 1.7 var(--mono);
+  letter-spacing: -.015em;
+}
+
+code b,
+pre b {
+  color: #c6a6ff;
+  font-weight: 400;
+}
+
+svg {
+  display: block;
+}
+
+/* The build gives every picture its size in the HTML; where the CSS sets one side, the other follows. */
+img {
+  height: auto;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* The page's width, and its sections */
+
+.wrap {
+  width: 86%;
+  max-width: 75rem;
+  margin-inline: auto;
+}
+
+.block {
+  padding: 7.5rem 0;
+  border-top: 1px solid var(--line);
+}
+
+/* A title on the left and its content on the right */
+.split {
+  display: grid;
+  grid-template-columns: .81fr 1.19fr;
+  gap: 8%;
+  align-items: start;
+}
+
+.kicker {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  color: #b6b7c1;
+  font: 400 .79rem / 1.6 var(--mono);
+  letter-spacing: .075em;
+  text-transform: uppercase;
+}
+
+.kicker::before {
+  content: '';
+  width: 1.5rem;
+  height: 2px;
+  background: var(--spectrum);
+}
+
+.keep {
+  white-space: nowrap;
+}
+
+.skip {
+  position: fixed;
+  z-index: 60;
+  top: -10rem;
+  left: 1rem;
+  padding: .8rem;
+  background: #fff;
+  color: #000;
+}
+
+.skip:focus {
+  top: 1rem;
+}
+
+/* Shared pieces */
+
+.logo {
+  display: block;
+  width: 6.5rem;
+  filter: brightness(0) invert(1);
+}
+
+/* The symbols that every <use> refers to */
+.icons {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.icon {
+  flex-shrink: 0;
+  width: 1.125rem;
+  height: 1.125rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* An element whose colour comes from the data, which gives it one for each theme */
+.tinted {
+  --tint: var(--tint-dark);
+}
+
+.panel {
+  border: 1px solid #ffffff1c;
+  border-radius: 1.35rem;
+  background: var(--panel);
+  box-shadow: inset 0 1px 0 #ffffff06;
+}
+
+/* The faint grid of dots behind the pixel drawings */
+.dotted::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, var(--dots) 0 .044rem, transparent .067rem) center / .38rem .38rem;
+  pointer-events: none;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .7rem;
+  min-height: 3.125rem;
+  padding: .75rem 1.4rem;
+  border-radius: 10rem;
+  font-weight: 570;
+  line-height: 1.15;
+  letter-spacing: -.027em;
+  transition: background .2s, transform .2s, border-color .2s;
+}
+
+.button:hover {
+  transform: translateY(-.12rem);
+}
+
+.button:active,
+.round:active {
+  transform: translateY(.08rem);
+}
+
+.primary {
+  background: #fbfbfc;
+  box-shadow: 0 1px 6px #fff1, inset 0 -.15rem .25rem #1111;
+  color: #111215;
+}
+
+.primary .icon {
+  stroke-width: 2.25;
+}
+
+.outline {
+  border: 1px solid #ffffff2b;
+  background: #ffffff07;
+  box-shadow: inset 0 1px 1px #ffffff06;
+}
+
+.outline:hover {
+  border-color: #ffffff52;
+  background: #ffffff12;
+}
+
+.round {
+  flex: none;
+  width: 2.375rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  color: #c5c6ce;
+}
+
+.round:hover {
+  background: #ffffff12;
+}
+
+.round .icon {
+  width: 1rem;
+  height: 1rem;
+}
+
+.copy {
+  gap: .57rem;
+  min-height: 2.65rem;
+  color: #e2e2ea;
+  font-size: .9rem;
+  font-weight: 510;
+  line-height: 1;
+  letter-spacing: -.018em;
+}
+
+.copy:hover {
+  color: white;
+}
+
+.copy.copied {
+  color: #9af4c2;
+}
+
+.copy .icon {
+  width: 1rem;
+}
+
+.toast {
+  position: fixed;
+  z-index: 5;
+  bottom: 1.7rem;
+  left: 50%;
+  padding: .8rem 1.2rem;
+  border-radius: 2rem;
+  background: #f3f4f9;
+  color: #141416;
+  font-size: .875rem;
+  font-weight: 550;
+  line-height: 1.25;
+  letter-spacing: -.015em;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 1rem);
+  transition: opacity .2s, transform .2s;
+}
+
+.toast.on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+[data-theme='light'] {
+  :focus-visible {
+    outline-color: #5637b3;
+  }
+
+  code,
+  pre {
+    color: #252a3d;
+  }
+
+  code b,
+  pre b {
+    color: #6541b5;
+  }
+
+  .kicker {
+    color: #555a6a;
+  }
+
+  .logo {
+    filter: none;
+  }
+
+  .tinted {
+    --tint: var(--tint-light);
+  }
+
+  /* The Codex logo is white on white here */
+  .codex img {
+    border-radius: 19%;
+    box-shadow: 0 0 0 1px #17234b14, 0 2px 6px #28469715;
+  }
+
+  .panel {
+    border-color: #d9dce6;
+    box-shadow: 0 .2rem .4rem #28334a04, 0 .6rem 2rem #27346607;
+  }
+
+  .primary {
+    background: #121521;
+    box-shadow: 0 .15rem .4rem #1c284420, inset 0 1px 0 #ffffff1a;
+    color: #fff;
+  }
+
+  .primary:hover {
+    background: #272d40;
+  }
+
+  .outline {
+    border-color: #c8ccd9;
+    background: #ffffffb8;
+    box-shadow: 0 .12rem .24rem #23254508;
+  }
+
+  .outline:hover {
+    border-color: #aab0c1;
+    background: #edf0f8;
+  }
+
+  .round {
+    color: #414658;
+  }
+
+  .round:hover {
+    background: #edf0f8;
+  }
+
+  .copy {
+    color: #252a3d;
+  }
+
+  .copy:hover {
+    color: #040611;
+  }
+
+  .copy.copied {
+    color: #066644;
+  }
+
+  .toast {
+    background: #111420;
+    color: white;
+  }
+}
+
+@media (max-width: 1160px) {
+  .wrap {
+    width: 89%;
+  }
+
+  .split {
+    gap: 5%;
+  }
+}
+
+@media (max-width: 1000px) {
+  main .wrap {
+    max-width: 44rem;
+  }
+
+  .block {
+    padding: 5rem 0;
+  }
+
+  .split {
+    grid-template-columns: 1fr;
+    gap: 2.4rem;
+  }
+}
+
+@media (max-width: 760px) {
+  .logo {
+    width: 5.75rem;
+  }
+}
+
+@media (max-width: 699px) {
+  .wrap {
+    width: 89.75%;
+  }
+
+  .block {
+    padding: 4rem 0;
+  }
+
+  .split {
+    gap: 2rem;
+  }
+
+  h2 {
+    margin-top: .95rem;
+    font-size: clamp(2.2rem, 9.4vw, 2.85rem);
+    line-height: 1.08;
+  }
+
+  h3 {
+    font-size: 1.13rem;
+  }
+
+  .kicker {
+    font-size: .75rem;
+  }
+
+  .panel {
+    border-radius: 1.05rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::after,
+  *::before {
+    transition: none !important;
+  }
+}
+
+/* The bar stays at the top of the page, full width, with its contents on the page's grid. */
+header {
+  position: sticky;
+  z-index: 20;
+  top: 0;
+  transition: background-color .2s, box-shadow .2s;
+}
+
+header.scrolled {
+  background: color-mix(in srgb, var(--bg) 89%, transparent);
+  box-shadow: 0 1px var(--line);
+  backdrop-filter: blur(18px);
+}
+
+header .wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--header-height);
+}
+
+#main-nav {
+  position: absolute;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 2.25rem;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+#main-nav a {
+  padding-block: .5rem;
+  color: #c5c5cb;
+  font-size: .91rem;
+  font-weight: 480;
+}
+
+#main-nav a:hover {
+  color: white;
+}
+
+.menu-toggle {
+  display: none;
+}
+
+/* The theme switch: a sun and a moon, and a knob under the one that is on */
+#theme {
+  position: relative;
+  isolation: isolate;
+  gap: .06rem;
+  margin: 0 0 0 auto;
+  padding: .17rem;
+  border: 1px solid #ffffff24;
+  border-radius: 2rem;
+  background: #101116;
+  color: #aaaeba;
+}
+
+#theme::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  left: .17rem;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: #31323a;
+  box-shadow: 0 .1rem .25rem #0003;
+  transform: translateX(2.06rem);
+  transition: transform .2s;
+}
+
+#theme .icon {
+  width: 2rem;
+  height: 2rem;
+  padding: .445rem;
+  stroke-width: 1.9;
+}
+
+#theme .moon {
+  color: white;
+}
+
+#theme:hover {
+  border-color: #858692;
+}
+
+[data-theme='light'] {
+  #main-nav a {
+    color: #414658;
+  }
+
+  #main-nav a:hover {
+    color: #040611;
+  }
+
+  #theme {
+    border-color: #d0d3dd;
+    background: #e7e9f0;
+    color: #555c70;
+  }
+
+  #theme::before {
+    background: white;
+    box-shadow: 0 .12rem .25rem #1c203526;
+    transform: none;
+  }
+
+  #theme .sun {
+    color: #171a25;
+  }
+
+  #theme .moon {
+    color: inherit;
+  }
+
+  #theme:hover {
+    border-color: #868b9d;
+  }
+}
+
+@media (max-width: 760px) {
+  #theme {
+    margin-right: .58rem;
+  }
+
+  .menu-toggle {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    width: 2.6rem;
+    margin: 0 -.7rem 0 .22rem;
+  }
+
+  .menu-toggle i {
+    width: 1.12rem;
+    height: 1.5px;
+    background: currentColor;
+  }
+
+  /* The two lines become a cross while the menu is open */
+  .menu-toggle[aria-expanded='true'] i:first-child {
+    transform: translateY(3.25px) rotate(45deg);
+  }
+
+  .menu-toggle[aria-expanded='true'] i + i {
+    transform: translateY(-3.25px) rotate(-45deg);
+  }
+
+  #main-nav {
+    display: none;
+  }
+
+  #main-nav.open {
+    top: 96%;
+    right: 0;
+    left: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    min-width: 12rem;
+    padding: .5rem 1.25rem;
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+    background: #131417;
+    box-shadow: 0 .75rem 2rem #000b;
+    transform: none;
+  }
+
+  #main-nav a {
+    padding: .85rem 0;
+  }
+
+  [data-theme='light'] #main-nav.open {
+    background: var(--panel);
+    box-shadow: 0 .7rem 1.7rem #13153520;
+  }
+}
+
+@media (max-width: 380px) {
+  header .logo {
+    width: 5rem;
+  }
+
+  #theme {
+    margin-right: .35rem;
+  }
+
+  .menu-toggle {
+    margin-left: 0;
+  }
+}
+
+/* The guides, and the page for an address that doesn't exist. A section has its words on the left and what they are
+   about on the right, like the home page's. */
+h1 {
+  max-width: 17em;
+  margin-top: 1.4rem;
+  font-size: clamp(2.75rem, 4.4vw, 4rem);
+  font-weight: 600;
+  letter-spacing: -.045em;
+}
+
+h2 {
+  margin-top: 0;
+  font-size: 1.9rem;
+  line-height: 1.12;
+  letter-spacing: -.038em;
+}
+
+h2.small {
+  font-size: 1.25rem;
+  letter-spacing: -.025em;
+}
+
+h3 {
+  font-size: 1.0625rem;
+}
+
+.block {
+  padding: 4.75rem 0;
+}
+
+.title {
+  padding-top: 3.25rem;
+}
+
+.trail a,
+.trail [aria-current] {
+  color: inherit;
+}
+
+.trail a:hover {
+  color: var(--ink);
+}
+
+.opening-words {
+  align-items: center;
+  padding: 2.5rem 0 4.75rem;
+}
+
+.lead {
+  color: var(--ink);
+  font-size: 1.25rem;
+  line-height: 1.58;
+  letter-spacing: -.02em;
+}
+
+/* Nothing makes a column wider than its place; code and tables scroll in their panels. */
+.split > * {
+  min-width: 0;
+}
+
+/* Running text */
+
+.story > * + *,
+.prose > * + *,
+.samples > * + * {
+  margin-top: 1.15rem;
+}
+
+.story p,
+.prose p,
+.story li,
+.prose li {
+  color: var(--muted);
+  font-size: 1.0625rem;
+  line-height: 1.68;
+  text-wrap: pretty;
+}
+
+.prose strong,
+.story strong {
+  color: var(--ink);
+  font-weight: 540;
+}
+
+.story p a,
+.story li a,
+.prose a,
+.note a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--ink) 40%, transparent);
+  text-underline-offset: .2em;
+}
+
+.story p a:hover,
+.story li a:hover,
+.prose a:hover {
+  text-decoration-color: currentColor;
+}
+
+p code,
+li code,
+td code,
+th code {
+  color: var(--ink);
+  font-size: .86em;
+  line-height: 1;
+  overflow-wrap: anywhere;
+}
+
+ul,
+ol {
+  display: grid;
+  gap: .8rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+main li {
+  position: relative;
+  padding-left: 1.6rem;
+}
+
+/* A pixel, like the ones in the drawings */
+main ul > li::before {
+  content: '';
+  position: absolute;
+  top: .66em;
+  left: 0;
+  width: .45rem;
+  height: .45rem;
+  background: var(--accent);
+}
+
+ol {
+  gap: 1.35rem;
+  counter-reset: steps;
+}
+
+main ol > li {
+  padding-left: 2.85rem;
+  counter-increment: steps;
+}
+
+main ol > li::before {
+  content: counter(steps);
+  position: absolute;
+  top: -.16rem;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 1.95rem;
+  aspect-ratio: 1;
+  border: 1px solid #37383c;
+  border-radius: 50%;
+  background: #14151a;
+  color: #dfdfe6;
+  font: 400 .875rem var(--mono);
+}
+
+ol h3 + p {
+  margin-top: .35rem;
+}
+
+main .checks li {
+  padding-left: 1.9rem;
+}
+
+main .checks li::before {
+  content: none;
+}
+
+.checks .icon {
+  position: absolute;
+  top: .3em;
+  left: 0;
+  color: #63dfad;
+  stroke-width: 2.6;
+}
+
+.note {
+  font-size: .94rem;
+  line-height: 1.65;
+}
+
+/* Code, with its name and its copy button above it */
+
+.sample {
+  overflow: hidden;
+  min-width: 0;
+  border-radius: 1rem;
+}
+
+.sample-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: .35rem .5rem .35rem 1.35rem;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font: 400 .8rem / 1.4 var(--mono);
+}
+
+.sample-head .copy {
+  min-height: 0;
+}
+
+.sample pre {
+  overflow-x: auto;
+  padding: 1.15rem 1.35rem 1.35rem;
+  color: #dfe0e8;
+  line-height: 1.72;
+  tab-size: 2;
+}
+
+.sample .sh,
+.sample .txt {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sample i {
+  color: #8d90a0;
+  font-style: normal;
+}
+
+/* A table wider than its panel scrolls inside it */
+
+.table {
+  overflow-x: auto;
+  min-width: 0;
+  border-radius: 1rem;
+}
+
+.table.wide {
+  margin-top: 2.25rem;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .97rem;
+  line-height: 1.5;
+}
+
+th,
+td {
+  padding: 1rem 1.35rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+tr + tr > *,
+thead + tbody > tr:first-child > * {
+  border-top: 1px solid var(--line);
+}
+
+th {
+  font-weight: 520;
+}
+
+td {
+  color: var(--muted);
+}
+
+thead th {
+  padding-block: .9rem;
+  white-space: nowrap;
+}
+
+.wide table {
+  min-width: 58rem;
+}
+
+/* The first column says what a row is about, so it stays while the others scroll by */
+.wide tr > :first-child {
+  position: sticky;
+  z-index: 1;
+  left: 0;
+  width: 23%;
+  background: var(--panel);
+}
+
+.tool {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  font-weight: 560;
+}
+
+.tool img {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+/* The picture at the top: a row per agent, drawn by src/drawings/chart.mjs */
+
+.chart {
+  min-width: 0;
+}
+
+.plot {
+  display: grid;
+  gap: 1.15rem;
+  padding: 1.6rem 1.75rem 1.7rem;
+  background: var(--field);
+}
+
+.line {
+  display: grid;
+  grid-template-columns: 9.2rem minmax(0, 1fr);
+  gap: 0 1rem;
+  align-items: center;
+}
+
+.line b {
+  align-self: end;
+  font: 400 .9rem / 1.3 var(--mono);
+  letter-spacing: -.03em;
+}
+
+.line > span {
+  grid-row: 2;
+  align-self: start;
+  color: var(--muted);
+  font-size: .82rem;
+  line-height: 1.35;
+}
+
+.track {
+  position: relative;
+  grid-column: 2;
+  grid-row: 1 / 3;
+}
+
+.track svg {
+  position: relative;
+  width: 100%;
+  overflow: visible;
+}
+
+.track path {
+  stroke: currentColor;
+}
+
+.track .claude {
+  color: #ff8c34;
+}
+
+.track .codex {
+  color: #ff527e;
+}
+
+.track .agy {
+  color: #a777ff;
+}
+
+.track .muse {
+  color: #45b4ff;
+}
+
+.track .wait {
+  color: #8a92be;
+}
+
+figcaption {
+  margin-top: .9rem;
+  color: var(--muted);
+  font-size: .9rem;
+  line-height: 1.5;
+}
+
+/* Under every guide: how to get Fleet, and what to read next */
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .85rem;
+}
+
+.next .actions {
+  margin-top: 1.6rem;
+}
+
+.related {
+  gap: 0;
+  margin-top: .75rem;
+}
+
+main .related li {
+  padding: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+main .related li::before {
+  content: none;
+}
+
+.related a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .15rem 1rem;
+  align-items: center;
+  padding: 1.05rem 0;
+}
+
+.related b {
+  font-size: 1.0625rem;
+  font-weight: 540;
+}
+
+.related span {
+  grid-row: 2;
+  color: var(--muted);
+  font-size: .95rem;
+  line-height: 1.5;
+}
+
+.related .icon {
+  grid-row: 1 / 3;
+  grid-column: 2;
+  color: var(--muted);
+  transition: transform .18s, color .18s;
+}
+
+.related a:hover .icon {
+  color: var(--ink);
+  transform: translateX(.25rem);
+}
+
+.missing {
+  align-items: start;
+  padding: 5.5rem 0 7rem;
+}
+
+.missing .actions {
+  margin-top: 1.8rem;
+}
+
+[data-theme='light'] {
+  main ol > li::before {
+    border-color: #cbd0df;
+    background: #fff;
+    color: #343849;
+  }
+
+  .checks .icon {
+    color: #00835a;
+  }
+
+  .sample pre {
+    color: #252a3d;
+  }
+
+  .sample i {
+    color: #686e85;
+  }
+
+  .track .claude {
+    color: #f06a07;
+  }
+
+  .track .codex {
+    color: #e82260;
+  }
+
+  .track .agy {
+    color: #733cda;
+  }
+
+  .track .muse {
+    color: #1283db;
+  }
+
+  .track .wait {
+    color: #7868ce;
+  }
+}
+
+@media (max-width: 1000px) {
+  .title {
+    padding-top: 2.25rem;
+  }
+
+  .opening-words,
+  .block {
+    padding-bottom: 3.75rem;
+  }
+
+  .block {
+    padding-top: 3.75rem;
+  }
+}
+
+@media (max-width: 699px) {
+  h1 {
+    font-size: clamp(2.2rem, 10vw, 2.85rem);
+    line-height: 1.06;
+  }
+
+  h2 {
+    font-size: 1.6rem;
+  }
+
+  .title {
+    padding-top: 1.5rem;
+  }
+
+  .opening-words {
+    padding: 1.5rem 0 3rem;
+  }
+
+  .block {
+    padding: 3rem 0;
+  }
+
+  .lead {
+    font-size: 1.125rem;
+  }
+
+  .story p,
+  .prose p,
+  .story li,
+  .prose li {
+    font-size: 1rem;
+    line-height: 1.64;
+  }
+
+  .sample-head {
+    padding-left: 1rem;
+  }
+
+  .sample pre {
+    padding: 1rem;
+    font-size: .8rem;
+  }
+
+  .plot {
+    gap: 1rem;
+    padding: 1.15rem 1rem 1.25rem;
+  }
+
+  /* The names move above their bands */
+  .line {
+    grid-template-columns: auto 1fr;
+    gap: .35rem .6rem;
+    align-items: baseline;
+  }
+
+  .line b {
+    grid-row: 1;
+  }
+
+  .line > span {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .track {
+    grid-column: 1 / 3;
+    grid-row: 2;
+  }
+
+  th,
+  td {
+    padding: .85rem 1rem;
+  }
+
+  .wide table {
+    min-width: 47rem;
+  }
+
+  .wide tr > :first-child {
+    width: 8.2rem;
+    padding-right: .5rem;
+  }
+
+  .missing {
+    padding: 2.5rem 0 4rem;
+  }
+}
+
+footer {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1.6rem 0 2.4rem;
+  border-top: 1px solid var(--line);
+}
+
+/* A quiet row of links to the guides, over the logo and the credits */
+.guides {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .2rem 1.9rem;
+  width: 100%;
+  margin-bottom: 1.6rem;
+}
+
+.guides a {
+  padding-block: .45rem;
+  color: var(--muted);
+  font-size: .875rem;
+}
+
+.guides a:hover {
+  color: var(--ink);
+}
+
+footer .logo {
+  width: 5.25rem;
+}
+
+footer > a {
+  padding-block: .5rem;
+}
+
+.credits {
+  display: grid;
+  justify-items: end;
+  gap: .3rem;
+}
+
+.credits small {
+  color: var(--muted);
+  font-size: .8rem;
+  line-height: 1.5;
+  text-align: right;
+}
+
+.credits a {
+  color: var(--ink);
+  font-weight: 480;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--ink) 40%, transparent);
+  text-underline-offset: .2em;
+}
+
+.credits a:hover {
+  text-decoration-color: currentColor;
+}
+
+[data-theme='light'] .credits a:hover {
+  color: #040611;
+}
+
+@media (max-width: 760px) {
+  footer {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 1rem;
+    padding: 1.25rem 0 2rem;
+  }
+
+  .guides {
+    grid-column: 1 / 3;
+    margin: 0;
+  }
+}
+
+@media (max-width: 699px) {
+  footer {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .credits {
+    justify-items: start;
+  }
+
+  .credits small {
+    text-align: left;
+  }
+}
