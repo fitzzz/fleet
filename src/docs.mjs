@@ -3,7 +3,9 @@ import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, statSyn
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
-const root = process.cwd();
+const usage = 'usage: node src/docs.mjs build|check [--root folder]';
+const [command, rootFlag, rootFolder] = process.argv.slice(2);
+const root = rootFlag === '--root' && rootFolder ? resolve(rootFolder) : join(import.meta.dirname, '..');
 const mainPath = '.ai/guidelines/main.md';
 const resolverPath = '.ai/guidelines/resolver.md';
 const agentsPath = 'AGENTS.md';
@@ -16,6 +18,11 @@ const links = {
   '.claude/skills': '../.ai/skills',
   '.claude/rules': '../.ai/rules',
 };
+// What a repository stamped as agent-managed always has (the autonomously-agent-repo skill, step 4.5).
+const required = [
+  mainPath, resolverPath, manifestPath, 'docs/operations/human-in-the-loop.md', 'docs/product/vision-and-preferences.md',
+  'docs/rules/architecture.md', 'docs/rules/naming.md',
+];
 const problems = [];
 const fail = (path, message) => problems.push(`${path}: ${message}`);
 const read = (path) => readFileSync(join(root, path), 'utf8');
@@ -247,7 +254,7 @@ function run(command) {
   // Git's glob pathspec uses the repository's index, so untracked files cannot mask a typo.
   const globs = new Set([...guides, ...rules].flatMap((doc) => stringList(doc.paths) ? doc.paths : []));
   for (const glob of globs) {
-    const tracked = execFileSync('git', ['ls-files', '-z', '--', `:(top,glob)${glob}`], { encoding: 'utf8' });
+    const tracked = execFileSync('git', ['ls-files', '-z', '--', `:(top,glob)${glob}`], { cwd: root, encoding: 'utf8' });
     if (!tracked.split('\0').some((path) => path && entryAt(path))) fail(glob, 'path glob matches no tracked file');
   }
   for (const guide of guides) {
@@ -272,7 +279,11 @@ function run(command) {
       if (s?.schema_version !== 1 || s?.skill !== 'autonomously-agent-repo' || !day.test(s?.adopted_at ?? '') || !day.test(s?.skill_version ?? '')) {
         fail(stamp, 'must be JSON with schema_version 1, skill "autonomously-agent-repo", and adopted_at and skill_version as YYYY-MM-DD');
       }
+      for (const path of required) if (!files.includes(path)) fail(path, 'missing; an agent-managed repository needs it');
+      if (!rulePaths.length) fail('.ai/rules/', 'needs at least one rule');
     }
+    // No GitHub Actions unless Fitz asks for them (stated, 2026-12-24).
+    if (entryAt('.github/workflows')) fail('.github/workflows', 'remove it: checks and publishing run locally');
     for (const [path, target] of Object.entries(links)) {
       if (!entryAt(path)?.isSymbolicLink() || readlinkSync(join(root, path)) !== target || !statSync(join(root, path), { throwIfNoEntry: false })?.isDirectory()) {
         fail(path, `must be a symlink to ${target}`);
@@ -300,9 +311,8 @@ function run(command) {
   }
 }
 
-const command = process.argv[2];
-if (process.argv.length !== 3 || !['build', 'check'].includes(command)) {
-  console.error('usage: node src/docs.mjs build|check');
+if (![3, 5].includes(process.argv.length) || !['build', 'check'].includes(command) || (rootFlag && rootFlag !== '--root')) {
+  console.error(usage);
   process.exitCode = 2;
 } else {
   try {

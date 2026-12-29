@@ -33,7 +33,7 @@ const guideText = [
 ].join('\n');
 
 function docs(cwd, command) {
-  const result = spawnSync(process.execPath, [join(root, 'src/docs.mjs'), command], { cwd, encoding: 'utf8' });
+  const result = spawnSync(process.execPath, [join(root, 'src/docs.mjs'), command, '--root', cwd], { encoding: 'utf8' });
   assert.ifError(result.error);
   return result;
 }
@@ -126,6 +126,20 @@ test('docs:check reports invalid metadata, unclassified docs, broken links, and 
   write(cwd, '.ai/autonomously-agent-repo.json', '{"schema_version": 1, "skill": "autonomously-agent-repo", "adopted_at": "2026-12-10", "skill_version": "2026-12-10"}\n');
   write(cwd, rule, '---\npaths: [src/**]\n---\n\n[Broken](missing.md) [Empty]()\n');
   fails(cwd, /example\.md: broken link: missing\.md/, /example\.md: broken link: \(empty\)/);
+});
+
+test('docs:check holds a stamped repository to its required documents, and refuses GitHub Actions', () => {
+  const cwd = fixture();
+  write(cwd, '.github/workflows/ci.yml', 'on: push\n');
+  fails(cwd, /^\.github\/workflows: remove it/m);
+  assert.doesNotMatch(docs(cwd, 'check').stderr, /agent-managed/);
+  write(cwd, '.ai/autonomously-agent-repo.json', '{"schema_version": 1, "skill": "autonomously-agent-repo", "adopted_at": "2026-12-10", "skill_version": "2026-12-24"}\n');
+  fails(cwd, /^docs\/operations\/human-in-the-loop\.md: missing/m, /^docs\/rules\/naming\.md: missing/m);
+});
+
+test('docs:check finds the repository from any folder', () => {
+  const check = spawnSync(process.execPath, [join(root, 'src/docs.mjs'), 'check'], { cwd: tempDir('elsewhere'), encoding: 'utf8' });
+  assert.equal(check.status, 0, check.stderr);
 });
 
 test('docs:check enforces both entry point limits, including multibyte characters', () => {

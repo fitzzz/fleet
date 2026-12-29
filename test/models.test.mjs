@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import { loadConfig, resolveProfile } from '../src/config.mjs';
 import { BUILTIN_STEP_DOWN, FALLBACK_MODELS } from '../src/lead.mjs';
 import { scanAgentModels } from '../src/meta.mjs';
-import { RUNNERS, closestModels, discoverAll, knownModel, mergeCatalog, modelFlag, newsMessage, parseAgyModels, parseClaudeBinary, parseCodexModels, parseMuseCatalog, readCatalog, spokenNames } from '../src/models.mjs';
+import { RUNNERS, claudeBinary, closestModels, discoverAll, knownModel, mergeCatalog, modelFlag, newsMessage, parseAgyModels, parseClaudeBinary, parseCodexModels, parseMuseCatalog, readCatalog, spokenNames } from '../src/models.mjs';
 import { refresh } from '../src/models-refresh.mjs';
 import { successorMap } from '../src/successors.mjs';
 import { tempDir } from './tmp.mjs';
@@ -108,6 +108,24 @@ test('muse: models from the saved catalog cache, hidden contributor rows unliste
   assert.equal(models['muse-wonder-1.0-contributor'].listed, false);
   assert.equal(models['muse-image-1.0'].listed, false);
   assert.deepEqual(models['muse-image-1.0'].efforts, []);
+});
+
+test('claude: the program is found whichever way it was installed, the named one first', () => {
+  const home = tempDir('claude-home');
+  const at = (...path) => { const file = join(home, ...path); mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, ''); return file; };
+  const noMise = () => ({ status: 1, stdout: '' });
+  const system = join(home, 'usr-lib-claude');
+  const find = (env = {}, run = noMise) => claudeBinary(run, env, home, system);
+  assert.equal(find(), null);
+  at('.local/share/claude/versions/2.1.9');
+  const own = at('.local/share/claude/versions/2.1.357');
+  assert.equal(find(), own);
+  at('usr-lib-claude');
+  assert.equal(find(), system);
+  const mise = at('.local/share/mise/installs/claude/latest/claude');
+  assert.equal(find(), mise);
+  const named = at('named');
+  assert.equal(find({ FLEET_CLAUDE_BINARY: named }), named);
 });
 
 test('claude: the model table and the picker read from an excerpt of the real program, with its --help efforts', () => {

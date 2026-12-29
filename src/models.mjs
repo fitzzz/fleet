@@ -245,14 +245,24 @@ function must(run, command, args) {
 
 const firstLine = (text) => text.trim().split('\n')[0].trim();
 
-// The claude on PATH is a launcher. Read the binary from the mise install or from FLEET_CLAUDE_BINARY
-// (legacy SWARM_CLAUDE_BINARY).
-export function claudeBinary(run = sh, env = process.env) {
-  const asked = [fleetEnv('CLAUDE_BINARY', env)];
+// Where the claude program can be, best first. One on PATH is often a launcher script, so the places the program itself
+// is installed come before it: the one FLEET_CLAUDE_BINARY names (legacy SWARM_CLAUDE_BINARY), mise's, the system
+// package's, Claude Code's own. A change of installer must not stop the refresh, as it did on 2026-12-26.
+export function claudeBinary(run = sh, env = process.env, home = homedir(), system = '/usr/lib/claude-code/claude') {
   const which = run('mise', ['which', 'claude']);
-  if (which.status === 0) asked.push(firstLine(which.stdout));
-  asked.push(join(homedir(), '.local', 'share', 'mise', 'installs', 'claude', 'latest', 'claude'));
-  return asked.find((p) => p && existsSync(p)) ?? null;
+  return [
+    fleetEnv('CLAUDE_BINARY', env),
+    which.status === 0 ? firstLine(which.stdout) : null,
+    join(home, '.local', 'share', 'mise', 'installs', 'claude', 'latest', 'claude'),
+    system,
+    ...claudeVersions(join(home, '.local', 'share', 'claude', 'versions')),
+  ].find((path) => path && existsSync(path)) ?? null;
+}
+
+// Newest first.
+function claudeVersions(folder) {
+  if (!existsSync(folder)) return [];
+  return readdirSync(folder).sort((a, b) => b.localeCompare(a, 'en', { numeric: true })).map((name) => join(folder, name));
 }
 
 export const DISCOVERY = {
@@ -260,7 +270,7 @@ export const DISCOVERY = {
     command: 'the model table inside the claude program (claude --help for the efforts)',
     async find(run, env, _command, proxy) {
       const binary = claudeBinary(run, env);
-      if (!binary) throw new Error('the claude program was not found (mise which claude; FLEET_CLAUDE_BINARY)');
+      if (!binary) throw new Error('the claude program was not found (FLEET_CLAUDE_BINARY, mise, /usr/lib/claude-code, ~/.local/share/claude)');
       const version = firstLine(must(run, binary, ['--version']));
       try {
         return { version, models: parseClaudeBinary(binary, must(run, binary, ['--help'])) };

@@ -26,6 +26,11 @@ A decision is its own file, `docs/decisions/D<n>.md`, the next free id, written 
 
 The goal is always as much feature parity between the four runners as each vendor allows. An agent that changes a capability set (a runner kind, efforts, accounts, recovery, helpers, read-only, lead support or the skill) updates the [capability matrix](../../docs/capabilities/matrix.md) in the same commit. A gap is closed where the vendor allows it; a gap that cannot be closed says why, with its decision.
 
+## Working rules
+
+- **Clean up after yourself.** A change that replaces or supersedes code, a style, a test or a doc deletes the old one in the same change. A compatibility shim kept on purpose names its decision and when it goes (the `swarm` alias: D146).
+- **Prove it for real.** Mocks alone do not prove a migration or refactoring. Where a real run, install, page or machine is within reach, exercise it end to end before calling the work done. Background jobs log every failure and leave a record of their last success.
+
 ## Verification and shipping
 
 Run `npm run docs:build` after changing the guidelines, guide metadata or path rules. Run `npm run verify` before shipping. Update the corresponding guide when code changes a documented contract, capability or workflow.
