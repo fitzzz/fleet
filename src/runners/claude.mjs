@@ -4,15 +4,15 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { shellWord } from '../config.mjs';
 import { readJson } from '../state.mjs';
+import { READ_ONLY_SHELL, readOnlyEnv } from './read-only.mjs';
 
 // What a readOnly agent runs with, all of it measured against real agents (see `fleet --skill readonly`, from
 // docs/authoring/readonly.md):
-// - Claude: only these built-in tools, and Claude Code's own sandbox around Bash. Bash cannot leave the
-//   sandbox, and with no working sandbox Claude refuses to start. The sandbox lets Bash write to the
-//   working directory and to Claude's temp folder unless told otherwise, and a deny beats an allow, so
-//   a working directory that holds the agent's folder cannot work.
+// - Claude: only these built-in tools, all allowed, since none of them can write: every shell command runs in
+//   bin/read-only-shell. Claude Code's own sandbox is not used: it has no way to open the network to a
+//   program that ignores its proxy, as database clients do (D168).
 // All Claude workers use strict MCP configuration, including read-only workers.
-const CLAUDE_READ_ONLY_TOOLS = 'Bash,Read,WebFetch,WebSearch';
+const CLAUDE_READ_ONLY_TOOLS = ['Bash', 'Read', 'WebFetch', 'WebSearch'];
 const globLiteral = (path) => path.replace(/[\\*?[\]{}()!+@]/g, '\\$&');
 const claudeConfigDir = () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
 
@@ -21,13 +21,8 @@ const claudeConfigDir = () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), '
 // D145). Measured: with it in claudeMdExcludes a worker no longer had the person's rules; login, settings and hooks stay.
 export const personalClaudeMd = () => globLiteral(join(claudeConfigDir(), 'CLAUDE.md'));
 
-const claudeReadOnlySandbox = (cwd, agentDir) => ({
-  enabled: true,
-  failIfUnavailable: true,
-  autoAllowBashIfSandboxed: true,
-  allowUnsandboxedCommands: false,
-  filesystem: { denyWrite: [cwd], allowWrite: [agentDir] },
-});
+// Set in --settings, which wins over the person's own settings, so a shell prefix of theirs cannot replace the lock.
+const claudeReadOnlyEnv = (agentDir) => ({ CLAUDE_CODE_SHELL_PREFIX: READ_ONLY_SHELL, ...readOnlyEnv(agentDir) });
 
 function directoryEntries(dir) {
   try {
@@ -103,7 +98,7 @@ export function claudeArgv({ start, resolved, opts, bypass, claudeSession, fleet
     ...(Object.keys(enabledPlugins).length ? { enabledPlugins } : {}),
     // Claude Code has one switch for every hook, fleet's optional permission hook included (D127, D152).
     ...(hook ? { hooks: { PermissionRequest: [{ matcher: '*', hooks: [{ type: 'command', command: `${shellWord(fleet)} permission-hook ${hook.waitMs}`, timeout: hook.timeout }] }] } } : { disableAllHooks: true }),
-    ...(opts.readOnly ? { sandbox: claudeReadOnlySandbox(cwd, agentDir) } : {}),
+    ...(opts.readOnly ? { env: claudeReadOnlyEnv(agentDir) } : {}),
   };
   return [
     ...start,
@@ -113,10 +108,11 @@ export function claudeArgv({ start, resolved, opts, bypass, claudeSession, fleet
     ...(bypass ? ['--permission-mode', 'bypassPermissions'] : []),
     '--disable-slash-commands', '--strict-mcp-config',
     '--settings', JSON.stringify(settings),
-    // Read-only workers and helpers keep user settings only and the sandboxed tool set.
-    ...(opts.readOnly ? ['--setting-sources', 'user', '--tools', CLAUDE_READ_ONLY_TOOLS] : []),
+    // Read-only workers and helpers keep user settings only and tools that cannot write. dontAsk: what is allowed below runs,
+    // anything else is refused and never asks. Auto mode would pass over an allow rule as wide as Bash.
+    ...(opts.readOnly ? ['--setting-sources', 'user', '--permission-mode', 'dontAsk', '--tools', CLAUDE_READ_ONLY_TOOLS.join(',')] : []),
     // The command as the prompt spells it, and the path as it is, should Claude match the words.
-    '--allowedTools', ...new Set((helpers ? ['return', 'helper'] : ['return']).flatMap((command) => [`Bash(${shellWord(fleet)} ${command}:*)`, `Bash(${fleet} ${command}:*)`])),
+    '--allowedTools', ...(opts.readOnly ? CLAUDE_READ_ONLY_TOOLS : []), ...new Set((helpers ? ['return', 'helper'] : ['return']).flatMap((command) => [`Bash(${shellWord(fleet)} ${command}:*)`, `Bash(${fleet} ${command}:*)`])),
     // AskUserQuestion: nobody is watching this agent. Claude Code denies it to its subagents too.
     '--disallowedTools', 'Agent', 'Workflow', 'AskUserQuestion',
     // Both flags above are variadic: without -- they swallow the prompt and Claude sits at turn 0.

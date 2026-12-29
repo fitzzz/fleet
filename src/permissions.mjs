@@ -324,6 +324,23 @@ export const claudeExternalImports = (screen) => {
   return /^\s*Allow external CLAUDE\.md file imports\?\s*$/m.test(text) && /^\s*❯\s*No, disable external imports\s*$/m.test(text);
 };
 
+// Claude Code's dialog in a folder nobody has opened it in (2.1.357, measured on an empty settings folder, D168):
+//   Trust this folder?
+//   ...
+//   ❯ No, exit
+//     Yes, I trust this folder
+//   enter to confirm · esc to cancel
+// The keys that answer Yes from where the cursor is, or null when the screen is not on it. A workflow agent never stops at
+// a trust prompt (Fitz, D28).
+export const claudeTrustKeys = (screen) => {
+  const prompt = screenPrompt(screen);
+  if (prompt?.question !== 'Trust this folder?') return null;
+  const yes = prompt.options.findIndex((o) => /^(\d+\.\s+)?Yes, I trust this folder$/.test(o));
+  if (yes < 0) return null;
+  const moves = yes - prompt.selected;
+  return [...Array(Math.abs(moves)).fill(moves > 0 ? 'down' : 'up'), 'enter'];
+};
+
 // A screen that sits on a choice nobody told fleet about (D95): two or more option lines next to each other near the end of
 // the screen, one of them marked as selected (❯ › ⟩ >), the others starting where its text does, and either numbered or
 // followed by a hint to confirm or cancel. An input box is neither: Codex's `› Ask Codex to do anything` has its status
@@ -350,7 +367,7 @@ export function screenPrompt(screen) {
     const numbered = options.every((o) => /^\d+\.\s/.test(o));
     if (!numbered && !lines.slice(end + 1, end + 4).some((l) => CHOICE_HINT.test(l))) continue;
     const above = lines.slice(Math.max(0, top - 15), top).map((l) => l.trim()).filter((l) => l && !RULE_LINE.test(l));
-    return { question: above.findLast((l) => l.endsWith('?')) ?? above.at(-1) ?? '', options };
+    return { question: above.findLast((l) => l.endsWith('?')) ?? above.at(-1) ?? '', options, selected: i - top };
   }
   return null;
 }

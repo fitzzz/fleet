@@ -447,9 +447,8 @@ test('readOnly: what cannot hold throws at the call, and what it does not cover 
   assert.throws(() => fleet.call('p', { readOnly: true, sandbox: 'workspace-write' }, false), /readOnly cannot be combined with sandbox: 'workspace-write'/);
   assert.throws(() => fleet.call('p', { readOnly: 'yes' }, false), /readOnly must be true or false/);
   assert.equal(fleet.recs.length, 0);
-  // This fleet's cwd is its run folder, the case a deny over the working directory cannot serve.
-  assert.throws(() => fleet.call('p', { readOnly: true }, false), /cannot work from .*it holds the run folder/);
-  fleet.call('p', { readOnly: true, cwd: '/somewhere/else', label: 'ok' }, false);
+  // This fleet's cwd is its run folder: the agent's own folder stays writable in the lock wherever it works (D168).
+  fleet.call('p', { readOnly: true, label: 'ok' }, false);
   assert.equal(fleet.recs.at(-1).row.readOnly, true);
   // What readOnly cannot cover is the same on every run, so it is documented, not logged.
   assert.ok(!logs.some((m) => /readOnly on claude/.test(m)), logs.join('\n'));

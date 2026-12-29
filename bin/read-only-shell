@@ -1,0 +1,4 @@
+#!/bin/sh
+# The shell of a readOnly Claude agent: Claude Code runs every shell command as `read-only-shell '<command>'`
+# (CLAUDE_CODE_SHELL_PREFIX, D168).
+exec "$(dirname "$0")/read-only-run" bash -c "$1"

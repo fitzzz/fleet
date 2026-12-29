@@ -7,13 +7,14 @@ import { CONTROL_LIMIT_MS, HcError, hc, hcJson, terminalLabel } from './hc.mjs';
 import { agentKey, canonicalOpts, helperKey } from './keys.mjs';
 import { TranscriptWatch, agyHome, agyTranscript, findMuseSession, museHome, readAgyLog, claudeProjectsDir, codexSqliteHome, codexThreadId, findClaudeTranscript, findCodexRollout, processesUnder, secondsSinceBoot, toolWorked } from './progress.mjs';
 import { modelFlag, readCatalog as readModelCatalog } from './models.mjs';
-import { approveKeys, claudeAmending, claudeDenyMoves, claudeExternalImports, claudeOnNo, codexDenyKeys, hookAsked, hookFits, pickHook, promptIdentity, readPermissionPrompt, sameIdentity, samePrompt, screenPrompt } from './permissions.mjs';
+import { approveKeys, claudeAmending, claudeDenyMoves, claudeExternalImports, claudeOnNo, claudeTrustKeys, codexDenyKeys, hookAsked, hookFits, pickHook, promptIdentity, readPermissionPrompt, sameIdentity, samePrompt, screenPrompt } from './permissions.mjs';
 import { inOwnDir, ownDir, pidAlive, readJson, writeJsonAtomic, writeOwn } from './state.mjs';
 import { git, gitOk, hasChanges } from './git.mjs';
 import { Sweep, keptLine, removedLine } from './sweep.mjs';
 import { ACCOUNT_VENDORS, EFFORTS, POOL_VENDORS, HELPER, IGNORED_OPTS, MAX_CALLS, MAX_HELPERS, TIERS, checkOpts, helperSettings, nameWithSuffix, resolveProfile, runnerKind, runnerProvider, fleetCommand, terminalName, toSuccessor } from './config.mjs';
 import { MAX_DEPTH, MAX_INVALID, compileSchema, framePrompt, helperId } from './brief.mjs';
 import { outerClaudeMd, personalClaudeMd } from './runners/claude.mjs';
+import { readOnlyProblem } from './runners/read-only.mjs';
 import { CODEX_NO_BUNDLED_SKILLS, CODEX_NO_PLUGINS, atHookReview, codexPermissionsChosen, codexSkillPaths, codexTrustArgs, codexWorktreeGrant, folderHooks, onlyHerdrHooks, requestCodexSkills, serverName } from './runners/codex.mjs';
 import { AGY_AGENT, AGY_AGENT_DEFINITION } from './runners/agy.mjs';
 import { museWorkerEnv } from './runners/muse.mjs';
@@ -174,6 +175,7 @@ export class Fleet {
   failures = [];
   #byAddress = new Map();
   #retired = new Set();
+  #readOnlyLock = null; // whether the read-only lock runs here, looked at once per launch
   #early = new Map();
   #waiting = [];
   #active = 0;
@@ -231,7 +233,7 @@ export class Fleet {
       // What would refuse every request this agent makes is thrown here, where the script's author sees it (D53).
       const helperRunner = this.#helperRunnerProblem();
       if (helperRunner) throw new TypeError(`agent(): ${helperRunner}`);
-      if (rawOpts.isolation !== 'worktree') this.#checkReadOnly({ cwd: rawOpts.cwd }, { runner: HELPER.runner }, 'helpers');
+      this.#checkReadOnly({}, { runner: HELPER.runner }, 'helpers');
     }
     const runner = this.config.runners[resolved.runner];
     const provider = runnerProvider(resolved.runner, runner);
@@ -647,13 +649,9 @@ export class Fleet {
     // Stated by Fitz on 2026-11-11: no muse permission profile lets `fleet return` write while the rest is read-only, so
     // the agent runs with normal permissions and its brief says it is read-only (D71).
     if (kind === 'muse') this.#logOnce(`flagged: readOnly on ${resolved.runner} is by instruction only: its agents' brief says they are read-only, and nothing stops them writing`);
-    // Both deny writes to the working folder, and the deny beats the agent folder's allow.
     if (kind !== 'claude' && kind !== 'agy') return;
-    const cwd = resolve(this.run.cwd, opts.cwd ?? '.');
-    if (opts.isolation !== 'worktree' && (this.runDir === cwd || this.runDir.startsWith(`${cwd}/`))) {
-      const who = what === 'helpers' ? 'a helper' : 'the agent';
-      throw new Error(`agent(): ${what} cannot work from ${cwd}: it holds the run folder ${this.runDir}, and ${who} could not deliver its result. Set cwd to a folder that does not hold it`);
-    }
+    this.#readOnlyLock ??= { problem: readOnlyProblem(this.runDir) };
+    if (this.#readOnlyLock.problem) throw new Error(`agent(): ${what} needs bubblewrap (bwrap) on this machine, and its read-only lock did not start: ${this.#readOnlyLock.problem}`);
   }
 
   // Helpers queue ahead of the script's agents and count toward the run's concurrency. An agent waits while
@@ -1171,11 +1169,24 @@ export class Fleet {
         this.hooks.log(`${rec.row.label}: flagged: Claude Code asked "Allow external CLAUDE.md file imports?" for a CLAUDE.md outside its folder; answered No, so it runs without that file`);
         return;
       }
+      if (await this.#trustFolder(rec, screen)) return;
       const prompt = hash === before ? screenPrompt(screen) : null;
       if (prompt) this.#promptSeen(rec, prompt, hash);
     } finally {
       rec.sampling = false;
     }
+  }
+
+  // Claude Code asks "Trust this folder?" in a repository it has not been opened in, as when the lead is another vendor's
+  // or the machine is new (D168). Answered Yes, as every other vendor's agent is told at its start (D28), and only before
+  // the agent's first turn. Whether it did.
+  async #trustFolder(rec, screen) {
+    const keys = rec.provider === 'claude' && !rec.seenWorking ? claudeTrustKeys(screen) : null;
+    if (!keys) return false;
+    for (const key of keys) await hc(['keys', rec.terminal, key], { limitMs: CONTROL_LIMIT_MS }).catch(() => {});
+    rec.lastProgress = performance.now();
+    this.#logOnce(`Claude Code asked whether to trust ${rec.spawnCwd}; answered Yes, which it remembers for that repository`);
+    return true;
   }
 
   #promptSeen(rec, prompt, hash) {
@@ -1878,6 +1889,7 @@ export class Fleet {
     const returned = readJson(join(this.#dir(rec), 'result.json'));
     if (!returned || returned.attempt !== rec.attempt) return null;
     if (rec.validate && !rec.validate(returned.value)) return null;
+    if (returned.unlocked) this.#logOnce(`flagged: ${rec.row.label} was readOnly, but its commands ran without the read-only lock, so it could write`);
     return returned;
   }
 
@@ -2237,6 +2249,7 @@ Look at it: hc read ${terminal}. Answer it: hc send --force ${terminal} "<answer
     const still = () => same() && rec.row.state === 'blocked';
     let prompt = null;
     let screen = null;
+    let trusted = false;
     // agy says "Sign in required" for about a second while its login loads at every start (measured, run
     // wf_9fabcc6b784a): a sign-in is told only once it has lasted, as a real one does (D81).
     if (status?.kind === 'auth') {
@@ -2248,6 +2261,12 @@ Look at it: hc read ${terminal}. Answer it: hc send --force ${terminal} "<answer
       for (let i = 0, tries = vendor === 'muse' ? 15 : 5; i < tries && !prompt && still(); i++) {
         if (i) await sleep(300);
         screen = await hc(['read', terminal], { limitMs: CONTROL_LIMIT_MS }).catch(() => null) ?? screen;
+        if (await this.#trustFolder(rec, screen ?? '')) {
+          trusted = true;
+          await sleep(1000); // It leaves the dialog in well under that; one that stays is answered again, then told.
+          continue;
+        }
+        if (trusted) return; // Off the dialog: its next status says what it does now.
         prompt = screen === null ? null : readPermissionPrompt(screen, vendor, status.msg ?? '');
       }
       // A permission prompt none of the readers knows, on an agent still waiting at it: its screen is kept, since a

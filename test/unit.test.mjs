@@ -58,7 +58,7 @@ test('codex argv is exact and has --add-dir for its own agent folder, not the ru
     '--disable', 'multi_agent', '--disable', 'multi_agent_v2', '--disable', 'memories', '--disable', 'hooks',
     '--disable', 'plugins', '--disable', 'apps',
     '-c', 'skills.bundled.enabled=false', '-c', 'skills.include_instructions=false', '-c', 'cloud.skills.enabled=false',
-    '--sandbox', 'workspace-write',
+    '--sandbox', 'workspace-write', '-c', 'sandbox_workspace_write.network_access=true',
     '--add-dir', '/r/agents/3', 'do it',
   ]);
 });
@@ -1039,7 +1039,7 @@ test('codex argv: resume goes first, the flags stay, the thread comes before the
     '--disable', 'multi_agent', '--disable', 'multi_agent_v2', '--disable', 'memories', '--disable', 'hooks',
     '--disable', 'plugins', '--disable', 'apps',
     '-c', 'skills.bundled.enabled=false', '-c', 'skills.include_instructions=false', '-c', 'cloud.skills.enabled=false',
-    '--sandbox', 'workspace-write',
+    '--sandbox', 'workspace-write', '-c', 'sandbox_workspace_write.network_access=true',
     'th-1', 'go on',
   ]);
 });
@@ -2123,9 +2123,12 @@ test('readOnly: what each vendor is given, and existing keys do not change', () 
   const claude = resolveProfile({ model: 'haiku' }, config);
   const argv = buildRunnerArgv(claude, { readOnly: true }, config, { runDir: '/r', agentDir: '/r/agents/3', cwd: '/w', prompt: 'p' });
   const settings = JSON.parse(argv[argv.indexOf('--settings') + 1]);
-  assert.deepEqual(settings.sandbox.filesystem, { denyWrite: ['/w'], allowWrite: ['/r/agents/3'] });
-  assert.equal(settings.sandbox.failIfUnavailable, true);
-  assert.equal(settings.sandbox.allowUnsandboxedCommands, false);
+  const { CLAUDE_CODE_SHELL_PREFIX, ...env } = settings.env;
+  assert.match(CLAUDE_CODE_SHELL_PREFIX, /\/bin\/read-only-shell$/, 'every shell command runs in the lock (D168)');
+  assert.deepEqual(env, { FLEET_READ_ONLY_DIR: '/r/agents/3', TMPDIR: '/r/agents/3' });
+  assert.equal(settings.sandbox, undefined, 'Claude Code\'s own sandbox cannot open the network to a database client');
+  assert.equal(argv[argv.indexOf('--permission-mode') + 1], 'dontAsk');
+  assert.deepEqual(argv.slice(argv.indexOf('--allowedTools') + 1).slice(0, 4), ['Bash', 'Read', 'WebFetch', 'WebSearch']);
   assert.equal(argv[argv.indexOf('--tools') + 1], 'Bash,Read,WebFetch,WebSearch');
   assert.ok(argv.includes('--strict-mcp-config'));
   assert.equal(argv[argv.indexOf('--setting-sources') + 1], 'user');
@@ -2491,7 +2494,8 @@ test('Claude agents get no setting that turns its dangerous-removal prompt into 
   const resolved = resolveProfile({ profile: 'opus' }, config);
   for (const readOnly of [false, true]) {
     const argv = buildRunnerArgv(resolved, { readOnly }, config, { runDir: '/r', agentDir: '/r/agents/0', cwd: '/w', prompt: 'p' });
-    assert.ok(!argv.some((a) => /DANGEROUS_RM|bypassPermissions|dontAsk/.test(a)), argv.join(' '));
+    // A readOnly agent never asks: its lock refuses every removal (D168).
+    assert.ok(!argv.some((a) => (readOnly ? /DANGEROUS_RM|bypassPermissions/ : /DANGEROUS_RM|bypassPermissions|dontAsk/).test(a)), argv.join(' '));
     const hcArgv = buildHcRunArgv({ runId: 'wf_x', index: 0, attempt: 1, engineTerminal: 't1', cwd: '/w', runDir: '/r', runnerArgv: argv });
     assert.ok(!hcArgv.some((a) => /DANGEROUS_RM/.test(a)));
   }
@@ -2727,15 +2731,21 @@ test('codex argv: the git grant is one more --add-dir after the agent\'s own fol
 // D95: a prompt that sets no status, read off the screen. Lines are real screens' (runs wf_39b22f7c2699, wf_4a24d3140bc4,
 // wf_bc26971308cf and wf_7e228ec122e7); across the 12,795 saved screens of this machine only real dialogs read as one.
 test('screenPrompt reads a dialog on the screen, and not an input box; claudeExternalImports knows Claude Code\'s', async () => {
-  const { claudeExternalImports, screenPrompt } = await import('../src/permissions.mjs');
+  const { claudeExternalImports, claudeTrustKeys, screenPrompt } = await import('../src/permissions.mjs');
   const rule = '─'.repeat(60);
   const imports = [rule, '  Allow external CLAUDE.md file imports?', '  This project\'s CLAUDE.md or .claude/rules imports files outside the current working directory. Never allow this for third-party repositories.',
     '  External imports:', '    /home/x/.herdr/worktrees/swarm/model-guide-v2/AGENTS.md', '  Important: Only use Claude Code with files you trust.', '  ❯ No, disable external imports', '    Yes, allow external imports', '  Enter to confirm · Esc to cancel'].join('\n');
-  assert.deepEqual(screenPrompt(imports), { question: 'Allow external CLAUDE.md file imports?', options: ['No, disable external imports', 'Yes, allow external imports'] });
+  assert.deepEqual(screenPrompt(imports), { question: 'Allow external CLAUDE.md file imports?', options: ['No, disable external imports', 'Yes, allow external imports'], selected: 0 });
   assert.equal(claudeExternalImports(imports), true);
+  // Claude Code 2.1.357 in a repository it was never opened in, as a real screen showed it (D168).
+  const trust = [rule, ' Trust this folder?', '', ' /tmp/van/work', '', ' Files here can run code without asking. Learn more', '', ' ❯ No, exit', '   Yes, I trust this folder', '', ' enter to confirm · esc to cancel'].join('\n');
+  assert.deepEqual(claudeTrustKeys(trust), ['down', 'enter']);
+  assert.deepEqual(claudeTrustKeys(trust.replace('❯ No, exit', '  No, exit').replace('  Yes, I', '❯ Yes, I')), ['enter'], 'from where the cursor is');
+  assert.equal(claudeTrustKeys(trust.replace('Yes, I trust this folder', 'Yes, and turn off every check')), null, 'only this Yes');
+  assert.equal(claudeTrustKeys(imports), null);
   assert.equal(claudeExternalImports(imports.replace('❯ No, disable', '  No, disable').replace('    Yes, allow', '  ❯ Yes, allow')), false, 'only with No selected');
   const model = ['  Switch model?', '  ❯ 1. Yes, switch to Opus 5.5', '    2. No, go back'].join('\n');
-  assert.deepEqual(screenPrompt(model), { question: 'Switch model?', options: ['1. Yes, switch to Opus 5.5', '2. No, go back'] }, 'numbered needs no hint');
+  assert.deepEqual(screenPrompt(model), { question: 'Switch model?', options: ['1. Yes, switch to Opus 5.5', '2. No, go back'], selected: 0 }, 'numbered needs no hint');
   const mcp = ['  MCP servers may execute code or access system resources.', '  ❯ Use this MCP server', '    Use this and all future MCP servers in this project', '    Continue without using this MCP server', '  Enter to confirm · Esc to cancel'].join('\n');
   assert.equal(screenPrompt(mcp).options.length, 3);
   // Input boxes: Claude Code's between rules, Codex's with its status lines right under it.

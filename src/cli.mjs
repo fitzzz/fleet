@@ -1225,7 +1225,9 @@ function cmdReturn(argv) {
   }
   const input = readFileSync(0, 'utf8');
   const write = (kind, value) => {
-    writeJsonAtomic(resultPath, { attempt: Number(attempt), kind, value, ...(o.final ? { final: true } : {}) });
+    // A readOnly agent's commands run in the lock (D168). Should a Claude Code stop using it, the run says so.
+    const unlocked = process.env.FLEET_READ_ONLY_DIR && !process.env.FLEET_READ_ONLY_LOCK;
+    writeJsonAtomic(resultPath, { attempt: Number(attempt), kind, value, ...(o.final ? { final: true } : {}), ...(unlocked ? { unlocked: true } : {}) });
     process.stdout.write('Result recorded. You can stop now.\n');
   };
 

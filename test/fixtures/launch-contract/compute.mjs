@@ -1,5 +1,6 @@
 // What the cases in cases.mjs give, from the functions as src/ exports them now. The test compares this with
-// expected.json, which holds what the code before item 1 gave. Machine paths become <NODE>, <NODE_DIR> and <PKG_ROOT>.
+// expected.json, which holds what the code before item 1 gave. Machine paths become <NODE>, <NODE_DIR>, <PKG_ROOT> and <HOME>.
+import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { canonicalOpts, agentKey, helperKey } from '../../../src/keys.mjs';
 import * as config from '../../../src/config.mjs';
@@ -56,6 +57,6 @@ function computeAll(mod) {
   };
   // Longest first: node's own path holds its folder.
   let text = JSON.stringify(out);
-  for (const [path, word] of [[process.execPath, '<NODE>'], [dirname(dirname(process.execPath)), '<NODE_DIR>'], [PKG_ROOT, '<PKG_ROOT>']]) text = text.split(path).join(word);
+  for (const [path, word] of [[process.execPath, '<NODE>'], [dirname(dirname(process.execPath)), '<NODE_DIR>'], [PKG_ROOT, '<PKG_ROOT>'], [join(homedir(), '.gemini'), '<HOME>/.gemini']]) text = text.split(path).join(word);
   return JSON.parse(text);
 }

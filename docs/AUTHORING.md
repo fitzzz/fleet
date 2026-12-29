@@ -27,7 +27,7 @@ An agent that reviews, judges or investigates works on everything the person ask
 - Quote the person's request for the work in its prompt, in their words. Areas they named are more places to look, never the limit: say so.
 - Keep your own findings, theories and priorities out of its prompt and out of any file you tell it to read. Tell it where things are, not what to find.
 - Add no cap, ranking or exclusion the person did not ask for. The only limits you add are what it must not change or run.
-- Give it the access the work needs, data as well as code, as far as the person allows. Plan around the worker's available tools. For a database review, pass a readable export or the command for an authorized read-only connection. A read-only Claude worker's shell has no network. Pooled Codex 0.176.0 has shell network access but no web-search tool (measured 2026-12-10). For a search tool, use Claude (WebSearch) or agy (search_web).
+- Give it the access the work needs, data as well as code, as far as the person allows. Plan around the worker's available tools. For a database review, pass a readable export or the command for an authorized read-only connection. A read-only worker's shell reaches the network and local databases, so say what it must only read there. Pooled Codex 0.176.0 has no web-search tool (measured 2026-12-10). For a search tool, use Claude (WebSearch) or agy (search_web).
 - A judge gets the person's request, the person's own rules for judging if they gave any, and all the results, unedited. Nothing of yours tells it which results matter.
 
 ## Write the script
@@ -363,21 +363,21 @@ Haiku low and Terra low (Claude Code 2.1.318, Codex 0.166.0).
 | Skills, installed plugins and configured MCP servers | off for all workers and helpers | off for all workers |
 | Built-in tools, built-in plugins and Codex Apps | WebFetch and WebSearch are available. Claude's built-in plugins remain | the built-in `codex_worktrees` tools remain available. Codex Apps is off, as for every worker (D154) |
 | A hook (these run outside any sandbox) | none: the folder's own `.claude` settings are not loaded, and the person's hooks are off for every worker (D152) | hooks off, for every worker (D152) |
-| The network from the shell (`curl`) | blocked; its WebFetch and WebSearch tools work | reaches the network (Fitz, 2026-11-30; HTTP 200 measured), and `curl -o` still cannot write; pooled Codex 0.176.0 had no web-search tool on 2026-12-10. Use Claude or agy for a search tool (D153) |
+| The network from the shell (`curl`, a database) | reaches the network and a local database (D168, measured with Claude Code 2.1.357); `$TMPDIR` is its own agent folder | reaches the network (Fitz, 2026-11-30; HTTP 200 measured), and `curl -o` still cannot write; pooled Codex 0.176.0 had no web-search tool on 2026-12-10. Use Claude or agy for a search tool (D153) |
 | `fleet return` | works: only its own agent folder is writable | works: only its own agent folder is writable |
 
-What it does not cover, measured: a Claude agent can still write in its own temp folder (`$TMPDIR`,
-`/tmp/claude-<uid>`), and Claude Code itself creates an empty `.claude/.cc-writes` in the working folder. A
+The lock covers files, not what a command changes elsewhere: an agent that can reach a database or a service can write to
+it if its login may, so say in the prompt what it must only read. Claude Code itself creates an empty `.claude/.cc-writes`
+in the working folder. A
 Codex agent keeps its built-in `codex_worktrees` tools, which have no off switch and which we did not test, so
 do not treat Codex as unable to make a worktree. These limits are the same on every run, so they are written here and not logged. Each vendor's own session
 files are still written, as for any agent. A custom runner gets nothing: it logs `flagged: readOnly has no
-effect`. Only a Claude, Codex or agy runner is read-only; a muse agent is only told it is (see muse below). An agy agent gets a deny on writes to its working folder
-for this session and an allow on its own agent folder: measured with a real agy (gemini-3.8-flash-low), `write_file` was
-refused by the deny rule, a shell redirect got `Read-only file system`, and reading and `fleet return` worked. Its hooks are off. Agy 1.5.28 can start a configured MCP process even when the worker cannot call its tools.
+effect`. Only a Claude, Codex or agy runner is read-only; a muse agent is only told it is (see muse below). An agy agent runs
+whole inside fleet's lock (D168): measured with agy 1.6.3, a shell redirect and `write_file`, in the working folder and
+outside it, got `Read-only file system`, while `curl`, a local database and `fleet return` worked. Only its own agent folder and
+agy's state in `~/.gemini` are writable. Its hooks are off. Agy 1.5.28 can start a configured MCP process even when the worker cannot call its tools.
 
-A Claude read-only agent needs `bubblewrap` and `socat` on the machine; without them Claude refuses to start
-and the agent fails with that reason. It cannot run from a folder that holds fleet's run folder, such as your
-home folder: the call throws, so give it a `cwd`.
+A Claude or agy read-only agent needs `bubblewrap` on the machine: the call throws without it.
 
 **What a script cannot use.** Scripts have no `process`, `require`, `fetch`, `import()`, `eval`, `Function`, `WebAssembly` or
 `Temporal`. `Date.now()`, `Math.random()`, `new Date()`, `Date()` and `Intl.DateTimeFormat().format()`
@@ -539,8 +539,7 @@ A top model should not spend its tokens on reading and searching that a cheaper 
 { helpers: true })` lets that agent hand such work to helpers: `true` lets 4 run at once, a number sets that
 cap, and `{ max: 4, effort: 'high' }` also sets the effort its helpers get by default. Off unless set.
 The call rejects when no helper could start: when `runners.claude` in your config is not the built-in claude
-runner, and, unless the agent has `isolation: 'worktree'`, when its working folder holds the run folder (a
-script run from your home folder with no `cwd`), since a read-only helper there could not deliver. Helpers
+runner, or the machine has no `bubblewrap`, which holds a read-only helper. Helpers
 have a cap of their own, 1000 per run; past it a request is refused, saying so.
 
 ```js

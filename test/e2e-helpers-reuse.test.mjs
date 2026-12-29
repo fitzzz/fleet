@@ -79,16 +79,6 @@ return { asked, more, fourth };`);
   assert.equal(helperRows(state).length, 2);
 });
 
-test('helpers for an agent whose working folder holds the run folder reject at the call', TIMEOUT, async () => {
-  const p = helpersProject();
-  // The run's folder is under p.dir/st, so a run started from p.dir holds it.
-  const launched = await launch(p, `${META()}
-try { await agent('x', { profile: 'fake', helpers: true }); return 'accepted'; } catch (e) { return e.message; }`, [], { cwd: p.dir });
-  const { result, state } = await finished(launched);
-  assert.match(result.value, /^agent\(\): helpers cannot work from .*: it holds the run folder .*, and a helper could not deliver its result\. Set cwd to a folder that does not hold it$/);
-  assert.equal(state.agents.length, 0);
-});
-
 test('the same question with the default effort left out and named gets one helper, and both commands its answer', TIMEOUT, async () => {
   const p = helpersProject();
   const log = p.scratch('asks.log');

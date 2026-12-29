@@ -3,6 +3,7 @@
 // in ~/.local/share/agent-work/swarm-new-vendors/).
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { ownUsageReset } from '../src/agents.mjs';
@@ -71,10 +72,13 @@ test('agy argv: auto mode, its own folder, its log, the fleet-worker agent, sett
   assert.deepEqual(bypass.slice(bypass.indexOf('--add-dir'), bypass.indexOf('--add-dir') + 4), ['--add-dir', '/r/agents/0', '--add-dir', '/repo/.git/worktrees/x']);
 });
 
-test('agy argv: readOnly denies writes to the folder and allows them in the agent\'s own', () => {
+test('agy argv: a readOnly agent runs whole in the lock, with its own folder and agy\'s state writable (D168)', () => {
   const argv = buildRunnerArgv(resolveProfile({ runner: 'agy' }, config), { readOnly: true }, config, { runDir: '/r', agentDir: '/r/agents/0', cwd: '/w', prompt: 'p' });
   const { permissions } = settingsOf(argv);
-  assert.deepEqual(permissions.deny, ['write_file(/w)']);
+  const start = argv.slice(0, argv.indexOf('--model') < 0 ? argv.indexOf('--mode') : argv.indexOf('--model'));
+  assert.deepEqual(start.slice(0, 4), ['env', 'FLEET_READ_ONLY_DIR=/r/agents/0', 'TMPDIR=/r/agents/0', `FLEET_READ_ONLY_STATE=${join(homedir(), '.gemini')}`]);
+  assert.match(start[4], /\/bin\/read-only-run$/);
+  assert.equal(permissions.deny, undefined);
   assert.ok(permissions.allow.includes('write_file(/r/agents/0)'));
 });
 

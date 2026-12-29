@@ -1,8 +1,10 @@
 // agy's launch: the custom agent it runs as, its settings for this session, and its argv. Moved verbatim from
 // agents.mjs (Astra council plan, step 1.4).
-import { dirname } from 'node:path';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { AGY_LEVEL, PKG_ROOT, fleetCommand } from '../config.mjs';
 import { CODEX_AGENT_INSTRUCTIONS } from './codex.mjs';
+import { readOnlyStart } from './read-only.mjs';
 
 // agy, Google's Antigravity CLI (D70, measured with agy 1.5.5 unless said). The custom agent below declares no
 // subagents, question tool, inherited customizations, MCP servers, hooks, skills or plugins. Agy 1.5.28 still
@@ -31,17 +33,16 @@ const agySettings = ({ cwd, agentDir, fleet, commands, readOnly }) => JSON.strin
     allow: [
       `read_file(${PKG_ROOT})`, `read_file(${NODE_DIR})`,
       ...commands.map((command) => `command(${fleetCommand('agy', fleet)} ${command})`),
-      // readOnly (from the consultant's run, D70): a deny beats an allow, so the folder is read-only and its own takes writes.
+      // readOnly: the lock around agy holds the rest (D168); its own folder takes writes without asking.
       ...(readOnly ? [`write_file(${agentDir})`] : []),
     ],
-    ...(readOnly ? { deny: [`write_file(${cwd})`] } : {}),
   },
 });
 
 // agy's part of buildRunnerArgv (see runners/index.mjs).
 export function agyArgv({ start, resolved, opts, bypass, fleet, cwd, agentDir, gitGrant, logFile, helpers, resumeId, prompt }) {
   return [
-    ...start,
+    ...(opts.readOnly ? readOnlyStart(start, { agentDir, state: join(homedir(), '.gemini') }) : start),
     ...(resolved.model ? ['--model', resolved.model] : []),
     ...(resolved.effort && !AGY_LEVEL.test(resolved.model ?? '') ? ['--effort', resolved.effort] : []),
     // Routine work runs by itself and the rest asks, which the lead answers (D56; stated by Fitz, 2026-11-11).

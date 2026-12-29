@@ -20,7 +20,7 @@ What each machine needs depends on what runs there:
 
 | The machine | Install | Needs |
 |---|---|---|
-| runs leads (Claude Code or Codex sessions that start workflows) | `./install.sh --no-app` | Node 22 or later with npm, git, `hc` on PATH, `claude` and/or `codex` (and `agy` or `muse` for those agents); `bubblewrap` and `socat` for read-only Claude agents; network once, for `npm ci` |
+| runs leads (Claude Code or Codex sessions that start workflows) | `./install.sh --no-app` | Node 22 or later with npm, git, `hc` on PATH, `claude` and/or `codex` (and `agy` or `muse` for those agents); `bubblewrap` for read-only Claude and agy agents; network once, for `npm ci` |
 | has a Herdr window whose spaces are on other machines | `./install.sh --app-only` | Node 22 or later, git, `herdr-app` started once on this home |
 | both | `./install.sh` | all of the above |
 

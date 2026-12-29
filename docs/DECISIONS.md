@@ -173,3 +173,4 @@ whole text. How fleet works now is `docs/DESIGN.md`.
 | D165 | [No phone alerts](decisions/D165.md) | stated | 2026-12-28; replaces D90 |
 | D166 | [The website lives in site/ and is hosted on GitHub Pages](decisions/D166.md) | stated, inferred | 2026-12-28 |
 | D167 | [The repository follows the 2026-12-24 agent-managed standard](decisions/D167.md) | stated, inferred | 2026-12-28 |
+| D168 | [A read-only agent reaches the network, and a new install needs no settings of the person's own](decisions/D168.md) | stated, measured | 2026-12-29; replaces the sandbox settings and the working-folder limit of D23, the deny rule of D70 |

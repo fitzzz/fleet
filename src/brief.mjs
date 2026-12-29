@@ -55,7 +55,7 @@ export function framePrompt(prompt, { schema, fleet = shellWord(FLEET_BIN), read
     'How this works:',
     helpers ? '- Do the task. Do not start other agents or workflows, apart from the helpers below.' : '- Do the task. Do not start other agents or workflows.',
     ...(readOnly && byInstruction ? [`- This task is read-only. Do not create, change, move or delete any file, anywhere, and do not change anything else (no commits, no installs, no network writes). Only read and run commands that read. ${helpers ? 'The commands below write' : 'The command below writes'} in your own agent folder, which is allowed. Nothing here enforces this, so it is up to you.`]
-      : readOnly ? [`- You can read but not write: files, and network from the shell, are blocked here. Do not look for a way around it. ${helpers ? 'The commands below still work' : 'The command below still works'}.`] : []),
+      : readOnly ? [`- You can read but not write files here, apart from your own agent folder. The network may work: change nothing there either, a database included. Do not look for a way around it. ${helpers ? 'The commands below still work' : 'The command below still works'}.`] : []),
     ...help,
     // Cheap odds, not a fix (D56): these are the shapes that made Claude Code's own safety check stop real agents.
     '- A command that needs permission waits until someone answers it. Prefer commands that need none: guard a variable in a path (`"${DIR:?}"/*`, not `"$DIR"/*`), and do not remove by a variable glob. If one is refused, do that part another way and carry on.',

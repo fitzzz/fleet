@@ -26,7 +26,7 @@ An agent that reviews, judges or investigates works on everything the person ask
 - Quote the person's request for the work in its prompt, in their words. Areas they named are more places to look, never the limit: say so.
 - Keep your own findings, theories and priorities out of its prompt and out of any file you tell it to read. Tell it where things are, not what to find.
 - Add no cap, ranking or exclusion the person did not ask for. The only limits you add are what it must not change or run.
-- Give it the access the work needs, data as well as code, as far as the person allows. Plan around the worker's available tools. For a database review, pass a readable export or the command for an authorized read-only connection. A read-only Claude worker's shell has no network. Pooled Codex 0.176.0 has shell network access but no web-search tool (measured 2026-12-10). For a search tool, use Claude (WebSearch) or agy (search_web).
+- Give it the access the work needs, data as well as code, as far as the person allows. Plan around the worker's available tools. For a database review, pass a readable export or the command for an authorized read-only connection. A read-only worker's shell reaches the network and local databases, so say what it must only read there. Pooled Codex 0.176.0 has no web-search tool (measured 2026-12-10). For a search tool, use Claude (WebSearch) or agy (search_web).
 - A judge gets the person's request, the person's own rules for judging if they gave any, and all the results, unedited. Nothing of yours tells it which results matter.
 
 ## Write the script

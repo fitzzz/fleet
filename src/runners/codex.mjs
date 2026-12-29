@@ -90,6 +90,22 @@ const codexReadOnlyArgs = (agentDir) => [
   '-c', `permissions.${CODEX_READ_ONLY_PROFILE}.network={enabled=true}`,
 ];
 
+// A Codex agent that may write reaches the network too, a local database included, as every other vendor's shell can on a
+// new install (Fitz, 2026-12-29, D168). Codex leaves it off by default. A person whose own config turns it off keeps that.
+export function codexNetworkArgs(home = process.env.CODEX_HOME || join(homedir(), '.codex')) {
+  let config = '';
+  try {
+    config = readFileSync(join(home, 'config.toml'), 'utf8');
+  } catch {} // No config.toml: a new install.
+  let section = '';
+  const off = config.split('\n').some((line) => {
+    section = /^\s*\[+\s*([^\]]+?)\s*\]+\s*(#.*)?$/.exec(line)?.[1] ?? section;
+    const key = /^\s*([\w.]+)\s*=\s*false\b/.exec(line)?.[1];
+    return key && [section, key].filter(Boolean).join('.') === 'sandbox_workspace_write.network_access';
+  });
+  return off ? [] : ['-c', 'sandbox_workspace_write.network_access=true'];
+}
+
 // Nobody is watching an agent, so it must never stop at "Trust this folder?". This trusts its working
 // folder for this session and writes nothing. The inline table matters: Codex splits a dotted -c key
 // at every dot, so projects."/a/.local/b".trust_level does nothing. It must name the folder itself:
@@ -209,6 +225,7 @@ export function codexArgv({ codexStart, resolved, opts, bypass, codexThread, cwd
     ...(mcpServers.length ? ['-c', `mcp_servers={${mcpServers.map(serverOff).join(',')}}`] : []),
     ...(opts.readOnly ? codexReadOnlyArgs(agentDir) : bypass ? ['--dangerously-bypass-approvals-and-sandbox'] : [
       '--sandbox', opts.sandbox ?? 'workspace-write',
+      ...((opts.sandbox ?? 'workspace-write') === 'workspace-write' ? codexNetworkArgs() : []),
       // Its own folder only: the rest of the run folder holds its siblings' results, the journal and the controls.
       // Not on a resume (D162): Codex 0.180.0 refuses --add-dir there ("Cannot confirm --add-dir in the current workspace
       // before resuming") and exits, and the resumed session keeps the folders it was first given (measured).

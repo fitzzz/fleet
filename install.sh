@@ -165,6 +165,7 @@ if [ $TIMER = 1 ]; then
     done
   fi
 fi
+command -v bwrap >/dev/null || echo "note: Fleet needs bubblewrap for read-only agents (on Omarchy: sudo pacman -S bubblewrap)"
 command -v hc >/dev/null || echo "note: Fleet needs hc (herdr-core) on PATH to run workflows"
 node -e 'process.exit(+process.versions.node.split(".")[0] >= 22 ? 0 : 1)' || die "Fleet needs Node 22 or later"
 

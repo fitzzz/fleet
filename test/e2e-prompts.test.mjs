@@ -19,6 +19,8 @@ const IMPORTS = [RULE, '  Allow external CLAUDE.md file imports?',
   '  ❯ No, disable external imports', '    Yes, allow external imports', '  Enter to confirm · Esc to cancel'];
 // Another dialog fleet does not know, as a real screen showed it (run wf_4a24d3140bc4).
 const SWITCH = [RULE, '  Switch model?', '  This conversation will continue on Opus 5.5.', '  ❯ 1. Yes, switch to Opus 5.5', '    2. No, go back', '  Enter to confirm · Esc to cancel'];
+// In a repository Claude Code was never opened in (2.1.357, a real screen).
+const TRUST = [RULE, ' Trust this folder?', '', ' /tmp/van/work', '', ' Files here can run code without asking. Learn more', '', ' ❯ No, exit', '   Yes, I trust this folder', '', ' enter to confirm · esc to cancel'];
 const after = (log, dialogLines) => [{ dialog: { lines: dialogLines, logTo: log } }, { status: 'idle' }, { status: 'working' }, { return: 'went on' }, { status: 'done' }];
 const attention = (launched) => (existsSync(join(launched.runDir, 'attention.txt')) ? readFileSync(join(launched.runDir, 'attention.txt'), 'utf8') : '');
 const claudeStarts = (p) => readLines(join(p.dir, 'argv.jsonl')).filter((s) => s.as === 'claude');
@@ -31,6 +33,18 @@ test('prompts: Claude Code\'s external CLAUDE.md imports dialog is answered No a
   assert.equal(result.value, 'went on');
   assert.deepEqual(readLines(log), [{ keys: '\r' }], 'Enter, on its default No');
   assert.ok(state.logs.some((l) => /^imports: flagged: Claude Code asked "Allow external CLAUDE\.md file imports\?".*answered No/.test(l.message)), JSON.stringify(state.logs));
+  assert.equal(claudeStarts(p).length, 1, 'not restarted');
+  assert.doesNotMatch(attention(launched), /state="blocked"/);
+});
+
+test('prompts: Claude Code\'s "Trust this folder?" is answered Yes before the first turn, and the lead is not told (D28, D168)', TIMEOUT, async () => {
+  const p = project({ vendors: true, recovery: { promptLookMs: 300 } });
+  const log = p.scratch('keys.jsonl');
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor([{ dialog: { lines: TRUST, accept: ['\x1b[B', '\x1bOB'], logTo: log } }, ...after(log, TRUST).slice(1)]))}, { profile: 'cl', label: 'trust' });`);
+  const { result, state } = await finished(launched);
+  assert.equal(result.value, 'went on');
+  assert.match(readLines(log)[0].keys, /^\x1b(\[|O)B$/, 'down to Yes, off the default No');
+  assert.ok(state.logs.some((l) => /^Claude Code asked whether to trust .*; answered Yes/.test(l.message)), JSON.stringify(state.logs));
   assert.equal(claudeStarts(p).length, 1, 'not restarted');
   assert.doesNotMatch(attention(launched), /state="blocked"/);
 });

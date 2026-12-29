@@ -39,6 +39,7 @@ src/prune.mjs          retention for finished runs and their activity files on t
 src/config.mjs         what a call's options and the config file resolve to: config.json and its defaults, profiles, runners, efforts, agent()'s options
 src/brief.mjs          the agent's side of the contract: the frame around a task, result schemas, helper ids and limits
 src/runners/claude.mjs Claude Code's launch: readOnly settings, plugin isolation, outer CLAUDE.md files, its argv
+src/runners/read-only.mjs  the lock around a readOnly Claude agent's shell and a readOnly agy agent (D168)
 src/runners/codex.mjs  Codex's launch: readOnly profile, skill and MCP inventory and overrides, folder trust, the pool's git grant, the hook review, its argv
 src/runners/agy.mjs    agy's launch: the custom agent it runs as, its settings for the session, its argv
 src/runners/muse.mjs   muse's launch: the flags every agent gets, its argv
@@ -88,7 +89,7 @@ Node 22+, ESM. Dependencies: `ajv`, `acorn`. Tests: `node --test`.
 ### Where a vendor's code lives
 
 A runner kind (`claude`, `codex`, `agy`, `muse`) has its own file, `src/runners/<kind>.mjs`: its launch constants
-and settings (`CLAUDE_READ_ONLY_TOOLS` and `claudeReadOnlySandbox`, the `CODEX_*` flags and `codexReadOnlyArgs`,
+and settings (`CLAUDE_READ_ONLY_TOOLS` and `claudeReadOnlyEnv`, the `CODEX_*` flags and `codexReadOnlyArgs`,
 `AGY_*` and `agySettings`, `MUSE_FLAGS` and `museWorkerEnv`), `outerClaudeMd` and Claude's per-launch plugin overrides, Codex's hook-review
 helpers (`atHookReview`, `folderHooks`, `onlyHerdrHooks`), and its argv (`claudeArgv`, `codexArgv`, `agyArgv`,
 `museArgv`), which `buildRunnerArgv` in `src/runners/index.mjs` calls by kind. The rest of a vendor's code is still
@@ -475,12 +476,14 @@ A continued conversation has `--resume <id>` in place of `--session-id` for Clau
 `--dangerously-skip-permissions` for agy, and replaces muse's approval and network flags with `--yolo`. `sandbox: 'danger-full-access'` on muse puts
 `--disable-sandbox` in place of `--sandbox-network enabled` (D129); muse's other `sandbox` values are logged as having
 no effect. `readOnly` adds, for
-Claude, sandbox settings and `--setting-sources user --tools Bash,Read,WebFetch,WebSearch`, and
-replaces, for Codex, `--sandbox` and `--add-dir` with approval `never`, a permissions profile writable only in
+Claude, `--setting-sources user --permission-mode dontAsk --tools Bash,Read,WebFetch,WebSearch` and, in `--settings`,
+`bin/read-only-shell` as the prefix of every shell command; runs the whole of agy in `bin/read-only-run`, the lock both use
+(D168); and replaces, for Codex, `--sandbox` and `--add-dir` with approval `never`, a permissions profile writable only in
 `<runDir>/agents/<i>`, and computer and browser use off (see D23). Each Codex worker starts with plugins, skills,
 hooks and configured MCP servers disabled. Fleet queries Codex for the skills and servers available on that login
 in the trusted working folder before each start. Codex Apps is off for every worker (D154): the pooled 0.176.0 registry exposed connected services but no web search (D153).
-A writable Codex agent's approval policy stays as its config sets it (see Agent permissions). Only its own agent folder is writable beyond its working
+A writable Codex agent gets `sandbox_workspace_write.network_access=true` unless the person's own config turns it off (D168).
+Its approval policy stays as its config sets it (see Agent permissions). Only its own agent folder is writable beyond its working
 folder: the rest of the run folder holds its siblings' results, the journal and `control.jsonl`.
 
 Prompt over 100 KB: put it in `brief.md` and pass "Read and follow <path>". The name is the label made a
