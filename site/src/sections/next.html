@@ -1,0 +1,24 @@
+<section class="wrap block split next" aria-labelledby="next-title">
+  <div class="story">
+    <h2 id="next-title">{{guide.install.title}}</h2>
+    <p>{{guide.install.text}}</p>
+    <div class="actions">
+      <a class="button primary" href="{{page.home}}#install">
+        {{guide.install.button}}
+        <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
+      </a>
+      <a class="button outline" href="{{site.repository}}" target="_blank" rel="noopener">
+        {{guide.install.repository}}
+        <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
+      </a>
+    </div>
+  </div>
+  <div>
+    <h2 class="small">{{guide.related}}</h2>
+    <ul class="related">
+      {{#each page.related}}
+      <li><a href="{{path}}"><b>{{name}}</b><span>{{summary}}</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a></li>
+      {{/each}}
+    </ul>
+  </div>
+</section>

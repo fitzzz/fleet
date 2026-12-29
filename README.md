@@ -107,6 +107,12 @@ fleet save <run> --name review   # keep it, then: fleet run review
 
 | Guide | Read it to |
 |---|---|
+| [Ultracode across models](https://fitzzz.github.io/fleet/ultracode-across-models/) | Run Ultracode-style workflows with any mix of the four tools |
+| [Claude Code with Codex](https://fitzzz.github.io/fleet/claude-code-and-codex/) | Have one write a change and the other review it |
+| [Git worktrees](https://fitzzz.github.io/fleet/git-worktrees/) | Let several agents edit one repository at the same time |
+| [Workflow patterns](https://fitzzz.github.io/fleet/workflow-patterns/) | Copy a pipeline, a merged review, a verification or a blind judge |
+| [Recovery and resume](https://fitzzz.github.io/fleet/recovery-and-resume/) | Know what to do when an agent stalls or hits a usage limit |
+| [What works in each tool](https://fitzzz.github.io/fleet/tools/) | See where the four tools differ |
 | [Workflow reference](docs/AUTHORING.md) | Write workflows: the API, patterns and outcomes |
 | [Install guide](docs/operations/install.md) | Set up several machines, update or migrate |
 | [Operating runs](docs/operations/running.md) | Configure accounts and run state |

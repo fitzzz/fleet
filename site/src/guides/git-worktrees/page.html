@@ -1,0 +1,55 @@
+<section class="wrap split opening-words">
+  <p class="lead">Two agents that edit the same checkout overwrite each other's files. Give each one a Git worktree, which is a second folder of the same repository on its own branch, and they can work at the same time.</p>
+  {{> chart}}
+</section>
+
+<section class="wrap block split">
+  <div class="story">
+    <h2>The way to do it by hand</h2>
+    <p>You need nothing but Git for this. A worktree shares the repository's history, so making one takes a moment and no second clone. Each branch can be checked out in only one worktree, which is what keeps the agents apart.</p>
+    <p>With two agents this is fine. With six, the merging and the cleaning up become the job.</p>
+  </div>
+  {{{samples.by-hand}}}
+</section>
+
+<section class="wrap block split">
+  <div class="story">
+    <h2>Let the workflow do it</h2>
+    <p>In a Fleet workflow, <code>isolation: 'worktree'</code> on an agent is all it takes. Fleet makes the worktree and the branch, starts the agent there and removes both again when they are no longer needed.</p>
+    <p><code>agentDetail()</code> gives you the agent's answer together with <code>worktree</code> and <code>branch</code>. An agent that changed nothing has no branch to hand over, so the script lists that part as missing.</p>
+    <p>Worktrees don't merge themselves. Give that job to one agent at the end. It sees all the conflicts at once and can run the tests on the whole thing. You review a single branch.</p>
+  </div>
+  {{{samples.build-and-integrate}}}
+</section>
+
+<section class="wrap block split">
+  <div class="story"><h2>Split the work so the branches can meet</h2></div>
+  <div class="prose">
+    <p>Worktrees stop agents from overwriting files. They don't stop two agents from solving the same problem in two ways. A few habits help:</p>
+    <ul>
+      <li>Give each agent a part with its own files: the API, the page, the docs.</li>
+      <li>Agree on what the parts share, such as a type or a route, before they start. Put it in every prompt.</li>
+      <li>Ask for a commit. Work that was never committed can't be merged.</li>
+      <li>Tell the agents how to install what they need. A new worktree has no <code>node_modules</code>.</li>
+    </ul>
+    <p>If one part depends on another, build it in a later step and start from the first one's branch.</p>
+  </div>
+</section>
+
+<section class="wrap block split">
+  <div class="story">
+    <h2>When a worktree goes away</h2>
+    <p>Fleet keeps worktrees in <code>.herdr/worktrees/</code> inside the repository. It looks at them when a run ends and before the next one starts. You can also ask it to.</p>
+    {{{samples.clean}}}
+  </div>
+  <div class="prose">
+    <ul>
+      <li><strong>Nothing changed:</strong> the worktree and its branch go as soon as the agent is done.</li>
+      <li><strong>There is work in it:</strong> it stays until that work is on your main branch and nothing uncommitted is left.</li>
+      <li><strong>Merged with a rebase:</strong> Git gives the commits new names, so Fleet compares the changes themselves.</li>
+      <li><strong>Copied by hand:</strong> it stays. Fleet looks for the commits, and copied files don't leave any. Merge the branch instead.</li>
+    </ul>
+    <p>A worktree that is locked, that a program is still working in, or that Fleet didn't make is never touched. Fleet never forces a removal.</p>
+    <p>If a run stops halfway, its worktrees stay where they are and <a href="./recovery-and-resume/#resume">the run can be resumed</a>.</p>
+  </div>
+</section>

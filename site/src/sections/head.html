@@ -1,43 +1,55 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{site.title}}</title>
-<meta name="description" content="{{site.description}}">
+<title>{{page.title}}</title>
+<meta name="description" content="{{page.description}}">
 <meta name="theme-color" content="{{theme.background.dark}}">
-{{#each address.canonical}}
+{{#each page.robots}}
+<meta name="robots" content="{{item}}">
+{{/each}}
+{{#each page.canonical}}
 <link rel="canonical" href="{{item}}">
 {{/each}}
-<meta property="og:type" content="website">
+{{#each page.verification}}
+<meta name="{{name}}" content="{{code}}">
+{{/each}}
+<meta property="og:type" content="{{page.type}}">
 <meta property="og:site_name" content="{{site.name}}">
 <meta property="og:locale" content="en_US">
-<meta property="og:url" content="{{address.page}}">
-<meta property="og:title" content="{{site.preview.title}}">
-<meta property="og:description" content="{{site.preview.description}}">
-<meta property="og:image" content="{{address.previewImage}}">
-<meta property="og:image:type" content="{{site.preview.imageType}}">
-<meta property="og:image:width" content="{{site.preview.imageWidth}}">
-<meta property="og:image:height" content="{{site.preview.imageHeight}}">
-<meta property="og:image:alt" content="{{site.preview.imageDescription}}">
+<meta property="og:url" content="{{page.address}}">
+<meta property="og:title" content="{{page.preview.title}}">
+<meta property="og:description" content="{{page.preview.description}}">
+<meta property="og:image" content="{{page.previewImage}}">
+<meta property="og:image:type" content="{{site.previewImage.type}}">
+<meta property="og:image:width" content="{{site.previewImage.width}}">
+<meta property="og:image:height" content="{{site.previewImage.height}}">
+<meta property="og:image:alt" content="{{site.previewImage.description}}">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="{{site.preview.title}}">
-<meta name="twitter:description" content="{{site.preview.description}}">
-<meta name="twitter:image" content="{{address.previewImage}}">
-<meta name="twitter:image:alt" content="{{site.preview.imageDescription}}">
+<meta name="twitter:title" content="{{page.preview.title}}">
+<meta name="twitter:description" content="{{page.preview.description}}">
+<meta name="twitter:image" content="{{page.previewImage}}">
+<meta name="twitter:image:alt" content="{{site.previewImage.description}}">
 <style>
   html { color-scheme: dark; background: {{theme.background.dark}}; }
   html[data-theme=light] { color-scheme: light; background: {{theme.background.light}}; }
 </style>
 <script>
   {{{assets.themeScript}}}
-  // The opening plays once, for visitors who have not asked for less motion.
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('opening');
+  {{#each page.headScripts}}
+  {{{item}}}
+  {{/each}}
 </script>
 <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-<link rel="preload" as="font" type="font/woff2" href="./fonts/Inter.woff2" crossorigin>
-<link rel="preload" as="font" type="font/woff2" href="./fonts/GeistMono.woff2" crossorigin>
-<link rel="preload" as="font" type="font/ttf" href="./fonts/Geist.ttf" crossorigin>
-<link rel="preload" as="image" href="./images/chip.svg">
-<link rel="stylesheet" href="{{assets.stylesheet}}">
-{{#each assets.modules}}
-<link rel="modulepreload" href="{{item}}">
+<link rel="icon" href="./favicon.png" type="image/png" sizes="96x96">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+{{#each page.fonts}}
+<link rel="preload" as="font" type="font/woff2" href="{{item}}" crossorigin>
 {{/each}}
-<script type="module" src="{{assets.main}}"></script>
+{{#each page.pictures}}
+<link rel="preload" as="image" href="{{item}}">
+{{/each}}
+<link rel="stylesheet" href="{{page.stylesheet}}">
+<script type="module" src="{{page.script}}"></script>
+{{> noscript}}
+{{#each page.structuredData}}
+<script type="application/ld+json">{{{item}}}</script>
+{{/each}}

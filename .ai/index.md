@@ -23,6 +23,8 @@
 | `models/**` | [docs/product/vision-and-preferences.md](../docs/product/vision-and-preferences.md) |
 | `models/**` | [docs/rules/architecture.md](../docs/rules/architecture.md) |
 | `models/**` | [docs/rules/naming.md](../docs/rules/naming.md) |
+| `site/**` | [docs/rules/search.md](../docs/rules/search.md) |
+| `site/publish.mjs` | [docs/operations/human-in-the-loop.md](../docs/operations/human-in-the-loop.md) |
 | `skills/**` | [docs/capabilities/matrix.md](../docs/capabilities/matrix.md) |
 | `src/**` | [docs/DESIGN.md](../docs/DESIGN.md) |
 | `src/**` | [docs/rules/architecture.md](../docs/rules/architecture.md) |
@@ -45,6 +47,8 @@
 | `src/runners/**` | [docs/capabilities/matrix.md](../docs/capabilities/matrix.md) |
 | `systemd/**` | [docs/operations/human-in-the-loop.md](../docs/operations/human-in-the-loop.md) |
 | `test/**` | [docs/rules/architecture.md](../docs/rules/architecture.md) |
+| `test/*site.test.mjs` | [docs/rules/search.md](../docs/rules/search.md) |
+| `test/site-checks.mjs` | [docs/rules/search.md](../docs/rules/search.md) |
 | `ui/companion/**` | [.ai/rules/companion.md](rules/companion.md) |
 | `ui/companion/**` | [docs/product/vision-and-preferences.md](../docs/product/vision-and-preferences.md) |
 | `ui/companion/**` | [docs/rules/architecture.md](../docs/rules/architecture.md) |
@@ -72,6 +76,7 @@
 | `test/e2e-recovery.test.mjs` | [docs/capabilities/matrix.md](../docs/capabilities/matrix.md) |
 | `test/e2e-recovery.test.mjs` | [docs/operations/running.md](../docs/operations/running.md) |
 | `test/e2e-replay.test.mjs` | [docs/rules/architecture.md](../docs/rules/architecture.md) |
+| `test/e2e-site.test.mjs` | [docs/rules/search.md](../docs/rules/search.md) |
 | `test/e2e-stall.test.mjs` | [docs/RECOVERY.md](../docs/RECOVERY.md) |
 | `test/imports.test.mjs` | [docs/rules/architecture.md](../docs/rules/architecture.md) |
 | `test/install-migrate.test.mjs` | [docs/operations/human-in-the-loop.md](../docs/operations/human-in-the-loop.md) |
@@ -82,6 +87,9 @@
 | `test/model-research.test.mjs` | [docs/operations/models.md](../docs/operations/models.md) |
 | `test/models.test.mjs` | [docs/operations/human-in-the-loop.md](../docs/operations/human-in-the-loop.md) |
 | `test/models.test.mjs` | [docs/operations/models.md](../docs/operations/models.md) |
+| `test/publish-site.test.mjs` | [docs/operations/human-in-the-loop.md](../docs/operations/human-in-the-loop.md) |
+| `test/publish-site.test.mjs` | [docs/rules/search.md](../docs/rules/search.md) |
+| `test/site.test.mjs` | [docs/rules/search.md](../docs/rules/search.md) |
 | `test/skill-pages.test.mjs` | [docs/capabilities/matrix.md](../docs/capabilities/matrix.md) |
 | `test/skill-pages.test.mjs` | [docs/product/vision-and-preferences.md](../docs/product/vision-and-preferences.md) |
 | `test/skill-pages.test.mjs` | [docs/rules/naming.md](../docs/rules/naming.md) |

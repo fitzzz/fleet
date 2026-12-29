@@ -5,6 +5,17 @@
   line-height: 1.65;
 }
 
+#install .story a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--ink) 40%, transparent);
+  text-underline-offset: .2em;
+}
+
+#install .story a:hover {
+  text-decoration-color: currentColor;
+}
+
 /* A heading with its choice beside it, over the box it belongs to */
 .setup {
   display: flex;

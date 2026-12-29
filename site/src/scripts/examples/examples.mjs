@@ -1,6 +1,5 @@
 // "Give your agent a job": the five examples play one after the other until the visitor picks one or moves the timeline.
 import { examples } from '../../data/examples.mjs';
-import { install } from '../../data/install.mjs';
 import { restoreCopyButtons } from '../copy-buttons.mjs';
 import { reducedMotion } from '../environment.mjs';
 import { clamp } from '../numbers.mjs';
@@ -22,6 +21,8 @@ export function startExamples() {
 class ExamplePlayer {
   panel = document.querySelector('.examples-panel');
   buttons = [...this.panel.querySelectorAll('.picker button')];
+  // The words of every example are in the page: what is asked above the picture, and the prompt under it.
+  words = ['.request', '.example-foot'].map((selector) => [...this.panel.querySelectorAll(selector)]);
   illustration = this.find('.illustration');
   slider = this.find('#scrub');
   narration = this.find('#narration');
@@ -58,11 +59,9 @@ class ExamplePlayer {
   show(index) {
     this.index = index;
     this.example = examples[index];
-    const { title, intro, prompt, timeline } = this.example;
+    const { timeline } = this.example;
     this.buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
-    this.find('#example-title').textContent = title;
-    this.find('#explain').textContent = intro;
-    this.find('#ask').textContent = `${install.command.usual} ${prompt}`;
+    for (const parts of this.words) parts.forEach((part, i) => { part.hidden = i !== index; });
     restoreCopyButtons(this.panel);
     this.picture = timeline ? this.timeline : this.handoff;
     this.timeline.setHidden(!timeline);

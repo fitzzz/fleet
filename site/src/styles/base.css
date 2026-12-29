@@ -1,6 +1,7 @@
 /* What every section uses: fonts, plain elements, the page's width, and the shared pieces. */
 
-/* The fonts' licences are beside them: fonts/Inter-OFL.txt and fonts/Geist-OFL.txt. */
+/* The fonts' licences are beside them: fonts/Inter-OFL.txt and fonts/Geist-OFL.txt. Inter and Geist hold only the
+   characters the site uses; site/README.md says how to add one. */
 @font-face {
   font-family: Inter;
   src: url('../fonts/Inter.woff2') format('woff2');
@@ -17,7 +18,7 @@
 
 @font-face {
   font-family: Geist;
-  src: url('../fonts/Geist.ttf') format('truetype');
+  src: url('../fonts/Geist.woff2') format('woff2');
   font-weight: 400;
   font-display: block;
 }
@@ -146,6 +147,15 @@ pre b {
 
 svg {
   display: block;
+}
+
+/* The build gives every picture its size in the HTML; where the CSS sets one side, the other follows. */
+img {
+  height: auto;
+}
+
+[hidden] {
+  display: none !important;
 }
 
 /* The page's width, and its sections */

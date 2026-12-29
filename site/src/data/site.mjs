@@ -1,27 +1,30 @@
-// The site as a whole: its name, its links and what search engines and link previews show.
-import { headline, tagline } from './hero.mjs';
-
+// The site as a whole: its name, its links and what every page shows.
 export const repository = 'https://github.com/fitzzz/fleet';
 
 export const site = {
   name: 'Fleet',
-  title: 'Fleet | Run AI agents in parallel',
-  description: 'Give your agent one task. Fleet runs Claude Code, Codex, Antigravity CLI and Muse Code together and brings the result back to your terminal.',
   repository,
+  // Sections of the home page.
   navigation: [
-    { label: 'How it works', href: '#how' },
-    { label: 'Examples', href: '#examples' },
-    { label: 'FAQ', href: '#faq' },
+    { label: 'How it works', section: '#how' },
+    { label: 'Examples', section: '#examples' },
+    { label: 'FAQ', section: '#faq' },
   ],
-  controls: { skip: 'Skip to content', home: 'Fleet home', navigation: 'Main', menu: 'Menu', darkMode: 'Dark mode' },
-  preview: {
-    title: `Fleet | ${headline.start} ${headline.end}`,
-    description: tagline,
-    image: './og-image.png',
-    imageType: 'image/png',
-    imageWidth: 1200,
-    imageHeight: 630,
-    imageDescription: `${headline.start} ${headline.end} Eight streams of light meet at a Fleet via Herdr chip.`,
+  controls: {
+    skip: 'Skip to content',
+    home: 'Fleet home',
+    navigation: 'Main',
+    menu: 'Menu',
+    darkMode: 'Dark mode',
+    guides: 'Guides',
+    trail: 'Breadcrumb',
+  },
+  previewImage: {
+    file: './og-image.png',
+    type: 'image/png',
+    width: 1200,
+    height: 630,
+    description: 'Command a Fleet of agents. Eight streams of light meet at a Fleet via Herdr chip.',
   },
   credits: {
     trademarks: 'Product names and logos show compatibility. Their makers do not endorse Fleet.',

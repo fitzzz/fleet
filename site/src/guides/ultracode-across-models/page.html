@@ -1,0 +1,64 @@
+<section class="wrap split opening-words">
+  <p class="lead">With Claude Code's Ultracode, your agent writes a workflow and a team of agents carries it out. Fleet runs the same kind of workflow, and each agent in it can be Claude Code, Codex, Antigravity CLI or Muse Code.</p>
+  {{> chart}}
+</section>
+
+<section class="wrap block split">
+  <div class="story">
+    <h2>The workflow is a short script</h2>
+    <p>It's plain JavaScript that decides what happens next. The agents do the work: they read files, run commands and write code. This one asks three tools the same question and has a fourth agent merge the answers.</p>
+    <ul>
+      <li><code>agent()</code> starts one agent and gives you its answer. <code>runner</code> picks the tool. With a JSON <code>schema</code>, you get a checked object instead of text.</li>
+      <li><code>parallel()</code> starts several at once and waits for all of them.</li>
+      <li><code>phase()</code> names the part of the run that you see while you follow it.</li>
+    </ul>
+    <p>An agent can fail, and then its answer is <code>null</code>. The script carries on with the answers it has, and <code>failures()</code> says which ones failed and why.</p>
+    <p>A fourth call, <code>pipeline()</code>, takes a list of items through several steps. The <a href="./workflow-patterns/">workflow patterns</a> show when to use which.</p>
+  </div>
+  {{{samples.three-views}}}
+</section>
+
+<section class="wrap block split">
+  <div class="story">
+    <h2>Run it yourself, or ask your agent</h2>
+    <p>From a terminal, check the script and run it. <code>--wait</code> holds the terminal until the result is there.</p>
+    <p>Most of the time you type neither. Ask your agent for the job, with <code>/fleet</code> or, in Codex, <code>$fleet</code>. It writes the workflow, checks it, starts it and gives you the answer in the same conversation.</p>
+  </div>
+  <div class="samples">
+    {{{samples.run}}}
+    {{{samples.ask}}}
+  </div>
+</section>
+
+<section class="wrap block split">
+  <div class="story">
+    <h2>What is the same, and what isn't</h2>
+    <p>Both have your agent write the workflow, and both run agents in parallel. The difference is which tools can take part, and where the agents run.</p>
+  </div>
+  <div class="panel table" role="region" aria-label="Ultracode and Fleet compared" tabindex="0">
+    <table>
+      <thead><tr><td></td><th scope="col">Ultracode</th><th scope="col">Fleet</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Who writes the workflow</th><td>Your agent</td><td>Your agent</td></tr>
+        <tr><th scope="row">Who can lead</th><td>Claude Code</td><td>Any of the four tools</td></tr>
+        <tr><th scope="row">Who does the work</th><td>Claude agents</td><td>Any mix of the four</td></tr>
+        <tr><th scope="row">Where agents run</th><td>Inside Claude Code</td><td>Each in a live terminal you can open and type in</td></tr>
+        <tr><th scope="row">What you need</th><td>Claude Code</td><td>Linux, Node.js 22, Git, herdr-core and one of the tools</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="wrap block split">
+  <div class="story"><h2>Bring a script from Claude Code</h2></div>
+  <div class="prose">
+    <p>A script written for Claude Code's workflows should run in Fleet as it is, unless it calls <code>workflow()</code> to start another one. Fleet doesn't have that call.</p>
+    <p>Three things are worth knowing before you move one:</p>
+    <ul>
+      <li><code>budget</code> is there but never runs out. A loop that waits for the budget to end would never stop, so give it a number of rounds.</li>
+      <li><code>agentType</code>, <code>disallowedTools</code> and <code>bashCommandClamp</code> are accepted and have no effect.</li>
+      <li><code>agentDetail()</code> is new. It works like <code>agent()</code> and also tells you which <a href="./git-worktrees/">Git worktree</a> and branch hold the agent's changes.</li>
+    </ul>
+    <p>Then add <code>runner: 'codex'</code> to one step. A review is a good first one to hand to <a href="./claude-code-and-codex/">a tool that didn't write the code</a>. The other steps stay as they are.</p>
+  </div>
+</section>

@@ -57,3 +57,4 @@ Use the table to find the guide for your task. Use the [path and check index](.a
 | Read when changing product behavior or model guidance and determining which choices Fitz has already made. | [docs/product/vision-and-preferences.md](docs/product/vision-and-preferences.md) |
 | Read when changing the run lifecycle, runner integration, persisted state, workflow API, or Companion. | [docs/rules/architecture.md](docs/rules/architecture.md) |
 | Read when naming a workflow concept, a CLI command, a state record, or text in the Companion. | [docs/rules/naming.md](docs/rules/naming.md) |
+| Read when adding, changing or publishing a page of the website, or writing its title and description. | [docs/rules/search.md](docs/rules/search.md) |

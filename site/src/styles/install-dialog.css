@@ -24,9 +24,12 @@
   background: none;
 }
 
-#install-dialog h2 {
+#install-dialog-title {
   margin: 0 0 1.55rem;
+  color: var(--ink);
   font-size: 1.45rem;
+  font-weight: 560;
+  line-height: 1.05;
   letter-spacing: -.038em;
 }
 
@@ -135,6 +138,10 @@
 }
 
 @media (max-width: 699px) {
+  #install-dialog-title {
+    line-height: 1.08;
+  }
+
   .install-end .copy {
     gap: .43rem;
     padding: .45rem .8rem;

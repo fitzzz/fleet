@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  {{> head}}
+</head>
+<body id="top">
+  {{> icons}}
+  <a href="#main" class="skip">{{site.controls.skip}}</a>
+  {{> header}}
+  <main id="main">
+    <div class="wrap title">
+      <nav class="kicker trail" aria-label="{{site.controls.trail}}">
+        <a href="{{page.top}}">{{site.name}}</a>
+        <span aria-hidden="true">/</span>
+        <span aria-current="page">{{page.name}}</span>
+      </nav>
+      <h1>{{page.heading}}</h1>
+    </div>
+
+    {{> body}}
+
+    {{> next}}
+  </main>
+  {{> footer}}
+  <div role="status" class="toast"></div>
+</body>
+</html>

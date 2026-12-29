@@ -20,7 +20,7 @@ header .wrap {
   height: var(--header-height);
 }
 
-nav {
+#main-nav {
   position: absolute;
   left: 50%;
   display: flex;
@@ -30,14 +30,14 @@ nav {
   transform: translateX(-50%);
 }
 
-nav a {
+#main-nav a {
   padding-block: .5rem;
   color: #c5c5cb;
   font-size: .91rem;
   font-weight: 480;
 }
 
-nav a:hover {
+#main-nav a:hover {
   color: white;
 }
 
@@ -88,11 +88,11 @@ nav a:hover {
 }
 
 [data-theme='light'] {
-  nav a {
+  #main-nav a {
     color: #414658;
   }
 
-  nav a:hover {
+  #main-nav a:hover {
     color: #040611;
   }
 
@@ -149,11 +149,11 @@ nav a:hover {
     transform: translateY(-3.25px) rotate(-45deg);
   }
 
-  nav {
+  #main-nav {
     display: none;
   }
 
-  nav.open {
+  #main-nav.open {
     top: 96%;
     right: 0;
     left: auto;
@@ -170,11 +170,11 @@ nav a:hover {
     transform: none;
   }
 
-  nav a {
+  #main-nav a {
     padding: .85rem 0;
   }
 
-  [data-theme='light'] nav.open {
+  [data-theme='light'] #main-nav.open {
     background: var(--panel);
     box-shadow: 0 .7rem 1.7rem #13153520;
   }

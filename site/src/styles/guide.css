@@ -1,0 +1,583 @@
+/* The guides, and the page for an address that doesn't exist. A section has its words on the left and what they are
+   about on the right, like the home page's. */
+h1 {
+  max-width: 17em;
+  margin-top: 1.4rem;
+  font-size: clamp(2.75rem, 4.4vw, 4rem);
+  font-weight: 600;
+  letter-spacing: -.045em;
+}
+
+h2 {
+  margin-top: 0;
+  font-size: 1.9rem;
+  line-height: 1.12;
+  letter-spacing: -.038em;
+}
+
+h2.small {
+  font-size: 1.25rem;
+  letter-spacing: -.025em;
+}
+
+h3 {
+  font-size: 1.0625rem;
+}
+
+.block {
+  padding: 4.75rem 0;
+}
+
+.title {
+  padding-top: 3.25rem;
+}
+
+.trail a,
+.trail [aria-current] {
+  color: inherit;
+}
+
+.trail a:hover {
+  color: var(--ink);
+}
+
+.opening-words {
+  align-items: center;
+  padding: 2.5rem 0 4.75rem;
+}
+
+.lead {
+  color: var(--ink);
+  font-size: 1.25rem;
+  line-height: 1.58;
+  letter-spacing: -.02em;
+}
+
+/* Nothing makes a column wider than its place; code and tables scroll in their panels. */
+.split > * {
+  min-width: 0;
+}
+
+/* Running text */
+
+.story > * + *,
+.prose > * + *,
+.samples > * + * {
+  margin-top: 1.15rem;
+}
+
+.story p,
+.prose p,
+.story li,
+.prose li {
+  color: var(--muted);
+  font-size: 1.0625rem;
+  line-height: 1.68;
+  text-wrap: pretty;
+}
+
+.prose strong,
+.story strong {
+  color: var(--ink);
+  font-weight: 540;
+}
+
+.story p a,
+.story li a,
+.prose a,
+.note a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--ink) 40%, transparent);
+  text-underline-offset: .2em;
+}
+
+.story p a:hover,
+.story li a:hover,
+.prose a:hover {
+  text-decoration-color: currentColor;
+}
+
+p code,
+li code,
+td code,
+th code {
+  color: var(--ink);
+  font-size: .86em;
+  line-height: 1;
+  overflow-wrap: anywhere;
+}
+
+ul,
+ol {
+  display: grid;
+  gap: .8rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+main li {
+  position: relative;
+  padding-left: 1.6rem;
+}
+
+/* A pixel, like the ones in the drawings */
+main ul > li::before {
+  content: '';
+  position: absolute;
+  top: .66em;
+  left: 0;
+  width: .45rem;
+  height: .45rem;
+  background: var(--accent);
+}
+
+ol {
+  gap: 1.35rem;
+  counter-reset: steps;
+}
+
+main ol > li {
+  padding-left: 2.85rem;
+  counter-increment: steps;
+}
+
+main ol > li::before {
+  content: counter(steps);
+  position: absolute;
+  top: -.16rem;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 1.95rem;
+  aspect-ratio: 1;
+  border: 1px solid #37383c;
+  border-radius: 50%;
+  background: #14151a;
+  color: #dfdfe6;
+  font: 400 .875rem var(--mono);
+}
+
+ol h3 + p {
+  margin-top: .35rem;
+}
+
+main .checks li {
+  padding-left: 1.9rem;
+}
+
+main .checks li::before {
+  content: none;
+}
+
+.checks .icon {
+  position: absolute;
+  top: .3em;
+  left: 0;
+  color: #63dfad;
+  stroke-width: 2.6;
+}
+
+.note {
+  font-size: .94rem;
+  line-height: 1.65;
+}
+
+/* Code, with its name and its copy button above it */
+
+.sample {
+  overflow: hidden;
+  min-width: 0;
+  border-radius: 1rem;
+}
+
+.sample-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: .35rem .5rem .35rem 1.35rem;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font: 400 .8rem / 1.4 var(--mono);
+}
+
+.sample-head .copy {
+  min-height: 0;
+}
+
+.sample pre {
+  overflow-x: auto;
+  padding: 1.15rem 1.35rem 1.35rem;
+  color: #dfe0e8;
+  line-height: 1.72;
+  tab-size: 2;
+}
+
+.sample .sh,
+.sample .txt {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sample i {
+  color: #8d90a0;
+  font-style: normal;
+}
+
+/* A table wider than its panel scrolls inside it */
+
+.table {
+  overflow-x: auto;
+  min-width: 0;
+  border-radius: 1rem;
+}
+
+.table.wide {
+  margin-top: 2.25rem;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .97rem;
+  line-height: 1.5;
+}
+
+th,
+td {
+  padding: 1rem 1.35rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+tr + tr > *,
+thead + tbody > tr:first-child > * {
+  border-top: 1px solid var(--line);
+}
+
+th {
+  font-weight: 520;
+}
+
+td {
+  color: var(--muted);
+}
+
+thead th {
+  padding-block: .9rem;
+  white-space: nowrap;
+}
+
+.wide table {
+  min-width: 58rem;
+}
+
+/* The first column says what a row is about, so it stays while the others scroll by */
+.wide tr > :first-child {
+  position: sticky;
+  z-index: 1;
+  left: 0;
+  width: 23%;
+  background: var(--panel);
+}
+
+.tool {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  font-weight: 560;
+}
+
+.tool img {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+/* The picture at the top: a row per agent, drawn by src/drawings/chart.mjs */
+
+.chart {
+  min-width: 0;
+}
+
+.plot {
+  display: grid;
+  gap: 1.15rem;
+  padding: 1.6rem 1.75rem 1.7rem;
+  background: var(--field);
+}
+
+.line {
+  display: grid;
+  grid-template-columns: 9.2rem minmax(0, 1fr);
+  gap: 0 1rem;
+  align-items: center;
+}
+
+.line b {
+  align-self: end;
+  font: 400 .9rem / 1.3 var(--mono);
+  letter-spacing: -.03em;
+}
+
+.line > span {
+  grid-row: 2;
+  align-self: start;
+  color: var(--muted);
+  font-size: .82rem;
+  line-height: 1.35;
+}
+
+.track {
+  position: relative;
+  grid-column: 2;
+  grid-row: 1 / 3;
+}
+
+.track svg {
+  position: relative;
+  width: 100%;
+  overflow: visible;
+}
+
+.track path {
+  stroke: currentColor;
+}
+
+.track .claude {
+  color: #ff8c34;
+}
+
+.track .codex {
+  color: #ff527e;
+}
+
+.track .agy {
+  color: #a777ff;
+}
+
+.track .muse {
+  color: #45b4ff;
+}
+
+.track .wait {
+  color: #8a92be;
+}
+
+figcaption {
+  margin-top: .9rem;
+  color: var(--muted);
+  font-size: .9rem;
+  line-height: 1.5;
+}
+
+/* Under every guide: how to get Fleet, and what to read next */
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .85rem;
+}
+
+.next .actions {
+  margin-top: 1.6rem;
+}
+
+.related {
+  gap: 0;
+  margin-top: .75rem;
+}
+
+main .related li {
+  padding: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+main .related li::before {
+  content: none;
+}
+
+.related a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .15rem 1rem;
+  align-items: center;
+  padding: 1.05rem 0;
+}
+
+.related b {
+  font-size: 1.0625rem;
+  font-weight: 540;
+}
+
+.related span {
+  grid-row: 2;
+  color: var(--muted);
+  font-size: .95rem;
+  line-height: 1.5;
+}
+
+.related .icon {
+  grid-row: 1 / 3;
+  grid-column: 2;
+  color: var(--muted);
+  transition: transform .18s, color .18s;
+}
+
+.related a:hover .icon {
+  color: var(--ink);
+  transform: translateX(.25rem);
+}
+
+.missing {
+  align-items: start;
+  padding: 5.5rem 0 7rem;
+}
+
+.missing .actions {
+  margin-top: 1.8rem;
+}
+
+[data-theme='light'] {
+  main ol > li::before {
+    border-color: #cbd0df;
+    background: #fff;
+    color: #343849;
+  }
+
+  .checks .icon {
+    color: #00835a;
+  }
+
+  .sample pre {
+    color: #252a3d;
+  }
+
+  .sample i {
+    color: #686e85;
+  }
+
+  .track .claude {
+    color: #f06a07;
+  }
+
+  .track .codex {
+    color: #e82260;
+  }
+
+  .track .agy {
+    color: #733cda;
+  }
+
+  .track .muse {
+    color: #1283db;
+  }
+
+  .track .wait {
+    color: #7868ce;
+  }
+}
+
+@media (max-width: 1000px) {
+  .title {
+    padding-top: 2.25rem;
+  }
+
+  .opening-words,
+  .block {
+    padding-bottom: 3.75rem;
+  }
+
+  .block {
+    padding-top: 3.75rem;
+  }
+}
+
+@media (max-width: 699px) {
+  h1 {
+    font-size: clamp(2.2rem, 10vw, 2.85rem);
+    line-height: 1.06;
+  }
+
+  h2 {
+    font-size: 1.6rem;
+  }
+
+  .title {
+    padding-top: 1.5rem;
+  }
+
+  .opening-words {
+    padding: 1.5rem 0 3rem;
+  }
+
+  .block {
+    padding: 3rem 0;
+  }
+
+  .lead {
+    font-size: 1.125rem;
+  }
+
+  .story p,
+  .prose p,
+  .story li,
+  .prose li {
+    font-size: 1rem;
+    line-height: 1.64;
+  }
+
+  .sample-head {
+    padding-left: 1rem;
+  }
+
+  .sample pre {
+    padding: 1rem;
+    font-size: .8rem;
+  }
+
+  .plot {
+    gap: 1rem;
+    padding: 1.15rem 1rem 1.25rem;
+  }
+
+  /* The names move above their bands */
+  .line {
+    grid-template-columns: auto 1fr;
+    gap: .35rem .6rem;
+    align-items: baseline;
+  }
+
+  .line b {
+    grid-row: 1;
+  }
+
+  .line > span {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .track {
+    grid-column: 1 / 3;
+    grid-row: 2;
+  }
+
+  th,
+  td {
+    padding: .85rem 1rem;
+  }
+
+  .wide table {
+    min-width: 47rem;
+  }
+
+  .wide tr > :first-child {
+    width: 8.2rem;
+    padding-right: .5rem;
+  }
+
+  .missing {
+    padding: 2.5rem 0 4rem;
+  }
+}

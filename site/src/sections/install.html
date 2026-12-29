@@ -12,8 +12,8 @@
     </div>
     <div class="panel snippet">
       <pre id="commands">{{install.commands}}</pre>
-      <button type="button" class="copy round" data-copy="commands" title="{{install.copyCommands}}" aria-label="{{install.copyCommands}}">
-        <svg class="icon"><use href="#copy"/></svg>
+      <button type="button" class="copy round" data-copy="commands" data-copied="{{copying.commandsCopied}}" title="{{install.copyCommands}}" aria-label="{{install.copyCommands}}">
+        <svg class="icon" aria-hidden="true"><use href="#copy"/></svg>
       </button>
     </div>
     <div class="setup">
@@ -24,13 +24,13 @@
           <option>{{item}}</option>
           {{/each}}
         </select>
-        <svg class="icon"><use href="#angle"/></svg>
+        <svg class="icon" aria-hidden="true"><use href="#angle"/></svg>
       </div>
     </div>
     <div class="panel snippet">
       <pre id="first"><b>{{install.command.usual}}</b> {{{install.firstPrompt}}}</pre>
       <button type="button" class="copy round" data-copy="first" title="{{install.copyFirstPrompt}}" aria-label="{{install.copyFirstPrompt}}">
-        <svg class="icon"><use href="#copy"/></svg>
+        <svg class="icon" aria-hidden="true"><use href="#copy"/></svg>
       </button>
     </div>
   </div>

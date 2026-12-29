@@ -1,0 +1,61 @@
+<section class="wrap split opening-words">
+  <p class="lead">Let one tool write the code and the other review it. A Fleet workflow hands the work from Claude Code to Codex and back, so you don't copy diffs and comments between two terminals.</p>
+  {{> chart}}
+</section>
+
+<section class="wrap block split">
+  <div class="story">
+    <h2>One script, three steps</h2>
+    <p>The reviewer starts with a clean slate. It sees the task and the commit, and none of the reasoning that led to them, so it has no reason to defend the change.</p>
+    <ol>
+      <li>
+        <h3>Claude Code implements.</h3>
+        <p>It works in its own <a href="./git-worktrees/">Git worktree</a>, so the files you have open don't change. <code>agentDetail()</code> gives the script the folder and the branch.</p>
+      </li>
+      <li>
+        <h3>Codex reviews.</h3>
+        <p><code>cwd</code> starts it in that same worktree. With <code>schema</code>, its answer has to be a list of problems, not an essay, so the script can count them.</p>
+      </li>
+      <li>
+        <h3>Claude Code fixes.</h3>
+        <p>This step runs only if there are problems. The fix is a second commit on the same branch.</p>
+      </li>
+    </ol>
+    <p>You get the branch name and the list of problems. Nothing is merged until you do it.</p>
+  </div>
+  {{{samples.implement-and-review}}}
+</section>
+
+<section class="wrap block split">
+  <div class="story">
+    <h2>Start it from either tool</h2>
+    <p>Run the script from a terminal, or ask your agent for the same thing in a sentence and let it write the script. Type <code>/fleet</code> in Claude Code and <code>$fleet</code> in Codex. The one you ask becomes the lead: it starts the run and reports back to you. Both tools have to be installed and signed in, and each uses its own quota.</p>
+    <p>Each agent gets a terminal of its own while it works. Open Codex's to read its review as it is written, or type to it if it's looking in the wrong place.</p>
+  </div>
+  <div class="samples">
+    {{{samples.run}}}
+    {{{samples.ask}}}
+  </div>
+</section>
+
+<section class="wrap block split">
+  <div class="story"><h2>Tell each agent what it needs to know</h2></div>
+  <div class="prose">
+    <p>The two tools don't share a conversation. Each agent starts with its prompt and its working folder, and Fleet switches off your personal skills, plugins and MCP servers for both. So the prompt has to carry what matters:</p>
+    <ul>
+      <li>the task in your own words, for the reviewer too</li>
+      <li>house rules the tool wouldn't find by itself, such as "never touch the production database"</li>
+      <li>the path of any file or skill the step should read first</li>
+    </ul>
+    <p>Don't tell the reviewer what you expect it to find, or it may look no further.</p>
+  </div>
+</section>
+
+<section class="wrap block split">
+  <div class="story"><h2>Swap them, or add a third</h2></div>
+  <div class="prose">
+    <p>Swap the two <code>runner</code> values and Codex writes while Claude Code reviews. Codex may ask for permission before it commits in a worktree; <a href="./recovery-and-resume/#permissions">your lead agent gets the question</a>. For a change that matters, run both reviews side by side with <code>parallel()</code> and merge the lists.</p>
+    <p><code>runner: 'agy'</code> gives a step to Antigravity CLI and <code>runner: 'muse'</code> to Muse Code. The four differ in a few places, such as what a read-only agent is stopped from doing. <a href="./tools/">What works in each tool</a> lists them.</p>
+    <p>Two reviewers can disagree. Before you act on a finding, have another agent <a href="./workflow-patterns/#verify">try to prove it wrong</a>.</p>
+  </div>
+</section>

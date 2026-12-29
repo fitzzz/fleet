@@ -8,12 +8,14 @@
       {{/each}}
     </div>
     <div id="example">
-      <div class="request">
-        <h3 id="example-title">{{firstExample.title}}</h3>
-        <p id="explain">{{firstExample.intro}}</p>
+      {{#each examples}}
+      <div class="request" style="order: {{number}}"{{hidden}}>
+        <h3>{{title}}</h3>
+        <p>{{intro}}</p>
       </div>
+      {{/each}}
       <div class="illustration dotted">
-        <div id="handoff" role="img"><canvas aria-hidden="true"></canvas></div>
+        <div id="handoff" role="img" aria-label="{{firstPicture}}"><canvas aria-hidden="true"></canvas></div>
         <figure class="timeline" hidden aria-label="{{examplesIntro.timelineDescription}}">
           <div class="plot">
             <div id="rows">
@@ -38,13 +40,15 @@
       <div class="transport">
         <span id="elapsed"></span><span id="narration"></span>
       </div>
-      <div class="example-foot">
-        <code id="ask">{{install.command.usual}} {{firstExample.prompt}}</code>
-        <button type="button" class="copy" data-copy="ask" title="{{copying.copyPrompt}}">
-          <svg class="icon"><use href="#copy"/></svg>
+      {{#each examples}}
+      <div class="example-foot" style="order: {{number}}"{{hidden}}>
+        <code id="ask-{{number}}">{{install.command.usual}} {{prompt}}</code>
+        <button type="button" class="copy" data-copy="ask-{{number}}" title="{{copying.copyPrompt}}">
+          <svg class="icon" aria-hidden="true"><use href="#copy"/></svg>
           <span>{{copying.copyPrompt}}</span>
         </button>
       </div>
+      {{/each}}
     </div>
   </div>
   <div class="jobs">
@@ -56,7 +60,7 @@
       <h3>{{title}}</h3>
       <p id="{{drawing}}-prompt">{{prompt}}</p>
       <button type="button" class="copy" data-copy="{{drawing}}-prompt" title="{{copying.copyPrompt}}" aria-label="{{copyLabel}}">
-        <svg class="icon"><use href="#copy"/></svg>
+        <svg class="icon" aria-hidden="true"><use href="#copy"/></svg>
         <span>{{copying.copyPrompt}}</span>
       </button>
     </article>

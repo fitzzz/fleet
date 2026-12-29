@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  {{> head}}
+</head>
+<body id="top">
+  {{> icons}}
+  <a href="#main" class="skip">{{site.controls.skip}}</a>
+  {{> header}}
+  <main id="main">
+    <section class="wrap split missing">
+      <div class="story">
+        <div class="kicker">404</div>
+        <h1>{{page.heading}}</h1>
+        <p class="lead">{{page.text}}</p>
+        <div class="actions">
+          <a class="button primary" href="{{page.home}}">
+            {{page.button}}
+            <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
+          </a>
+        </div>
+      </div>
+      <div>
+        <h2 class="small">{{site.controls.guides}}</h2>
+        <ul class="related">
+          {{#each guides}}
+          <li><a href="{{path}}"><b>{{name}}</b><span>{{summary}}</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a></li>
+          {{/each}}
+        </ul>
+      </div>
+    </section>
+  </main>
+  {{> footer}}
+  <div role="status" class="toast"></div>
+</body>
+</html>

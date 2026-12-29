@@ -1,5 +1,10 @@
 <footer class="wrap">
-  <a href="#top" aria-label="{{site.controls.home}}"><img class="logo" src="./logos/fleet.svg" alt="{{site.name}}"></a>
+  <nav class="guides" aria-label="{{site.controls.guides}}">
+    {{#each guides}}
+    <a href="{{path}}">{{name}}</a>
+    {{/each}}
+  </nav>
+  <a href="{{page.top}}" aria-label="{{site.controls.home}}"><img class="logo" src="./logos/fleet.svg" alt="{{site.name}}"></a>
   <div class="credits">
     <small>{{site.credits.trademarks}}</small>
     <small>{{site.credits.author.intro}} <a href="{{site.credits.author.href}}" target="_blank" rel="noopener">{{site.credits.author.name}}</a></small>

@@ -1,4 +1,5 @@
-// The copy buttons. data-copy names the element whose text a button copies.
+// The copy buttons. data-copy names the element whose text a button copies, and data-copied is what is said then when it
+// isn't a prompt.
 import { copying as words } from '../data/install.mjs';
 
 const CONFIRM_FOR = 2100;
@@ -34,7 +35,7 @@ function startCopyButton(button) {
       return;
     }
     show(true);
-    if (!document.querySelector('dialog[open]')) showToast(source.id === 'commands' ? words.commandsCopied : words.promptCopied);
+    if (!document.querySelector('dialog[open]')) showToast(button.dataset.copied ?? words.promptCopied);
     timer = setTimeout(show, CONFIRM_FOR, false);
   });
 }

@@ -34,6 +34,7 @@
     "docs:check": "node src/docs.mjs check",
     "site:build": "node site/build.mjs",
     "site:preview": "node site/preview.mjs",
+    "site:publish": "node site/publish.mjs",
     "verify": "find src -name '*.mjs' -print0 | xargs -0 -n1 node --check && npm run docs:check && npm test"
   },
   "dependencies": {

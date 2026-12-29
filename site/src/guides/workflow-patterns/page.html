@@ -1,0 +1,59 @@
+<section class="wrap split opening-words">
+  <p class="lead">Most jobs for several agents have one of four shapes: work through a list, merge several views, try to prove a claim wrong, or pick the best of several attempts. Each one below is a complete workflow that you can run and change.</p>
+  {{> chart}}
+</section>
+
+<section class="wrap block split" id="pipeline">
+  <div class="story">
+    <h2>Pipeline: a list, several steps each</h2>
+    <p>Use it when every item goes through the same steps and no item needs to know about another. <code>pipeline()</code> hands each result to the next step at once. A quick file is fixed while a slow one is still being read.</p>
+    <p>Each step gets the result of the one before it, and the item itself. An item whose step fails drops out as <code>null</code> and the others go on.</p>
+    <p>The list can be long. At most 16 agents run at once, fewer on a small computer, and the rest wait their turn. <code>--concurrency</code> changes that.</p>
+    <p>The fixes run in <a href="./git-worktrees/">Git worktrees</a>, since several agents edit at the same time. <code>agentDetail()</code> tells you which branch holds each one.</p>
+  </div>
+  {{{samples.find-and-fix}}}
+</section>
+
+<section class="wrap block split" id="merge">
+  <div class="story">
+    <h2>Fan out: several views, one report</h2>
+    <p>Use it when one reader would miss things. Each agent looks from one angle, and the last one merges what they found. <code>parallel()</code> waits for all of them, because the merge needs every review.</p>
+    <p>Say what is missing. If the security review failed, a report that doesn't mention it reads as if security were fine.</p>
+  </div>
+  {{{samples.three-angles}}}
+</section>
+
+<section class="wrap block split" id="verify">
+  <div class="story">
+    <h2>Verify: try to prove it wrong</h2>
+    <p>Use it before you act on a finding. Don't ask "is this right?". Ask the agents to refute the claim by running the code, so they have to come back with evidence.</p>
+    <p>Mix the tools, so the checks don't all share one model's blind spots. Two refutations sink the claim here. A check that never came back counts for neither side, so the claim stays open.</p>
+  </div>
+  {{{samples.prove-it-wrong}}}
+</section>
+
+<section class="wrap block split" id="judge">
+  <div class="story">
+    <h2>Blind judge: pick the best attempt</h2>
+    <p>Use it when there are several good answers and you need one: a name, a design, an error message. The judge sees X and Y, never who wrote them.</p>
+    <p><code>shuffle()</code> decides who is X. It gives the same order for the same seed, so a resumed run asks the judge the same question and can reuse the verdict.</p>
+  </div>
+  {{{samples.blind-judge}}}
+</section>
+
+<section class="wrap block split">
+  <div class="story">
+    <h2>Run one, and keep it</h2>
+    <p>The values in <code>--args</code> reach the script as <code>args</code>. A workflow you use again can be saved under a name.</p>
+    {{{samples.run}}}
+  </div>
+  <div class="prose">
+    <h3>Three rules for all four</h3>
+    <ul>
+      <li>Expect <code>null</code>. Any agent can fail, so filter with <code>!== null</code>. <code>filter(Boolean)</code> would also drop a valid <code>0</code>, <code>false</code> or empty text.</li>
+      <li>Use <code>parallel()</code> and <code>pipeline()</code>, not <code>Promise.all()</code>. Only Fleet's own calls keep track of which agent is which when you <a href="./recovery-and-resume/#resume">resume a run</a>.</li>
+      <li>If you check only part of something, return what you left out.</li>
+    </ul>
+    <p>The patterns combine. A pipeline can end in a verify step, and a fan-out can feed a judge.</p>
+  </div>
+</section>

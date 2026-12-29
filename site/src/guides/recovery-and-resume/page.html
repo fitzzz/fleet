@@ -1,0 +1,63 @@
+<section class="wrap split opening-words">
+  <p class="lead">A frozen agent, a permission prompt nobody answers and a used-up quota look the same from outside: nothing happens. This is how to tell them apart, and what Fleet does about each one without being asked.</p>
+  {{> chart}}
+</section>
+
+<section class="wrap block split">
+  <div class="story">
+    <h2>What stops an agent</h2>
+    <p>Fleet follows what each agent writes, and which programs run under it. A long build that prints or computes counts as work, however long it takes.</p>
+    <p>An agent gets up to six attempts. After that, the workflow is told that it failed and can go on without it.</p>
+  </div>
+  <div class="panel table" role="region" aria-label="What stops an agent and what Fleet does" tabindex="0">
+    <table>
+      <thead><tr><th scope="col">What you see</th><th scope="col">What Fleet does</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Nothing new for 10 minutes, and no command running</th><td>Starts the agent again with the same prompt</td></tr>
+        <tr><th scope="row">A command that has done nothing for 30 minutes</th><td>The same</td></tr>
+        <tr><th scope="row">Its terminal closed</th><td>Opens a new one and continues the conversation</td></tr>
+        <tr><th scope="row">An error from the model's servers</th><td>Waits, then lets the agent continue</td></tr>
+        <tr><th scope="row">A permission prompt</th><td>Tells your lead agent what the command is and why it is needed</td></tr>
+        <tr><th scope="row">A usage limit</th><td>Waits for the reset if it is less than 24 hours away, or moves to another account you've set up</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="wrap block split" id="permissions">
+  <div class="story">
+    <h2>Answer a permission prompt</h2>
+    <p>Your lead agent sees the command and the reason, judges it and answers. You can do the same from any terminal. An approval is for that one command.</p>
+    <p>Fleet never says yes by itself. If nobody answers, Claude Code refuses its own prompt after about two minutes, and Fleet refuses any other after five. The agent then carries on without that command.</p>
+  </div>
+  {{{samples.answer}}}
+</section>
+
+<section class="wrap block split" id="resume">
+  <div class="story">
+    <h2>Resume a run that stopped</h2>
+    <p>Say your computer restarted, or you stopped the run yourself. Fleet goes through the script again from the top, and every agent that had finished gives its stored result at once. Only the rest is run.</p>
+    <p>An agent counts as finished only while its prompt, its settings and its place in the script stay the same. If you change step three, steps one and two are kept, and three and what follows it run again. In <code>parallel()</code>, each agent is on its own: changing one leaves the others alone.</p>
+  </div>
+  <div class="samples">
+    {{{samples.resume}}}
+    <p class="note">This is why a workflow can't call <code>Date.now()</code> or <code>Math.random()</code>. A prompt with the time in it would be new on every run, and nothing could be reused. Pass the date in with <code>--args</code>.</p>
+  </div>
+</section>
+
+<section class="wrap block split" id="amend">
+  <div class="story">
+    <h2>Change a run while it works</h2>
+    <p>You see the first results and want a different second half. Change the phases that haven't started yet. Agents that are working finish first. Then the run carries on with the new script, and nothing that is done is lost.</p>
+  </div>
+  {{{samples.amend}}}
+</section>
+
+<section class="wrap block split">
+  <div class="story">
+    <h2>Give a slow step more time</h2>
+    <p>One kind of step looks frozen and isn't: a command that waits for another machine and does nothing on yours. Tell Fleet how long that is allowed to take.</p>
+    <p><code>stallMs</code> does the same for an agent that is silent with no command running.</p>
+  </div>
+  {{{samples.patience}}}
+</section>

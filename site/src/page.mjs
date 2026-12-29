@@ -1,6 +1,7 @@
-// What the templates in src/sections/ show: the data modules, plus the few values worked out from them.
+// What the templates in src/sections/ show on every page: the data modules, plus the few values worked out from them.
+// What differs from page to page is in pages.mjs.
 import { racers, ensemble } from './data/ensemble.mjs';
-import { examples, examplesIntro, moreJobs } from './data/examples.mjs';
+import { describeHandoff, examples, examplesIntro, moreJobs } from './data/examples.mjs';
 import { faq } from './data/faq.mjs';
 import { hero, streamOfAgent, streams } from './data/hero.mjs';
 import { howItWorks } from './data/how-it-works.mjs';
@@ -10,6 +11,7 @@ import { site, theme } from './data/site.mjs';
 import { levels, toolIds, tools } from './data/tools.mjs';
 import { cardDrawings } from './drawings/cards.mjs';
 import { wires } from './drawings/wires.mjs';
+import { guideLinks } from './pages.mjs';
 
 // The inline style of a .tinted element: its colour in each theme (src/styles/base.css picks one).
 const tint = ({ dark, light }) => `--tint-dark: ${color(dark)}; --tint-light: ${color(light)}`;
@@ -57,12 +59,15 @@ export const pageValues = {
   howItWorks: { ...howItWorks, tools: toolList },
   wires,
   examplesIntro,
-  examples: examples.map((example, i) => ({ ...example, pressed: i === 0 })),
-  firstExample: examples[0],
+  // The first example is shown; the others wait in the page for their turn.
+  examples: examples.map((example, i) => ({ ...example, number: i + 1, pressed: i === 0, hidden: i === 0 ? '' : ' hidden' })),
+  firstPicture: describeHandoff(examples[0]),
   largeBuild: timeline,
   moreJobs: cards,
   install,
   installDialog,
   copying,
   faq,
+  tools: toolList,
+  guides: guideLinks,
 };

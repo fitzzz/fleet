@@ -1,0 +1,11 @@
+<figure class="chart">
+  <div class="panel plot" role="img" aria-label="{{page.chart.description}}">
+    {{#each page.chart.rows}}
+    <div class="line">
+      <b>{{name}}</b><span>{{detail}}</span>
+      <div class="track dotted">{{{picture}}}</div>
+    </div>
+    {{/each}}
+  </div>
+  <figcaption>{{page.chart.caption}}</figcaption>
+</figure>

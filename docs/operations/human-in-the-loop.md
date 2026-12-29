@@ -7,11 +7,13 @@ paths:
   - "systemd/**"
   - "src/models-refresh.mjs"
   - "docs/authoring/core.md"
+  - "site/publish.mjs"
 checks:
   - "test/docs.test.mjs"
   - "test/companion-install.test.mjs"
   - "test/install-migrate.test.mjs"
   - "test/models.test.mjs"
+  - "test/publish-site.test.mjs"
 ---
 
 # Human-in-the-loop ledger
@@ -34,6 +36,7 @@ A change that carries out a decision Fitz stated, or fixes a verified bug, and p
 | C2 | Routine nightly catalog refresh | The main workstation's user timer runs `bin/fleet-models-refresh` from a login shell. The refresh commits changed catalog data in its own worktree, fast-forwards suitable main, pushes and logs the models added or removed. See [D89](../decisions/D89.md) and [D165](../decisions/D165.md). | `npm run verify` must pass in the refresh worktree after the guide is regenerated. The log records verification and publication steps. |
 | C3 | Runner permission relay | The engine identifies a supported prompt and tells the lead how to answer with `fleet approve` or `fleet deny`. The optional Claude hook is off by default. See [D56](../decisions/D56.md), [D117](../decisions/D117.md) and [D127](../decisions/D127.md). | Match the full command and stage to the current prompt. Permission tests cover the relay and stale answers. |
 | C4 | Finished worktree sweep | The engine and `fleet sweep` check retained worktrees against main and clean up work already integrated. See [D137](../decisions/D137.md). | Require integrated work and a clean worktree. Keep dirty, active or unmerged worktrees. |
+| C5 | Website publishing | After a merge that changes `site/`, fleet's lead runs `npm run site:publish` from that commit. It builds with the real address, replaces `gh-pages`, and tells IndexNow which pages changed. The sitemap, dates and search data come from the build. See [D169](../decisions/D169.md) and [Being found](../rules/search.md#publish). | It publishes only a clean commit on `origin/main` that passes the site's tests, then compares every live page with the build. A failure exits with an error and says what is live. |
 
 ## Reserved human-authority loops
 

@@ -1,0 +1,75 @@
+<section class="wrap split opening-words">
+  <p class="lead">Fleet runs Claude Code, Codex, Antigravity CLI and Muse Code. Any of them can lead a run or take part in one, and most things work the same in all four. This page shows where they differ.</p>
+  <div class="prose">
+    <p>In all four tools:</p>
+    <ul class="checks">
+      <li><svg class="icon" aria-hidden="true"><use href="#check"/></svg>The tool can start a workflow and gets the result back in the same conversation.</li>
+      <li><svg class="icon" aria-hidden="true"><use href="#check"/></svg>An agent that stalls or loses its terminal is <a href="./recovery-and-resume/">started again</a>.</li>
+      <li><svg class="icon" aria-hidden="true"><use href="#check"/></svg>A permission prompt goes to your lead agent, which can say yes or no.</li>
+      <li><svg class="icon" aria-hidden="true"><use href="#check"/></svg>You choose the model and the reasoning level for each agent.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="wrap block">
+  <h2>Where they differ</h2>
+  <div class="panel table wide" role="region" aria-label="The four agent tools compared" tabindex="0">
+    <table>
+      <thead>
+        <tr>
+          <td></td>
+          {{#each tools}}
+          <th scope="col"><span class="tool {{id}}"><img src="{{logo}}" alt="">{{name}}</span></th>
+          {{/each}}
+        </tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">Start a workflow with</th><td><code>/fleet</code></td><td><code>$fleet</code></td><td><code>/fleet</code></td><td><code>/fleet</code></td></tr>
+        <tr><th scope="row"><code>runner</code> in a script</th><td><code>'claude'</code></td><td><code>'codex'</code></td><td><code>'agy'</code></td><td><code>'muse'</code></td></tr>
+        <tr><th scope="row">Reasoning levels, if the model has them</th><td>low to max</td><td>minimal to max</td><td>low to max</td><td>none to max</td></tr>
+        <tr><th scope="row">Read-only agents are held back by</th><td>A sandbox</td><td>A sandbox</td><td>A sandbox</td><td>Their instructions only</td></tr>
+        <tr><th scope="row">Network from an agent's shell</th><td>Yes</td><td>Yes, unless your Codex settings turn it off</td><td>Yes</td><td>Yes</td></tr>
+        <tr><th scope="row">Your own skills</th><td>Off</td><td>Off</td><td>Visible to agents</td><td>Off, but a project's own can load</td></tr>
+        <tr><th scope="row">At a usage limit</th><td>Waits, or moves to another account</td><td>Waits, or moves to another account</td><td>Waits for the reset</td><td>Waits for the reset</td></tr>
+        <tr><th scope="row">If a model name is wrong</th><td>Fails at once</td><td>Fails at once</td><td>Runs its default model and says so</td><td>Fails at once</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="wrap block split">
+  <div class="story">
+    <h2>Agents that must change nothing</h2>
+    <p>A review shouldn't edit the code it reads. With <code>readOnly: true</code>, an agent can read and run things but not write, and it can still hand in its result.</p>
+    <p>In Claude Code, Codex and Antigravity CLI, the operating system blocks the write, also from a script the agent runs. Muse Code is only told not to, so use one of the others where a slip would hurt.</p>
+    <p>Tests that write files fail in a read-only agent. Run those in a step of their own.</p>
+  </div>
+  <div class="samples">
+    {{{samples.read-only}}}
+    <p class="note">Read-only Claude Code and Antigravity CLI agents need <code>bubblewrap</code> on your machine. The network stays open, so tell an agent what it may only read in a database.</p>
+  </div>
+</section>
+
+<section class="wrap block split">
+  <div class="story">
+    <h2>Which one for which step</h2>
+    <p>The table settles some of it. The rest is a choice you can make step by step, because the tool is one word in the script.</p>
+  </div>
+  <div class="prose">
+    <ul>
+      <li><strong>A review that must not touch anything:</strong> Claude Code, Codex or Antigravity CLI.</li>
+      <li><strong>A step that talks to a local database or server:</strong> any of the four. Their agents reach the network from their shell.</li>
+      <li><strong>A check on somebody else's work:</strong> a tool that didn't write it. <a href="./claude-code-and-codex/">Claude Code and Codex together</a> shows how.</li>
+      <li><strong>A long run that may reach a limit:</strong> spread the steps over several tools. Each one has its own quota.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="wrap block split">
+  <div class="story">
+    <h2>What you need to have</h2>
+    <p>Install the tools you want to use and sign in to each one as usual. Agents work under those sign-ins. One tool is enough to start.</p>
+    <p>Models come and go. Ask Fleet for the current names instead of guessing one.</p>
+  </div>
+  {{{samples.check}}}
+</section>

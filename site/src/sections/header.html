@@ -1,9 +1,9 @@
 <header>
   <div class="wrap">
-    <a href="#top" aria-label="{{site.controls.home}}"><img class="logo" src="./logos/fleet.svg" alt="{{site.name}}"></a>
+    <a href="{{page.top}}" aria-label="{{site.controls.home}}"><img class="logo" src="./logos/fleet.svg" alt="{{site.name}}"></a>
     <nav id="main-nav" aria-label="{{site.controls.navigation}}">
       {{#each site.navigation}}
-      <a href="{{href}}">{{label}}</a>
+      <a href="{{page.home}}{{section}}">{{label}}</a>
       {{/each}}
     </nav>
     <button id="theme" type="button" role="switch" aria-checked="false" aria-label="{{site.controls.darkMode}}">

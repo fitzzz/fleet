@@ -1,15 +1,15 @@
 <dialog id="install-dialog" class="panel" aria-labelledby="install-dialog-title">
   <form method="dialog">
-    <button class="round" aria-label="{{installDialog.close}}"><svg class="icon"><use href="#cross"/></svg></button>
+    <button class="round" aria-label="{{installDialog.close}}"><svg class="icon" aria-hidden="true"><use href="#cross"/></svg></button>
   </form>
-  <h2 id="install-dialog-title">{{installDialog.title}}</h2>
+  <p id="install-dialog-title">{{installDialog.title}}</p>
   <div class="install-tabs" role="tablist" aria-label="{{installDialog.methods}}">
     <button type="button" id="by-terminal" role="tab" aria-controls="install-pane" aria-selected="true">
-      <svg class="icon"><use href="#terminal"/></svg>
+      <svg class="icon" aria-hidden="true"><use href="#terminal"/></svg>
       {{installDialog.terminal.tab}}
     </button>
     <button type="button" id="by-agent" role="tab" aria-controls="install-pane" aria-selected="false" tabindex="-1">
-      <svg class="icon"><use href="#sparkle"/></svg>
+      <svg class="icon" aria-hidden="true"><use href="#sparkle"/></svg>
       {{installDialog.agent.tab}}
     </button>
   </div>
@@ -18,7 +18,7 @@
     <div class="install-end">
       <p>{{installDialog.terminal.hint}}</p>
       <button type="button" class="button copy" data-copy="install-command" title="{{copying.copy}}">
-        <svg class="icon"><use href="#copy"/></svg>
+        <svg class="icon" aria-hidden="true"><use href="#copy"/></svg>
         <span aria-live="polite">{{copying.copy}}</span>
       </button>
     </div>

@@ -7,7 +7,7 @@ const clone = `git clone ${repository}.git`;
 export const install = {
   kicker: 'Get started',
   title: 'Install Fleet.',
-  requirements: 'You\'ll need Node.js 22 or later, npm, Git, <span class="keep">herdr-core</span> and at least one supported agent tool. Tested on Linux.',
+  requirements: 'You\'ll need Node.js 22 or later, npm, Git, <a class="keep" href="https://herdr.dev" target="_blank" rel="noopener">herdr-core</a> and at least one supported agent tool. Tested on Linux.',
   following: 'Use the Herdr app to see a run under your agent\'s terminal, or follow it with <code class="keep">fleet watch &lt;run&gt;</code>.',
   terminal: 'Run in your terminal',
   withApp: 'With Herdr app',
@@ -39,5 +39,7 @@ export const copying = {
   copied: 'Copied',
   promptCopied: 'Prompt copied',
   commandsCopied: 'Commands copied',
+  copyCode: 'Copy code',
+  codeCopied: 'Code copied',
   selected: 'Text selected. Use Copy to save it.',
 };

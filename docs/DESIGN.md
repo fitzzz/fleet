@@ -77,7 +77,7 @@ docs/decisions/        one file per decision, D<n>.md: add one, then node src/de
 docs/DECISIONS.md      generated: the index of docs/decisions/
 docs/RECOVERY.md       how an agent is recovered: stalls, restarts, usage limits and account moves (replaces D8)
 workflows/             built-in saved workflows
-site/                  the website: npm run site:build writes site/dist/ (D166)
+site/                  the website: npm run site:build writes site/dist/, npm run site:publish puts it online (D166, D169)
 systemd/               the nightly refresh's user service and timer, installed by install.sh (D89)
 test/                  node --test, fake agent, isolated core
 ui/companion/          the Companion UI: three herdr-app mods and their install script
