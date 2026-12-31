@@ -3,9 +3,10 @@
 // folders in test/fixtures/replay/ were made once with fake agents; only the machine's paths are filled in here.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, readdirSync, readlinkSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { test } from 'node:test';
+import { pidNamespace } from '../src/platform/index.mjs';
 import { finished, project, startedSinceResume, statesOf } from './harness.mjs';
 
 const TIMEOUT = { timeout: 180000 };
@@ -19,7 +20,7 @@ function install(p, name) {
     '<TESTROOT>': process.env.FLEET_TEST_ROOT,
     '<PKG_ROOT>': join(import.meta.dirname, '..'),
     '<HC>': execFileSync('sh', ['-c', 'command -v hc'], { encoding: 'utf8' }).trim(),
-    '<PIDNS>': readlinkSync('/proc/self/ns/pid'),
+    '<PIDNS>': pidNamespace(),
   };
   const from = join(FIXTURE, name);
   const walk = (dir) => {

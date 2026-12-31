@@ -3,6 +3,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { processes } from '../src/platform/index.mjs';
 import { FAKE, META, engineOf, finished, hc, hcJson, hcWrapper, launch, launchClosed, agentTerminals, endsIn, project, promptFor, readJournal, readState, returns, sleep, startLead, turn, typedSoFar, until } from './harness.mjs';
 
 const TIMEOUT = { timeout: 180000 };
@@ -102,7 +103,7 @@ test('a lead whose foreground program has exited is not typed into before hc not
   const { notTypable } = await import('../src/notify.mjs');
   const gone = spawnSync(process.execPath, ['-e', '']).pid;
   const claude = spawn('bash', ['-c', 'exec -a claude sleep 60'], { stdio: 'ignore' });
-  await until(() => readFileSync(`/proc/${claude.pid}/cmdline`, 'utf8').startsWith('claude\0'), 'claude to start');
+  await until(() => processes().argsOf(claude.pid)[0] === 'claude', 'claude to start');
   const record = (pid) => ({ reported: true, pid: process.pid, foreground: { name: 'node-MainThread', argv: ['node'], pid } });
   const other = spawn('sleep', ['60'], { stdio: 'ignore' });
   try {

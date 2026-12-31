@@ -6,12 +6,18 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   FAKE, META, claudeTranscript, enginePid, finished, git, hc, launch, endsIn, project, promptFor, readJournal, readState, returns, rowWhen, sleep,
-  startLead, startedSinceResume, statesOf, turn, until,
+  onMacos, startLead, startedSinceResume, statesOf, turn, until,
 } from './harness.mjs';
+import { workNote } from '../src/platform/index.mjs';
 
 const TIMEOUT = { timeout: 180000 };
 const lit = (value) => JSON.stringify(value);
 const WINDOW = 400;
+// macOS says when a process started in whole seconds, and each look at a tool costs a ps and an lsof. So there a tool's window
+// is longer, and a tool starts over a second after the first row, as a real model's does.
+const TOOL_WINDOW = onMacos ? 3000 : WINDOW;
+const SHORT_WINDOW = onMacos ? 3000 : 120;
+const BEFORE_TOOL = onMacos ? 1100 : 100;
 const start = [{ status: 'idle' }, { status: 'working' }];
 const frozen = [...start, { say: 'working on it' }, { freeze: true }];
 const VENDORS = [['claude', 'cl'], ['codex', 'cx']];
@@ -172,15 +178,15 @@ const NODE = process.execPath;
 for (const [vendor, profile] of VENDORS) {
   test(`${vendor}: a tool that does nothing for toolStallMs is restarted the way a stall is, with a new conversation`, TIMEOUT, async () => {
     const p = project({ vendors: true });
-    const launched = await launch(p, one({ attempts: { 1: stuckTool, 2: returns('second') } }, { profile, label: 'worker', stallMs: 60000, toolStallMs: WINDOW }));
+    const launched = await launch(p, one({ attempts: { 1: stuckTool, 2: returns('second') } }, { profile, label: 'worker', stallMs: 60000, toolStallMs: TOOL_WINDOW }));
     const { result, state, journal } = await finished(launched);
     assert.equal(result.value, 'second');
     assert.equal(state.agents[0].attempt, 2);
     const [a, b] = journal.filter((r) => r.type === 'started');
     assert.equal(a.key, b.key);
     assert.notEqual(a.terminal, b.terminal);
-    assert.ok(b.at - a.at >= WINDOW, `restarted after ${b.at - a.at} ms`);
-    assert.ok(logged(state, /\[stall\] agent "worker" stalled \(no progress for 400ms in a tool\), retrying \(1\/5\)/), JSON.stringify(state.logs));
+    assert.ok(b.at - a.at >= TOOL_WINDOW, `restarted after ${b.at - a.at} ms`);
+    assert.ok(logged(state, new RegExp(`\\[stall\\] agent "worker" stalled \\(no progress for ${TOOL_WINDOW}ms in a tool${workNote}\\), retrying \\(1/5\\)`)), JSON.stringify(state.logs));
     assert.equal(transcripts(p, vendor).length, 2);
     assert.ok(existsSync(join(launched.runDir, 'agents', '0', 'attempt-1', 'screen.txt')));
   });
@@ -188,7 +194,7 @@ for (const [vendor, profile] of VENDORS) {
   test(`${vendor}: a screen that keeps changing does not save a hung tool: both vendors draw a running clock over any tool`, TIMEOUT, async () => {
     const p = project({ vendors: true });
     const spinning = [...start, { toolOpen: 'a' }, { stream: { every: 20, count: 100000 } }];
-    const { result, state } = await finished(await launch(p, one({ attempts: { 1: spinning, 2: returns('second') } }, { profile, stallMs: 60000, toolStallMs: WINDOW })));
+    const { result, state } = await finished(await launch(p, one({ attempts: { 1: spinning, 2: returns('second') } }, { profile, stallMs: 60000, toolStallMs: TOOL_WINDOW })));
     assert.equal(result.value, 'second');
     assert.equal(state.agents[0].attempt, 2);
   });
@@ -203,8 +209,8 @@ for (const [what, child] of [
   test(`${what} is progress, for many times the window`, TIMEOUT, async () => {
     const p = project({ vendors: true });
     // A pause first, as a real model takes: what starts straight after the first row is a helper.
-    const steps = inTool({ sleep: 100 }, { child }, { sleep: WINDOW * 5 });
-    const { result, state } = await finished(await launch(p, one(steps, { stallMs: 60000, toolStallMs: WINDOW })));
+    const steps = inTool({ sleep: BEFORE_TOOL }, { child }, { sleep: TOOL_WINDOW * 3 });
+    const { result, state } = await finished(await launch(p, one(steps, { stallMs: 60000, toolStallMs: TOOL_WINDOW })));
     assert.equal(result.value, 'tool finished');
     assert.equal(state.agents[0].attempt, 1);
     assert.ok(!logged(state, /\[stall\]/), JSON.stringify(state.logs));
@@ -218,7 +224,7 @@ for (const exec of [false, true]) {
   test(`codex: asking again and again (${form}) about a command that hangs is no progress`, TIMEOUT, async () => {
     const p = project({ vendors: true });
     const asking = [...started, { child: 'sleep 1000' }, { codexPolls: { every: 40, exec } }];
-    const { result, state } = await finished(await launch(p, one({ attempts: { 1: asking, 2: returns('second') } }, { profile: 'cx', stallMs: 60000, toolStallMs: WINDOW })));
+    const { result, state } = await finished(await launch(p, one({ attempts: { 1: asking, 2: returns('second') } }, { profile: 'cx', stallMs: 60000, toolStallMs: TOOL_WINDOW })));
     assert.equal(result.value, 'second');
     assert.equal(state.agents[0].attempt, 2);
     assert.ok(logged(state, /in a tool/), JSON.stringify(state.logs));
@@ -226,8 +232,8 @@ for (const exec of [false, true]) {
 
   test(`codex: asking (${form}) about a command that keeps printing is left alone`, TIMEOUT, async () => {
     const p = project({ vendors: true });
-    const asking = [...started, { child: 'while :; do echo line; sleep 0.02; done' }, { codexPolls: { every: 40, count: Math.ceil((WINDOW * 5) / 40), exec } }, { return: 'finished' }, { status: 'done' }, { status: 'idle' }];
-    const { result, state } = await finished(await launch(p, one(asking, { profile: 'cx', stallMs: 60000, toolStallMs: WINDOW })));
+    const asking = [...started, { child: 'while :; do echo line; sleep 0.02; done' }, { codexPolls: { every: 40, count: Math.ceil((TOOL_WINDOW * 3) / 40), exec } }, { return: 'finished' }, { status: 'done' }, { status: 'idle' }];
+    const { result, state } = await finished(await launch(p, one(asking, { profile: 'cx', stallMs: 60000, toolStallMs: TOOL_WINDOW })));
     assert.equal(result.value, 'finished');
     assert.equal(state.agents[0].attempt, 1);
   });
@@ -236,7 +242,7 @@ for (const exec of [false, true]) {
 test('codex: a real call between the asking is progress', TIMEOUT, async () => {
   const p = project({ vendors: true });
   const busy = Array.from({ length: 6 }, (_, i) => [{ toolOpen: `real${i}` }, { toolClose: `real${i}` }, { codexPolls: { every: 40, count: 5 } }]).flat();
-  const { result, state } = await finished(await launch(p, one([...start, ...busy, { return: 'finished' }, { status: 'done' }, { status: 'idle' }], { profile: 'cx', stallMs: 60000, toolStallMs: WINDOW })));
+  const { result, state } = await finished(await launch(p, one([...start, ...busy, { return: 'finished' }, { status: 'done' }, { status: 'idle' }], { profile: 'cx', stallMs: 60000, toolStallMs: TOOL_WINDOW })));
   assert.equal(result.value, 'finished');
   assert.equal(state.agents[0].attempt, 1);
 });
@@ -244,7 +250,7 @@ test('codex: a real call between the asking is progress', TIMEOUT, async () => {
 test('a tool whose process sits idle is hung', TIMEOUT, async () => {
   const p = project({ vendors: true });
   const idle = [...start, { toolOpen: 'a' }, { child: 'sleep 1000' }, { freeze: true }];
-  const { result, state } = await finished(await launch(p, one({ attempts: { 1: idle, 2: returns('second') } }, { stallMs: 60000, toolStallMs: WINDOW })));
+  const { result, state } = await finished(await launch(p, one({ attempts: { 1: idle, 2: returns('second') } }, { stallMs: 60000, toolStallMs: TOOL_WINDOW })));
   assert.equal(result.value, 'second');
   assert.equal(state.agents[0].attempt, 2);
 });
@@ -252,7 +258,7 @@ test('a tool whose process sits idle is hung', TIMEOUT, async () => {
 test('a helper that started about when the transcript did, ticking over as an MCP server does, does not keep a hung tool alive', TIMEOUT, async () => {
   const p = project({ vendors: true });
   const helper = `exec ${NODE} -e "setInterval(() => console.log('tick'), 300)"`;
-  const { result, state } = await finished(await launch(p, one({ helper, attempts: { 1: stuckTool, 2: returns('second') } }, { stallMs: 60000, toolStallMs: 600 })));
+  const { result, state } = await finished(await launch(p, one({ helper, attempts: { 1: stuckTool, 2: returns('second') } }, { stallMs: 60000, toolStallMs: onMacos ? TOOL_WINDOW : 600 })));
   assert.equal(result.value, 'second');
   assert.equal(state.agents[0].attempt, 2);
 });
@@ -260,15 +266,15 @@ test('a helper that started about when the transcript did, ticking over as an MC
 test('a process that started just before its tool\'s row is that tool: real Claude starts a tool before writing its row', TIMEOUT, async () => {
   const p = project({ vendors: true });
   const printing = `exec ${NODE} -e "setInterval(() => console.log('line'), 20)"`;
-  const steps = [...start, { sleep: 100 }, { child: printing }, { sleep: 200 }, { toolOpen: 'a' }, { sleep: WINDOW * 5 }, { toolClose: 'a' }, { return: 'tool finished' }, { status: 'done' }, { status: 'idle' }];
-  const { result, state } = await finished(await launch(p, one(steps, { stallMs: 60000, toolStallMs: WINDOW })));
+  const steps = [...start, { sleep: BEFORE_TOOL }, { child: printing }, { sleep: 200 }, { toolOpen: 'a' }, { sleep: TOOL_WINDOW * 3 }, { toolClose: 'a' }, { return: 'tool finished' }, { status: 'done' }, { status: 'idle' }];
+  const { result, state } = await finished(await launch(p, one(steps, { stallMs: 60000, toolStallMs: TOOL_WINDOW })));
   assert.equal(result.value, 'tool finished');
   assert.equal(state.agents[0].attempt, 1);
 });
 
 test('rows in the transcript during a tool are progress', TIMEOUT, async () => {
   const p = project({ vendors: true });
-  const { result, state } = await finished(await launch(p, one(inTool({ beat: WINDOW / 4, count: 12 }), { stallMs: 60000, toolStallMs: WINDOW })));
+  const { result, state } = await finished(await launch(p, one(inTool({ beat: TOOL_WINDOW / 4, count: 12 }), { stallMs: 60000, toolStallMs: TOOL_WINDOW })));
   assert.equal(result.value, 'tool finished');
   assert.equal(state.agents[0].attempt, 1);
 });
@@ -276,7 +282,7 @@ test('rows in the transcript during a tool are progress', TIMEOUT, async () => {
 test('a valid return alongside a tool that never ends is taken', TIMEOUT, async () => {
   const p = project({ vendors: true });
   const steps = [...start, { toolOpen: 'a' }, { return: 'kept' }, { freeze: true }];
-  const { result, state } = await finished(await launch(p, one(steps, { stallMs: 60000, toolStallMs: WINDOW })));
+  const { result, state } = await finished(await launch(p, one(steps, { stallMs: 60000, toolStallMs: TOOL_WINDOW })));
   assert.equal(result.value, 'kept');
   assert.equal(state.agents[0].attempt, 1);
   assert.ok(!logged(state, /\[stall\]/), JSON.stringify(state.logs));
@@ -284,16 +290,16 @@ test('a valid return alongside a tool that never ends is taken', TIMEOUT, async 
 
 test('a stuck tool on all 6 attempts rejects, naming it', TIMEOUT, async () => {
   const p = project({ vendors: true });
-  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(stuckTool))}, { stallMs: 60000, toolStallMs: 120, label: 'stuck' }).catch((e) => e.message);`);
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(stuckTool))}, { stallMs: 60000, toolStallMs: ${SHORT_WINDOW}, label: 'stuck' }).catch((e) => e.message);`);
   const { result, journal } = await finished(launched);
-  assert.equal(result.value, 'stuck: agent stalled in a tool on all 6 attempts (no progress for 120ms each)');
+  assert.equal(result.value, `stuck: agent stalled in a tool on all 6 attempts (no progress for ${SHORT_WINDOW}ms each)`);
   assert.deepEqual(attemptsOf(journal), [1, 2, 3, 4, 5, 6]);
 });
 
 test('stalls and stuck tools share one budget of 5 restarts', TIMEOUT, async () => {
   const p = project({ vendors: true });
   const attempts = { attempts: { 1: frozen, 2: stuckTool, 3: frozen, 4: stuckTool, 5: frozen, 6: stuckTool } };
-  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(attempts))}, { stallMs: 150, toolStallMs: 150, label: 'stuck' }).catch((e) => e.message);`);
+  const launched = await launch(p, `${META()}return await agent(${lit(promptFor(attempts))}, { stallMs: ${SHORT_WINDOW}, toolStallMs: ${SHORT_WINDOW}, label: 'stuck' }).catch((e) => e.message);`);
   const { result, journal } = await finished(launched);
   assert.match(result.value, /^stuck: agent abandoned after 6 attempts \(stalled -> stalled in a tool -> stalled -> /);
   assert.deepEqual(attemptsOf(journal), [1, 2, 3, 4, 5, 6]);
@@ -302,8 +308,8 @@ test('stalls and stuck tools share one budget of 5 restarts', TIMEOUT, async () 
 // The other agent's restart is the clock: by then its window has passed, so this one's would have too.
 // The same stallMs, so this one is polled as often. It has no effect here, with a tool in flight.
 const beside = (steps, opts) => `${META()}return await parallel([
-  () => agent(${lit(promptFor(steps, 'waits'))}, ${lit({ label: 'waits', stallMs: WINDOW, ...opts })}),
-  () => agent(${lit(promptFor({ attempts: { 1: stuckTool, 2: returns('clock') } }, 'clock'))}, ${lit({ label: 'clock', stallMs: WINDOW, toolStallMs: WINDOW })}),
+  () => agent(${lit(promptFor(steps, 'waits'))}, ${lit({ label: 'waits', stallMs: TOOL_WINDOW, ...opts })}),
+  () => agent(${lit(promptFor({ attempts: { 1: stuckTool, 2: returns('clock') } }, 'clock'))}, ${lit({ label: 'clock', stallMs: TOOL_WINDOW, toolStallMs: TOOL_WINDOW })}),
 ]);`;
 const clockRang = (launched) => until(() => readState(launched.runDir)?.agents.find((a) => a.label === 'clock')?.attempt === 2, 'the other agent to restart');
 
@@ -323,7 +329,7 @@ test('a tool waiting on a permission answer is not a stuck tool', TIMEOUT, async
   const p = project({ vendors: true });
   const gate = p.scratch('gate');
   const asking = inTool({ status: 'blocked', kind: 'permission' }, { waitFile: gate }, { status: 'working' });
-  const launched = await launch(p, beside(asking, { toolStallMs: WINDOW }));
+  const launched = await launch(p, beside(asking, { toolStallMs: TOOL_WINDOW }));
   await rowWhen(launched, 0, 'blocked');
   await clockRang(launched);
   assert.equal(readState(launched.runDir).agents[0].attempt, 1);
@@ -335,9 +341,9 @@ test('a tool waiting on a permission answer is not a stuck tool', TIMEOUT, async
 
 test('FLEET_TOOL_STALL_MS sets the window, opts.toolStallMs beats it, and a bad one is refused', TIMEOUT, async () => {
   const p = project({ vendors: true });
-  const short = await finished(await launch(p, `${META()}return await agent(${lit(promptFor({ attempts: { 1: stuckTool, 2: returns('env window') } }))});`, [], { env: { FLEET_TOOL_STALL_MS: '150' } }));
+  const short = await finished(await launch(p, `${META()}return await agent(${lit(promptFor({ attempts: { 1: stuckTool, 2: returns('env window') } }))});`, [], { env: { FLEET_TOOL_STALL_MS: String(onMacos ? TOOL_WINDOW : 150) } }));
   assert.equal(short.result.value, 'env window');
-  const beaten = await finished(await launch(p, one(inTool({ sleep: 500 }), { toolStallMs: 0 }), [], { env: { FLEET_TOOL_STALL_MS: '150' } }));
+  const beaten = await finished(await launch(p, one(inTool({ sleep: 500 }), { toolStallMs: 0 }), [], { env: { FLEET_TOOL_STALL_MS: String(onMacos ? TOOL_WINDOW : 150) } }));
   assert.equal(beaten.state.agents[0].attempt, 1);
   const bad = await p.run(['run', p.script('bad.js', `${META()}return 1;`)], { env: { FLEET_TOOL_STALL_MS: 'soon' } });
   assert.equal(bad.code, 1);

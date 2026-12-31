@@ -5,6 +5,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSyn
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { coreSocket, pidNamespace, processes } from '../src/platform/index.mjs';
 import { tempDir } from './tmp.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -24,10 +25,13 @@ function refuseUnlessIsolated() {
     const value = process.env[name];
     if (!value || !ROOT || !value.startsWith(`${ROOT}/`) || value.startsWith(homedir())) problems.push(`${name} must be under the test root`);
   }
-  if (Buffer.byteLength(join(process.env.XDG_RUNTIME_DIR ?? '', 'herdr-core', `${process.env.HC_SESSION}.sock`)) >= 107) problems.push('socket path too long');
+  if (Buffer.byteLength(coreSocket()) >= (process.platform === 'darwin' ? 103 : 107)) problems.push('socket path too long');
   if (problems.length) throw new Error(`refusing to run outside an isolated core (use npm test): ${problems.join('; ')}`);
 }
 refuseUnlessIsolated();
+
+// Whether fleet runs its macOS code here: on a Mac, or with npm test -- --as-macos.
+export const onMacos = pidNamespace() === 'macos';
 
 export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
@@ -218,8 +222,8 @@ export const engineOf = (launched) => JSON.parse(readFileSync(join(launched.runD
 export const enginePid = (launched) => JSON.parse(readFileSync(join(launched.runDir, 'lock'))).pid;
 
 export const eventsChildOf = (launched) => {
-  const kids = execFileSync('pgrep', ['-P', String(enginePid(launched)), '-a'], { encoding: 'utf8' }).trim().split('\n');
-  return Number(kids.find((k) => k.includes(' events ')).split(' ')[0]);
+  const look = processes();
+  return look.childrenOf(enginePid(launched)).find((pid) => look.argsOf(pid).includes('events'));
 };
 
 // A lead that looks like Claude Code or Codex to fleet: their records, under the project's fake root.

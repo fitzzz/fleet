@@ -8,10 +8,11 @@
 // its scenario back from that transcript, so a conversation that is not there cannot be resumed.
 import { execFile, spawn, spawnSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, writeFileSync, writeSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { processStart } from '../src/platform/index.mjs';
 
 const FLEET = join(dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'fleet');
 const argv = process.argv.slice(2);
@@ -70,6 +71,8 @@ let prompt = argv.at(-1) ?? '';
 const brief = /^Read and follow (.+)$/.exec(prompt);
 if (brief) prompt = readFileSync(brief[1], 'utf8');
 
+// Whether nothing holds a writer lock, by taking it for a moment. macOS has no flock command; perl is on both systems.
+const writerLockFree = (lock) => spawnSync('perl', ['-MFcntl=:flock', '-e', 'open my $lock, "<", shift or exit 1; exit !flock $lock, LOCK_EX | LOCK_NB', lock]).status === 0;
 const refuse = (message) => {
   process.stdout.write(`${message}\r\n`);
   process.exit(1);
@@ -103,7 +106,7 @@ if (as === 'claude') {
     if (!found) refuse(`No saved session found with ID ${thread}`);
     // The real one will not write a thread another process is still writing.
     const lock = join(root, '.codex', 'thread-writer-locks', `${thread}.lock`);
-    if (existsSync(lock) && spawnSync('flock', ['-n', lock, 'true']).status !== 0) refuse(`thread ${thread} is held by another process`);
+    if (existsSync(lock) && !writerLockFree(lock)) refuse(`thread ${thread} is held by another process`);
     vendor.resumed = true;
     vendor.id = thread;
     vendor.path = found;
@@ -558,10 +561,9 @@ async function permissionPrompt({ vendor = as ?? 'claude', command = 'rm -f "$OU
   if (heldHook) {
     const child = spawn('sleep', ['600'], { stdio: 'ignore' });
     process.on('exit', () => child.kill('SIGKILL'));
-    const stat = readFileSync(`/proc/${child.pid}/stat`, 'utf8');
     const id = randomBytes(16).toString('hex');
     const answer = join(process.env.FLEET_RUN_DIR, 'permission-answers', `${process.env.FLEET_CALL}-${id}.json`);
-    const request = { attempt: Number(process.env.FLEET_ATTEMPT), terminal: process.env.HC_TERMINAL_ID ?? null, at: Date.now(), pid: child.pid, start: stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19], event };
+    const request = { attempt: Number(process.env.FLEET_ATTEMPT), terminal: process.env.HC_TERMINAL_ID ?? null, at: Date.now(), pid: child.pid, start: processStart(child.pid), event };
     writeFileSync(join(agentDir, `.held-${id}.tmp`), JSON.stringify(request));
     renameSync(join(agentDir, `.held-${id}.tmp`), join(agentDir, `permission-${id}.json`));
     (async () => {
@@ -782,9 +784,9 @@ async function run(step) {
     const lock = join(root, '.codex', 'thread-writer-locks', `${vendor.id}.lock`);
     mkdirSync(dirname(lock), { recursive: true });
     const { HC_SCOPE, ...env } = process.env;
-    const holder = step.releaseFile ? ['sh', '-c', 'until [ -e "$0" ]; do sleep 0.02; done', step.releaseFile] : ['tail', `--pid=${process.pid}`, '-f', '/dev/null'];
-    spawn('flock', ['-x', lock, ...holder], { detached: true, stdio: 'ignore', env }).unref();
-    while (!existsSync(lock) || !readFileSync('/proc/locks', 'utf8').includes(`:${statSync(lock).ino} `)) await sleep(10);
+    const holder = step.releaseFile ? ['sh', '-c', 'until [ -e "$0" ]; do sleep 0.02; done', step.releaseFile] : ['sh', '-c', 'while kill -0 "$0" 2>/dev/null; do sleep 0.02; done', String(process.pid)];
+    spawn('perl', ['-MFcntl=:flock', '-e', 'open my $lock, ">>", shift or die; flock $lock, LOCK_EX or die; system @ARGV', lock, ...holder], { detached: true, stdio: 'ignore', env }).unref();
+    while (!existsSync(lock) || writerLockFree(lock)) await sleep(10);
   } else if ('account' in step) appendFileSync(step.account, `${account}\n`);
   else if ('envTo' in step) appendFileSync(step.envTo, `${process.env[step.envName] ?? null}\n`);
 }
@@ -814,10 +816,9 @@ if (as) {
   vendor.fd = openSync(vendor.path, 'a');
   if (as === 'claude') {
     // As Claude Code does for each running process: how a lead's model is found.
-    const stat = readFileSync(`/proc/${process.pid}/stat`, 'utf8');
     const sessions = join(root, '.claude', 'sessions');
     mkdirSync(sessions, { recursive: true });
-    writeFileSync(join(sessions, `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: vendor.id, cwd: process.cwd(), procStart: stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19], version: '2.1.318', kind: 'interactive' }));
+    writeFileSync(join(sessions, `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: vendor.id, cwd: process.cwd(), startedAt: Date.now(), procStart: processStart(process.pid), version: '2.1.318', kind: 'interactive' }));
     claudeUser(prompt);
   } else if (as === 'muse') {
     if (vendor.resumed) {

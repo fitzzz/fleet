@@ -1,23 +1,40 @@
 #!/usr/bin/env node
-// `npm test`: makes an isolated hc core, runs node --test against it, then stops only that core.
+// `npm test`: makes an isolated hc core, runs node --test against it, then stops only that core. --as-macos, on Linux: with
+// the code fleet runs on a Mac, over stand-ins for macOS's own programs (test/macos/). With no file named, it runs the
+// tests that meet that code.
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const files = readdirSync(here).filter((f) => f.endsWith('.test.mjs')).map((f) => join(here, f));
-const filter = process.argv.slice(2);
-const chosen = filter.length ? files.filter((f) => filter.some((word) => f.includes(word))) : files;
+const asMacos = process.argv.includes('--as-macos');
+const named = process.argv.slice(2).filter((arg) => arg !== '--as-macos');
+// Each runs beside the others. A long file is split by test name, and its last part has the tests no other part names.
+const AS_MACOS = [
+  ['/e2e-stall', /^codex: a|^FLEET_/, /is progress, for|^toolStallMs/, /^claude: |^a (tool|helper)/, /^an? /],
+  ['/e2e-lifecycle', /lead/], ['/e2e-recovery', /^hc kill|^resum|^SIGKILL/, /lead|message/],
+  ['/e2e-helpers.'], ['/e2e-helpers-reuse'], ['/e2e-helpers-waiting'], ['/e2e-worktree'], ['/prune'], ['/read-only'], ['/e2e-platform'],
+];
+// They wait out hc's own limits or repeat a stall six times, which is no different on macOS.
+const NOT_AS_MACOS = /kill hangs|listing hangs|hung hc read|on all 6 attempts|share one budget/;
+const parts = named.length || !asMacos ? null : AS_MACOS.flatMap(([word, ...names]) => {
+  const file = files.filter((f) => f.includes(word));
+  const skip = (patterns) => patterns.flatMap((pattern) => ['--test-skip-pattern', String(pattern)]);
+  return [...names, null].map((name, i) => [...(name ? ['--test-name-pattern', String(name)] : []), ...skip([NOT_AS_MACOS, ...names.slice(0, name ? i : names.length)]), ...file]);
+});
+const chosen = named.length ? files.filter((f) => named.some((word) => f.includes(word))) : files;
 // With no file named, node --test would go looking for every test it can find.
 if (!chosen.length) {
-  console.error(`no test file matches: ${filter.join(' ')}`);
+  console.error(`no test file matches: ${named.join(' ')}`);
   process.exit(1);
 }
 
-// A unix socket path must stay under 107 bytes, so this root has to be short.
-const scratch = `/tmp/claude-${process.getuid()}`;
+// A unix socket path must stay under 107 bytes, 103 on macOS, so this root has to be short. macOS's own temporary folder is
+// not, and its /tmp is a link.
+const scratch = process.platform === 'darwin' ? realpathSync('/tmp') : `/tmp/claude-${process.getuid()}`;
 const base = process.env.FLEET_TEST_BASE ?? process.env.SWARM_TEST_BASE ?? (existsSync(scratch) ? scratch : tmpdir());
 const root = mkdtempSync(join(base, 'hft'));
 chmodSync(root, 0o700);
@@ -36,6 +53,10 @@ env.ORACLE_ASKS_DIR = join(root, 'oracle-asks');
 // The same settings under fleet's name (D146), which agents are given beside the SWARM_ ones and which win over them.
 for (const name of Object.keys(env)) if (name.startsWith('FLEET_')) delete env[name];
 env.FLEET_TEST_ROOT = root;
+if (asMacos) {
+  symlinkSync(join(here, 'macos'), join(root, 'macos'));
+  writeFileSync(join(root, 'boot'), String(Date.now() / 1000 - Number(readFileSync('/proc/uptime', 'utf8').split(' ')[0])));
+}
 // A run uses agent-accounts by default, found on PATH. Tests never reach the person's real one: this
 // stand-in comes first and lists nothing, so runs fall back to the native login. A test that wants
 // accounts sets FLEET_AGENT_ACCOUNTS to its own fake.
@@ -59,9 +80,17 @@ const stopCore = () => {
   rmSync(root, { recursive: true, force: true });
 };
 
-const child = spawn(process.execPath, ['--test', '--test-concurrency=4', ...chosen], { env, stdio: 'inherit', cwd: dirname(here) });
-for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => child.kill(signal));
-child.on('close', (code) => {
-  stopCore();
-  process.exit(code ?? 1);
-});
+const start = (args, stdio) => spawn(process.execPath, ['--test', '--test-concurrency=4', ...args], { env, stdio, cwd: dirname(here) });
+const children = parts ? parts.map((args) => start(args, ['ignore', 'pipe', 'inherit'])) : [start(chosen, 'inherit')];
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => children.forEach((child) => child.kill(signal)));
+const codes = await Promise.all(children.map((child) => new Promise((done) => {
+  // Several at once would mix their lines, so each part is printed when it ends.
+  let text = '';
+  child.stdout?.setEncoding('utf8').on('data', (data) => { text += data; });
+  child.on('close', (code) => {
+    process.stdout.write(text);
+    done(code ?? 1);
+  });
+})));
+stopCore();
+process.exit(Math.max(...codes));

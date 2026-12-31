@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { processes } from '../src/platform/index.mjs';
 import { FAKE, META, endsIn, engineOf, finished, hc, hcJson, launch, launchClosed, project, promptFor, returns, sleep, startLead, startVendorLead, typedSoFar, until } from './harness.mjs';
 
 const TIMEOUT = { timeout: 180000 };
@@ -115,7 +116,7 @@ test('a lead whose vendor keeps no record here is told by its program name', asy
   const program = async (name) => {
     const child = spawn('bash', ['-c', `exec -a ${name} sleep 30`], { stdio: 'ignore' });
     started.push(child);
-    await until(() => readFileSync(`/proc/${child.pid}/cmdline`, 'utf8').startsWith(`${name}\0`), `${name} to start`);
+    await until(() => processes().argsOf(child.pid)[0] === name, `${name} to start`);
     return { reported: true, pid: process.pid, foreground: { name: 'sleep', argv: [name], pid: child.pid } };
   };
   try {
@@ -133,7 +134,7 @@ test('Re-run refuses a lead waiting for an answer before any key; once /fleet is
   mkdirSync(stub);
   const claude = spawn('bash', ['-c', 'exec -a claude sleep 60'], { stdio: 'ignore' });
   try {
-    await until(() => readFileSync(`/proc/${claude.pid}/cmdline`, 'utf8').startsWith('claude\0'), 'claude to start');
+    await until(() => processes().argsOf(claude.pid)[0] === 'claude', 'claude to start');
     const lead = { address: 't9', state: 'live', reported: true, pid: process.pid, foreground: { name: 'claude', argv: ['claude'], pid: claude.pid } };
     const runId = 'wf_blocked1';
     mkdirSync(join(p.runsRoot, runId), { recursive: true });

@@ -4,6 +4,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { coreSocket } from '../src/platform/index.mjs';
 import { hcJson, project, sleep, until } from './harness.mjs';
 
 const TIMEOUT = { timeout: 180000 };
@@ -29,7 +30,7 @@ test('npm test neither reaches nor stops a core named by HC_SOCKET', TIMEOUT, as
   const p = project();
   const core = privateCore(p);
   const { pid } = await hcJson(['server', 'status'], { env: core });
-  const socket = join(core.XDG_RUNTIME_DIR, 'herdr-core', `${core.HC_SESSION}.sock`);
+  const socket = coreSocket(core);
   const out = spawnSync(process.execPath, [RUN, 'stub-only-none'], {
     env: { ...process.env, HC_SOCKET: socket, FLEET_TEST_BASE: p.dir },
     encoding: 'utf8',
@@ -49,7 +50,8 @@ test('SIGHUP to npm test still stops its core and removes its directory', TIMEOU
   const child = spawn(process.execPath, [RUN, 'e2e-lifecycle'], { env: { ...process.env, FLEET_TEST_BASE: p.dir }, stdio: 'ignore' });
   const ended = new Promise((done) => child.on('close', done));
   const root = await until(() => readdirSync(p.dir).find((f) => f.startsWith('hft')), 'its root');
-  await until(() => existsSync(join(p.dir, root, 'r', 'herdr-core')), 'its core');
+  const home = coreSocket({ XDG_RUNTIME_DIR: join(p.dir, root, 'r'), XDG_STATE_HOME: join(p.dir, root, 's') });
+  await until(() => existsSync(home.slice(0, home.indexOf('/herdr-core/') + 12)), 'its core');
   await sleep(300);
   child.kill('SIGHUP');
   await ended;
