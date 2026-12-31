@@ -46,7 +46,7 @@ outcomes and patterns. That file is generated: edit its segments in `docs/author
 `fleet run review-changes`.
 
 Run state lives in `$XDG_STATE_HOME/fleet/runs/<runId>/`; `state.json` there is a compact snapshot for
-UIs, always under 1 MiB. Configuration is `~/.config/fleet/config.json`.
+UIs, always under 1 MiB. Configuration is `~/.config/fleet/config.json`. On macOS a run keeps the Mac awake until it ends; `"keepAwake": false` there turns that off, and a closed lid pauses a run either way (D170).
 
 [docs/DESIGN.md](../DESIGN.md) describes how fleet works and its file formats. Each decision is its own file
 under `docs/decisions/`, listed in [docs/DECISIONS.md](../DECISIONS.md).

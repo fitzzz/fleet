@@ -25,5 +25,8 @@ whole inside fleet's lock (D168): measured with agy 1.6.3, a shell redirect and 
 outside it, got `Read-only file system`, while `curl`, a local database and `fleet return` worked. Only its own agent folder and
 agy's state in `~/.gemini` are writable. Its hooks are off. Agy 1.5.28 can start a configured MCP process even when the worker cannot call its tools.
 
-A Claude or agy read-only agent needs `bubblewrap` on the machine: the call throws without it.
+A Claude or agy read-only agent needs `bubblewrap` on Linux: the call throws without it. macOS has its own `sandbox-exec`.
+There (D170; not tested on a Mac yet) a refused write says `Operation not permitted`, and these fail besides: `mktemp` with no
+name (`mktemp "$TMPDIR/x.XXXXXX"` works), `sudo`, `top`, `open`, and a tool that starts its own sandbox (`swift build` needs
+`--disable-sandbox`, Chrome `--no-sandbox`).
 

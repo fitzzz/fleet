@@ -424,7 +424,7 @@ test('all prints the core, then each page in order, every segment once and none 
       assert.ok(first >= 0, `${name} is in all`);
       assert.equal(out.stdout.indexOf(body, first + 1), -1, `${name} is in all once`);
     }
-    assert.ok(Buffer.byteLength(out.stdout) < 103000, 'under 103 KB, including the catalog successor guidance (D128)');
+    assert.ok(Buffer.byteLength(out.stdout) < 104000, 'under 104 KB, with what differs on macOS (D128, D170)');
   } finally {
     rmSync(models, { recursive: true, force: true });
   }

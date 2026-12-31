@@ -1,8 +1,19 @@
 #!/bin/sh
 # read-only-run <command...>: runs it with every file read-only but for the agent's own folder, FLEET_READ_ONLY_DIR, and,
 # when set, the program's own state, FLEET_READ_ONLY_STATE (D168). The network, a local database included, is the machine's
-# own. With no bubblewrap or no folder, nothing runs.
+# own. With no bubblewrap, or sandbox-exec on macOS (D170), or no folder, nothing runs.
 : "${FLEET_READ_ONLY_DIR:?is not set, so nothing runs read-only}"
+sandbox=/usr/bin/sandbox-exec
+# npm test -- --as-macos puts a stand-in there.
+[ ! -x "$FLEET_TEST_ROOT/macos/sandbox-exec" ] || sandbox=$FLEET_TEST_ROOT/macos/sandbox-exec
+if [ -x "$sandbox" ]; then
+  # The profile names real folders: /tmp is a link on macOS.
+  own=$(cd "$FLEET_READ_ONLY_DIR" && pwd -P) || exit 1
+  state=$own
+  [ ! -d "$FLEET_READ_ONLY_STATE" ] || state=$(cd "$FLEET_READ_ONLY_STATE" && pwd -P) || exit 1
+  export FLEET_READ_ONLY_LOCK=1
+  exec "$sandbox" -D "OWN=$own" -D "STATE=$state" -f "$(dirname "$0")/read-only.sb" "$@"
+fi
 [ -z "$FLEET_READ_ONLY_STATE" ] || set -- --bind-try "$FLEET_READ_ONLY_STATE" "$FLEET_READ_ONLY_STATE" -- "$@"
 [ -n "$FLEET_READ_ONLY_STATE" ] || set -- -- "$@"
 exec bwrap --ro-bind / / --dev-bind /dev /dev --bind "$FLEET_READ_ONLY_DIR" "$FLEET_READ_ONLY_DIR" \

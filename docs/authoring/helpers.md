@@ -4,7 +4,7 @@ A top model should not spend its tokens on reading and searching that a cheaper 
 { helpers: true })` lets that agent hand such work to helpers: `true` lets 4 run at once, a number sets that
 cap, and `{ max: 4, effort: 'high' }` also sets the effort its helpers get by default. Off unless set.
 The call rejects when no helper could start: when `runners.claude` in your config is not the built-in claude
-runner, or the machine has no `bubblewrap`, which holds a read-only helper. Helpers
+runner, or the lock that holds a read-only helper does not start (`bubblewrap` on Linux, `sandbox-exec` on macOS). Helpers
 have a cap of their own, 1000 per run; past it a request is refused, saying so.
 
 ```js

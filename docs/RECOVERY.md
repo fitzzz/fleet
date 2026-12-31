@@ -168,17 +168,20 @@ What counts as something happening, and why (measured with real Haiku and Terra 
   time over a running tool: every screen sampled over 200 s changed, for a silent `sleep` as much as for a loop that printed. Neither
   shows the output as it comes: Claude shows a count of lines, Codex nothing.
 - **A row of real work in the transcript.** A real Claude Bash tool writes no row between its call and its result (201 s measured).
-- **Work by the processes under the agent**, from `/proc`, looked at every quarter window and once more before giving up: CPU
+- **Work by the processes under the agent**, from `/proc` (on macOS `ps` and `lsof`), looked at every quarter window and once more before giving up: CPU
   time, children it has waited for included; bytes read or written; a process appearing or ending. That covers a build that prints, a
   silent one that computes, and one that keeps starting others. A tool's output goes to a pipe, so printing shows as a write.
+  macOS counts no bytes. There a tool's place in each file it has open stands in for them, and a tool that only waits on a pipe
+  or a socket, spends no CPU and starts nothing for the whole window is restarted. Its log line says so (D170, not tested on a Mac yet).
 - **An agent's own helpers**, such as MCP servers, count only above 1% of a core between looks. An idle `rea mcp` used 0.06% of a
   core and read and wrote all the time, and would otherwise keep every hung tool alive. A long MCP call that really computes still
   counts. A helper is what started by 0.5 s after the agent's first transcript row: in 11 real agents the MCP servers started between 1.4 s
   before and 0.04 s after that row, and the first tool's row came 1.4 to 3.6 s after it (inferred line, between the two). A tool's own row is
   no use as the line: a real Claude started a command 0.4 s before the time on that command's row. A helper that starts later counts as
   a tool, which at worst leaves a hung tool alive. A first command that starts earlier counts as a helper, so only its CPU would show.
+  macOS gives a start in whole seconds, so there a helper is what started in the second of the first row or before it.
 - **The agent itself does not count**, nor does Codex's own `codex-code-mode-host`, which works whenever Codex asks about a command.
-- If `/proc` or the agent's process cannot be read, the agent is left alone. Killing a healthy agent is the worse mistake.
+- If `/proc` or the agent's process cannot be read, or macOS's `ps` or `lsof` does not answer, the agent is left alone. Killing a healthy agent is the worse mistake.
 
 **Codex polls its commands, so it needed more.** Given a command that never ends, a real Terra agent asked about it for the whole 10
 minutes the probe ran, with no sign of stopping: `exec` with `tools.write_stdin` and no characters, then `wait` every 30 to 60 s, then a
@@ -218,7 +221,7 @@ rather than falling back to another login. The process env showed account B's cr
 
 Hazards handled by `~/Bahamut/experiences/agent-accounts/agent_accounts/rotation.py`, which fleet must also handle:
 confirm the old process exited; wait for the Codex lock at `<CODEX_SQLITE_HOME>/thread-writer-locks/<thread>.lock` to be
-free in `/proc/locks`; a Codex home new to the session hook may show a "needs review" prompt (not seen in the probe).
+free in `/proc/locks`, or open in no process on macOS; a Codex home new to the session hook may show a "needs review" prompt (not seen in the probe).
 
 ### Limit signals, read from real transcripts on this machine
 
@@ -285,7 +288,9 @@ empty turn. The real test has to cover that.
   A line counts when its inode is the file's and its device, printed in hex, is the file's own or that of the mount
   that holds it (from `/proc/self/mountinfo`): on btrfs `/proc/locks` shows the filesystem's device (measured here:
   `00:1d`, the mount's `0:29`) and `stat` a subvolume's (`0:52`). The same inode on another filesystem does not
-  count. With the mounts unreadable the inode alone decides, which errs toward held. An unreadable `/proc/locks` is flagged and the move goes on (inferred). A lock still held after
+  count. With the mounts unreadable the inode alone decides, which errs toward held. An unreadable `/proc/locks` is flagged and the move goes on (inferred).
+  On macOS free means that two looks with `lsof` in a row show the file open in no other process, and an `lsof` that does not
+  list fleet itself is flagged the same way (D170). A lock still held after
   30 s, or an old terminal still alive after its exit deadline, is flagged too, and the move resumes the same
   conversation anyway (stated by Fitz, 2026-11-09). Starting a fresh conversation instead would avoid two writers but lose
   the agent's context, and a clash needs Codex to hang for 30 s during a failover.

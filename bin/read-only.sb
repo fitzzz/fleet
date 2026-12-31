@@ -1,0 +1,21 @@
+(version 1)
+; What bin/read-only-run holds a readOnly agent to on macOS (D170). A later rule wins over an earlier one.
+(allow default)
+(deny file-write*)
+(allow file-write*
+  (subpath (param "OWN"))
+  (subpath (param "STATE"))
+  (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/ptmx") (literal "/dev/dtracehelper")
+  (regex #"^/dev/ttys[0-9]+$") (regex #"^/dev/fd/[0-9]+$")
+  ; Here-documents of bash 3.2, which looks at no setting, and of a zsh that lost TMPPREFIX. bash first asks whether the
+  ; folder is writable.
+  (literal "/private/tmp") (literal "/private/var/tmp")
+  (regex #"^/private/(var/)?tmp/(sh-thd-[0-9]+|zsh[A-Za-z0-9]+)$")
+  ; The cache of Apple's git and compiler stubs.
+  (regex #"^/private/var/folders/[^/]+/[^/]+/T/xcrun_db(-[^/]+)?$"))
+(deny file-write-setugid)
+; Another program asked to do the writing.
+(deny appleevent-send)
+(deny lsopen)
+; ps is setuid, and macOS runs no such program in a sandbox.
+(allow process-exec (literal "/bin/ps") (with no-sandbox))

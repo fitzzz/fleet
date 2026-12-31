@@ -175,3 +175,4 @@ whole text. How fleet works now is `docs/DESIGN.md`.
 | D167 | [The repository follows the 2026-12-24 agent-managed standard](decisions/D167.md) | stated, inferred | 2026-12-28 |
 | D168 | [A read-only agent reaches the network, and a new install needs no settings of the person's own](decisions/D168.md) | stated, measured | 2026-12-29; replaces the sandbox settings and the working-folder limit of D23, the deny rule of D70 |
 | D169 | [The website has guides, and is made to be found on every publish](decisions/D169.md) | stated, inferred, measured | 2026-12-28 |
+| D170 | [Fleet on macOS: ps, lsof and /.vol in place of /proc, and sandbox-exec in place of bubblewrap](decisions/D170.md) | stated, measured, inferred | 2026-12-31 |

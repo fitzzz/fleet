@@ -39,15 +39,17 @@ src/prune.mjs          retention for finished runs and their activity files on t
 src/config.mjs         what a call's options and the config file resolve to: config.json and its defaults, profiles, runners, efforts, agent()'s options
 src/brief.mjs          the agent's side of the contract: the frame around a task, result schemas, helper ids and limits
 src/runners/claude.mjs Claude Code's launch: readOnly settings, plugin isolation, outer CLAUDE.md files, its argv
-src/runners/read-only.mjs  the lock around a readOnly Claude agent's shell and a readOnly agy agent (D168)
+src/runners/read-only.mjs  the lock around a readOnly Claude agent's shell and a readOnly agy agent (D168, D170)
 src/runners/codex.mjs  Codex's launch: readOnly profile, skill and MCP inventory and overrides, folder trust, the pool's git grant, the hook review, its argv
 src/runners/agy.mjs    agy's launch: the custom agent it runs as, its settings for the session, its argv
 src/runners/muse.mjs   muse's launch: the flags every agent gets, its argv
 src/runners/index.mjs  what fleet runs for an agent: buildRunnerArgv, which calls the vendor's own file or builds a custom runner's, and hc's run argv
 src/accounts.mjs       a run's plan of agent-accounts accounts, choosing from it, and which ones hit a limit (D50, D66, D119)
 src/permissions.mjs    a permission prompt an agent stops at: what it asks, and the keys that answer it (D56, D117)
-src/platform/index.mjs what fleet asks of the system it runs on: processes, their files, folders held open
+src/platform/index.mjs what fleet asks of the system it runs on: processes, their files, folders held open (D170)
 src/platform/linux.mjs those answers on Linux, from /proc
+src/platform/macos.mjs those answers on macOS, from ps, lsof and /.vol
+src/platform/stand-ins.mjs  npm test -- --as-macos: whether stand-ins answer for macOS's programs
 src/progress.mjs       what a running agent writes about itself: transcript growth, tools in flight, tokens, limits, errors
 src/hc.mjs             hc wrapper and events stream
 src/meta.mjs           meta parser, determinism scan, the agent() call scan and fleet amend's prefix guard (acorn, D147)
@@ -87,6 +89,19 @@ install.sh             fleet's own setup: PATH link, skill links, Companion
 ```
 
 Node 22+, ESM. Dependencies: `ajv`, `acorn`. Tests: `node --test`.
+
+### The system fleet runs on (D170)
+
+Fleet runs on Linux and macOS. Everything that differs is behind `src/platform/index.mjs`, which exports the functions of
+`linux.mjs` or `macos.mjs`; both export the same names, so a caller never asks which system it is on. A `Look`
+(`processes()`) answers one question about parents, children, names, arguments and open files: on Linux each part is read
+from `/proc` as it is asked, on macOS one `ps` and at most one `lsof` serve the whole question. `openFilesOf` and
+`lockHeld` do not block the run process. A function that cannot see says so, with null or an error, and its caller then
+changes nothing.
+
+`npm test -- --as-macos` runs the macOS code on Linux. It puts `test/macos/` in the test root, whose `ps`, `lsof`,
+`sandbox-exec` and `caffeinate` answer in macOS's form from `/proc` and bubblewrap. Only a test root can hold that folder,
+so nothing else can make fleet or `bin/read-only-run` take it. `/.vol` stays Linux's there.
 
 ### Where a vendor's code lives
 
@@ -337,6 +352,7 @@ slot held for the whole agent. 1000 `agent()` calls per run, cached included, co
 
 ```json
 {"concurrency":null,
+ "keepAwake":true,
  "stepDown":{"claude-fable-5-2":"claude-opus-5-5","gpt-6.2-astra":"gpt-6.2-sol"},
  "profiles":{
    "opus":{"runner":"claude","model":"claude-opus-5-5","effort":"medium"},
@@ -385,7 +401,7 @@ not trust a script left to choose not to burn tokens, so the engine sets the def
    Candidates, in order: the ancestors of the `fleet` process (a lead that ran it), then the lead
    terminal's foreground process and `pid` from `hc get`, and their children (a UI launching for the lead).
    The first one that is Claude Code, Codex, agy or muse decides (agy and muse: D72, below). Claude Code keeps `~/.claude/sessions/<pid>.json`
-   for each running process (`sessionId`, `procStart`, checked against `/proc/<pid>/stat` so a stale file
+   for each running process (`sessionId`, `procStart`, checked against `/proc/<pid>/stat`, or on macOS its `startedAt` against the process's start, so a stale file
    of a reused pid is ignored); the transcript's latest assistant row whose model is not `<synthetic>` names
    the model, so a `/model` switch counts. Codex holds its rollout open; `CODEX_THREAD_ID`, which a lead's
    shell passes down, picks its own thread out of several, else the earliest; the later of the last
@@ -643,7 +659,7 @@ and its row names it. `src/sweep.mjs` removes a kept one later, with its branch,
   `git worktree remove` without `--force` deletes ignored files without asking, so this check is what keeps them.
 
 Never touched: a run whose engine holds `lock` (as `engineHeld` reads it, from another pid namespace too) or whose
-`resume.lock` is held; a worktree some process on this machine has as its working folder (`/proc/<pid>/cwd`); one
+`resume.lock` is held; a worktree some process on this machine has as its working folder (`/proc/<pid>/cwd`, or `lsof` on macOS; when that does not answer, every worktree is kept); one
 locked with `git worktree lock`; one whose branch is checked out in another worktree; a folder that is not a
 registered worktree of its repository; and anything but `<top>/.herdr/worktrees/<runId>-<n>[-<m>]` on
 `fleet/<that name>` or the legacy `swarm/<that name>`, as the run's `state.json` rows (or, for rows it lacks, its journal) record it. Removal is

@@ -1,0 +1,20 @@
+#!/bin/sh
+# Stand-in for macOS's sandbox-exec on Linux (npm test -- --as-macos): bubblewrap holds a program to the two folders
+# bin/read-only.sb names. What else the profile says is checked in test/platform-macos.test.mjs.
+if [ -n "$IN_STAND_IN_SANDBOX" ]; then
+  echo 'sandbox-exec: sandbox_apply: Operation not permitted' >&2
+  exit 71
+fi
+while getopts D:f: option; do
+  case $option=$OPTARG in
+    D=OWN=*) own=${OPTARG#OWN=} ;;
+    D=STATE=*) state=${OPTARG#STATE=} ;;
+    f=*) [ -r "$OPTARG" ] || exit 66 ;;
+  esac
+done
+shift $((OPTIND - 1))
+if [ "$1" = /bin/zsh ] && [ ! -x /bin/zsh ]; then
+  shift
+  set -- bash "$@"
+fi
+IN_STAND_IN_SANDBOX=1 exec bwrap --ro-bind / / --dev-bind /dev /dev --bind "${own:?}" "$own" --bind "${state:?}" "$state" --die-with-parent -- "$@"

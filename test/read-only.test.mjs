@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { pidNamespace } from '../src/platform/index.mjs';
 import { codexNetworkArgs } from '../src/runners/codex.mjs';
 import { readOnlyEnv, readOnlyProblem, readOnlyStart, READ_ONLY_SHELL } from '../src/runners/read-only.mjs';
 import { tempDir } from './tmp.mjs';
@@ -20,12 +21,15 @@ const folders = () => {
 };
 const shell = (own, command, options = {}) => spawnSync(READ_ONLY_SHELL, [command], { encoding: 'utf8', ...options, env: { ...process.env, ...readOnlyEnv(own) } });
 
+// macOS's mktemp looks at TMPDIR only when it is given a name to fill in, as a readOnly agent's brief says there.
+const MKTEMP = pidNamespace() === 'macos' ? 'mktemp "$TMPDIR/x.XXXXXX"' : 'mktemp';
+
 test('the lock refuses writes everywhere but the agent\'s own folder, even when it works in a folder above its own', () => {
   const { root, work, own } = folders();
   assert.equal(readOnlyProblem(own), null);
   for (const cwd of [work, root]) {
-    const out = shell(own, `echo x > made; echo x > ${work}/made; f=$(mktemp) && echo "$f"; echo kept > ${own}/note`, { cwd });
-    assert.match(out.stderr, /Read-only file system/);
+    const out = shell(own, `echo x > made; echo x > ${work}/made; f=$(${MKTEMP}) && echo "$f"; echo kept > ${own}/note`, { cwd });
+    assert.match(out.stderr, /Read-only file system|Operation not permitted/i);
     assert.ok(out.stdout.startsWith(own), 'temporary files go in its own folder');
   }
   assert.ok(!existsSync(join(work, 'made')) && !existsSync(join(root, 'made')));
@@ -60,9 +64,10 @@ test('fleet return says when a readOnly agent\'s command ran outside the lock', 
   mkdirSync(own, { recursive: true });
   const env = { FLEET_RUN_DIR: root, FLEET_CALL: '0', FLEET_ATTEMPT: '1' };
   const result = () => JSON.parse(readFileSync(join(own, 'result.json'), 'utf8'));
-  const inside = spawnSync(READ_ONLY_SHELL, [`echo done | '${FLEET}' return`], { encoding: 'utf8', env: { ...process.env, ...env, ...readOnlyEnv(own) } });
+  // As the brief has it: a here-document, which macOS's shells keep in a temporary file.
+  const inside = spawnSync(READ_ONLY_SHELL, [`'${FLEET}' return <<'FLEET_EOF'\ndone\nFLEET_EOF`], { encoding: 'utf8', env: { ...process.env, ...env, ...readOnlyEnv(own) } });
   assert.equal(inside.status, 0, inside.stderr);
-  assert.equal(result().unlocked, undefined);
+  assert.deepEqual([result().value, result().unlocked], ['done', undefined]);
   spawnSync(FLEET, ['return'], { input: 'done', env: { ...process.env, ...env, ...readOnlyEnv(own) } });
   assert.equal(result().unlocked, true);
 });

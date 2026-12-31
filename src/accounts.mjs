@@ -153,10 +153,11 @@ export const accountEnv = (id) => [`AGENT_ACCOUNTS_ID=${id}`, 'AGENT_ACCOUNTS_RE
 // An agent that is no longer waiting stops looking.
 export async function writerLockClear(path, { held = lockHeld, stillWanted = () => true, limitMs = CONTROL_LIMIT_MS, everyMs = 100 } = {}) {
   let clean = 0;
+  const until = performance.now() + limitMs;
   try {
-    for (let waited = 0; waited < limitMs; waited += everyMs) {
+    while (performance.now() < until) {
       if (!stillWanted()) return null;
-      clean = held(path) ? 0 : clean + 1;
+      clean = (await held(path)) ? 0 : clean + 1;
       if (clean >= lockReads) return null;
       await new Promise((done) => setTimeout(done, everyMs));
     }

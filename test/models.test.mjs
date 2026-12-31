@@ -117,6 +117,13 @@ test('claude: the program is found whichever way it was installed, the named one
   const system = join(home, 'usr-lib-claude');
   const find = (env = {}, run = noMise) => claudeBinary(run, env, home, system);
   assert.equal(find(), null);
+  const link = at('.local/bin/claude');
+  writeFileSync(link, '#!/bin/sh\nexec claude-launcher "$@"\n');
+  assert.equal(find(), null, 'a launcher script has no model table');
+  for (const start of ['7f454c46', 'cffaedfe', 'cafebabe']) {
+    writeFileSync(link, Buffer.from(`${start}00000000`, 'hex'));
+    assert.equal(find(), link, start);
+  }
   at('.local/share/claude/versions/2.1.9');
   const own = at('.local/share/claude/versions/2.1.357');
   assert.equal(find(), own);

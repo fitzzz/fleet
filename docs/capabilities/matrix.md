@@ -2,6 +2,7 @@
 read_when: Read when changing a runner capability, comparing vendor support, or verifying runner parity.
 paths:
   - "src/runners/**"
+  - "src/platform/**"
   - "src/agents.mjs"
   - "src/accounts.mjs"
   - "src/config.mjs"
@@ -58,6 +59,18 @@ The importance scores are the fleet lead’s inferred ranking. Importance ranks 
 | 6 | **As a lead:** the lead's model detected | ✅ | ✅ | ✅ from its open log | ✅ from its open session |
 | 6 | **As a lead:** Lead step-down (agents get a cheaper model); a key covers its whole line and its target is the newest of its line (D132) | ✅ Fable to Opus | ✅ Astra to Sol (`gpt-6.2-astra` and `gpt-6-astra` leads both get `gpt-6.2-sol`) | ✅ same family at medium; a lead on agy's Claude or GPT models (never run by fleet) gets the default | ✅ wonder-full to wonder |
 | 6 | Tier (ultrafast etc.) | ⚠️ none exists; noted in the run | ✅ on the pool, not guaranteed | ⚠️ ignored, noted | ⚠️ ignored, noted |
+
+## On macOS
+
+The rows above were tested on Linux. macOS runs the same features through its own programs (D170), and no run has been tested on a Mac yet. What differs there:
+
+| Feature | On macOS |
+|---|---|
+| Read-only agents | `sandbox-exec` holds Claude Code's shell and the whole of agy. agy runs outside Auto mode, as its own sandbox cannot start in the lock. Codex holds its agents with its own sandbox. |
+| Stuck-in-a-tool handling | CPU time, children and positions in open files. macOS shows no network bytes, so a tool that only waits on a socket for the whole window is restarted. |
+| The agent's shell reaches the network | Claude Code, and agy with `readOnly`: yes. A writing agy agent is in Google's sandbox, whose network on a Mac is not measured. |
+| Accounts | A Codex thread's lock counts as held while another process has its file open. |
+| Muse Code | Not tested on macOS. |
 
 ## Ramp 2 · Setup and repeated use
 

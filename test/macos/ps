@@ -1,0 +1,42 @@
+#!/usr/bin/env node
+// Stand-in for macOS's ps on Linux (npm test -- --as-macos): the columns and flags src/platform/macos.mjs asks for, from /proc.
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+const args = process.argv.slice(2);
+const flags = args.filter((arg) => /^-[A-Za-z]+$/.test(arg)).join('');
+const after = (flag) => args[args.findIndex((arg) => arg.startsWith('-') && arg.endsWith(flag)) + 1];
+const columns = after('o').split(',').map((column) => column.replace(/=$/, ''));
+const pids = flags.includes('p') ? after('p').split(',') : readdirSync('/proc').filter((name) => /^\d+$/.test(name));
+// When this machine started, taken once by test/run.mjs, so a process's start is the same second each time.
+const boot = Number(readFileSync(join(process.env.FLEET_TEST_ROOT, 'boot'), 'utf8'));
+
+const two = (n) => String(n).padStart(2, '0');
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const lstart = (seconds) => {
+  const at = new Date(seconds * 1000);
+  return `${DAYS[at.getUTCDay()]} ${MONTHS[at.getUTCMonth()]} ${String(at.getUTCDate()).padStart(2)} ${two(at.getUTCHours())}:${two(at.getUTCMinutes())}:${two(at.getUTCSeconds())} ${at.getUTCFullYear()}`;
+};
+
+let shown = 0;
+for (const pid of pids) {
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+    const name = stat.slice(stat.indexOf('(') + 1, stat.lastIndexOf(')'));
+    const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+    const words = () => (fields[0] === 'Z' ? ['<defunct>'] : readFileSync(`/proc/${pid}/cmdline`, 'latin1').replace(/\0$/, '').split('\0'));
+    const command = () => [...words(), ...(flags.includes('E') ? readFileSync(`/proc/${pid}/environ`, 'latin1').split('\0').filter(Boolean) : [])].join(' ');
+    // Linux's kernel threads: macOS has none, and here they are half the list.
+    if (fields[1] === '2') continue;
+    const cpu = Number(fields[11]) + Number(fields[12]);
+    const value = {
+      pid: () => pid.padStart(5), ppid: () => fields[1].padStart(5), lstart: () => lstart(Math.floor(boot + Number(fields[19]) / 100)),
+      time: () => `${String(Math.floor(cpu / 6000)).padStart(3)}:${two(Math.floor(cpu / 100) % 60)}.${two(cpu % 100)}`,
+      comm: () => words()[0] || name, ucomm: () => name.slice(0, 16), args: command, command,
+    };
+    process.stdout.write(`${columns.map((column) => value[column]()).join(' ')}\n`);
+    shown++;
+  } catch {}
+}
+process.exitCode = shown ? 0 : 1;

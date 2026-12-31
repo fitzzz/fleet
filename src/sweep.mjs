@@ -96,7 +96,7 @@ export class Sweep {
   #main = new Map();
   #lists = new Map();
   #branches = new Map();
-  #folders = null;
+  #folders;
 
   constructor({ dryRun = false } = {}) {
     this.dryRun = dryRun;
@@ -117,10 +117,19 @@ export class Sweep {
     return this.#branches.get(top);
   }
 
-  // A live terminal, or a shell or editor in it, keeps a worktree.
-  #busy(worktree) {
-    this.#folders ??= workingFolders();
-    return this.#folders.find(({ cwd }) => cwd === worktree || cwd.startsWith(`${worktree}/`));
+  // Why a worktree may be in use, or null: a live terminal, or a shell or editor in it, keeps it, and so does a system
+  // that does not say.
+  #inUse(worktree) {
+    if (this.#folders === undefined) {
+      try {
+        this.#folders = workingFolders();
+      } catch {
+        this.#folders = null;
+      }
+    }
+    if (!this.#folders) return 'could not see which processes work in it';
+    const busy = this.#folders.find(({ cwd }) => cwd === worktree || cwd.startsWith(`${worktree}/`));
+    return busy ? `a live process works in it (pid ${busy.pid})` : null;
   }
 
   // One recorded worktree of run runId: { action: 'removed' | 'would remove' | 'kept' | 'gone', reason }. gone: neither
@@ -163,8 +172,8 @@ export class Sweep {
     }
     let rebuilt = [];
     if (folder) {
-      const busy = this.#busy(real);
-      if (busy) return { action: 'kept', reason: `a live process works in it (pid ${busy.pid})` };
+      const inUse = this.#inUse(real);
+      if (inUse) return { action: 'kept', reason: inUse };
       const left = await leftovers(worktree);
       if (left.block) return { action: 'kept', reason: left.block };
       rebuilt = left.rebuilt;

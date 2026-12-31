@@ -74,8 +74,8 @@ const namesOf = (pid) => {
   }
 };
 
-// One look at the processes, for one question.
-export const processes = () => ({ parentOf, childrenOf, namesOf, argsOf, openFiles });
+// One look at the processes, for one question. seen: whether the system answered at all.
+export const processes = () => ({ seen: true, parentOf, childrenOf, namesOf, argsOf, openFiles });
 
 // Each process's open files, in the order asked.
 export const openFilesOf = async (pids) => pids.map(openFiles);
@@ -140,6 +140,9 @@ export function workUnder(root) {
   walk(root);
   return found;
 }
+
+// What a restart for a silent tool says of how it was judged.
+export const workNote = '';
 
 // Every process whose working folder this user can read.
 export function workingFolders() {
@@ -212,7 +215,21 @@ export function environOf(pid) {
 }
 
 // Where herdr-core listens when nothing names its socket.
-export const coreSocket = () => join(process.env.XDG_RUNTIME_DIR || tmpdir(), 'herdr-core', `${process.env.HC_SESSION || 'default'}.sock`);
+export const coreSocket = (env = process.env) => join(env.XDG_RUNTIME_DIR || tmpdir(), 'herdr-core', `${env.HC_SESSION || 'default'}.sock`);
 
+// Linux keeps itself awake.
+export const keepAwake = () => {};
+
+// The folders a program installed in this one loads from.
+export const programFolders = (folder) => [folder];
+
+// Whether a program in the lock can start a sandbox of its own.
+export const lockNests = true;
 // What a readOnly agent's lock is made with, for the message when it is missing.
 export const lockNeeds = 'bubblewrap (bwrap)';
+// The shell bin/read-only-shell runs a command with, which Claude Code then writes it for.
+export const lockShell = '/bin/bash';
+// What else a readOnly agent's launch sets, a command that shows the lock works, and what its brief adds.
+export const lockEnv = () => ({});
+export const lockTest = 'true';
+export const lockNote = '';

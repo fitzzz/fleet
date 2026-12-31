@@ -16,5 +16,6 @@ on (`sandbox` has no effect, D121), with no host network, and hides your home bu
 fleet (read-only). To reach a server on this machine or run agent-browser, have it set `run_command`'s
 `BypassSandbox` to true for that command (a tool setting, not an env var); Auto mode clears it itself. A command
 past agy's 10 s foreground wait becomes a background task (`manage_task`), handled as Claude Code's are.
-`permissions: 'bypass'` gives it `--dangerously-skip-permissions`.
+`permissions: 'bypass'` gives it `--dangerously-skip-permissions`. On macOS a `readOnly` one
+runs in `accept-edits` with its terminal sandbox off, held by fleet's lock alone (D170; not tested on a Mac yet).
 

@@ -3,6 +3,7 @@ import { readdirSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { shellWord } from '../config.mjs';
+import { lockEnv, lockShell } from '../platform/index.mjs';
 import { readJson } from '../state.mjs';
 import { READ_ONLY_SHELL, readOnlyEnv } from './read-only.mjs';
 
@@ -10,7 +11,8 @@ import { READ_ONLY_SHELL, readOnlyEnv } from './read-only.mjs';
 // docs/authoring/readonly.md):
 // - Claude: only these built-in tools, all allowed, since none of them can write: every shell command runs in
 //   bin/read-only-shell. Claude Code's own sandbox is not used: it has no way to open the network to a
-//   program that ignores its proxy, as database clients do (D168).
+//   program that ignores its proxy, as database clients do (D168). A person who has it on would get it inside the
+//   lock, which macOS refuses, so it is turned off (D170).
 // All Claude workers use strict MCP configuration, including read-only workers.
 const CLAUDE_READ_ONLY_TOOLS = ['Bash', 'Read', 'WebFetch', 'WebSearch'];
 const globLiteral = (path) => path.replace(/[\\*?[\]{}()!+@]/g, '\\$&');
@@ -22,7 +24,8 @@ const claudeConfigDir = () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), '
 export const personalClaudeMd = () => globLiteral(join(claudeConfigDir(), 'CLAUDE.md'));
 
 // Set in --settings, which wins over the person's own settings, so a shell prefix of theirs cannot replace the lock.
-const claudeReadOnlyEnv = (agentDir) => ({ CLAUDE_CODE_SHELL_PREFIX: READ_ONLY_SHELL, ...readOnlyEnv(agentDir) });
+// Claude Code writes a command for the shell it chose, so that is the one the lock runs (D170).
+const claudeReadOnlyEnv = (agentDir) => ({ CLAUDE_CODE_SHELL_PREFIX: READ_ONLY_SHELL, CLAUDE_CODE_SHELL: lockShell, ...readOnlyEnv(agentDir), ...lockEnv(agentDir) });
 
 function directoryEntries(dir) {
   try {
@@ -98,7 +101,7 @@ export function claudeArgv({ start, resolved, opts, bypass, claudeSession, fleet
     ...(Object.keys(enabledPlugins).length ? { enabledPlugins } : {}),
     // Claude Code has one switch for every hook, fleet's optional permission hook included (D127, D152).
     ...(hook ? { hooks: { PermissionRequest: [{ matcher: '*', hooks: [{ type: 'command', command: `${shellWord(fleet)} permission-hook ${hook.waitMs}`, timeout: hook.timeout }] }] } } : { disableAllHooks: true }),
-    ...(opts.readOnly ? { env: claudeReadOnlyEnv(agentDir) } : {}),
+    ...(opts.readOnly ? { env: claudeReadOnlyEnv(agentDir), sandbox: { enabled: false } } : {}),
   };
   return [
     ...start,

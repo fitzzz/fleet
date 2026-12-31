@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { AccountPool } from './accounts.mjs';
 import { Fleet, harvestResults } from './agents.mjs';
 import { loadConfig } from './config.mjs';
+import { keepAwake } from './platform/index.mjs';
 import { followEvents } from './hc.mjs';
 import { Journal, fold, readRows } from './journal.mjs';
 import { Lanes } from './keys.mjs';
@@ -347,6 +348,7 @@ process.on('uncaughtException', (e) => {
 
 // Only now is this engine known to the world: a signal from here on writes an outcome.
 writeJsonAtomic(file('run.json'), run);
+if (config.keepAwake) keepAwake(process.pid, log);
 
 // Core sweeps every process that carries this terminal's HC_SCOPE, so the watcher drops it and
 // leaves the session. The pipe ends when this process does, however it does.
@@ -385,7 +387,8 @@ function readControl() {
   }
 }
 watch(runDir, (_, name) => {
-  if (name === 'control.jsonl' && lockHeld) readControl();
+  // An event can come with no name on macOS.
+  if ((!name || name === 'control.jsonl') && lockHeld) readControl();
 });
 readControl();
 

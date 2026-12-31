@@ -1,0 +1,36 @@
+#!/usr/bin/env node
+// Stand-in for macOS's lsof on Linux (npm test -- --as-macos): the -F output of what src/platform/macos.mjs asks for, from
+// /proc.
+import { readFileSync, readdirSync, readlinkSync, realpathSync, statSync } from 'node:fs';
+
+const args = process.argv.slice(2);
+const after = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : null);
+const fields = after('-F');
+const file = args.includes('--') ? realpathSync(args.at(-1)) : null;
+const every = () => readdirSync('/proc').filter((pid) => /^\d+$/.test(pid) && statSync(`/proc/${pid}`, { throwIfNoEntry: false })?.uid === Number(after('-u')));
+const pids = after('-p')?.split(',') ?? every();
+
+const LETTERS = { 8: '\\b', 9: '\\t', 10: '\\n', 12: '\\f', 13: '\\r', 92: '\\\\' };
+const printed = (name) => [...Buffer.from(name)].map((byte) => LETTERS[byte] ?? (byte < 0x20 ? `^${String.fromCharCode(byte + 0x40)}` : byte < 0x7f ? String.fromCharCode(byte) : `\\x${byte.toString(16)}`)).join('');
+const typeOf = (stat) => (stat.isFile() ? 'REG' : stat.isDirectory() ? 'DIR' : stat.isCharacterDevice() ? 'CHR' : stat.isFIFO() ? 'PIPE' : 'unix');
+
+let empty = false;
+for (const pid of pids) {
+  const rows = [];
+  const add = (fd, link, offset) => {
+    try {
+      const name = readlinkSync(link).replace(/ \(deleted\)$/, '');
+      if (file && name !== file) return;
+      rows.push(`f${fd}`, ...(fields.includes('t') ? [`t${typeOf(statSync(link))}`] : []), ...(fields.includes('o') ? [`o0t${offset()}`] : []), ...(fields.includes('n') ? [`n${printed(name)}`] : []));
+    } catch {}
+  };
+  if (!file) add('cwd', `/proc/${pid}/cwd`, () => 0);
+  if (after('-d') !== 'cwd') {
+    try {
+      for (const fd of readdirSync(`/proc/${pid}/fd`)) add(fd, `/proc/${pid}/fd/${fd}`, () => /pos:\s*(\d+)/.exec(readFileSync(`/proc/${pid}/fdinfo/${fd}`, 'utf8'))[1]);
+    } catch {}
+  }
+  if (rows.length) process.stdout.write(`${[`p${pid}`, ...rows].join('\n')}\n`);
+  else empty = true;
+}
+process.exitCode = empty ? 1 : 0;

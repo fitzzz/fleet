@@ -43,6 +43,7 @@
 | `src/notify.mjs` | [docs/operations/running.md](../docs/operations/running.md) |
 | `src/permissions.mjs` | [docs/RECOVERY.md](../docs/RECOVERY.md) |
 | `src/permissions.mjs` | [docs/capabilities/matrix.md](../docs/capabilities/matrix.md) |
+| `src/platform/**` | [docs/capabilities/matrix.md](../docs/capabilities/matrix.md) |
 | `src/runners/**` | [.ai/rules/runners.md](rules/runners.md) |
 | `src/runners/**` | [docs/capabilities/matrix.md](../docs/capabilities/matrix.md) |
 | `systemd/**` | [docs/operations/human-in-the-loop.md](../docs/operations/human-in-the-loop.md) |
@@ -87,6 +88,8 @@
 | `test/model-research.test.mjs` | [docs/operations/models.md](../docs/operations/models.md) |
 | `test/models.test.mjs` | [docs/operations/human-in-the-loop.md](../docs/operations/human-in-the-loop.md) |
 | `test/models.test.mjs` | [docs/operations/models.md](../docs/operations/models.md) |
+| `test/no-linux-ties.test.mjs` | [docs/rules/architecture.md](../docs/rules/architecture.md) |
+| `test/platform-macos.test.mjs` | [docs/rules/architecture.md](../docs/rules/architecture.md) |
 | `test/publish-site.test.mjs` | [docs/operations/human-in-the-loop.md](../docs/operations/human-in-the-loop.md) |
 | `test/publish-site.test.mjs` | [docs/rules/search.md](../docs/rules/search.md) |
 | `test/site.test.mjs` | [docs/rules/search.md](../docs/rules/search.md) |

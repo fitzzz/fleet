@@ -18,21 +18,19 @@ export const DEFAULT_EFFORT = 'medium';
 
 // fleet's own ancestors first (a lead that ran `fleet run` itself), then the lead terminal's
 // processes, breadth first (a launch from a UI on the lead's behalf).
-export function candidatePids(selfPid, terminalPids) {
+export function candidatePids(selfPid, terminalPids, look = processes()) {
   const out = [];
-  const { parentOf } = processes();
-  for (let pid = parentOf(selfPid); pid > 1 && out.length < 64; pid = parentOf(pid)) out.push(pid);
-  return terminalTree(terminalPids, out);
+  for (let pid = look.parentOf(selfPid); pid > 1 && out.length < 64; pid = look.parentOf(pid)) out.push(pid);
+  return terminalTree(terminalPids, look, out);
 }
 
 // A terminal's processes, breadth first from the ones given, added to `out`.
-function terminalTree(terminalPids, out = []) {
+function terminalTree(terminalPids, look, out = []) {
   const queue = terminalPids.filter(Boolean);
-  const { childrenOf } = processes();
   for (let seen = 0; queue.length && seen < 256; seen++) {
     const pid = queue.shift();
     if (!out.includes(pid)) out.push(pid);
-    queue.push(...childrenOf(pid));
+    queue.push(...look.childrenOf(pid));
   }
   return out;
 }
@@ -121,9 +119,9 @@ export function claudeModel(pid, claudeHome) {
 
 // Codex holds its rollout open, and its latest settings or turn context names the model. A lead
 // that ran fleet itself passed CODEX_THREAD_ID down, which picks its own thread out of several.
-export function codexModel(pid, threadId) {
-  const named = threadId ? processes().openFiles(pid).find((path) => codexThreadId(path) === threadId) : null;
-  const rollout = named ?? findCodexRollout(pid);
+function codexModel(pid, files, threadId) {
+  const named = threadId ? files.find((path) => codexThreadId(path) === threadId) : null;
+  const rollout = named ?? findCodexRollout(files);
   if (!rollout) return null;
   return { vendor: 'codex', pid, model: rolloutModel(rollout), source: rollout };
 }
@@ -164,8 +162,8 @@ export function codexRolloutById(threadId, codexHome) {
 // account bridge, ~/.gemini/antigravity-cli-cliproxy/log/, and an overlay's antigravity-cli-<name>/log/), which says each time it
 // resolves a model and sends it to its backend, a /model switch included (measured, agy 1.5.5). Its tail is read.
 const AGY_LOG_TAIL = 8 * 1024 * 1024;
-export function agyLeadModel(pid) {
-  const log = processes().openFiles(pid).find((path) => /\/antigravity-cli(?:-[^/]+)?\/log\/[^/]+\.log$/.test(path));
+function agyLeadModel(pid, files) {
+  const log = files.find((path) => /\/antigravity-cli(?:-[^/]+)?\/log\/[^/]+\.log$/.test(path));
   if (!log) return null;
   let text = '';
   try {
@@ -183,8 +181,8 @@ export function agyLeadModel(pid) {
 
 // muse (D72): a running muse holds its session's session.jsonl open; the latest model_completed says which model ran,
 // else the run's configured one (measured, muse 1.4.15). Records sit one to a line or in a frame's children.
-export function museLeadModel(pid) {
-  const path = processes().openFiles(pid).find((p) => /\/muse\/sessions\/.+\/session\.jsonl$/.test(p));
+function museLeadModel(pid, files) {
+  const path = files.find((p) => /\/muse\/sessions\/.+\/session\.jsonl$/.test(p));
   if (!path) return null;
   const records = (row) => (Array.isArray(row.children) ? row.children.map((c) => {
     try {
@@ -202,8 +200,11 @@ export function museLeadModel(pid) {
 // the environment names, or { vendor: null, model: null, reason } saying why not.
 export function detectLead({ selfPid = process.pid, terminalPids = [], config = {}, env = process.env }) {
   const claudeHome = dirname(claudeProjectsDir(config));
-  for (const pid of candidatePids(selfPid, terminalPids)) {
-    const found = claudeModel(pid, claudeHome) ?? codexModel(pid, env.CODEX_THREAD_ID) ?? agyLeadModel(pid) ?? museLeadModel(pid);
+  const look = processes();
+  const pids = candidatePids(selfPid, terminalPids, look);
+  for (const pid of pids) {
+    const files = () => look.openFiles(pid, pids);
+    const found = claudeModel(pid, claudeHome) ?? codexModel(pid, files(), env.CODEX_THREAD_ID) ?? agyLeadModel(pid, files()) ?? museLeadModel(pid, files());
     if (found?.model) return found;
     if (found) return { ...found, reason: `no model in ${found.source} yet` };
   }
@@ -237,7 +238,6 @@ export function pickCodexLead(panes, marks) {
   return best > 0 && top.length === 1 ? top[0].address : null;
 }
 
-const isCodexDaemon = (pid) => processes().argsOf(pid).includes('app-server');
 
 // The terminal a `fleet` run by a Codex lead belongs to. Codex normally runs a lead's commands under its shared app-server
 // daemon, not under the pane, so they get the daemon's environment: no HC_TERMINAL_ID, or the one of the pane
@@ -251,8 +251,9 @@ export async function codexLeadTerminal({ command, config = {}, env = process.en
   if (claimed) {
     const record = await hcJson(['get', claimed]).catch(() => null);
     // The daemon can be a child of the pane that started it, so whatever is above the daemon does not count.
-    const ancestors = candidatePids(selfPid, []);
-    const daemon = ancestors.findIndex(isCodexDaemon);
+    const look = processes();
+    const ancestors = candidatePids(selfPid, [], look);
+    const daemon = ancestors.findIndex((pid) => look.argsOf(pid).includes('app-server'));
     const ours = daemon < 0 ? ancestors : ancestors.slice(0, daemon);
     if (record && [record.pid, record.foreground?.pid].some((pid) => ours.includes(pid))) return claimed;
   }
@@ -268,30 +269,38 @@ export async function codexLeadTerminal({ command, config = {}, env = process.en
 const VENDOR_PROGRAMS = new Set(['claude', 'codex', 'agy', 'muse']);
 
 // The vendor program a process runs as, by its names: `claude`, `codex`, `agy` or `muse` for the real CLIs.
-const vendorProgram = (pid) => processes().namesOf(pid).find((name) => VENDOR_PROGRAMS.has(name)) ?? null;
+const vendorProgram = (pid, look) => look.namesOf(pid).find((name) => VENDOR_PROGRAMS.has(name)) ?? null;
 
 // The vendor program among this process's ancestors, by name only ('claude', 'codex', 'agy' or 'muse'), or null: a
 // cheap guess at the lead's runner for `fleet check`'s advice, which reads no transcript and asks no core.
 export function leadProgram(selfPid = process.pid) {
-  for (const pid of candidatePids(selfPid, [])) {
-    const name = vendorProgram(pid);
+  const look = processes();
+  for (const pid of candidatePids(selfPid, [], look)) {
+    const name = vendorProgram(pid, look);
     if (name) return name;
   }
   return null;
 }
 
+export class UnseenError extends Error {}
+
 // Which CLI runs in a terminal now, 'claude', 'codex', 'agy' or 'muse', or null: what `fleet rerun` types depends on it.
 // Only the foreground program and its children count: what is typed goes to it, and fleet's own ancestors
 // may be another agent. Per process: the vendor's own record of it, as detectLead reads them, then its name,
-// which is all there is for a Claude Code whose home is not the one configured.
+// which is all there is for a Claude Code whose home is not the one configured. Throws UnseenError when the system did not
+// list its processes: that says nothing of what runs there.
 export function terminalVendor(record, config = {}) {
   const claudeHome = dirname(claudeProjectsDir(config));
-  for (const pid of terminalTree([record?.foreground?.pid ?? record?.pid])) {
+  const look = processes();
+  if (!look.seen) throw new UnseenError('the system did not list the processes, so what runs in the terminal is not known');
+  const pids = terminalTree([record?.foreground?.pid ?? record?.pid], look);
+  for (const pid of pids) {
     if (claudeSession(pid, claudeHome)) return 'claude';
-    if (findCodexRollout(pid)) return 'codex';
-    if (agyLeadModel(pid)) return 'agy';
-    if (museLeadModel(pid)) return 'muse';
-    const name = vendorProgram(pid);
+    const files = look.openFiles(pid, pids);
+    if (findCodexRollout(files)) return 'codex';
+    if (agyLeadModel(pid, files)) return 'agy';
+    if (museLeadModel(pid, files)) return 'muse';
+    const name = vendorProgram(pid, look);
     if (name) return name;
   }
   return null;

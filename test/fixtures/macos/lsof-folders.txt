@@ -1,0 +1,14 @@
+pOWN
+fcwd
+n/Users/p/work
+p703
+fcwd
+n/Users/p/work/a b/caf\xc3\xa9
+p705
+fcwd
+n/Users/p/back\\slash
+p710
+fcwd
+n/Users/p/odd^Aname
+p711
+fcwd

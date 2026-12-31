@@ -256,7 +256,25 @@ export function claudeBinary(run = sh, env = process.env, home = homedir(), syst
     join(home, '.local', 'share', 'mise', 'installs', 'claude', 'latest', 'claude'),
     system,
     ...claudeVersions(join(home, '.local', 'share', 'claude', 'versions')),
+    ...[join(home, '.local', 'bin', 'claude')].filter(isProgram),
   ].find((path) => path && existsSync(path)) ?? null;
+}
+
+// The first bytes of a program for Linux (ELF) or macOS (Mach-O, for one processor or several): a script there is a launcher.
+const PROGRAM_STARTS = ['7f454c46', 'cffaedfe', 'cafebabe'];
+function isProgram(path) {
+  try {
+    const fd = openSync(path, 'r');
+    try {
+      const start = Buffer.alloc(4);
+      readSync(fd, start, 0, 4, 0);
+      return PROGRAM_STARTS.includes(start.toString('hex'));
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    return false;
+  }
 }
 
 // Newest first.
@@ -270,7 +288,7 @@ export const DISCOVERY = {
     command: 'the model table inside the claude program (claude --help for the efforts)',
     async find(run, env, _command, proxy) {
       const binary = claudeBinary(run, env);
-      if (!binary) throw new Error('the claude program was not found (FLEET_CLAUDE_BINARY, mise, /usr/lib/claude-code, ~/.local/share/claude)');
+      if (!binary) throw new Error('the claude program was not found (FLEET_CLAUDE_BINARY, mise, /usr/lib/claude-code, ~/.local/share/claude, ~/.local/bin)');
       const version = firstLine(must(run, binary, ['--version']));
       try {
         return { version, models: parseClaudeBinary(binary, must(run, binary, ['--help'])) };

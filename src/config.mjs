@@ -64,6 +64,8 @@ export const IGNORED_OPTS = ['agentType', 'disallowedTools', 'bashCommandClamp']
 export const ACCOUNT_SOURCES = ['agent-accounts', 'pool'];
 const BUILTIN_CONFIG = {
   concurrency: null,
+  // A run keeps a Mac awake until it ends. On Linux it does nothing.
+  keepAwake: true,
   // A plan ({claude: [ids], codex: [ids]}) or null for agent-accounts' own choice, or one of ACCOUNT_SOURCES.
   accounts: null,
   pool: {

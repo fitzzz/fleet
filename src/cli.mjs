@@ -14,7 +14,7 @@ import { CATALOG_PATH, RUNNERS, describeModel, discoverAll, mergeCatalog, modelF
 import { buildSummary, renderSummary } from './model-summary.mjs';
 import { DataError, KINDS, boardsFile, dataState, fullId, index as modelIndex, manifest as dataManifest, measures as readMeasures, modelsDir, picksFile, rowById, shortId, vendorFactRows } from './model-data.mjs';
 import { ENGINE_LOST, endStatus, notTypable, sendToLead, sweep } from './notify.mjs';
-import { BUILTIN_STEP_DOWN, DEFAULT_EFFORT, FALLBACK_MODELS, codexLeadTerminal, detectLead, leadDefault, leadProgram, terminalVendor } from './lead.mjs';
+import { BUILTIN_STEP_DOWN, DEFAULT_EFFORT, FALLBACK_MODELS, codexLeadTerminal, detectLead, leadDefault, leadProgram, terminalVendor, UnseenError } from './lead.mjs';
 import { listSaved, readsAsPath, savedName, saveWorkflow } from './registry.mjs';
 import { KIND_PAGE_BYTES, currentPicks, kindPage, kindRow } from './model-guide.mjs';
 import { ADVICE_BYTES, adviseScript, catalogItems, renderAdvice } from './advice.mjs';
@@ -453,7 +453,13 @@ async function waitAndPrint(runDir, json) {
 async function leadWantsNotice(lead, wait, config) {
   if (!lead || wait) return false;
   const record = await hcJson(['get', lead]).catch(() => null);
-  return !record || !notTypable(record, config);
+  try {
+    return !record || !notTypable(record, config);
+  } catch (e) {
+    // Looked at again before each message is sent.
+    if (e instanceof UnseenError) return true;
+    throw e;
+  }
 }
 
 // The lead's model, from its vendor's own records, and what agents that name no model get (D19), with the catalog's

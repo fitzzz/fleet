@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { canonicalOpts, agentKey, helperKey } from '../../../src/keys.mjs';
 import * as config from '../../../src/config.mjs';
 import * as brief from '../../../src/brief.mjs';
+import { programFolders } from '../../../src/platform/index.mjs';
 import * as runners from '../../../src/runners/index.mjs';
 import { ARGV_CASES, CUSTOM_RUNNERS, FRAME_CASES, HC_CASES, HELPER_KEY_CASES, KEY_CASES, NAME_CASES, PROFILE_CASES, SUFFIX_CASES, WORDS } from './cases.mjs';
 
@@ -57,6 +58,10 @@ function computeAll(mod) {
   };
   // Longest first: node's own path holds its folder.
   let text = JSON.stringify(out);
+  // Homebrew's node brings a second folder, which other installs do not.
+  for (const folder of programFolders(dirname(dirname(process.execPath))).slice(1)) text = text.split(`\\",\\"read_file(${folder})`).join('');
   for (const [path, word] of [[process.execPath, '<NODE>'], [dirname(dirname(process.execPath)), '<NODE_DIR>'], [PKG_ROOT, '<PKG_ROOT>'], [join(homedir(), '.gemini'), '<HOME>/.gemini']]) text = text.split(path).join(word);
   return JSON.parse(text);
 }
+
+if (import.meta.main) process.stdout.write(JSON.stringify(compute()));

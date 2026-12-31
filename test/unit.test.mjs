@@ -20,7 +20,8 @@ import { Lanes, agentKey, canonicalJson, canonicalOpts } from '../src/keys.mjs';
 import { ScriptError, checkScript, parseScript, renameMeta, scanDeterminism } from '../src/meta.mjs';
 import { attentionSender, buildEnd, deliver, endStatus, modelsLine } from '../src/notify.mjs';
 import { TranscriptWatch, codexThreadId, findClaudeTranscript, findCodexRollout, parseResetText, parseRetryText, toolWorked } from '../src/progress.mjs';
-import { lockHeld, workUnder } from '../src/platform/index.mjs';
+import { lockHeld } from '../src/platform/linux.mjs';
+import { lockEnv, lockReads, lockShell, processes, workUnder } from '../src/platform/index.mjs';
 import { runInSandbox } from '../src/sandbox.mjs';
 import { joinSegments, readSegments } from '../src/skill-pages.mjs';
 import { serializeState } from '../src/state.mjs';
@@ -710,7 +711,7 @@ function deliverCase(rules) {
 const claudeStandIn = spawn('bash', ['-c', 'exec -a claude sleep 600'], { stdio: 'ignore' });
 after(() => claudeStandIn.kill());
 // Waited for here and not with a top-level await, which would let the tests above run, and this hook, before the rest are known.
-for (let waited = 0; !readFileSync(`/proc/${claudeStandIn.pid}/cmdline`, 'utf8').startsWith('claude\0'); waited += 10) {
+for (let waited = 0; processes().argsOf(claudeStandIn.pid)[0] !== 'claude'; waited += 10) {
   if (waited > 10000) throw new Error('the Claude Code stand-in did not start');
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
 }
@@ -1788,14 +1789,15 @@ test('knownReset: the latest reset among the windows at the limit that apply', a
   assert.equal(await pool.knownReset('claude:a', 'claude-fable-5'), t + 3000);
 });
 
-test('lockHeld: a missing file and an unlocked file are free', () => {
+const NO_LOCKS = process.platform !== 'linux' && 'only Linux has /proc/locks; macOS\'s own is in platform-macos.test.mjs';
+test('lockHeld: a missing file and an unlocked file are free', { skip: NO_LOCKS }, () => {
   const dir = tempDir('lock-');
   assert.equal(lockHeld(join(dir, 'nope.lock')), false);
   writeFileSync(join(dir, 'free.lock'), '');
   assert.equal(lockHeld(join(dir, 'free.lock')), false);
 });
 
-test('lockHeld: a lock is the file\'s only on its own device or its mount\'s, read from hex', async () => {
+test('lockHeld: a lock is the file\'s only on its own device or its mount\'s, read from hex', { skip: NO_LOCKS }, async () => {
   const dir = tempDir('lock-');
   const path = join(dir, 'w.lock');
   writeFileSync(path, '');
@@ -1809,7 +1811,7 @@ test('lockHeld: a lock is the file\'s only on its own device or its mount\'s, re
   assert.equal(lockHeld(path, { locks: row('fd:01'), mountinfo: () => { throw new Error('unreadable'); } }), true, 'no mounts: the inode decides');
   // A real lock, as Codex takes one, on whatever filesystem the test root is on.
   const { spawn } = await import('node:child_process');
-  const holder = spawn('flock', [path, 'sleep', '30'], { stdio: 'ignore' });
+  const holder = spawn('perl', ['-MFcntl=:flock', '-e', 'open my $lock, ">>", shift or die; flock $lock, LOCK_EX or die; sleep 30', path], { stdio: 'ignore' });
   try {
     for (let waited = 0; !lockHeld(path); waited += 20) {
       assert.ok(waited < 10000, 'the lock was never seen');
@@ -1963,12 +1965,12 @@ test('the pool starts from the launch list, and keeps its last list when a later
   assert.deepEqual(logs, []);
 });
 
-test('writerLockClear: free means ten clean reads in a row, since one read of /proc/locks can miss a held lock', async () => {
+test('writerLockClear: free means several clean reads in a row, since one read of /proc/locks can miss a held lock', async () => {
   const { writerLockClear } = accounts;
-  const reads = [true, false, false, true, ...Array(10).fill(false), true];
+  const reads = [true, false, true, ...Array(lockReads).fill(false), true];
   let at = 0;
   assert.equal(await writerLockClear('/x', { held: () => reads[at++], everyMs: 1 }), null);
-  assert.equal(at, 14);
+  assert.equal(at, 3 + lockReads);
   assert.match(await writerLockClear('/x', { held: () => true, everyMs: 1, limitMs: 20 }), /still held after 20 ms/);
   assert.match(await writerLockClear('/x', { held: () => { throw new Error('ENOENT locks'); }, everyMs: 1 }), /could not be checked: ENOENT locks/);
   at = 0;
@@ -1999,12 +2001,14 @@ test('transcript: a reset in a form that is not a number gives no reset', () => 
   assert.equal(watch.signal.resetAt, null);
 });
 
+const openHere = () => processes().openFiles(process.pid);
+
 test('findCodexRollout: of two rollouts open in one process, the earliest is the agent\'s own', () => {
   const dir = tempDir('rollouts-');
   const later = openSync(join(dir, 'rollout-2026-11-06T10-00-00-bbbbbbbb-0000-0000-0000-000000000000.jsonl'), 'a');
   const earlier = openSync(join(dir, 'rollout-2026-11-06T09-00-00-aaaaaaaa-0000-0000-0000-000000000000.jsonl'), 'a');
   try {
-    assert.match(findCodexRollout(process.pid), /T09-00-00-aaaaaaaa/);
+    assert.match(findCodexRollout(openHere()), /T09-00-00-aaaaaaaa/);
   } finally {
     closeSync(later);
     closeSync(earlier);
@@ -2021,10 +2025,10 @@ test('findCodexRollout: a rollout begun before this start is not the agent\'s, h
   const fds = [openSync(oldPath, 'r'), openSync(newPath, 'r')];
   try {
     const since = Date.parse('2026-11-10T00:59:20.000Z');
-    assert.match(findCodexRollout(process.pid, { since }), /01a1c2f7/);
-    assert.equal(findCodexRollout(process.pid, { since: Date.parse('2026-11-10T02:00:00.000Z') }), null);
-    assert.match(findCodexRollout(process.pid, { thread: '01a14036-8a8a-77f1-b648-521cab3316cc', since }), /01a14036/);
-    assert.equal(findCodexRollout(process.pid, { thread: '01a1ffff-0000-0000-0000-000000000000' }), null);
+    assert.match(findCodexRollout(openHere(), { since }), /01a1c2f7/);
+    assert.equal(findCodexRollout(openHere(), { since: Date.parse('2026-11-10T02:00:00.000Z') }), null);
+    assert.match(findCodexRollout(openHere(), { thread: '01a14036-8a8a-77f1-b648-521cab3316cc', since }), /01a14036/);
+    assert.equal(findCodexRollout(openHere(), { thread: '01a1ffff-0000-0000-0000-000000000000' }), null);
   } finally {
     for (const fd of fds) closeSync(fd);
   }
@@ -2056,15 +2060,15 @@ test('findCodexRollout: another session\'s rollout open in the agent\'s process 
   const fds = [openSync(otherCwd, 'r'), openSync(otherRoots, 'r')];
   try {
     const rejected = [];
-    assert.equal(findCodexRollout(process.pid, { ...self, rejected }), null);
+    assert.equal(findCodexRollout(openHere(), { ...self, rejected }), null);
     assert.deepEqual(rejected.sort(), [otherCwd, otherRoots].sort());
     fds.push(openSync(own, 'r'));
-    assert.equal(findCodexRollout(process.pid, self), own);
+    assert.equal(findCodexRollout(openHere(), self), own);
     // A resume's thread still has to be its own.
-    assert.equal(findCodexRollout(process.pid, { ...self, thread: '01a1c2ef-8515-7ec2-b1dc-3dff0001edb7' }), null);
-    assert.equal(findCodexRollout(process.pid, { ...self, since: null, thread: '01a1c2f1-a7c2-7313-b6a2-134d8e4a0b2f' }), own);
+    assert.equal(findCodexRollout(openHere(), { ...self, thread: '01a1c2ef-8515-7ec2-b1dc-3dff0001edb7' }), null);
+    assert.equal(findCodexRollout(openHere(), { ...self, since: null, thread: '01a1c2f1-a7c2-7313-b6a2-134d8e4a0b2f' }), own);
     // With no options (the lead's own lookup) the earliest is taken, as before.
-    assert.equal(findCodexRollout(process.pid), otherCwd);
+    assert.equal(findCodexRollout(openHere()), otherCwd);
   } finally {
     for (const fd of fds) closeSync(fd);
   }
@@ -2078,10 +2082,10 @@ test('findCodexRollout: no turn begun yet is not shown to be its own; a sandbox 
   const early = fakeRollout(dir, { id: '01a1c2f1-0000-7000-8000-000000000001', at: '2026-11-10T00:52:59.000Z', cwd, turn: false });
   const fds = [openSync(early, 'r')];
   try {
-    assert.equal(findCodexRollout(process.pid, { since, cwd, agentDir }), null);
+    assert.equal(findCodexRollout(openHere(), { since, cwd, agentDir }), null);
     appendFileSync(early, `${JSON.stringify({ type: 'turn_context', payload: { cwd, sandbox_policy: { type: 'danger-full-access' } } })}\n`);
-    assert.equal(findCodexRollout(process.pid, { since, cwd, agentDir }), early);
-    assert.equal(findCodexRollout(process.pid, { since, cwd: '/home/p/elsewhere', agentDir }), null);
+    assert.equal(findCodexRollout(openHere(), { since, cwd, agentDir }), early);
+    assert.equal(findCodexRollout(openHere(), { since, cwd: '/home/p/elsewhere', agentDir }), null);
   } finally {
     for (const fd of fds) closeSync(fd);
   }
@@ -2126,8 +2130,8 @@ test('readOnly: what each vendor is given, and existing keys do not change', () 
   const settings = JSON.parse(argv[argv.indexOf('--settings') + 1]);
   const { CLAUDE_CODE_SHELL_PREFIX, ...env } = settings.env;
   assert.match(CLAUDE_CODE_SHELL_PREFIX, /\/bin\/read-only-shell$/, 'every shell command runs in the lock (D168)');
-  assert.deepEqual(env, { FLEET_READ_ONLY_DIR: '/r/agents/3', TMPDIR: '/r/agents/3' });
-  assert.equal(settings.sandbox, undefined, 'Claude Code\'s own sandbox cannot open the network to a database client');
+  assert.deepEqual(env, { FLEET_READ_ONLY_DIR: '/r/agents/3', TMPDIR: '/r/agents/3', CLAUDE_CODE_SHELL: lockShell, ...lockEnv('/r/agents/3') });
+  assert.deepEqual(settings.sandbox, { enabled: false }, 'Claude Code\'s own sandbox cannot open the network to a database client, nor start inside the lock on macOS (D170)');
   assert.equal(argv[argv.indexOf('--permission-mode') + 1], 'dontAsk');
   assert.deepEqual(argv.slice(argv.indexOf('--allowedTools') + 1).slice(0, 4), ['Bash', 'Read', 'WebFetch', 'WebSearch']);
   assert.equal(argv[argv.indexOf('--tools') + 1], 'Bash,Read,WebFetch,WebSearch');

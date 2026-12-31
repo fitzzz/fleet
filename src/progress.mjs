@@ -3,7 +3,7 @@
 import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { processes, realFolder } from './platform/index.mjs';
+import { realFolder } from './platform/index.mjs';
 
 export const claudeProjectsDir = (config) =>
   config.transcripts?.claudeProjects ?? join(process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude'), 'projects');
@@ -177,10 +177,9 @@ function isOwnRollout(head, cwd, agentDir) {
   return head.roots === null || head.roots.some((root) => samePath(root, agentDir));
 }
 
-// rejected, when given, collects the rollouts open in the process that are not this agent's.
-export function findCodexRollout(pid, { thread = null, since = null, cwd = null, agentDir = null, rejected = null } = {}) {
-  if (!pid) return null;
-  const open = new Set(processes().openFiles(pid).filter((path) => /\/rollout-[^/]*\.jsonl$/.test(path)));
+// files: what the agent's process has open. rejected, when given, collects the rollouts among them that are not this agent's.
+export function findCodexRollout(files, { thread = null, since = null, cwd = null, agentDir = null, rejected = null } = {}) {
+  const open = new Set(files.filter((path) => /\/rollout-[^/]*\.jsonl$/.test(path)));
   const named = thread ? [...open].filter((path) => codexThreadId(path) === thread) : [...open];
   // With nothing to check (the lead's own lookup), no rollout is read.
   if (!thread && since === null && !cwd && !agentDir) return named.sort()[0] ?? null;

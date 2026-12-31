@@ -377,7 +377,10 @@ whole inside fleet's lock (D168): measured with agy 1.6.3, a shell redirect and 
 outside it, got `Read-only file system`, while `curl`, a local database and `fleet return` worked. Only its own agent folder and
 agy's state in `~/.gemini` are writable. Its hooks are off. Agy 1.5.28 can start a configured MCP process even when the worker cannot call its tools.
 
-A Claude or agy read-only agent needs `bubblewrap` on the machine: the call throws without it.
+A Claude or agy read-only agent needs `bubblewrap` on Linux: the call throws without it. macOS has its own `sandbox-exec`.
+There (D170; not tested on a Mac yet) a refused write says `Operation not permitted`, and these fail besides: `mktemp` with no
+name (`mktemp "$TMPDIR/x.XXXXXX"` works), `sudo`, `top`, `open`, and a tool that starts its own sandbox (`swift build` needs
+`--disable-sandbox`, Chrome `--no-sandbox`).
 
 **What a script cannot use.** Scripts have no `process`, `require`, `fetch`, `import()`, `eval`, `Function`, `WebAssembly` or
 `Temporal`. `Date.now()`, `Math.random()`, `new Date()`, `Date()` and `Intl.DateTimeFormat().format()`
@@ -539,7 +542,7 @@ A top model should not spend its tokens on reading and searching that a cheaper 
 { helpers: true })` lets that agent hand such work to helpers: `true` lets 4 run at once, a number sets that
 cap, and `{ max: 4, effort: 'high' }` also sets the effort its helpers get by default. Off unless set.
 The call rejects when no helper could start: when `runners.claude` in your config is not the built-in claude
-runner, or the machine has no `bubblewrap`, which holds a read-only helper. Helpers
+runner, or the lock that holds a read-only helper does not start (`bubblewrap` on Linux, `sandbox-exec` on macOS). Helpers
 have a cap of their own, 1000 per run; past it a request is refused, saying so.
 
 ```js
@@ -927,7 +930,8 @@ on (`sandbox` has no effect, D121), with no host network, and hides your home bu
 fleet (read-only). To reach a server on this machine or run agent-browser, have it set `run_command`'s
 `BypassSandbox` to true for that command (a tool setting, not an env var); Auto mode clears it itself. A command
 past agy's 10 s foreground wait becomes a background task (`manage_task`), handled as Claude Code's are.
-`permissions: 'bypass'` gives it `--dangerously-skip-permissions`.
+`permissions: 'bypass'` gives it `--dangerously-skip-permissions`. On macOS a `readOnly` one
+runs in `accept-edits` with its terminal sandbox off, held by fleet's lock alone (D170; not tested on a Mac yet).
 
 ### muse (Meta's Muse Code)
 

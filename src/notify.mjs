@@ -3,7 +3,7 @@ import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CONTROL_LIMIT_MS, coreAnswers, hc, hcJson } from './hc.mjs';
 import { readRows } from './journal.mjs';
-import { terminalVendor } from './lead.mjs';
+import { UnseenError, terminalVendor } from './lead.mjs';
 import { readJson, releaseDeadLock } from './state.mjs';
 
 // Escape closers of the message frame, its sections and hc's surrounding frame, including legacy tags.
@@ -242,7 +242,7 @@ export function attentionSender(runDir, lead) {
 
 // `unavailable` and a dropped connection (a nonzero exit with no hc error kind) can pass. An error
 // from starting hc itself, which has a string code, and every other kind will not.
-const isPassing = (e) => e.kind === 'unavailable' || (e.kind === 'unknown' && typeof e.code === 'number');
+const isPassing = (e) => e instanceof UnseenError || e.kind === 'unavailable' || (e.kind === 'unknown' && typeof e.code === 'number');
 
 async function coreIsUp() {
   for (let tries = 0; tries < 10; tries++) {

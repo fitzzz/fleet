@@ -7,7 +7,7 @@ import { CONTROL_LIMIT_MS, HcError, hc, hcJson, terminalLabel } from './hc.mjs';
 import { agentKey, canonicalOpts, helperKey } from './keys.mjs';
 import { TranscriptWatch, agyHome, agyTranscript, findMuseSession, museHome, readAgyLog, claudeProjectsDir, codexSqliteHome, codexThreadId, findClaudeTranscript, findCodexRollout, toolWorked } from './progress.mjs';
 import { modelFlag, readCatalog as readModelCatalog } from './models.mjs';
-import { helpersUntil, lockNeeds, workUnder } from './platform/index.mjs';
+import { helpersUntil, lockEnv, lockNeeds, lockNote, openFilesOf, workNote, workUnder } from './platform/index.mjs';
 import { approveKeys, claudeAmending, claudeDenyMoves, claudeExternalImports, claudeOnNo, claudeTrustKeys, codexDenyKeys, hookAsked, hookFits, pickHook, promptIdentity, readPermissionPrompt, sameIdentity, samePrompt, screenPrompt } from './permissions.mjs';
 import { inOwnDir, ownDir, pidAlive, readJson, writeJsonAtomic, writeOwn } from './state.mjs';
 import { git, gitOk, hasChanges } from './git.mjs';
@@ -17,7 +17,7 @@ import { MAX_DEPTH, MAX_INVALID, compileSchema, framePrompt, helperId } from './
 import { outerClaudeMd, personalClaudeMd } from './runners/claude.mjs';
 import { readOnlyProblem } from './runners/read-only.mjs';
 import { CODEX_NO_BUNDLED_SKILLS, CODEX_NO_PLUGINS, atHookReview, codexPermissionsChosen, codexSkillPaths, codexTrustArgs, codexWorktreeGrant, folderHooks, onlyHerdrHooks, requestCodexSkills, serverName } from './runners/codex.mjs';
-import { AGY_AGENT, AGY_AGENT_DEFINITION } from './runners/agy.mjs';
+import { AGY_AGENT, AGY_AGENT_DEFINITION, agyInLock } from './runners/agy.mjs';
 import { museWorkerEnv } from './runners/muse.mjs';
 import { buildHcRunArgv, buildRunnerArgv, permissionHookFor } from './runners/index.mjs';
 
@@ -651,6 +651,7 @@ export class Fleet {
     // the agent runs with normal permissions and its brief says it is read-only (D71).
     if (kind === 'muse') this.#logOnce(`flagged: readOnly on ${resolved.runner} is by instruction only: its agents' brief says they are read-only, and nothing stops them writing`);
     if (kind !== 'claude' && kind !== 'agy') return;
+    if (kind === 'agy' && agyInLock?.problem) throw new Error(`agent(): ${agyInLock.problem}`);
     this.#readOnlyLock ??= { problem: readOnlyProblem(this.runDir) };
     if (this.#readOnlyLock.problem) throw new Error(`agent(): ${what} needs ${lockNeeds} on this machine, and its read-only lock did not start: ${this.#readOnlyLock.problem}`);
   }
@@ -1308,7 +1309,7 @@ export class Fleet {
       return rec.locating;
     } else if (rec.terminal) {
       const { terminal, watch } = rec;
-      rec.locating = hcJson(['get', terminal], { limitMs: CONTROL_LIMIT_MS }).then((record) => {
+      rec.locating = hcJson(['get', terminal], { limitMs: CONTROL_LIMIT_MS }).then(async (record) => {
         // Core fills in foreground a moment after the start, and it can be a child later on.
         if (rec.provider === 'muse') {
           // The session whose lock names its process, begun at this start or after (D71).
@@ -1321,7 +1322,8 @@ export class Fleet {
         }
         const rejected = [];
         const mine = { thread: rec.spawnThread ?? null, since: rec.spawnedAt ?? null, cwd: rec.spawnCwd ?? null, agentDir: this.#dir(rec), rejected };
-        const path = findCodexRollout(record.foreground?.pid, mine) ?? findCodexRollout(record.pid, mine);
+        const [front, root] = await openFilesOf([record.foreground?.pid, record.pid]);
+        const path = findCodexRollout(front, mine) ?? findCodexRollout(root, mine);
         if (rec.terminal !== terminal) return;
         // Not found, or none open is its own: looked for again. Said once a start, never holding the agent back (D64).
         if (!path && rec.spawnedAt && rec.rolloutFlagged !== rec.spawnedAt && Date.now() - rec.spawnedAt >= this.config.recovery.rolloutFlagMs) {
@@ -1344,7 +1346,7 @@ export class Fleet {
     const returned = this.#readResult(rec);
     if (returned) return this.#finishReturned(rec, returned);
     if (rec.watch.stopSignal) return this.#limitHit(rec, rec.watch.stopSignal);
-    const why = inTool ? `no progress for ${rec.toolStallMs}ms in a tool` : `no progress for ${rec.stallMs}ms`;
+    const why = inTool ? `no progress for ${rec.toolStallMs}ms in a tool${workNote}` : `no progress for ${rec.stallMs}ms`;
     return this.#close(rec, async () => {
       if ((await this.#endForRestart(rec)) || this.stopping) return;
       if (rec.throttled) return this.#rejectNoReturn(rec, `agent stalled after its throttle retry (${why})`);
@@ -1585,7 +1587,7 @@ export class Fleet {
     let prompt = start.resumePrompt;
     if (!known) {
       const kind = runnerKind(rec.resolved.runner, this.config.runners[rec.resolved.runner]);
-      const framed = framePrompt(rec.prompt, { schema: rec.opts.schema, fleet: fleetCommand(kind), readOnly: rec.opts.readOnly, byInstruction: kind === 'muse', helpers: canHelp(rec), helper: Boolean(rec.parent) });
+      const framed = framePrompt(rec.prompt, { schema: rec.opts.schema, fleet: fleetCommand(kind), readOnly: rec.opts.readOnly, byInstruction: kind === 'muse', note: `${lockNote}${(kind === 'agy' && agyInLock?.note) || ''}`, helpers: canHelp(rec), helper: Boolean(rec.parent) });
       writeOwn(dir, 'brief.md', framed);
       prompt = Buffer.byteLength(framed) > MAX_ARGV_PROMPT ? `Read and follow ${join(dir, 'brief.md')}` : framed;
     }
@@ -1636,6 +1638,7 @@ export class Fleet {
         env: [
           ...(kind === 'claude' ? ['CLAUDE_CODE_DISABLE_AUTO_MEMORY=1', 'CLAUDE_CODE_DISABLE_ORG_MEMORY=1'] : []),
           ...(kind === 'muse' ? museWorkerEnv(dir) : []),
+          ...(rec.opts.readOnly ? Object.entries(lockEnv(dir)).map(([key, value]) => `${key}=${value}`) : []),
           ...(account ? accountEnv(account) : []),
         ],
       });
@@ -1840,9 +1843,9 @@ export class Fleet {
         } catch {}
       }
     };
-    rec.watcher = watch(this.#dir(rec), (_, name) => {
-      const asked = HELPER_REQUEST.exec(name ?? '');
-      const hooked = PERMISSION_REQUEST.exec(name ?? '');
+    const changed = (name) => {
+      const asked = HELPER_REQUEST.exec(name);
+      const hooked = PERMISSION_REQUEST.exec(name);
       if (asked) ask(asked[1]);
       else if (hooked) hook(hooked[1]);
       else if (name === 'invalid') this.#checkInvalidLimit(rec);
@@ -1853,14 +1856,29 @@ export class Fleet {
           this.#track(this.#closeIfDone(rec));
         }
       }
+    };
+    const dir = this.#dir(rec);
+    // A request from an earlier terminal is not taken up: nothing waits for its answer. The file clock is coarser than
+    // Date.now(), so a little before the start still counts.
+    const fresh = (name) => !HELPER_REQUEST.test(name) || statSync(join(dir, name), { throwIfNoEntry: false })?.mtimeMs >= rec.openedAt - 100;
+    // An event can come with no name on macOS. Then it is for each file changed since the last such look, as answering a
+    // request again would write its answer, which is the next event; and for each permission request that is gone.
+    let looked = new Map();
+    const unnamed = () => {
+      const before = looked;
+      looked = new Map((existsSync(dir) ? readdirSync(dir) : []).map((name) => [name, statSync(join(dir, name), { throwIfNoEntry: false })?.mtimeMs]));
+      const gone = [...rec.hookRequests.keys()].map((id) => `permission-${id}.json`).filter((name) => !looked.has(name));
+      return [...[...looked.keys()].filter((name) => looked.get(name) !== before.get(name) && fresh(name)), ...gone];
+    };
+    rec.watcher = watch(dir, (_, name) => {
+      for (const each of name ? [name] : unnamed()) changed(each);
     });
     rec.watcher.on('error', () => {});
     // A return, the last invalid one, or a request for a helper can land between hc run answering and the watcher
-    // starting. A request from an earlier terminal is not taken up: nothing waits for its answer.
-    for (const name of readdirSync(this.#dir(rec))) {
+    // starting.
+    for (const name of readdirSync(dir).filter(fresh)) {
       const asked = HELPER_REQUEST.exec(name);
-      // The file clock is coarser than Date.now(), so a little before the start still counts.
-      if (asked && statSync(join(this.#dir(rec), name)).mtimeMs >= rec.openedAt - 100) ask(asked[1]);
+      if (asked) ask(asked[1]);
       const hooked = PERMISSION_REQUEST.exec(name);
       if (hooked) hook(hooked[1]);
     }
