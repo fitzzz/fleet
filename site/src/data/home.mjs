@@ -6,6 +6,6 @@ const words = `${headline.start} ${headline.end}`;
 
 export const home = {
   title: 'Run Claude Code and Codex agents in parallel | Fleet',
-  description: 'Give your agent one big task. Fleet runs Claude Code, Codex, Antigravity CLI and Muse Code side by side on Linux and returns one answer to your terminal.',
+  description: 'Give your agent one big task. Fleet runs Claude Code, Codex, Antigravity CLI and Muse Code side by side on Linux or macOS and returns one answer.',
   preview: { title: `Fleet | ${words}`, description: tagline },
 };

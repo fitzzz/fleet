@@ -2,7 +2,7 @@
 export const guide = {
   install: {
     title: 'Try it on your own code',
-    text: 'Fleet is free and open source. You need Linux, Node.js 22 or later, npm, Git, herdr-core and at least one of the four agent tools.',
+    text: 'Fleet is free and open source. You need Linux or macOS, Node.js 22 or later, npm, Git, herdr-core and at least one of the four agent tools.',
     button: 'Install Fleet',
     repository: 'GitHub Repo',
   },
