@@ -5,6 +5,7 @@ paths:
   - "install.sh"
   - "ui/companion/install.sh"
   - "systemd/**"
+  - "src/launch-agent.mjs"
   - "src/models-refresh.mjs"
   - "docs/authoring/core.md"
   - "site/publish.mjs"

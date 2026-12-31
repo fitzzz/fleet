@@ -21,6 +21,9 @@ npm test
 3. Run `npm run verify`. It checks syntax and documentation, then runs every test.
 4. Open a pull request that says what was wrong and how you checked the fix.
 
+Fleet runs on Linux and macOS. The installers keep to bash 3.2 and to options both systems have. To test that on Linux, run
+`node test/tools/bash32.mjs` once; without it those tests are skipped.
+
 `npm test <word>` runs the test files whose name contains that word.
 
 ## Find your way around

@@ -15,6 +15,7 @@
 # any other file, or with one of its files changed since, is left alone. Notes: README.md in this folder.
 set -euo pipefail
 SRC=$(cd "$(dirname "$0")" && pwd)
+. "$SRC/real.sh"
 BASE= ARG_BASE=0 ACTIVATE=0 KEY=0 UNINSTALL=0 RETIRE_LEGACY=0 DRY=0 H=
 while [ $# -gt 0 ]; do
   case $1 in
@@ -29,7 +30,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 H=${H:-${HERDR_APP_HOME:-$HOME/.config/herdr-app}}
-BAHAMUT=$(realpath -m "${BAHAMUT:-$HOME/Bahamut}")
+BAHAMUT=$(real "${BAHAMUT:-$HOME/Bahamut}")
 MODS=(fleet fleet-bar fleet-start)
 ALIAS=$H/mods/swarm
 TARGETS=("${MODS[@]/#/$H/mods/}" "$H/layouts/fleet.json")
@@ -49,7 +50,7 @@ OLD_BASE_RECORD=$H/.swarm-companion.base
 CHECK=("$H" "$H/mods" "$H/layouts" "${TARGETS[@]}" "$RECORD" "$BASE_RECORD" "$BACKUP")
 for t in "${CHECK[@]}"; do
   [ -L "$t" ] && { echo "refusing: $t is a link ($(readlink "$t")), not this app's own file" >&2; exit 1; }
-  case $(realpath -m "$t") in "$BAHAMUT"|"$BAHAMUT"/*) echo "refusing: $t is inside $BAHAMUT" >&2; exit 1 ;; esac
+  case $(real "$t") in "$BAHAMUT"|"$BAHAMUT"/*) echo "refusing: $t is inside $BAHAMUT" >&2; exit 1 ;; esac
 done
 
 # The base is named, never guessed: --base, else the one recorded by an earlier --base. A recorded base
@@ -129,16 +130,18 @@ if [ $UNINSTALL = 0 ] && [ $LAYOUT_OK = 1 ]; then
   if [ $ACTIVATE = 1 ] || [ -e "$H/layouts/fleet.json" ]; then WRITE_LAYOUT=1; fi
 fi
 
+# macOS has shasum, and sha256sum only from version 15.
+if command -v sha256sum >/dev/null; then sums() { sha256sum -- "$@"; }; else sums() { shasum -a 256 -- "$@"; }; fi
 # A file this installer wrote: in its record with the same checksum. Before there was a record (an install
 # by an earlier version), a mod file this repository has had in any commit, or the fleet layout it would
 # write now.
 REPO=$(git -C "$SRC" rev-parse --show-toplevel 2>/dev/null || true)
 wrote() {
   local rel=${1#"$H"/}
-  if [ -f "$RECORD" ]; then grep -qxF -- "$(cd "$H" && sha256sum -- "$rel")" "$RECORD"; return; fi
+  if [ -f "$RECORD" ]; then grep -qxF -- "$(cd "$H" && sums "$rel")" "$RECORD"; return; fi
   case $rel in
     mods/swarm/*|mods/swarm-bar/*|mods/swarm-start/*|layouts/swarm.json)
-      if [ -f "$OLD_RECORD" ]; then grep -qxF -- "$(cd "$H" && sha256sum -- "$rel")" "$OLD_RECORD"; return; fi
+      if [ -f "$OLD_RECORD" ]; then grep -qxF -- "$(cd "$H" && sums "$rel")" "$OLD_RECORD"; return; fi
       [[ "$rel" == mods/* && -n "$REPO" ]] && git -C "$REPO" cat-file -e "$(git hash-object -- "$1")" 2>/dev/null ;;
     layouts/fleet.json) [ $LAYOUT_OK = 1 ] && cmp -s "$1" "$NEW_LAYOUT" ;;
     mods/*) cmp -s "$1" "$SRC/$rel" || { [ -n "$REPO" ] && git -C "$REPO" cat-file -e "$(git hash-object -- "$1")" 2>/dev/null; } ;;
@@ -150,7 +153,7 @@ APP_FILES=(! -name gpui-kit.d.ts ! -name herdr.d.ts ! -name jsconfig.json)
 # A target is this installer's when it holds only plain files it wrote (an empty folder loses nothing).
 ours() {
   local f
-  [ -z "$(find "$1" ! -type d ! -type f -print -quit)" ] || return 1
+  [ -z "$(find "$1" ! -type d ! -type f -print)" ] || return 1
   while IFS= read -r -d '' f; do wrote "$f" || return 1; done < <(find "$1" -type f "${APP_FILES[@]}" -print0)
 }
 LEGACY_TARGETS=("$H/mods/swarm-bar" "$H/mods/swarm-start" "$H/layouts/swarm.json")
@@ -181,7 +184,8 @@ if [ $RETIRE_LEGACY = 0 ]; then
   done
 fi
 
-app() { HERDR_APP_HOME="$H" herdr-app "$@"; }
+HERDR_APP=$(command -v herdr-app || echo /Applications/Herdr.app/Contents/MacOS/herdr-app)
+app() { HERDR_APP_HOME="$H" "$HERDR_APP" "$@"; }
 shown() { app status 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{process.stdout.write(JSON.parse(s).layout??"")}catch{}})'; }
 say() { if [ $DRY = 1 ]; then echo "would $*"; else echo "$*"; fi; }
 # The window's layout, read once; empty when the app cannot say (not running, or an answer it cannot parse).
@@ -219,7 +223,7 @@ fi
 PROGRAMS=$H/programs.json
 programs() {
   if [ -L "$PROGRAMS" ]; then echo "leaving $PROGRAMS: it is a link; add the Fleet engine's icon there if needed"; return; fi
-  case $(realpath -m "$PROGRAMS") in "$BAHAMUT"/*) echo "leaving $PROGRAMS: it is inside $BAHAMUT"; return ;; esac
+  case $(real "$PROGRAMS") in "$BAHAMUT"/*) echo "leaving $PROGRAMS: it is inside $BAHAMUT"; return ;; esac
   node - "$PROGRAMS" "$UNINSTALL" <<'JS'
 const fs = require('fs');
 const [path, uninstall] = process.argv.slice(2);
@@ -259,11 +263,11 @@ JS
 if [ $UNINSTALL = 1 ]; then
   [ $DRY = 1 ] || programs
   # Switch back only from the fleet layout this run deletes, and only to a base that is there.
-  if [[ "$SHOWN" = fleet || "$SHOWN" = swarm ]] && [ -e "$H/layouts/$SHOWN.json" ] && [[ " ${OWN[*]} " == *" $H/layouts/$SHOWN.json "* ]]; then
+  if [[ "$SHOWN" = fleet || "$SHOWN" = swarm ]] && [ -e "$H/layouts/$SHOWN.json" ] && [[ " ${OWN[*]-} " == *" $H/layouts/$SHOWN.json "* ]]; then
     if [ -f "$H/layouts/$BASE.json" ]; then say "switch the window to $BASE"; [ $DRY = 1 ] || app do layout.switch "{\"name\":\"$BASE\"}" >/dev/null
     else echo "the window shows $SHOWN and its base $BASE is gone: pick a layout with ctrl-shift-l"; fi
   fi
-  for t in "${OWN[@]}"; do [ -e "$t" ] && { say "remove $t"; [ $DRY = 1 ] || rm -rf "$t"; }; done
+  for t in ${OWN[@]+"${OWN[@]}"}; do [ -e "$t" ] && { say "remove $t"; [ $DRY = 1 ] || rm -rf "$t"; }; done
   for t in "$RECORD" "$BASE_RECORD" "$OLD_RECORD" "$OLD_BASE_RECORD"; do
     if [ -f "$t" ] && [ ! -L "$t" ]; then say "remove $t"; [ $DRY = 1 ] || rm -f -- "$t"; fi
   done
@@ -273,7 +277,7 @@ fi
 for m in "${MODS[@]}"; do say "copy mods/$m to $H/mods/$m"; done
 if [ $ALIAS_OWNED = 1 ]; then say "install the saved-pane alias at $ALIAS"
 else echo "leaving $ALIAS: it is a link or has files this installer did not write, or changed since"; fi
-for m in "${BRIDGES[@]}"; do say "update mods/$m from mods/fleet${m#swarm}"; done
+for m in ${BRIDGES[@]+"${BRIDGES[@]}"}; do say "update mods/$m from mods/fleet${m#swarm}"; done
 NEW_RECORD=
 if [ $ARG_BASE = 1 ]; then
   NEW_RECORD="$BASE $([ $HAS_SLOT = 1 ] && echo slot || echo wrap)"
@@ -296,7 +300,7 @@ elif [ $HAS_SLOT = 1 ]; then
   # (moved to a hidden backup the app does not load) only while the record lists it unchanged and the
   # window is not showing it.
   if [ -e "$H/layouts/fleet.json" ]; then
-    if ! { [ -f "$RECORD" ] && grep -qxF -- "$(cd "$H" && sha256sum -- layouts/fleet.json)" "$RECORD"; }; then
+    if ! { [ -f "$RECORD" ] && grep -qxF -- "$(cd "$H" && sums layouts/fleet.json)" "$RECORD"; }; then
       echo "leaving $H/layouts/fleet.json: it is not in $RECORD as written, so it is changed or not this installer's; remove it by hand if it is not wanted"
     elif [ -z "$SHOWN" ]; then
       echo "leaving $H/layouts/fleet.json: the window's layout could not be read, so it may be showing it; run again with the app running to retire it, or remove it by hand"
@@ -317,7 +321,7 @@ mkdir -p "$H/mods"
 for m in "${MODS[@]}"; do rm -rf "$H/mods/$m"; cp -r "$SRC/mods/$m" "$H/mods/$m"; done
 # Herdr loads saved mod names from their own directories and disallows sibling imports.
 if [ $ALIAS_OWNED = 1 ]; then rm -rf "$ALIAS"; cp -r "$SRC/mods/fleet" "$ALIAS"; fi
-for m in "${BRIDGES[@]}"; do
+for m in ${BRIDGES[@]+"${BRIDGES[@]}"}; do
   rm -rf -- "$H/mods/$m"
   cp -r "$SRC/mods/fleet${m#swarm}" "$H/mods/$m"
 done
@@ -333,17 +337,17 @@ T=$(mktemp "$RECORD.XXXXXX")
   if [ -f "$PREVIOUS" ]; then
     awk '$2 == "layouts/swarm.json"' "$PREVIOUS"
     for m in swarm-bar swarm-start; do
-      if [[ " ${BRIDGES[*]} " != *" $m "* ]]; then awk -v path="mods/$m/" 'index($2, path) == 1' "$PREVIOUS"; fi
+      if [[ " ${BRIDGES[*]-} " != *" $m "* ]]; then awk -v path="mods/$m/" 'index($2, path) == 1' "$PREVIOUS"; fi
     done
     if [ $ALIAS_OWNED = 0 ]; then awk '$2 ~ /^mods\/swarm\//' "$PREVIOUS"; fi
   fi
   cd "$H"
-  for t in "${OWN[@]}"; do if [ -e "$t" ]; then find "${t#"$H"/}" -type f "${APP_FILES[@]}" -print0; fi; done | sort -z | xargs -0 -r sha256sum --
+  for t in "${OWN[@]}"; do if [ -e "$t" ]; then find "${t#"$H"/}" -type f "${APP_FILES[@]}" -print0; fi; done | sort -z | while IFS= read -r -d '' f; do sums "$f"; done
 ) > "$T"
-mv -T "$T" "$RECORD"
-if [ -n "$NEW_RECORD" ]; then T=$(mktemp "$BASE_RECORD.XXXXXX"); echo "$NEW_RECORD" > "$T"; mv -T "$T" "$BASE_RECORD"; fi
+mv -f "$T" "$RECORD"
+if [ -n "$NEW_RECORD" ]; then T=$(mktemp "$BASE_RECORD.XXXXXX"); echo "$NEW_RECORD" > "$T"; mv -f "$T" "$BASE_RECORD"; fi
 programs
-for m in "${MODS[@]}" "${BRIDGES[@]}"; do app check "$H/mods/$m"; done
+for m in "${MODS[@]}" ${BRIDGES[@]+"${BRIDGES[@]}"}; do app check "$H/mods/$m"; done
 if [ $ALIAS_OWNED = 1 ]; then app check "$ALIAS"; fi
 # Only --activate switches the window, and only once.
 TO=; [ $WRITE_LAYOUT = 1 ] && TO=fleet

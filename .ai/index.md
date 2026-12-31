@@ -36,6 +36,7 @@
 | `src/cli.mjs` | [docs/product/vision-and-preferences.md](../docs/product/vision-and-preferences.md) |
 | `src/config.mjs` | [docs/capabilities/matrix.md](../docs/capabilities/matrix.md) |
 | `src/config.mjs` | [docs/operations/running.md](../docs/operations/running.md) |
+| `src/launch-agent.mjs` | [docs/operations/human-in-the-loop.md](../docs/operations/human-in-the-loop.md) |
 | `src/lead.mjs` | [docs/capabilities/matrix.md](../docs/capabilities/matrix.md) |
 | `src/models-refresh.mjs` | [docs/operations/human-in-the-loop.md](../docs/operations/human-in-the-loop.md) |
 | `src/models-refresh.mjs` | [docs/operations/models.md](../docs/operations/models.md) |
