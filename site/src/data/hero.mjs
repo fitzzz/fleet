@@ -9,7 +9,7 @@ export const hero = {
   tagline,
   installButton: 'Install Fleet',
   repositoryButton: 'GitHub Repo',
-  builtFor: { before: 'Built for', name: 'Omarchy', after: 'Linux', href: 'https://omarchy.org' },
+  builtFor: { before: 'Built for', omarchy: 'Omarchy', href: 'https://omarchy.org', linux: 'Linux', and: 'and', mac: 'macOS' },
   prompt: largeBuild.request,
   pictureDescription: 'Eight agents add live editing to shared notes.',
   chip: { description: 'Fleet via Herdr', via: 'via', host: 'Herdr' },

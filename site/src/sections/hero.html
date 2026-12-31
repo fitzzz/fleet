@@ -14,10 +14,17 @@
     </div>
     <p class="built">
       {{hero.builtFor.before}}
-      <a href="{{hero.builtFor.href}}" target="_blank" rel="noopener" aria-label="{{hero.builtFor.name}}">
-        <i class="omarchy" aria-hidden="true"></i>
-      </a>
-      {{hero.builtFor.after}}
+      <span class="platform">
+        <a href="{{hero.builtFor.href}}" target="_blank" rel="noopener" aria-label="{{hero.builtFor.omarchy}}">
+          <i class="omarchy" aria-hidden="true"></i>
+        </a>
+        {{hero.builtFor.linux}}
+      </span>
+      {{hero.builtFor.and}}
+      <span class="platform">
+        <i class="apple" aria-hidden="true"></i>
+        {{hero.builtFor.mac}}
+      </span>
     </p>
   </div>
   <figure class="streams" aria-label="{{hero.pictureDescription}}">

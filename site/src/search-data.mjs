@@ -19,7 +19,7 @@ export function describeHome({ title, description }, address) {
         url: address,
         image: new URL(site.previewImage.file, address).href,
         applicationCategory: 'DeveloperApplication',
-        operatingSystem: 'Linux',
+        operatingSystem: 'Linux, macOS',
         softwareRequirements: 'Node.js 22 or later, npm, Git, herdr-core and at least one of Claude Code, Codex, Antigravity CLI and Muse Code',
         installUrl: `${address}#install`,
         sameAs: site.repository,
