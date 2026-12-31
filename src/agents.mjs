@@ -5,8 +5,9 @@ import { dirname, join, resolve } from 'node:path';
 import { PlanError, accountArgv, checkPlan, launcherRefusal, neutralText, poolReset, qualify, accountEnv, writerLockClear } from './accounts.mjs';
 import { CONTROL_LIMIT_MS, HcError, hc, hcJson, terminalLabel } from './hc.mjs';
 import { agentKey, canonicalOpts, helperKey } from './keys.mjs';
-import { TranscriptWatch, agyHome, agyTranscript, findMuseSession, museHome, readAgyLog, claudeProjectsDir, codexSqliteHome, codexThreadId, findClaudeTranscript, findCodexRollout, processesUnder, secondsSinceBoot, toolWorked } from './progress.mjs';
+import { TranscriptWatch, agyHome, agyTranscript, findMuseSession, museHome, readAgyLog, claudeProjectsDir, codexSqliteHome, codexThreadId, findClaudeTranscript, findCodexRollout, toolWorked } from './progress.mjs';
 import { modelFlag, readCatalog as readModelCatalog } from './models.mjs';
+import { helpersUntil, lockNeeds, workUnder } from './platform/index.mjs';
 import { approveKeys, claudeAmending, claudeDenyMoves, claudeExternalImports, claudeOnNo, claudeTrustKeys, codexDenyKeys, hookAsked, hookFits, pickHook, promptIdentity, readPermissionPrompt, sameIdentity, samePrompt, screenPrompt } from './permissions.mjs';
 import { inOwnDir, ownDir, pidAlive, readJson, writeJsonAtomic, writeOwn } from './state.mjs';
 import { git, gitOk, hasChanges } from './git.mjs';
@@ -651,7 +652,7 @@ export class Fleet {
     if (kind === 'muse') this.#logOnce(`flagged: readOnly on ${resolved.runner} is by instruction only: its agents' brief says they are read-only, and nothing stops them writing`);
     if (kind !== 'claude' && kind !== 'agy') return;
     this.#readOnlyLock ??= { problem: readOnlyProblem(this.runDir) };
-    if (this.#readOnlyLock.problem) throw new Error(`agent(): ${what} needs bubblewrap (bwrap) on this machine, and its read-only lock did not start: ${this.#readOnlyLock.problem}`);
+    if (this.#readOnlyLock.problem) throw new Error(`agent(): ${what} needs ${lockNeeds} on this machine, and its read-only lock did not start: ${this.#readOnlyLock.problem}`);
   }
 
   // Helpers queue ahead of the script's agents and count toward the run's concurrency. An agent waits while
@@ -1101,21 +1102,21 @@ export class Fleet {
     if (quiet < rec.toolStallMs / 4) return;
     if (quiet < rec.toolStallMs && now - rec.toolSampleAt < rec.toolStallMs / 4) return;
     if (!rec.agentPids) return this.#findAgentPids(rec);
-    const sample = processesUnder(rec.agentPids.root);
+    const sample = workUnder(rec.agentPids.root);
     if (!sample) {
       rec.toolProgress = now;
       return;
     }
     // The agent itself draws its screen. A foreground process that came with a tool is that tool.
     const { foreground } = rec.agentPids;
-    const helpersUntil = secondsSinceBoot() - (Date.now() - rec.watch.firstRowAt - this.config.recovery.helperStartMs) / 1000;
-    if (foreground !== rec.agentPids.root && sample.get(foreground)?.startedAt < helpersUntil) sample.delete(foreground);
+    const until = helpersUntil(rec.watch.firstRowAt, this.config.recovery.helperStartMs);
+    if (foreground !== rec.agentPids.root && sample.get(foreground)?.startedAt < until) sample.delete(foreground);
     const before = rec.toolSample;
     const elapsed = now - rec.toolSampleAt;
     rec.toolSample = sample;
     rec.toolSampleAt = now;
     if (!before) return;
-    if (toolWorked(before, sample, helpersUntil, elapsed)) rec.toolProgress = now;
+    if (toolWorked(before, sample, until, elapsed)) rec.toolProgress = now;
     else if (quiet >= rec.toolStallMs) this.#stalled(rec, true);
   }
 

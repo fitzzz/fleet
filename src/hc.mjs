@@ -1,9 +1,8 @@
 import { execFile, spawn } from 'node:child_process';
 import { connect } from 'node:net';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { env as fleetEnv } from './env.mjs';
+import { coreSocket } from './platform/index.mjs';
 
 export class HcError extends Error {
   constructor(message, kind, code) {
@@ -62,7 +61,7 @@ export function coreAnswers() {
 
 // Codex's sandbox refuses every connect() to a unix socket with EPERM, whatever the path (measured, Codex 0.166).
 export function socketForbidden() {
-  const socket = process.env.HC_TERMINAL_SOCKET || join(process.env.XDG_RUNTIME_DIR || tmpdir(), 'herdr-core', `${process.env.HC_SESSION || 'default'}.sock`);
+  const socket = process.env.HC_TERMINAL_SOCKET || coreSocket();
   return new Promise((done) => {
     const probe = connect(socket);
     probe.once('connect', () => {

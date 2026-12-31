@@ -1,7 +1,10 @@
-import { closeSync, constants, existsSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, existsSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import { pidNamespace, pinnedFolder, processStart } from './platform/index.mjs';
+
+export { pidNamespace, processStart };
 
 export const stateHome = () => process.env.XDG_STATE_HOME || join(homedir(), '.local', 'state');
 export const configHome = () => process.env.XDG_CONFIG_HOME || join(homedir(), '.config');
@@ -56,7 +59,7 @@ export function ownDir(path) {
 export function inOwnDir(dir, use) {
   const fd = openSync(dir, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
   try {
-    return use(`/proc/self/fd/${fd}`);
+    return use(pinnedFolder(fd));
   } finally {
     closeSync(fd);
   }
@@ -84,15 +87,6 @@ export function writeOwn(dir, name, data, { append = false } = {}) {
   });
 }
 
-export function processStart(pid) {
-  try {
-    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
-    return stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19];
-  } catch {
-    return null;
-  }
-}
-
 export function pidAlive(pid, start) {
   try {
     process.kill(pid, 0);
@@ -110,8 +104,6 @@ const liveOwner = (path) => {
 
 // `lock` is held by the run's engine; `resume.lock` by a fleet resume from its check to its engine's start.
 export const lockOwner = (runDir, name = 'lock') => liveOwner(join(runDir, name));
-
-export const pidNamespace = () => readlinkSync('/proc/self/ns/pid');
 
 // Codex's sandbox has its own pid namespace, so from there the engine's pid looks dead (a lead was told a live
 // run was killed, and resumed it). There only the lock file itself can be read.

@@ -1,8 +1,9 @@
 // Which model the lead runs, read from the vendor's own records, never from what the lead says, and
 // so which model a workflow's agents get when a call names none. Rules: docs/decisions/D19.md.
-import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, readdirSync, readlinkSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { hc, hcJson } from './hc.mjs';
+import { processes, sameClaude } from './platform/index.mjs';
 import { lineOf, successorOf } from './successors.mjs';
 import { claudeProjectsDir, codexSqliteHome, codexThreadId, findClaudeTranscript, findCodexRollout, agyLogModel } from './progress.mjs';
 
@@ -15,39 +16,11 @@ export const BUILTIN_STEP_DOWN = { 'claude-fable-5-2': 'claude-opus-5-5', 'gpt-6
 export const FALLBACK_MODELS = { claude: 'claude-opus-5-5', codex: 'gpt-6.2-sol', agy: 'gemini-4-carbon-medium', muse: 'muse-wonder-1.0' };
 export const DEFAULT_EFFORT = 'medium';
 
-const parentOf = (pid) => {
-  try {
-    // The name in field 2 can hold spaces and parentheses; the fields after the last ")" cannot.
-    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
-    return Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1]);
-  } catch {
-    return 0;
-  }
-};
-
-const startTime = (pid) => {
-  try {
-    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
-    return stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19];
-  } catch {
-    return null;
-  }
-};
-
-const childrenOf = (pid) => {
-  let kids = [];
-  try {
-    for (const task of readdirSync(`/proc/${pid}/task`)) {
-      kids = kids.concat(readFileSync(`/proc/${pid}/task/${task}/children`, 'utf8').split(' ').filter(Boolean).map(Number));
-    }
-  } catch {}
-  return kids;
-};
-
 // fleet's own ancestors first (a lead that ran `fleet run` itself), then the lead terminal's
 // processes, breadth first (a launch from a UI on the lead's behalf).
 export function candidatePids(selfPid, terminalPids) {
   const out = [];
+  const { parentOf } = processes();
   for (let pid = parentOf(selfPid); pid > 1 && out.length < 64; pid = parentOf(pid)) out.push(pid);
   return terminalTree(terminalPids, out);
 }
@@ -55,6 +28,7 @@ export function candidatePids(selfPid, terminalPids) {
 // A terminal's processes, breadth first from the ones given, added to `out`.
 function terminalTree(terminalPids, out = []) {
   const queue = terminalPids.filter(Boolean);
+  const { childrenOf } = processes();
   for (let seen = 0; queue.length && seen < 256; seen++) {
     const pid = queue.shift();
     if (!out.includes(pid)) out.push(pid);
@@ -128,7 +102,7 @@ function claudeSession(pid, claudeHome) {
   } catch {
     return null;
   }
-  if (session.procStart && String(session.procStart) !== startTime(pid)) return null;
+  if (!sameClaude(session, pid)) return null;
   return { ...session, path };
 }
 
@@ -148,19 +122,8 @@ export function claudeModel(pid, claudeHome) {
 // Codex holds its rollout open, and its latest settings or turn context names the model. A lead
 // that ran fleet itself passed CODEX_THREAD_ID down, which picks its own thread out of several.
 export function codexModel(pid, threadId) {
-  let rollout = null;
-  if (threadId) {
-    try {
-      rollout = readdirSync(`/proc/${pid}/fd`).map((fd) => {
-        try {
-          return readlinkSync(`/proc/${pid}/fd/${fd}`);
-        } catch {
-          return '';
-        }
-      }).find((target) => codexThreadId(target) === threadId) ?? null;
-    } catch {}
-  }
-  rollout ??= findCodexRollout(pid);
+  const named = threadId ? processes().openFiles(pid).find((path) => codexThreadId(path) === threadId) : null;
+  const rollout = named ?? findCodexRollout(pid);
   if (!rollout) return null;
   return { vendor: 'codex', pid, model: rolloutModel(rollout), source: rollout };
 }
@@ -197,27 +160,12 @@ export function codexRolloutById(threadId, codexHome) {
   return null;
 }
 
-// The files a process holds open.
-const openFiles = (pid) => {
-  try {
-    return readdirSync(`/proc/${pid}/fd`).map((fd) => {
-      try {
-        return readlinkSync(`/proc/${pid}/fd/${fd}`);
-      } catch {
-        return null;
-      }
-    }).filter(Boolean);
-  } catch {
-    return [];
-  }
-};
-
 // agy (D72): a running agy holds its log open, ~/.gemini/antigravity-cli/log/cli-<time>.log (or, through the proxy's
 // account bridge, ~/.gemini/antigravity-cli-cliproxy/log/, and an overlay's antigravity-cli-<name>/log/), which says each time it
 // resolves a model and sends it to its backend, a /model switch included (measured, agy 1.5.5). Its tail is read.
 const AGY_LOG_TAIL = 8 * 1024 * 1024;
 export function agyLeadModel(pid) {
-  const log = openFiles(pid).find((path) => /\/antigravity-cli(?:-[^/]+)?\/log\/[^/]+\.log$/.test(path));
+  const log = processes().openFiles(pid).find((path) => /\/antigravity-cli(?:-[^/]+)?\/log\/[^/]+\.log$/.test(path));
   if (!log) return null;
   let text = '';
   try {
@@ -236,7 +184,7 @@ export function agyLeadModel(pid) {
 // muse (D72): a running muse holds its session's session.jsonl open; the latest model_completed says which model ran,
 // else the run's configured one (measured, muse 1.4.15). Records sit one to a line or in a frame's children.
 export function museLeadModel(pid) {
-  const path = openFiles(pid).find((p) => /\/muse\/sessions\/.+\/session\.jsonl$/.test(p));
+  const path = processes().openFiles(pid).find((p) => /\/muse\/sessions\/.+\/session\.jsonl$/.test(p));
   if (!path) return null;
   const records = (row) => (Array.isArray(row.children) ? row.children.map((c) => {
     try {
@@ -289,13 +237,7 @@ export function pickCodexLead(panes, marks) {
   return best > 0 && top.length === 1 ? top[0].address : null;
 }
 
-const isCodexDaemon = (pid) => {
-  try {
-    return readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').includes('app-server');
-  } catch {
-    return false;
-  }
-};
+const isCodexDaemon = (pid) => processes().argsOf(pid).includes('app-server');
 
 // The terminal a `fleet` run by a Codex lead belongs to. Codex normally runs a lead's commands under its shared app-server
 // daemon, not under the pane, so they get the daemon's environment: no HC_TERMINAL_ID, or the one of the pane
@@ -325,16 +267,8 @@ export async function codexLeadTerminal({ command, config = {}, env = process.en
 
 const VENDOR_PROGRAMS = new Set(['claude', 'codex', 'agy', 'muse']);
 
-// The name a process runs under, as the kernel has it, or its argv[0]: `claude`, `codex`, `agy` or `muse` for the real CLIs.
-function vendorProgram(pid) {
-  try {
-    const comm = readFileSync(`/proc/${pid}/comm`, 'utf8').trim();
-    const argv0 = readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0')[0];
-    return [comm, argv0 && basename(argv0)].find((name) => VENDOR_PROGRAMS.has(name)) ?? null;
-  } catch {
-    return null;
-  }
-}
+// The vendor program a process runs as, by its names: `claude`, `codex`, `agy` or `muse` for the real CLIs.
+const vendorProgram = (pid) => processes().namesOf(pid).find((name) => VENDOR_PROGRAMS.has(name)) ?? null;
 
 // The vendor program among this process's ancestors, by name only ('claude', 'codex', 'agy' or 'muse'), or null: a
 // cheap guess at the lead's runner for `fleet check`'s advice, which reads no transcript and asks no core.

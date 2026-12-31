@@ -1,10 +1,11 @@
 // A finished run's kept worktrees, removed with their branches once their work is on main and nothing in them is
 // uncommitted (D137). Run by the engine at a run's end, for its own; by fleet run and fleet resume, for every finished
 // run of the same repository; by fleet clean; and by the panel's Dismiss, through fleet clean <runId>.
-import { appendFileSync, existsSync, lstatSync, readdirSync, readlinkSync, realpathSync } from 'node:fs';
+import { appendFileSync, existsSync, lstatSync, readdirSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { checkouts, git, gitOk, gitRaw, markedChanged } from './git.mjs';
 import { readRows } from './journal.mjs';
+import { realFolder, workingFolders } from './platform/index.mjs';
 import { engineHeld, lockOwner, readJson, releaseLock, runsRoot, serializeState, takeLock, writeJsonAtomic } from './state.mjs';
 
 // Ignored folders a command makes again (an install or a build): they do not keep a worktree, and the log names them.
@@ -19,7 +20,7 @@ const short = (sha) => sha.slice(0, 7);
 
 const realOr = (path) => {
   try {
-    return realpathSync(path);
+    return realFolder(path);
   } catch {
     return path;
   }
@@ -73,18 +74,6 @@ async function leftovers(worktree) {
   return { block: null, rebuilt };
 }
 
-// Every process whose working folder this user can read: a live terminal, or a shell or editor in it, keeps a worktree.
-function workingFolders() {
-  const found = [];
-  for (const pid of readdirSync('/proc')) {
-    if (!/^\d+$/.test(pid) || Number(pid) === process.pid) continue;
-    try {
-      found.push({ pid: Number(pid), cwd: readlinkSync(`/proc/${pid}/cwd`) });
-    } catch {}
-  }
-  return found;
-}
-
 // git worktree list, by real path: each worktree's branch and whether it is locked.
 async function worktreesOf(top) {
   const list = new Map();
@@ -128,6 +117,7 @@ export class Sweep {
     return this.#branches.get(top);
   }
 
+  // A live terminal, or a shell or editor in it, keeps a worktree.
   #busy(worktree) {
     this.#folders ??= workingFolders();
     return this.#folders.find(({ cwd }) => cwd === worktree || cwd.startsWith(`${worktree}/`));

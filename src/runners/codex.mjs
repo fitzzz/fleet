@@ -8,6 +8,7 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { TIERS } from '../config.mjs';
 import { CONTROL_LIMIT_MS } from '../hc.mjs';
+import { environOf } from '../platform/index.mjs';
 
 // A workflow agent's turn is its whole life. Settings that send long commands to a job runner which
 // reports back later would end it early: seen with a real Codex agent, whose developer instructions
@@ -195,8 +196,10 @@ export function codexHomeOf(environ) {
 }
 
 export function onlyHerdrHooks(pid) {
+  const environ = environOf(pid);
+  if (environ === null) return false;
   try {
-    const home = codexHomeOf(readFileSync(`/proc/${pid}/environ`, 'utf8'));
+    const home = codexHomeOf(environ);
     const { hooks } = JSON.parse(readFileSync(join(home, 'hooks.json'), 'utf8'));
     const commands = Object.values(hooks).flat().flatMap((group) => group.hooks.map((h) => h.command));
     return commands.length > 0 && commands.every((c) => /^bash '[^']*\/herdr-agent-state\.sh' session$/.test(c));

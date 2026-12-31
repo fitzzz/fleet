@@ -10,7 +10,7 @@ import { Fleet, harvestResults } from '../src/agents.mjs';
 import { resolveProfile } from '../src/config.mjs';
 import { Journal, fold, readRows } from '../src/journal.mjs';
 import { Lanes, agentKey, canonicalOpts } from '../src/keys.mjs';
-import { processesUnder } from '../src/progress.mjs';
+import { workUnder } from '../src/platform/index.mjs';
 import { tempDir } from './tmp.mjs';
 
 const test = (name, body) => nodeTest(name, { timeout: 60000 }, body);
@@ -612,7 +612,7 @@ test('looking for work under a process that is ending never throws', async () =>
     // Its parent is a shell, which reaps it while this loop runs, as Herdr reaps an agent.
     const outer = spawn('sh', ['-c', 'sleep 0.02 & echo $!; wait'], { stdio: ['ignore', 'pipe', 'ignore'] });
     const pid = Number(await new Promise((done) => outer.stdout.once('data', done)));
-    while (processesUnder(pid) !== null);
+    while (workUnder(pid) !== null);
     await new Promise((done) => outer.on('exit', done));
   }
 });

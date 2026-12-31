@@ -46,6 +46,8 @@ src/runners/muse.mjs   muse's launch: the flags every agent gets, its argv
 src/runners/index.mjs  what fleet runs for an agent: buildRunnerArgv, which calls the vendor's own file or builds a custom runner's, and hc's run argv
 src/accounts.mjs       a run's plan of agent-accounts accounts, choosing from it, and which ones hit a limit (D50, D66, D119)
 src/permissions.mjs    a permission prompt an agent stops at: what it asks, and the keys that answer it (D56, D117)
+src/platform/index.mjs what fleet asks of the system it runs on: processes, their files, folders held open
+src/platform/linux.mjs those answers on Linux, from /proc
 src/progress.mjs       what a running agent writes about itself: transcript growth, tools in flight, tokens, limits, errors
 src/hc.mjs             hc wrapper and events stream
 src/meta.mjs           meta parser, determinism scan, the agent() call scan and fleet amend's prefix guard (acorn, D147)

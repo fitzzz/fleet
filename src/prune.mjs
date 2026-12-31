@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, renameSync, rmdirSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
+import { pinnedFolder } from './platform/index.mjs';
 import { activityRoot, engineHeld, inOwnDir, lockOwner, pidNamespace, readJson, releaseLock, runsRoot, takeLock } from './state.mjs';
 import { keptLine, Sweep, sweepForPrune } from './sweep.mjs';
 
@@ -15,7 +16,7 @@ const stat = (path) => lstatSync(path, { throwIfNoEntry: false });
 async function withDirectory(path, use) {
   const fd = openSync(path, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
   try {
-    return await use(`/proc/self/fd/${fd}`, fstatSync(fd));
+    return await use(pinnedFolder(fd), fstatSync(fd));
   } finally {
     closeSync(fd);
   }

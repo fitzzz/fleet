@@ -1,8 +1,9 @@
 // Reads what a running agent writes about itself: transcript growth, tools in flight, output
 // tokens, and the rows that mean a limit, a rejected login or an API error.
-import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, readlinkSync, realpathSync, statSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { processes, realFolder } from './platform/index.mjs';
 
 export const claudeProjectsDir = (config) =>
   config.transcripts?.claudeProjects ?? join(process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude'), 'projects');
@@ -160,7 +161,7 @@ function samePath(recorded, own) {
   if (typeof recorded !== 'string') return false;
   if (recorded === own) return true;
   try {
-    return realpathSync(recorded) === realpathSync(own);
+    return realFolder(recorded) === realFolder(own);
   } catch {
     return false;
   }
@@ -179,19 +180,7 @@ function isOwnRollout(head, cwd, agentDir) {
 // rejected, when given, collects the rollouts open in the process that are not this agent's.
 export function findCodexRollout(pid, { thread = null, since = null, cwd = null, agentDir = null, rejected = null } = {}) {
   if (!pid) return null;
-  let fds;
-  try {
-    fds = readdirSync(`/proc/${pid}/fd`);
-  } catch {
-    return null;
-  }
-  const open = new Set();
-  for (const fd of fds) {
-    try {
-      const target = readlinkSync(`/proc/${pid}/fd/${fd}`);
-      if (/\/rollout-[^/]*\.jsonl$/.test(target)) open.add(target);
-    } catch {}
-  }
+  const open = new Set(processes().openFiles(pid).filter((path) => /\/rollout-[^/]*\.jsonl$/.test(path)));
   const named = thread ? [...open].filter((path) => codexThreadId(path) === thread) : [...open];
   // With nothing to check (the lead's own lookup), no rollout is read.
   if (!thread && since === null && !cwd && !agentDir) return named.sort()[0] ?? null;
@@ -207,65 +196,11 @@ export function findCodexRollout(pid, { thread = null, since = null, cwd = null,
 
 export const codexThreadId = (path) => /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/.exec(path)?.[1] ?? null;
 
-// Linux's USER_HZ, which /proc counts CPU time and start times in.
-const TICKS_PER_SECOND = 100;
 // A helper such as an MCP server counts only above this share of a core. Measured while idle: `rea mcp`
 // used 0.06%, and kept reading and writing, so its input and output say nothing.
 const BUSY_SHARE = 0.01;
-
-export const secondsSinceBoot = () => Number(readFileSync('/proc/uptime', 'utf8').split(' ')[0]);
-
-// Codex's own helper, which starts with its first command and works whenever Codex checks on one.
-const AGENT_HELPERS = ['codex-code-mode'];
-
-function processUsage(pid) {
-  const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
-  const name = stat.slice(stat.indexOf('(') + 1, stat.lastIndexOf(')'));
-  const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ').map(Number);
-  // Own CPU and that of children it has waited for, so a make whose compilers come and go still counts.
-  const cpu = fields[11] + fields[12] + fields[13] + fields[14];
-  let io = null;
-  try {
-    const counters = readFileSync(`/proc/${pid}/io`, 'utf8');
-    io = Number(/rchar: (\d+)/.exec(counters)[1]) + Number(/wchar: (\d+)/.exec(counters)[1]);
-  } catch {}
-  return { name, startedAt: fields[19] / TICKS_PER_SECOND, cpu, io };
-}
-
-// Every process under root, not root itself. Null when /proc cannot show root's children at all.
-export function processesUnder(root) {
-  if (!existsSync(`/proc/${root}/task/${root}/children`)) return null;
-  const found = new Map();
-  const tasksOf = (pid) => {
-    try {
-      return readdirSync(`/proc/${pid}/task`);
-    } catch {
-      // It ended since the check above, or since its parent's listing: ENOENT or ESRCH (both measured).
-      return [];
-    }
-  };
-  const childrenOf = (pid) => tasksOf(pid).flatMap((task) => {
-    try {
-      return readFileSync(`/proc/${pid}/task/${task}/children`, 'utf8').split(' ').filter(Boolean).map(Number);
-    } catch {
-      // A thread that ended after the listing. A real Claude has dozens.
-      return [];
-    }
-  });
-  const walk = (pid) => {
-    for (const child of childrenOf(pid)) {
-      try {
-        const usage = processUsage(child);
-        if (!AGENT_HELPERS.includes(usage.name)) found.set(child, usage);
-        walk(child);
-      } catch {
-        // It ended between the listing and the read.
-      }
-    }
-  };
-  walk(root);
-  return found;
-}
+// Both systems count CPU time in hundredths of a second.
+const CPU_PER_SECOND = 100;
 
 // Whether the processes under an agent did anything between two looks. Those started after its helpers
 // are its tools: any CPU, any input or output, or one coming or going, is work. A real tool's printing
@@ -274,7 +209,7 @@ export function toolWorked(before, after, helpersUntil, elapsedMs) {
   for (const [pid, now] of after) {
     const was = before.get(pid);
     if (now.startedAt < helpersUntil) {
-      if (was && ((now.cpu - was.cpu) * 1000) / TICKS_PER_SECOND >= elapsedMs * BUSY_SHARE) return true;
+      if (was && ((now.cpu - was.cpu) * 1000) / CPU_PER_SECOND >= elapsedMs * BUSY_SHARE) return true;
     } else if (!was || was.cpu !== now.cpu || was.io !== now.io) return true;
   }
   for (const [pid, was] of before) if (!after.has(pid) && was.startedAt >= helpersUntil) return true;

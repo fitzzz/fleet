@@ -5,7 +5,7 @@ import { homedir } from 'node:os';
 import { execFileSync, spawn } from 'node:child_process';
 import { after, test } from 'node:test';
 import * as accounts from '../src/accounts.mjs';
-import { AccountPool, PlanError, USAGE_FRESH_MS, accountArgv, launcherListFailure, launcherRefusal, neutralText, accountEnv, checkPlan, defaultPlan, parsePlanFlags, poolReset, readCatalog, readPoolStatus, staleUsage, writerLockHeld } from '../src/accounts.mjs';
+import { AccountPool, PlanError, USAGE_FRESH_MS, accountArgv, launcherListFailure, launcherRefusal, neutralText, accountEnv, checkPlan, defaultPlan, parsePlanFlags, poolReset, readCatalog, readPoolStatus, staleUsage } from '../src/accounts.mjs';
 import { launchExcerpt, harvestResults } from '../src/agents.mjs';
 import { ConfigError, loadConfig, nameWithSuffix, resolveProfile, runnerProvider, shellWord, fleetCommand, terminalName } from '../src/config.mjs';
 import { compileSchema, framePrompt } from '../src/brief.mjs';
@@ -19,7 +19,8 @@ import { codexLeadMarks, leadDefault, pickCodexLead } from '../src/lead.mjs';
 import { Lanes, agentKey, canonicalJson, canonicalOpts } from '../src/keys.mjs';
 import { ScriptError, checkScript, parseScript, renameMeta, scanDeterminism } from '../src/meta.mjs';
 import { attentionSender, buildEnd, deliver, endStatus, modelsLine } from '../src/notify.mjs';
-import { TranscriptWatch, codexThreadId, findClaudeTranscript, findCodexRollout, parseResetText, parseRetryText, processesUnder, toolWorked } from '../src/progress.mjs';
+import { TranscriptWatch, codexThreadId, findClaudeTranscript, findCodexRollout, parseResetText, parseRetryText, toolWorked } from '../src/progress.mjs';
+import { lockHeld, workUnder } from '../src/platform/index.mjs';
 import { runInSandbox } from '../src/sandbox.mjs';
 import { joinSegments, readSegments } from '../src/skill-pages.mjs';
 import { serializeState } from '../src/state.mjs';
@@ -1787,14 +1788,14 @@ test('knownReset: the latest reset among the windows at the limit that apply', a
   assert.equal(await pool.knownReset('claude:a', 'claude-fable-5'), t + 3000);
 });
 
-test('writerLockHeld: a missing file and an unlocked file are free', () => {
+test('lockHeld: a missing file and an unlocked file are free', () => {
   const dir = tempDir('lock-');
-  assert.equal(writerLockHeld(join(dir, 'nope.lock')), false);
+  assert.equal(lockHeld(join(dir, 'nope.lock')), false);
   writeFileSync(join(dir, 'free.lock'), '');
-  assert.equal(writerLockHeld(join(dir, 'free.lock')), false);
+  assert.equal(lockHeld(join(dir, 'free.lock')), false);
 });
 
-test('writerLockHeld: a lock is the file\'s only on its own device or its mount\'s, read from hex', async () => {
+test('lockHeld: a lock is the file\'s only on its own device or its mount\'s, read from hex', async () => {
   const dir = tempDir('lock-');
   const path = join(dir, 'w.lock');
   writeFileSync(path, '');
@@ -1802,15 +1803,15 @@ test('writerLockHeld: a lock is the file\'s only on its own device or its mount\
   const row = (device, prefix = '') => () => `1: ${prefix}FLOCK  ADVISORY  WRITE 4242 ${device}:${ino} 0 EOF\n`;
   // The btrfs case measured on this machine: stat says 0:52, mountinfo and /proc/locks the mount's 0:29.
   const mountinfo = () => '23 1 0:29 /@ / rw,relatime shared:1 - btrfs /dev/x rw\n';
-  assert.equal(writerLockHeld(path, { locks: row('00:1d'), mountinfo }), true, 'the mount\'s device');
-  assert.equal(writerLockHeld(path, { locks: row('fd:01'), mountinfo }), false, 'the same inode on another filesystem');
-  assert.equal(writerLockHeld(path, { locks: row('00:1d', '-> '), mountinfo }), false, 'a process waiting is not holding');
-  assert.equal(writerLockHeld(path, { locks: row('fd:01'), mountinfo: () => { throw new Error('unreadable'); } }), true, 'no mounts: the inode decides');
+  assert.equal(lockHeld(path, { locks: row('00:1d'), mountinfo }), true, 'the mount\'s device');
+  assert.equal(lockHeld(path, { locks: row('fd:01'), mountinfo }), false, 'the same inode on another filesystem');
+  assert.equal(lockHeld(path, { locks: row('00:1d', '-> '), mountinfo }), false, 'a process waiting is not holding');
+  assert.equal(lockHeld(path, { locks: row('fd:01'), mountinfo: () => { throw new Error('unreadable'); } }), true, 'no mounts: the inode decides');
   // A real lock, as Codex takes one, on whatever filesystem the test root is on.
   const { spawn } = await import('node:child_process');
   const holder = spawn('flock', [path, 'sleep', '30'], { stdio: 'ignore' });
   try {
-    for (let waited = 0; !writerLockHeld(path); waited += 20) {
+    for (let waited = 0; !lockHeld(path); waited += 20) {
       assert.ok(waited < 10000, 'the lock was never seen');
       await new Promise((done) => setTimeout(done, 20));
     }
@@ -2313,32 +2314,37 @@ test('tool work: a helper counts only when it works hard', () => {
   assert.equal(toolWorked(new Map([[1, server]]), new Map(), 100, 60000), false, 'one that ended says nothing about the tool');
 });
 
-test('processesUnder finds what runs under a process, not the process itself', async () => {
+test('workUnder finds what runs under a process, not the process itself', async () => {
   const { spawn } = await import('node:child_process');
   const parent = spawn('sh', ['-c', 'sleep 30 & echo $!; wait'], { stdio: ['ignore', 'pipe', 'ignore'] });
   const child = await new Promise((done) => parent.stdout.once('data', (data) => done(Number(data))));
-  const found = processesUnder(parent.pid);
+  let found = workUnder(parent.pid);
+  // Until it has become sleep, the child is a copy of the sh that started it.
+  for (let waited = 0; found.get(child)?.name !== 'sleep' && waited < 5000; waited += 20) {
+    await new Promise((done) => setTimeout(done, 20));
+    found = workUnder(parent.pid);
+  }
   parent.kill('SIGKILL');
   process.kill(child, 'SIGKILL');
   assert.deepEqual([...found.keys()], [child]);
   assert.equal(found.get(child).name, 'sleep');
   assert.equal(typeof found.get(child).startedAt, 'number');
-  assert.equal(processesUnder(2 ** 22 + 1), null, 'a process that is not there');
+  assert.equal(workUnder(2 ** 22 + 1), null, 'a process that is not there');
 });
 
-test('processesUnder is not put off by threads ending as it looks', async () => {
+test('workUnder is not put off by threads ending as it looks', async () => {
   const { spawn } = await import('node:child_process');
   const churn = "const { Worker } = require('worker_threads'); setInterval(() => new Worker('1', { eval: true }), 2); require('child_process').spawn('sleep', ['30'], { stdio: 'ignore' });";
   const parent = spawn(process.execPath, ['-e', churn], { stdio: 'ignore' });
   let found = new Map();
   for (let waited = 0; found?.size === 0 && waited < 5000; waited += 20) {
     await new Promise((done) => setTimeout(done, 20));
-    found = processesUnder(parent.pid) ?? new Map();
+    found = workUnder(parent.pid) ?? new Map();
   }
   const child = [...found.keys()][0];
   try {
     assert.equal(found.size, 1);
-    for (const end = Date.now() + 1000; Date.now() < end;) assert.deepEqual([...processesUnder(parent.pid).keys()], [child]);
+    for (const end = Date.now() + 1000; Date.now() < end;) assert.deepEqual([...workUnder(parent.pid).keys()], [child]);
   } finally {
     parent.kill('SIGKILL');
     if (child) process.kill(child, 'SIGKILL');

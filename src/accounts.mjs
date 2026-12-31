@@ -2,8 +2,8 @@
 // about which ones have hit a limit. fleet only calls the agent-accounts CLI. On the proxy's pool (D66) there is
 // no plan: each provider's pool is its one account, and its status command says when it serves again.
 import { execFile } from 'node:child_process';
-import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { CONTROL_LIMIT_MS } from './hc.mjs';
+import { lockHeld, lockReads } from './platform/index.mjs';
 
 const SCHEMA = 'bahamut.agent-accounts/1';
 export const PROVIDERS = ['claude', 'codex'];
@@ -11,7 +11,6 @@ const NEAR_LIMIT = 95;
 const DAY_MS = 86400000;
 const MAX_WAITS = 2;
 const CATALOG_MEMO_MS = 30000;
-const LOCK_CLEAN_READS = 10;
 
 export class PlanError extends Error {}
 
@@ -150,59 +149,15 @@ export function poolReset(doc, vendor, model) {
 export const accountArgv = (bin, provider, id, nativeArgv) => [bin, 'run', provider, '--account', id, '--', ...nativeArgv.slice(1)];
 export const accountEnv = (id) => [`AGENT_ACCOUNTS_ID=${id}`, 'AGENT_ACCOUNTS_REQUIRED=1'];
 
-// The devices a lock on this file can be listed under in /proc/locks, which prints them in hex: the
-// file's own, and its mount's. They differ on btrfs, where /proc/locks names the filesystem's device
-// (measured here: 00:1d, which is the mount's 0:29 in mountinfo) and stat a subvolume's (0:52).
-function lockDevices(path, dev, mountinfo) {
-  const devices = new Set([`${(dev >> 8n) & 0xfffn | (dev >> 32n) & ~0xfffn}:${dev & 0xffn | (dev >> 12n) & ~0xffn}`]);
-  const real = realpathSync(path);
-  let best = null;
-  for (const line of mountinfo.split('\n')) {
-    const fields = line.split(' ');
-    if (fields.length < 5) continue;
-    const point = fields[4].replace(/\\([0-7]{3})/g, (_, octal) => String.fromCharCode(parseInt(octal, 8)));
-    const under = point === '/' || real === point || real.startsWith(`${point}/`);
-    // The longest mount point holds the file; of two on one point, the later is on top.
-    if (under && (!best || point.length >= best.point.length)) best = { point, device: fields[2] };
-  }
-  if (best) devices.add(best.device);
-  return devices;
-}
-
-// Held if a process in /proc/locks holds the file: its inode, on its own device or its mount's. A
-// missing file has no holder. If the mounts cannot be read, the inode alone decides, as held is the
-// safe side. A line marked -> is a process waiting for a lock, not one holding it.
-export function writerLockHeld(path, { locks = () => readFileSync('/proc/locks', 'utf8'), mountinfo = () => readFileSync('/proc/self/mountinfo', 'utf8') } = {}) {
-  let st;
-  try {
-    st = statSync(path, { bigint: true });
-  } catch {
-    return false;
-  }
-  const inode = String(st.ino);
-  let devices = null;
-  try {
-    devices = lockDevices(path, st.dev, mountinfo());
-  } catch {}
-  return locks().split('\n').some((line) => {
-    const fields = line.trim().split(/\s+/);
-    if (fields[1] === '->') return false;
-    const [major, minor, ino] = fields[5]?.split(':') ?? [];
-    if (ino !== inode) return false;
-    return !devices || devices.has(`${parseInt(major, 16)}:${parseInt(minor, 16)}`);
-  });
-}
-
-// Waits for the lock to be free, and says what to flag if it cannot tell. One read of /proc/locks can
-// miss a lock that is held, because the kernel builds the file by position across several reads, so
-// free means several clean reads in a row. An agent that is no longer waiting stops looking.
-export async function writerLockClear(path, { held = writerLockHeld, stillWanted = () => true, limitMs = CONTROL_LIMIT_MS, everyMs = 100 } = {}) {
+// Waits for the lock to be free, and says what to flag if it cannot tell. Free means lockReads clean reads in a row.
+// An agent that is no longer waiting stops looking.
+export async function writerLockClear(path, { held = lockHeld, stillWanted = () => true, limitMs = CONTROL_LIMIT_MS, everyMs = 100 } = {}) {
   let clean = 0;
   try {
     for (let waited = 0; waited < limitMs; waited += everyMs) {
       if (!stillWanted()) return null;
       clean = held(path) ? 0 : clean + 1;
-      if (clean >= LOCK_CLEAN_READS) return null;
+      if (clean >= lockReads) return null;
       await new Promise((done) => setTimeout(done, everyMs));
     }
   } catch (e) {
