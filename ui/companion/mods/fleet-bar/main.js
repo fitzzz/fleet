@@ -49,15 +49,17 @@ const runKey = (machine, id) => (machine ? `${machine}/${id}` : id);
 // The state file's terminal ids are local to the machine that wrote it.
 const qualified = (machine, address) => (machine && address && !address.includes("/") ? `${machine}/${address}` : address);
 
-// null when the program is not there, the machine cannot be reached, or the answer is not JSON.
+// null when the program is not there, the machine cannot be reached, or the answer is not JSON. refused, when given, is
+// called when fleet answered that it does not know an option.
 // Settles with work, or rejects once ms pass with no answer.
 function bounded(cx, work, ms, what) {
   return Promise.race([work, cx.sleep(ms).then(() => { throw new Error(`${what}: no answer in ${ms / 1000} s`); })]);
 }
 
-async function fleetJson(machine, args) {
+async function fleetJson(machine, args, refused = null) {
   try {
     const r = await exec("fleet", args, { on: machine });
+    if (r.code !== 0 && /unknown option/i.test(r.stderr ?? "")) refused?.();
     return r.code === 0 ? JSON.parse(r.stdout) : null;
   } catch {
     return null;
@@ -206,12 +208,10 @@ export default class FleetBar extends View {
     // Only runs written to since the bar started (a live run holds its lock, so it is always listed). Older rows the
     // bar still shows are kept as they are, unlisted (see reconcile): an oldest-unseen bound listed nearly every run, as
     // about 1,900 rows of finished runs were never seen (2026-12-14).
-    let list = src.noSince ? null : await fleetJson(src.machine, ["ls", "--all", "--json", "--since", String(src.since)]);
-    if (!list) {
-      // A fleet from before --since: the whole list, and that machine is not asked with it again.
-      list = await fleetJson(src.machine, ["ls", "--all", "--json"]);
-      if (list && !src.noSince) src.noSince = true;
-    }
+    // A fleet from before --since says so, and gives the whole list from then on. Any other failure is tried again at the
+    // next look: taken for an old fleet, one bad answer made every finished run new, a pane each (2026-12-31).
+    let list = src.noSince ? null : await fleetJson(src.machine, ["ls", "--all", "--json", "--since", String(src.since)], () => (src.noSince = true));
+    if (src.noSince) list = await fleetJson(src.machine, ["ls", "--all", "--json"]);
     if (!list) return;
     src.list = list;
     src.before ??= new Set(list.map((r) => r.runId));
@@ -243,6 +243,8 @@ export default class FleetBar extends View {
     const tabs = new Set(spaces().flatMap((s) => s.tabs.map((x) => x.id)));
     const listed = new Set(this.here().filter((src) => src.before !== null).map((src) => src.machine));
     let changed = false;
+    // The tabs given a pane in this pass: panes() does not list it before the pass ends.
+    this.split = new Set();
     // Preserve rows for machines whose run list has not arrived, including during cutover.
     for (const [key, e] of Object.entries(old)) if (!listed.has(e.machine ?? null)) reg[key] = e;
     const runs = this.runs();
@@ -267,6 +269,20 @@ export default class FleetBar extends View {
       } else reg[key] = e;
     }
     if (changed || Object.keys(old).length !== Object.keys(reg).length) setShared("fleet.runs", reg);
+    this.tidy(reg);
+  }
+
+  // One Fleet pane in a tab, and none once the tab has no run left to show (2026-12-31). Only in this computer's
+  // own tabs: another machine's window has its own list of runs, and closes its own.
+  tidy(reg) {
+    if (this.source(null).before === null) return;
+    const shown = new Set(Object.values(reg).filter((e) => !e.dismissed).map((e) => e.tab));
+    const kept = new Set();
+    for (const p of panes()) {
+      if ((p.mod !== "fleet" && p.mod !== "swarm") || p.tab.includes("/")) continue;
+      if (shown.has(p.tab) && !kept.has(p.tab)) kept.add(p.tab);
+      else run("pane.close", { pane: p.pane });
+    }
   }
 
   // One run's entry in the registry: made, moved to a resume, mounted, or marked closed or seen. True when it changed.
@@ -276,7 +292,8 @@ export default class FleetBar extends View {
     const st = r.src.states[r.runId];
     if (!e) {
       // History, or not started yet. A new run that ended between two looks is shown all the same.
-      if (FINAL.has(r.status) ? r.src.before.has(r.runId) : r.status !== "running" || !st) return false;
+      // A run that ended before the bar started is history too: tidying its worktree writes to it, which lists it again.
+      if (FINAL.has(r.status) ? r.src.before.has(r.runId) || (r.endedAt ?? st?.endedAt) < r.src.since : r.status !== "running" || !st) return false;
       const home = homePane(qualified(r.src.machine, st?.lead));
       e = { machine: r.src.machine, tab: home?.tab ?? null, pane: home?.pane ?? null, name: r.name, startedAt: r.startedAt, launch: r.startedAt, by: st?.lead ? "lead" : "unknown" };
       changed = true;
@@ -293,7 +310,7 @@ export default class FleetBar extends View {
       changed = true;
     }
     if (e.tab && !tabs.has(e.tab)) Object.assign(e, { tab: null, pane: null, mounted: false });
-    const panel = e.tab && panes().some((p) => (p.mod === "fleet" || p.mod === "swarm") && p.tab === e.tab);
+    const panel = e.tab && (this.split?.has(e.tab) || panes().some((p) => (p.mod === "fleet" || p.mod === "swarm") && p.tab === e.tab));
     if (e.tab && !e.mounted && !e.closed) {
       if (!panel) this.mount(e, f);
       Object.assign(e, { mounted: true, mountedAt: Date.now() });
@@ -317,6 +334,7 @@ export default class FleetBar extends View {
     const pane = panes().find((p) => p.pane === e.pane && p.tab === e.tab) ?? panes().find((p) => p.tab === e.tab && p.terminal);
     if (!pane) return;
     // The tab's id without its machine: props are stored as given, and that machine's own window knows it so.
+    this.split?.add(e.tab);
     run("pane.split", { direction: "down", pane: pane.pane, mod: "fleet", props: { tab: e.tab.slice(e.tab.indexOf("/") + 1) } });
     // A split starts at half the height, with a weight, and the companion's fit moves its border from there. Never px
     // here: a pane in px moves both neighbours when a divider beside it is dragged (see ASK_MS in fleet/main.js).

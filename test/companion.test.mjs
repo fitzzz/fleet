@@ -825,7 +825,7 @@ test('fleet bar: a dismissed or seen run that is resumed gets its pill, its pane
   list = [row('r1', 'running', 500), row('r2', 'completed', 510), row('r3', 'running', 990)];
   await bar.refresh(local, cx);
   assert.deepEqual(notices, []);
-  assert.equal(splits.length - before.splits, 2, 'each gets its pane again');
+  assert.equal(splits.length - before.splits, 1, 'both show in one pane, back in their tab');
   assert.equal(registry.r1.dismissed, false);
   assert.equal(registry.r1.startedAt, 500);
   assert.deepEqual(bar.shownRuns().map((r) => r.key).sort(), ['r1', 'r2', 'r3']);
@@ -1711,6 +1711,7 @@ test('Fleet migrates the registry once and recognizes saved panels under either 
   assert.equal(sharedState['fleet.runs'].r1.mounted, true);
   assert.equal(legacy.r1.mounted, undefined);
   assert.deepEqual(sharedState['fleet.runs']['zen/r2'], remote, 'the remote list has yet to arrive');
+  assert.deepEqual(actions.splice(0), [{ name: 'pane.close', args: { pane: 'p2' } }], 'its tab has only a dismissed run');
 
   // A second launch in the same tab must reuse either saved panel.
   panelMod = 'fleet';
@@ -1760,4 +1761,81 @@ test('Fleet popup lists and starts workflows on the focused machine and keeps le
   assert.deepEqual(state['fleet.runs'].old, old);
   assert.equal(state['fleet.runs']['zen/new'].pane, 'zen/p1');
   assert.deepEqual(closed, ['start']);
+});
+
+// 2026-12-31: 15 Fleet panes in one tab, 14 of them made in one pass, all empty, and about 30 other tabs with an empty one.
+// One `fleet ls --since` had failed, which was taken for a fleet that has no --since: the whole list came back, and every
+// finished run in it counted as new.
+function barAtWork({ list, panes: at, registry = {}, spaces = [{ name: 'aos', tabs: [{ id: 'tab1', name: 'lead' }, { id: 'tab2', name: 'b' }] }] }) {
+  const world = { registry, list, panes: at, stale: false, fails: false, calls: [], next: 0 };
+  let listed = null;
+  stubHerdr({
+    shared: (key) => (key === 'fleet.runs' ? world.registry : undefined),
+    setShared: (key, value) => { if (key === 'fleet.runs') world.registry = value; },
+    spaces: () => spaces,
+    // The app may answer with the panes it had when the pass began.
+    panes: () => (world.stale ? (listed ??= [...world.panes]) : world.panes),
+    focused: () => ({ tab: 'tab2', pane: 'p2' }),
+    run: (name, args) => {
+      if (name === 'pane.split') world.panes = [...world.panes, { pane: `new${++world.next}`, tab: args.props.tab, mod: 'fleet' }];
+      if (name === 'pane.close') world.panes = world.panes.filter((p) => p.pane !== args.pane);
+    },
+    exec: async (_cmd, args) => {
+      world.calls.push(args.join(' '));
+      if (args[0] === 'paths') return { code: 0, stdout: JSON.stringify({ runs: '/runs' }) };
+      if (world.fails && args.includes('--since')) return { code: 1, stdout: '', stderr: 'fork: Resource temporarily unavailable' };
+      return { code: 0, stdout: JSON.stringify(args.includes('--since') ? world.list : world.whole ?? world.list) };
+    },
+    readTextFile: async (path) => JSON.stringify({ lead: 't1', counts: {}, agents: [], phases: [], ...[...world.list, ...(world.whole ?? [])].find((r) => path.includes(`/${r.runId}/`)) }),
+  });
+  const bar = Object.create(FleetBar.prototype);
+  bar.sources = new Map();
+  const local = bar.source(null);
+  const look = () => { listed = null; return bar.refresh(local, { notify() {}, sleep: never }); };
+  const fleetPanes = (tab = 'tab1') => world.panes.filter((p) => p.mod === 'fleet' && p.tab === tab).length;
+  return { world, bar, local, look, fleetPanes };
+}
+const done = (n, over = {}) => ({ runId: `wf_${n}`, name: `r${n}`, status: 'completed', startedAt: n, agents: 1, ...over });
+const LEAD = { pane: 'p1', tab: 'tab1', terminal: 't1' };
+
+test('fleet bar: one failed look does not bring back every finished run', async () => {
+  const { world, local, look, fleetPanes } = barAtWork({ list: [], panes: [LEAD] });
+  world.whole = Array.from({ length: 14 }, (_, i) => done(i));
+  await look();
+  world.fails = true;
+  await look();
+  assert.equal(local.noSince, false, 'that fleet is not taken for one without --since');
+  assert.ok(!world.calls.includes('ls --all --json'));
+  assert.equal(fleetPanes(), 0);
+  world.fails = false;
+  world.list = [done(20, { status: 'running' })];
+  await look();
+  assert.equal(fleetPanes(), 1, 'the next look works as ever');
+});
+
+test('fleet bar: a run that ended before the bar started stays history when something writes to it later', async () => {
+  const { world, look, fleetPanes } = barAtWork({ list: [], panes: [LEAD] });
+  await look();
+  world.list = [done(1, { endedAt: Date.now() - 86_400_000 })];
+  await look();
+  assert.deepEqual(world.registry, {});
+  assert.equal(fleetPanes(), 0);
+});
+
+test('fleet bar: several new runs in one tab share one pane, also while the app does not list it yet', async () => {
+  const { world, look, fleetPanes } = barAtWork({ list: [], panes: [LEAD] });
+  await look();
+  world.stale = true;
+  world.list = [1, 2, 3].map((n) => done(n, { endedAt: Date.now() + 1000 }));
+  await look();
+  assert.equal(fleetPanes(), 1);
+  assert.equal(Object.keys(world.registry).length, 3);
+});
+
+test('fleet bar: extra panes and a pane with nothing left to show are closed, in this computer\'s tabs only', async () => {
+  const mod = (pane, tab) => ({ pane, tab, mod: 'fleet' });
+  const registry = { wf_9: { machine: null, tab: 'tab1', name: 'kept', launch: 9, mounted: true, mountedAt: 1 }, wf_8: { machine: null, tab: 'tab2', name: 'gone', launch: 8, dismissed: true } };
+  const { world, look } = barAtWork({ list: [], registry, panes: [LEAD, mod('a', 'tab1'), mod('b', 'tab1'), mod('c', 'tab1'), mod('d', 'tab2'), mod('e', 'zen/tab7')] });
+  await look();
+  assert.deepEqual(world.panes.map((p) => p.pane), ['p1', 'a', 'e']);
 });
