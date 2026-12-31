@@ -1,0 +1,12 @@
+#!/usr/bin/env node
+// The nightly model refresh on macOS, as systemd's timer is on Linux: fleet-launch-agent path | ours | check | install |
+// remove. For install.sh. It writes and removes only a LaunchAgent that carries its own mark.
+import { launchAgent } from '../src/launch-agent.mjs';
+
+const [action] = process.argv.slice(2);
+try {
+  process.exitCode = launchAgent(action);
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+}

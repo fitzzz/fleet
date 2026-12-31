@@ -16,11 +16,11 @@ git clone git@github.com:fitzzz/fleet.git && cd fleet
 ./install.sh                  # [--base LAYOUT] [--activate] [--migrate] [--no-app | --app-only] [--nightly]
 ```
 
-What each machine needs depends on what runs there:
+It is one command on Linux and macOS. What each machine needs depends on what runs there:
 
 | The machine | Install | Needs |
 |---|---|---|
-| runs leads (Claude Code or Codex sessions that start workflows) | `./install.sh --no-app` | Node 22 or later with npm, git, `hc` on PATH, `claude` and/or `codex` (and `agy` or `muse` for those agents); `bubblewrap` for read-only Claude and agy agents; network once, for `npm ci` |
+| runs leads (Claude Code or Codex sessions that start workflows) | `./install.sh --no-app` | Node 22 or later with npm, git, `hc` on PATH, `claude` and/or `codex` (and `agy` or `muse` for those agents); on Linux, `bubblewrap` for read-only Claude and agy agents (macOS has its own lock); network once, for `npm ci` |
 | has a Herdr window whose spaces are on other machines | `./install.sh --app-only` | Node 22 or later, git, `herdr-app` started once on this home |
 | both | `./install.sh` | all of the above |
 
@@ -33,6 +33,16 @@ shows "fleet-bar did not load" in red at the right of the tab bar. The rest of t
 Checked from a fresh `git clone` with no `node_modules`: on this machine with an empty home, and on another
 machine (Node 26, npm 11, hc 0.1.18, herdr-app 0.1.13) with `--no-app` and then `--app-only --key`. `npm ci`
 fetches 6 packages (3.7 MB); the scripts keep their executable bits.
+
+On macOS (D170):
+
+- `install.sh` and `ui/companion/install.sh` run in macOS's own bash 3.2 and use only options its tools have.
+  `test/installers-macos.test.mjs` checks both from Linux. It needs a bash 3.2, which `node test/tools/bash32.mjs` builds once.
+- `~/.local/bin` is often not on a Mac's PATH. The installer prints the line to add to `~/.zprofile`, and edits nobody's file.
+- `--nightly` writes a LaunchAgent, and macOS says "Background Items Added". `--migrate` is refused, as there is no older
+  install to move.
+- The first time an agent works in Documents, Desktop or Downloads, macOS asks whether Herdr may read that folder, and the
+  agent waits until someone answers.
 
 This is fleet's own setup. It creates its links and installs the Companion UI:
 

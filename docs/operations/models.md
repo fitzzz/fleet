@@ -14,8 +14,9 @@ checks:
 ## Model catalog
 
 `fleet models` lists the model ids each runner accepts (`models/catalog.json`, D89). A nightly job keeps it current:
-`bin/fleet-models-refresh`, run at 00:00 by the systemd user timer `fleet-models-refresh.timer`, which `./install.sh`
-writes into `~/.config/systemd/user` and enables when run with `--nightly`, and keeps current from then on. It writes the catalog
+`bin/fleet-models-refresh`, run at 00:00. `./install.sh --nightly` sets that up and later installs keep it current: on Linux
+the systemd user timer `fleet-models-refresh.timer` in `~/.config/systemd/user`, on macOS the LaunchAgent
+`io.github.fitzzz.fleet.models-refresh` in `~/Library/LaunchAgents`. It writes the catalog
 and regenerates the model guide in `~/.herdr/worktrees/fleet/models-nightly` (or an existing nightly worktree under
 `~/.herdr/worktrees/swarm`). It runs `npm run verify` there before committing or moving main. It records the result in
 `~/.local/state/fleet/models-refresh.log`. The log also names
@@ -28,6 +29,10 @@ entries as they were and is reported in the refresh notes.
 
 To set it up on a machine, clone this repository and run `./install.sh --nightly`; `systemctl --user list-timers fleet-models-refresh`
 shows it. To run it now: `systemctl --user start fleet-models-refresh.service`. `./install.sh --uninstall` removes the units.
+
+On macOS, `launchctl print gui/$(id -u)/io.github.fitzzz.fleet.models-refresh` shows it and `launchctl kickstart` with the
+same name runs it now. What it prints goes to `~/.local/state/fleet/models-refresh.launchd.log`. A Mac asleep at midnight
+runs it on waking. One that was switched off skips that night, where Linux catches up.
 
 ## Model research
 

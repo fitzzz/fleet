@@ -56,7 +56,8 @@ function setup({ shown = 'main', linkedHouse = true } = {}) {
   } else writeJson(join(home, 'layouts/bahamut.json'), SLOTTED);
   const env = { ...process.env, HERDR_APP_HOME: home, BAHAMUT: bahamut, FAKE_STATE: state, HOME: join(root, 'home'), PATH: `${bin}:${process.env.PATH}` };
   const run = (args, script = SCRIPT) => {
-    const r = spawnSync('bash', [script, ...args], { env, encoding: 'utf8' });
+    // installers-macos.test.mjs runs this file again with macOS's bash and tools.
+    const r = spawnSync(process.env.FLEET_TEST_BASH ?? 'bash', [script, ...args], { env: { ...env, PATH: `${bin}:${process.env.FLEET_TEST_TOOLS ?? process.env.PATH}` }, encoding: 'utf8' });
     return { code: r.status, out: r.stdout + r.stderr };
   };
   const read = (rel) => readFileSync(join(home, rel), 'utf8');
