@@ -1430,9 +1430,9 @@ test('pick: plan order, the 95% line, windows by model, stale, spawnable, login,
   assert.match(logs[0], /skipping claude:a: spawnable is false/);
 
   const exhausted = poolOver([a(), b()], { claude: ['claude:a', 'claude:b'] }).pool;
-  exhausted.exhaust('claude:a', Date.now() + 200);
+  exhausted.exhaust('claude:a', Date.now() + 2000);
   assert.equal(await exhausted.pick('claude', 'm', new Set()), 'claude:b');
-  await new Promise((done) => setTimeout(done, 220));
+  await new Promise((done) => setTimeout(done, 2020));
   assert.equal(await exhausted.pick('claude', 'm', new Set()), 'claude:a', 'its reset has passed');
   exhausted.exhaust('claude:b', null);
   exhausted.exhaust('claude:a', Date.now() + 60000);

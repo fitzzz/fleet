@@ -5,7 +5,7 @@ import { appendFileSync, existsSync, lstatSync, readdirSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { checkouts, git, gitOk, gitRaw, markedChanged } from './git.mjs';
 import { readRows } from './journal.mjs';
-import { realFolder, workingFolders } from './platform/index.mjs';
+import { realOr, workingFolders } from './platform/index.mjs';
 import { engineHeld, lockOwner, readJson, releaseLock, runsRoot, serializeState, takeLock, writeJsonAtomic } from './state.mjs';
 
 // Ignored folders a command makes again (an install or a build): they do not keep a worktree, and the log names them.
@@ -17,14 +17,6 @@ export const REBUILT = new Set([
 
 const LOG_KEEP = 200;
 const short = (sha) => sha.slice(0, 7);
-
-const realOr = (path) => {
-  try {
-    return realFolder(path);
-  } catch {
-    return path;
-  }
-};
 
 // The repository's main branch (D137, inferred): the one origin/HEAD names, else main, else master. Its work counts as
 // on main when it is on the local branch or on origin's copy of it, so a merge not yet pushed, or pushed from another

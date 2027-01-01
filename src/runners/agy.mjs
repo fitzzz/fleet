@@ -3,7 +3,7 @@
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { AGY_LEVEL, PKG_ROOT, fleetCommand } from '../config.mjs';
-import { lockNests, programFolders } from '../platform/index.mjs';
+import { lockNests, programFolders, realOr } from '../platform/index.mjs';
 import { CODEX_AGENT_INSTRUCTIONS } from './codex.mjs';
 import { readOnlyStart } from './read-only.mjs';
 
@@ -40,7 +40,8 @@ export const agyInLock = lockNests ? null : AGY_IN_LOCK[ON_MACOS];
 
 const agySettings = ({ cwd, agentDir, fleet, commands, readOnly, inLock }) => JSON.stringify({
   // Each of these is a dialog that would wait for a person (the survey and tips from agy's settings list, not seen).
-  trustedWorkspaces: [cwd],
+  // By its real name too: agy compares the name it was started under, and macOS's /tmp is a link.
+  trustedWorkspaces: [...new Set([cwd, realOr(cwd)])],
   artifactReviewPolicy: 'always-proceed',
   showFeedbackSurvey: false,
   showTips: false,

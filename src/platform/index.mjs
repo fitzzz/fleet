@@ -11,5 +11,13 @@ export const {
   coreSocket, environOf, helpersUntil, keepAwake, lockEnv, lockHeld, lockNeeds, lockNests, lockNote, lockReads, lockShell, lockTest,
   openFilesOf, pidNamespace, processes, processStart, programFolders, realFolder, sameClaude, workNote, workUnder, workingFolders,
 } = here;
+// The folder's real name, or the one given when there is no such folder.
+export const realOr = (path) => {
+  try {
+    return realFolder(path);
+  } catch {
+    return path;
+  }
+};
 // Linux has no /.vol, whatever stands in for the rest.
 export const { pinnedFolder } = process.platform === 'darwin' ? macos : linux;
