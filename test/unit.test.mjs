@@ -44,7 +44,7 @@ test('claude argv is exact and has -- before the prompt', () => {
   const resolved = resolveProfile({ profile: 'opus' }, config);
   assert.deepEqual(buildRunnerArgv(resolved, {}, config, { fleet: '/x/fleet', runDir: '/r', prompt: 'do it' }), [
     'claude', '--model', 'claude-opus-5-5', '--effort', 'medium',
-    '--disable-slash-commands', '--strict-mcp-config', '--settings', '{"disableAllHooks":true}',
+    '--disable-slash-commands', '--strict-mcp-config', '--no-chrome', '--settings', '{"disableAllHooks":true}',
     '--allowedTools', 'Bash(/x/fleet return:*)',
     '--disallowedTools', 'Agent', 'Workflow', 'AskUserQuestion',
     '--', 'do it',
@@ -1027,9 +1027,9 @@ test('stallMs is not in the key', () => {
 test('claude argv: a new session id, or every same flag with --resume in its place', () => {
   const resolved = resolveProfile({ profile: 'opus' }, config);
   const fresh = buildRunnerArgv(resolved, {}, config, { fleet: '/x/fleet', runDir: '/r', prompt: 'do it', sessionId: 'u-1' });
-  assert.deepEqual(fresh, ['claude', '--model', 'claude-opus-5-5', '--effort', 'medium', '--session-id', 'u-1', '--disable-slash-commands', '--strict-mcp-config', '--settings', '{"disableAllHooks":true}', '--allowedTools', 'Bash(/x/fleet return:*)', '--disallowedTools', 'Agent', 'Workflow', 'AskUserQuestion', '--', 'do it']);
+  assert.deepEqual(fresh, ['claude', '--model', 'claude-opus-5-5', '--effort', 'medium', '--session-id', 'u-1', '--disable-slash-commands', '--strict-mcp-config', '--no-chrome', '--settings', '{"disableAllHooks":true}', '--allowedTools', 'Bash(/x/fleet return:*)', '--disallowedTools', 'Agent', 'Workflow', 'AskUserQuestion', '--', 'do it']);
   const resumed = buildRunnerArgv(resolved, {}, config, { fleet: '/x/fleet', runDir: '/r', prompt: 'go on', resumeId: 'u-1' });
-  assert.deepEqual(resumed, ['claude', '--model', 'claude-opus-5-5', '--effort', 'medium', '--resume', 'u-1', '--disable-slash-commands', '--strict-mcp-config', '--settings', '{"disableAllHooks":true}', '--allowedTools', 'Bash(/x/fleet return:*)', '--disallowedTools', 'Agent', 'Workflow', 'AskUserQuestion', '--', 'go on']);
+  assert.deepEqual(resumed, ['claude', '--model', 'claude-opus-5-5', '--effort', 'medium', '--resume', 'u-1', '--disable-slash-commands', '--strict-mcp-config', '--no-chrome', '--settings', '{"disableAllHooks":true}', '--allowedTools', 'Bash(/x/fleet return:*)', '--disallowedTools', 'Agent', 'Workflow', 'AskUserQuestion', '--', 'go on']);
 });
 
 test('codex argv: resume goes first, the flags stay, the thread comes before the prompt', () => {
