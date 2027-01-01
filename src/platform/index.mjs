@@ -9,8 +9,10 @@ const here = process.platform === 'darwin' || standIns ? macos : linux;
 
 export const {
   coreSocket, environOf, helpersUntil, keepAwake, lockEnv, lockHeld, lockNeeds, lockNests, lockNote, lockReads, lockShell, lockTest,
-  openFilesOf, pidNamespace, processes, processStart, programFolders, realFolder, sameClaude, workNote, workUnder, workingFolders,
+  openFilesOf, pidNamespace, processes, processStart, programFolders, realFolder, sameClaude, watchMisses, workNote, workUnder, workingFolders,
 } = here;
+// How often a watched folder is looked at as well, where the system's word alone is not enough (watchMisses).
+export const WATCH_LOOK_MS = 1000;
 // The folder's real name, or the one given when there is no such folder.
 export const realOr = (path) => {
   try {

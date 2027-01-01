@@ -147,6 +147,9 @@ export function workUnder(root) {
   }
   return found;
 }
+// A folder's events can come with no name, and what changed just after the watch began may never come (measured: a request
+// written 0.2 s after an agent's start).
+export const watchMisses = true;
 // What a restart for a silent tool says of how it was judged.
 export const workNote = '; macOS shows CPU time and file positions, not network bytes';
 

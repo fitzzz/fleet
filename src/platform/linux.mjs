@@ -143,6 +143,8 @@ export function workUnder(root) {
 
 // What a restart for a silent tool says of how it was judged.
 export const workNote = '';
+// inotify names every change from the moment the watch is made.
+export const watchMisses = false;
 
 // Every process whose working folder this user can read.
 export function workingFolders() {

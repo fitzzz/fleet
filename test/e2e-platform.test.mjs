@@ -11,14 +11,22 @@ import { processes } from '../src/platform/index.mjs';
 const TIMEOUT = { timeout: 120000 };
 const lit = (value) => JSON.stringify(value);
 // The engine's environment is herdr-core's, so a setting for it goes onto the command line fleet starts it with.
-const engineWith = (p, setting) => ({ env: { FLEET_HC: hcWrapper(p, `for word; do
+const engineWith = (p, ...settings) => ({ env: { FLEET_HC: hcWrapper(p, `for word; do
   shift
   set -- "$@" "$word"
-  if [ "$word" = env ] && [[ " $* " == *' fleet.role=engine '* ]]; then set -- "$@" ${JSON.stringify(setting)}; fi
+  if [ "$word" = env ] && [[ " $* " == *' fleet.role=engine '* ]]; then set -- "$@" ${settings.map((setting) => JSON.stringify(setting)).join(' ')}; fi
 done`) } });
+// macOS's code, over this folder's stand-ins for its programs.
+const macosTools = (p) => {
+  if (onMacos) return [];
+  const root = p.scratch('tools');
+  mkdirSync(root, { recursive: true });
+  symlinkSync(join(import.meta.dirname, 'macos'), join(root, 'macos'));
+  return [`FLEET_TEST_ROOT=${root}`];
+};
 const logged = (state, pattern) => state.logs.some(({ message }) => pattern.test(message));
 
-test('with no file names in folder events: a helper is asked, a result taken, a fifth invalid return ended, and a stop heard', TIMEOUT, async () => {
+for (const [how, query, env] of [['no file names in folder events', '', () => []], ['folder events that never come', '?missed', macosTools]]) test(`with ${how}: a helper is asked, a result taken, a fifth invalid return ended, and a stop heard`, TIMEOUT, async () => {
   const p = project({ vendors: true });
   const invalid = Array.from({ length: 5 }, () => ({ return: { wrong: 1 } }));
   const schema = { type: 'object', required: ['right'], properties: { right: { type: 'number' } } };
@@ -29,7 +37,7 @@ const [answer, plain, bad] = await parallel([
   () => agent(${lit(promptFor([{ status: 'working' }, ...invalid, { sleep: 600000 }]))}, { label: 'bad', schema: ${lit(schema)} }).catch((e) => e.message),
 ]);
 log(JSON.stringify([answer, plain, bad]));
-return await agent(${lit(promptFor([{ status: 'working' }, { freeze: true }]))}, { label: 'last' });`, [], engineWith(p, `NODE_OPTIONS=--import=${pathToFileURL(join(import.meta.dirname, 'nameless-watch.mjs')).href}`));
+return await agent(${lit(promptFor([{ status: 'working' }, { freeze: true }]))}, { label: 'last' });`, [], engineWith(p, `NODE_OPTIONS=--import=${pathToFileURL(join(import.meta.dirname, 'nameless-watch.mjs')).href}${query}`, ...env(p)));
   await rowWhen(launched, 4, 'working');
   await p.run(['stop', launched.runId]);
   const { result, state } = await finished(launched);

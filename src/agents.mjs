@@ -7,7 +7,7 @@ import { CONTROL_LIMIT_MS, HcError, hc, hcJson, terminalLabel } from './hc.mjs';
 import { agentKey, canonicalOpts, helperKey } from './keys.mjs';
 import { TranscriptWatch, agyHome, agyTranscript, findMuseSession, museHome, readAgyLog, claudeProjectsDir, codexSqliteHome, codexThreadId, findClaudeTranscript, findCodexRollout, toolWorked } from './progress.mjs';
 import { modelFlag, readCatalog as readModelCatalog } from './models.mjs';
-import { helpersUntil, lockEnv, lockNeeds, lockNote, openFilesOf, workNote, workUnder } from './platform/index.mjs';
+import { helpersUntil, lockEnv, lockNeeds, lockNote, openFilesOf, WATCH_LOOK_MS, watchMisses, workNote, workUnder } from './platform/index.mjs';
 import { approveKeys, claudeAmending, claudeDenyMoves, claudeExternalImports, claudeOnNo, claudeTrustKeys, codexDenyKeys, hookAsked, hookFits, pickHook, promptIdentity, readPermissionPrompt, sameIdentity, samePrompt, screenPrompt } from './permissions.mjs';
 import { inOwnDir, ownDir, pidAlive, readJson, writeJsonAtomic, writeOwn } from './state.mjs';
 import { git, gitOk, hasChanges } from './git.mjs';
@@ -1861,22 +1861,29 @@ export class Fleet {
     // A request from an earlier terminal is not taken up: nothing waits for its answer. The file clock is coarser than
     // Date.now(), so a little before the start still counts.
     const fresh = (name) => !HELPER_REQUEST.test(name) || statSync(join(dir, name), { throwIfNoEntry: false })?.mtimeMs >= rec.openedAt - 100;
-    // An event can come with no name on macOS. Then it is for each file changed since the last such look, as answering a
+    // On macOS an event can come with no name, and a file written just after the watch began can come with none at all
+    // (measured). So an event there, and a look each second, is for each file changed since the last look, as answering a
     // request again would write its answer, which is the next event; and for each permission request that is gone.
     let looked = new Map();
-    const unnamed = () => {
+    const sinceLook = () => {
       const before = looked;
       looked = new Map((existsSync(dir) ? readdirSync(dir) : []).map((name) => [name, statSync(join(dir, name), { throwIfNoEntry: false })?.mtimeMs]));
       const gone = [...rec.hookRequests.keys()].map((id) => `permission-${id}.json`).filter((name) => !looked.has(name));
       return [...[...looked.keys()].filter((name) => looked.get(name) !== before.get(name) && fresh(name)), ...gone];
     };
-    rec.watcher = watch(dir, (_, name) => {
-      for (const each of name ? [name] : unnamed()) changed(each);
-    });
-    rec.watcher.on('error', () => {});
+    const look = () => sinceLook().forEach(changed);
+    const watcher = watch(dir, (_, name) => (watchMisses || !name ? look() : changed(name)));
+    watcher.on('error', () => {});
+    const looks = watchMisses ? setInterval(look, WATCH_LOOK_MS) : null;
+    rec.watcher = {
+      close() {
+        clearInterval(looks);
+        watcher.close();
+      },
+    };
     // A return, the last invalid one, or a request for a helper can land between hc run answering and the watcher
     // starting.
-    for (const name of readdirSync(dir).filter(fresh)) {
+    for (const name of sinceLook().filter((each) => looked.has(each))) {
       const asked = HELPER_REQUEST.exec(name);
       if (asked) ask(asked[1]);
       const hooked = PERMISSION_REQUEST.exec(name);

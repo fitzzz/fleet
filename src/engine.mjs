@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { AccountPool } from './accounts.mjs';
 import { Fleet, harvestResults } from './agents.mjs';
 import { loadConfig } from './config.mjs';
-import { keepAwake } from './platform/index.mjs';
+import { keepAwake, WATCH_LOOK_MS, watchMisses } from './platform/index.mjs';
 import { followEvents } from './hc.mjs';
 import { Journal, fold, readRows } from './journal.mjs';
 import { Lanes } from './keys.mjs';
@@ -387,9 +387,9 @@ function readControl() {
   }
 }
 watch(runDir, (_, name) => {
-  // An event can come with no name on macOS.
-  if ((!name || name === 'control.jsonl') && lockHeld) readControl();
+  if ((watchMisses || !name || name === 'control.jsonl') && lockHeld) readControl();
 });
+if (watchMisses) setInterval(() => lockHeld && readControl(), WATCH_LOOK_MS).unref();
 readControl();
 
 // A failed agent inside parallel() or pipeline() has two rows in the end message, its own and the

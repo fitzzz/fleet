@@ -91,7 +91,7 @@ test('a background command with nothing going on under it is restarted after too
   assert.equal(result.value, 'second');
   assert.equal(state.agents[0].attempt, 2);
   const messages = state.logs.map((l) => l.message);
-  const stalled = messages.findIndex((m) => /\[stall\] agent "worker" stalled \(no progress for 400ms in a tool\)/.test(m));
+  const stalled = messages.findIndex((m) => /\[stall\] agent "worker" stalled \(no progress for 400ms in a tool[;)]/.test(m));
   assert.ok(stalled >= 0, JSON.stringify(messages));
   assert.deepEqual(messages.flatMap((m, i) => (/nudged/.test(m) ? [i > stalled] : [])), [true], 'one nudge, on the second attempt');
   assert.equal(readJournal(launched.runDir).filter((r) => r.type === 'started').length, 2);
