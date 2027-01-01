@@ -11,6 +11,29 @@ import { View, div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { exec, readTextFile, watchFolder, panes, terminals, spaces, focused, run, theme, shared, setShared, layout, settings, nextCommand } from "herdr";
 
+// An app opened from macOS's Dock has the system's PATH only, without fleet or node (measured, D170). Then they are looked
+// for on the PATH of the person's own shell, once for each machine. The words that go before a command in `env`: none where
+// the app finds both by itself.
+const pathWords = new Map();
+function pathOn(machine) {
+  const key = machine ?? null;
+  if (!pathWords.has(key)) {
+    const asked = exec("sh", ["-c", `command -v fleet >/dev/null && command -v node >/dev/null || printf 'PATH=%s' "$("\${SHELL:-/bin/sh}" -ilc 'printf "\\n%s" "$PATH"' 2>/dev/null </dev/null | tail -n 1):$HOME/.local/bin"`], { on: key ?? undefined })
+      .then((r) => (r.code === 0 && /^PATH=./.test(r.stdout) ? [r.stdout] : []));
+    // A machine that could not be asked is asked again.
+    asked.catch(() => pathWords.delete(key));
+    pathWords.set(key, asked);
+  }
+  return pathWords.get(key);
+}
+async function execFound(program, args, options = {}) {
+  const words = await pathOn(options.on);
+  if (!words.length) return exec(program, args, options);
+  const r = await exec("env", [...words, program, ...args], options);
+  if (r.code === 127) throw new Error(`cannot run ${program}`); // as exec says it
+  return r;
+}
+
 // An empty Fleet registry still counts as migrated: deleted rows must stay deleted.
 // The old key is dropped once fleet.runs holds its rows: left, it was 438 KB of herdr-app's shared state, which the app
 // writes and reads on its UI thread (2026-12-14). Every Companion mod reads fleet.runs only, the swarm alias included.
@@ -58,7 +81,7 @@ function bounded(cx, work, ms, what) {
 
 async function fleetJson(machine, args, refused = null) {
   try {
-    const r = await exec("fleet", args, { on: machine });
+    const r = await execFound("fleet", args, { on: machine });
     if (r.code !== 0 && /unknown option/i.test(r.stderr ?? "")) refused?.();
     return r.code === 0 ? JSON.parse(r.stdout) : null;
   } catch {

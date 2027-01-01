@@ -9,6 +9,29 @@ import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { exec, focused, panes, spaces, props, closeOverlay, theme, home, shared, setShared, nextCommand } from "herdr";
 
+// An app opened from macOS's Dock has the system's PATH only, without fleet or node (measured, D170). Then they are looked
+// for on the PATH of the person's own shell, once for each machine. The words that go before a command in `env`: none where
+// the app finds both by itself.
+const pathWords = new Map();
+function pathOn(machine) {
+  const key = machine ?? null;
+  if (!pathWords.has(key)) {
+    const asked = exec("sh", ["-c", `command -v fleet >/dev/null && command -v node >/dev/null || printf 'PATH=%s' "$("\${SHELL:-/bin/sh}" -ilc 'printf "\\n%s" "$PATH"' 2>/dev/null </dev/null | tail -n 1):$HOME/.local/bin"`], { on: key ?? undefined })
+      .then((r) => (r.code === 0 && /^PATH=./.test(r.stdout) ? [r.stdout] : []));
+    // A machine that could not be asked is asked again.
+    asked.catch(() => pathWords.delete(key));
+    pathWords.set(key, asked);
+  }
+  return pathWords.get(key);
+}
+async function execFound(program, args, options = {}) {
+  const words = await pathOn(options.on);
+  if (!words.length) return exec(program, args, options);
+  const r = await exec("env", [...words, program, ...args], options);
+  if (r.code === 127) throw new Error(`cannot run ${program}`); // as exec says it
+  return r;
+}
+
 // An empty Fleet registry still counts as migrated: deleted rows must stay deleted.
 function readRuns() {
   const runs = shared("fleet.runs");
@@ -42,7 +65,7 @@ export default class FleetStart extends View {
     this.input.on("submit", (_e, cx) => this.start(this.rows()[this.at], cx));
     this.input.focus();
     cx.spawn(async (cx) => {
-      const r = await exec("fleet", ["saved", "--json"], { cwd: this.from?.cwd ?? undefined, on: this.machine }).catch((e) => notRun(e, this.machine));
+      const r = await execFound("fleet", ["saved", "--json"], { cwd: this.from?.cwd ?? undefined, on: this.machine }).catch((e) => notRun(e, this.machine));
       if (r.code === 0) ({ workflows: this.saved, broken: this.broken } = JSON.parse(r.stdout));
       else this.error = (r.stderr || r.stdout).trim();
       cx.notify();
@@ -78,7 +101,7 @@ export default class FleetStart extends View {
     cx.spawn(async (cx) => {
       // HC_TERMINAL_ID is how fleet knows its lead; without "Report back" the run has none.
       const env = lead ? [`HC_TERMINAL_ID=${lead}`] : ["-u", "HC_TERMINAL_ID"];
-      const r = await exec("env", [...env, "fleet", "run", w.name], { cwd: this.from?.cwd ?? undefined, on: this.machine }).catch((e) => notRun(e, this.machine));
+      const r = await exec("env", [...env, ...(await pathOn(this.machine)), "fleet", "run", w.name], { cwd: this.from?.cwd ?? undefined, on: this.machine }).catch((e) => notRun(e, this.machine));
       const out = r.code === 0 ? JSON.parse(r.stdout) : null;
       if (!out?.runId) {
         this.starting = null;

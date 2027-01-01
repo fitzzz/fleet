@@ -15,6 +15,29 @@ import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, v_virtual_list, Scrollbar } from "gpui-base";
 import { exec, readTextFile, watchFolder, panes, spaces, props, run, theme, settings, shared, setShared, nextCommand, notify } from "herdr";
 
+// An app opened from macOS's Dock has the system's PATH only, without fleet or node (measured, D170). Then they are looked
+// for on the PATH of the person's own shell, once for each machine. The words that go before a command in `env`: none where
+// the app finds both by itself.
+const pathWords = new Map();
+function pathOn(machine) {
+  const key = machine ?? null;
+  if (!pathWords.has(key)) {
+    const asked = exec("sh", ["-c", `command -v fleet >/dev/null && command -v node >/dev/null || printf 'PATH=%s' "$("\${SHELL:-/bin/sh}" -ilc 'printf "\\n%s" "$PATH"' 2>/dev/null </dev/null | tail -n 1):$HOME/.local/bin"`], { on: key ?? undefined })
+      .then((r) => (r.code === 0 && /^PATH=./.test(r.stdout) ? [r.stdout] : []));
+    // A machine that could not be asked is asked again.
+    asked.catch(() => pathWords.delete(key));
+    pathWords.set(key, asked);
+  }
+  return pathWords.get(key);
+}
+async function execFound(program, args, options = {}) {
+  const words = await pathOn(options.on);
+  if (!words.length) return exec(program, args, options);
+  const r = await exec("env", [...words, program, ...args], options);
+  if (r.code === 127) throw new Error(`cannot run ${program}`); // as exec says it
+  return r;
+}
+
 // What fit() knows of a pane across copies and reloads (see ASK_MS): { weighted, manual, askedAt, askedBy }. Only panes still
 // there are kept.
 const paneRecord = (pane) => (shared("fleet.panes") ?? {})[pane] ?? {};
@@ -490,7 +513,7 @@ export default class Companion extends View {
     // The launch the registry showed as this look began. A look that fails is due again (sync()).
     this.launchRead[id] = this.reg?.[id]?.launch;
     cx.spawn(async (cx) => {
-      const r = await exec("fleet", ["status", bare(id), "--json"], { on: this.machine(id) }).catch(() => null);
+      const r = await execFound("fleet", ["status", bare(id), "--json"], { on: this.machine(id) }).catch(() => null);
       if (r?.code !== 0) {
         delete this.launchRead[id];
         return;
@@ -508,7 +531,7 @@ export default class Companion extends View {
         } catch {}
         // Too big for readTextFile (it fails, or stops partway): read a shortened copy on its machine.
         if (parsed === undefined) {
-          const small = await exec("node", ["-e", SHRINK, path], { on }).catch(() => null);
+          const small = await execFound("node", ["-e", SHRINK, path], { on }).catch(() => null);
           try {
             if (small?.code === 0) parsed = JSON.parse(small.stdout);
           } catch {}
@@ -570,7 +593,7 @@ export default class Companion extends View {
           }
           await cx.sleep(400);
         }
-        const r = await exec("fleet", ["status", bare(id), "--json"], { on }).catch(() => null);
+        const r = await execFound("fleet", ["status", bare(id), "--json"], { on }).catch(() => null);
         if (r?.code === 0) this.store(id, this.status(id, r.stdout));
         this.looked(id);
       }
@@ -590,7 +613,7 @@ export default class Companion extends View {
       this.redraw();
     }
     cx.spawn(async (cx) => {
-      const r = await exec("fleet", args, { on: this.machine(id) }).catch((e) => ({ code: 1, stderr: String(e) }));
+      const r = await execFound("fleet", args, { on: this.machine(id) }).catch((e) => ({ code: 1, stderr: String(e) }));
       if (args[0] === "rerun") delete this.busy[id];
       if (r.code !== 0) {
         delete this.busy[id];
@@ -604,7 +627,7 @@ export default class Companion extends View {
   // on main go too, with their branches, through fleet clean on the run's machine, quietly: what it keeps it logs in
   // the run (D137).
   dismiss(id) {
-    exec("fleet", ["clean", bare(id), "--json"], { on: this.machine(id) }).catch(() => {});
+    execFound("fleet", ["clean", bare(id), "--json"], { on: this.machine(id) }).catch(() => {});
     const reg = { ...readRuns() };
     reg[id] = { ...reg[id], dismissed: true };
     setShared("fleet.runs", reg);

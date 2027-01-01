@@ -1753,7 +1753,7 @@ test('Fleet popup lists and starts workflows on the focused machine and keeps le
   await settle();
   start.start(start.rows()[0], cx);
   await settle();
-  assert.deepEqual(calls, [
+  assert.deepEqual(calls.filter(([cmd]) => cmd !== 'sh'), [
     ['fleet', ['saved', '--json'], { cwd: '/repo', on: 'zen' }],
     ['env', ['HC_TERMINAL_ID=t1', 'fleet', 'run', 'review'], { cwd: '/repo', on: 'zen' }],
   ]);
@@ -1838,4 +1838,28 @@ test('fleet bar: extra panes and a pane with nothing left to show are closed, in
   const { world, look } = barAtWork({ list: [], registry, panes: [LEAD, mod('a', 'tab1'), mod('b', 'tab1'), mod('c', 'tab1'), mod('d', 'tab2'), mod('e', 'zen/tab7')] });
   await look();
   assert.deepEqual(world.panes.map((p) => p.pane), ['p1', 'a', 'e']);
+});
+
+// D170, measured: an app opened from macOS's Dock has PATH=/usr/bin:/bin:/usr/sbin:/sbin, with no fleet and no node in it.
+test('panel: where the app cannot find fleet, it runs it on the PATH of the person\'s own shell, asked for once', async () => {
+  const calls = [];
+  let asks = 0;
+  const settle = stubHerdr({
+    shared: () => undefined,
+    exec: async (cmd, args, opts) => {
+      if (cmd === 'sh') return (asks += 1, { code: 0, stdout: 'PATH=/opt/homebrew/bin:/Users/x/.local/bin' });
+      calls.push([cmd, ...args, opts.on].join(' '));
+      if (args.includes('paths')) return { code: 0, stdout: JSON.stringify({ runs: '/runs' }) };
+      return { code: 0, stdout: '[]' };
+    },
+  });
+  const bar = Object.create(FleetBar.prototype);
+  bar.sources = new Map();
+  const dock = bar.source('a mac');
+  await bar.refresh(dock, { notify() {}, sleep: never });
+  await bar.refresh(dock, { notify() {}, sleep: never });
+  await settle();
+  assert.equal(asks, 1);
+  assert.equal(calls[0], 'env PATH=/opt/homebrew/bin:/Users/x/.local/bin fleet paths --json a mac');
+  assert.match(calls.at(-1), /^env PATH=\S+ fleet ls --all --json --since \d+ a mac$/);
 });
