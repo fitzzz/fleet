@@ -55,6 +55,7 @@ test('Claude launch and resume disable discovered plugins for normal and read-on
     });
     assert.ok(argv.includes('--disable-slash-commands'));
     assert.ok(argv.includes('--strict-mcp-config'));
+    assert.ok(argv.includes('--no-chrome'), 'D171');
     assert.ok(!argv.includes('--mcp-config'));
     assert.equal(argv.filter((word) => word === '--settings').length, 1);
     assert.deepEqual(JSON.parse(argv[argv.indexOf('--settings') + 1]).enabledPlugins, plugins);

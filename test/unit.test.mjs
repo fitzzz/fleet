@@ -2751,6 +2751,7 @@ test('screenPrompt reads a dialog on the screen, and not an input box; claudeExt
   const trust = [rule, ' Trust this folder?', '', ' /tmp/van/work', '', ' Files here can run code without asking. Learn more', '', ' ❯ No, exit', '   Yes, I trust this folder', '', ' enter to confirm · esc to cancel'].join('\n');
   assert.deepEqual(claudeTrustKeys(trust), ['down', 'enter']);
   assert.deepEqual(claudeTrustKeys(trust.replace('❯ No, exit', '  No, exit').replace('  Yes, I', '❯ Yes, I')), ['enter'], 'from where the cursor is');
+  assert.deepEqual(claudeTrustKeys(trust.replaceAll('this folder', 'this repository')), ['down', 'enter'], 'its words in a linked worktree');
   assert.equal(claudeTrustKeys(trust.replace('Yes, I trust this folder', 'Yes, and turn off every check')), null, 'only this Yes');
   assert.equal(claudeTrustKeys(imports), null);
   assert.equal(claudeExternalImports(imports.replace('❯ No, disable', '  No, disable').replace('    Yes, allow', '  ❯ Yes, allow')), false, 'only with No selected');

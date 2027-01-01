@@ -109,7 +109,8 @@ export function claudeArgv({ start, resolved, opts, bypass, claudeSession, fleet
     ...(resolved.effort ? ['--effort', resolved.effort] : []),
     ...claudeSession,
     ...(bypass ? ['--permission-mode', 'bypassPermissions'] : []),
-    '--disable-slash-commands', '--strict-mcp-config',
+    // --no-chrome: a worker never drives the person's own browser, and a new install asks about it at the start and waits (D171).
+    '--disable-slash-commands', '--strict-mcp-config', '--no-chrome',
     '--settings', JSON.stringify(settings),
     // Read-only workers and helpers keep user settings only and tools that cannot write. dontAsk: what is allowed below runs,
     // anything else is refused and never asks. Auto mode would pass over an allow rule as wide as Bash.

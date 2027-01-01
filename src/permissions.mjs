@@ -325,7 +325,7 @@ export const claudeExternalImports = (screen) => {
 };
 
 // Claude Code's dialog in a folder nobody has opened it in (2.1.357, measured on an empty settings folder, D168):
-//   Trust this folder?
+//   Trust this folder?               ("repository" in a linked worktree)
 //   ...
 //   ❯ No, exit
 //     Yes, I trust this folder
@@ -334,8 +334,8 @@ export const claudeExternalImports = (screen) => {
 // a trust prompt (Fitz, D28).
 export const claudeTrustKeys = (screen) => {
   const prompt = screenPrompt(screen);
-  if (prompt?.question !== 'Trust this folder?') return null;
-  const yes = prompt.options.findIndex((o) => /^(\d+\.\s+)?Yes, I trust this folder$/.test(o));
+  if (!/^Trust this (folder|repository)\?$/.test(prompt?.question)) return null;
+  const yes = prompt.options.findIndex((o) => /^(\d+\.\s+)?Yes, I trust this (folder|repository)$/.test(o));
   if (yes < 0) return null;
   const moves = yes - prompt.selected;
   return [...Array(Math.abs(moves)).fill(moves > 0 ? 'down' : 'up'), 'enter'];
