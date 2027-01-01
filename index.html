@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Run Claude Code and Codex agents in parallel | Fleet</title>
-  <meta name="description" content="Give your agent one big task. Fleet runs Claude Code, Codex, Antigravity CLI and Muse Code side by side on Linux and returns one answer to your terminal.">
+  <meta name="description" content="Give your agent one big task. Fleet runs Claude Code, Codex, Antigravity CLI and Muse Code side by side on Linux or macOS and returns one answer.">
   <meta name="theme-color" content="#08090b">
   <link rel="canonical" href="https://fitzzz.github.io/fleet/">
   <meta property="og:type" content="website">
@@ -49,8 +49,8 @@
   <link rel="preload" as="font" type="font/woff2" href="./fonts/GeistMono.woff2" crossorigin>
   <link rel="preload" as="font" type="font/woff2" href="./fonts/Geist.woff2" crossorigin>
   <link rel="preload" as="image" href="./images/chip.svg">
-  <link rel="stylesheet" href="./styles/fleet.d00d18bb5f.css">
-  <script type="module" src="./scripts/main.c47de43f9e.js"></script>
+  <link rel="stylesheet" href="./styles/fleet.6aa50fd8eb.css">
+  <script type="module" src="./scripts/main.47b1fed80e.js"></script>
   <noscript>
     <style>
       /* Without JavaScript: every example is written out, and what could do nothing is gone. */
@@ -62,7 +62,7 @@
       #main-nav { right: 0; left: auto; display: flex; gap: 1.2rem; transform: none; }
     </style>
   </noscript>
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://fitzzz.github.io/fleet/#website","name":"Fleet","url":"https://fitzzz.github.io/fleet/","description":"Give your agent one big task. Fleet runs Claude Code, Codex, Antigravity CLI and Muse Code side by side on Linux and returns one answer to your terminal.","inLanguage":"en"},{"@type":"SoftwareApplication","@id":"https://fitzzz.github.io/fleet/#fleet","name":"Fleet","headline":"Run Claude Code and Codex agents in parallel | Fleet","description":"Give your agent one big task. Fleet runs Claude Code, Codex, Antigravity CLI and Muse Code side by side on Linux and returns one answer to your terminal.","url":"https://fitzzz.github.io/fleet/","image":"https://fitzzz.github.io/fleet/og-image.png","applicationCategory":"DeveloperApplication","operatingSystem":"Linux","softwareRequirements":"Node.js 22 or later, npm, Git, herdr-core and at least one of Claude Code, Codex, Antigravity CLI and Muse Code","installUrl":"https://fitzzz.github.io/fleet/#install","sameAs":"https://github.com/fitzzz/fleet","license":"https://github.com/fitzzz/fleet/blob/main/LICENSE","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Fitz Blaku","url":"https://x.com/fitzblaku"}}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://fitzzz.github.io/fleet/#website","name":"Fleet","url":"https://fitzzz.github.io/fleet/","description":"Give your agent one big task. Fleet runs Claude Code, Codex, Antigravity CLI and Muse Code side by side on Linux or macOS and returns one answer.","inLanguage":"en"},{"@type":"SoftwareApplication","@id":"https://fitzzz.github.io/fleet/#fleet","name":"Fleet","headline":"Run Claude Code and Codex agents in parallel | Fleet","description":"Give your agent one big task. Fleet runs Claude Code, Codex, Antigravity CLI and Muse Code side by side on Linux or macOS and returns one answer.","url":"https://fitzzz.github.io/fleet/","image":"https://fitzzz.github.io/fleet/og-image.png","applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS","softwareRequirements":"Node.js 22 or later, npm, Git, herdr-core and at least one of Claude Code, Codex, Antigravity CLI and Muse Code","installUrl":"https://fitzzz.github.io/fleet/#install","sameAs":"https://github.com/fitzzz/fleet","license":"https://github.com/fitzzz/fleet/blob/main/LICENSE","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Fitz Blaku","url":"https://x.com/fitzblaku"}}]}</script>
 </head>
 <body id="top">
   <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="icons">
@@ -117,10 +117,17 @@
         </div>
         <p class="built">
           Built for
-          <a href="https://omarchy.org" target="_blank" rel="noopener" aria-label="Omarchy">
-            <i class="omarchy" aria-hidden="true"></i>
-          </a>
-          Linux
+          <span class="platform">
+            <a href="https://omarchy.org" target="_blank" rel="noopener" aria-label="Omarchy">
+              <i class="omarchy" aria-hidden="true"></i>
+            </a>
+            Linux
+          </span>
+          and
+          <span class="platform">
+            <i class="apple" aria-hidden="true"></i>
+            macOS
+          </span>
         </p>
       </div>
       <figure class="streams" aria-label="Eight agents add live editing to shared notes.">
@@ -665,7 +672,7 @@
       <div class="story">
         <div class="kicker">Get started</div>
         <h2 id="install-title">Install Fleet.</h2>
-        <p>You'll need Node.js 22 or later, npm, Git, <a class="keep" href="https://herdr.dev" target="_blank" rel="noopener">herdr-core</a> and at least one supported agent tool. Tested on Linux.</p>
+        <p>You'll need Node.js 22 or later, npm, Git, <a class="keep" href="https://herdr.dev" target="_blank" rel="noopener">herdr-core</a> and at least one supported agent tool. Works on Linux and macOS.</p>
         <p>Use the Herdr app to see a run under your agent's terminal, or follow it with <code class="keep">fleet watch &lt;run&gt;</code>.</p>
       </div>
       <div>
@@ -757,7 +764,7 @@ cd fleet
     <div id="install-pane" role="tabpanel" aria-labelledby="by-terminal">
       <pre id="install-command">git clone https://github.com/fitzzz/fleet.git &amp;&amp; fleet/install.sh</pre>
       <div class="install-end">
-        <p>Paste into your Linux terminal.</p>
+        <p>Paste into your terminal on Linux or macOS.</p>
         <button type="button" class="button copy" data-copy="install-command" title="Copy">
           <svg class="icon" aria-hidden="true"><use href="#copy"/></svg>
           <span aria-live="polite">Copy</span>

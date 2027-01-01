@@ -93,7 +93,7 @@ const clone = `git clone ${repository}.git`;
 const install = {
   kicker: 'Get started',
   title: 'Install Fleet.',
-  requirements: 'You\'ll need Node.js 22 or later, npm, Git, <a class="keep" href="https://herdr.dev" target="_blank" rel="noopener">herdr-core</a> and at least one supported agent tool. Tested on Linux.',
+  requirements: 'You\'ll need Node.js 22 or later, npm, Git, <a class="keep" href="https://herdr.dev" target="_blank" rel="noopener">herdr-core</a> and at least one supported agent tool. Works on Linux and macOS.',
   following: 'Use the Herdr app to see a run under your agent\'s terminal, or follow it with <code class="keep">fleet watch &lt;run&gt;</code>.',
   terminal: 'Run in your terminal',
   withApp: 'With Herdr app',
@@ -115,8 +115,8 @@ const installDialog = {
   title: 'Install Fleet',
   close: 'Close install dialog',
   methods: 'Install method',
-  terminal: { tab: 'Terminal', command: oneLine, hint: 'Paste into your Linux terminal.' },
-  agent: { tab: 'Ask your agent', command: `Install Fleet on Linux. Run ${oneLine}`, hint: 'Paste into your agent on Linux.' },
+  terminal: { tab: 'Terminal', command: oneLine, hint: 'Paste into your terminal on Linux or macOS.' },
+  agent: { tab: 'Ask your agent', command: `Install Fleet on this computer. Run ${oneLine}`, hint: 'Paste into your agent on Linux or macOS.' },
 };
 
 const copying = {
@@ -1556,7 +1556,7 @@ const hero = {
   tagline,
   installButton: 'Install Fleet',
   repositoryButton: 'GitHub Repo',
-  builtFor: { before: 'Built for', name: 'Omarchy', after: 'Linux', href: 'https://omarchy.org' },
+  builtFor: { before: 'Built for', omarchy: 'Omarchy', href: 'https://omarchy.org', linux: 'Linux', and: 'and', mac: 'macOS' },
   prompt: largeBuild.request,
   pictureDescription: 'Eight agents add live editing to shared notes.',
   chip: { description: 'Fleet via Herdr', via: 'via', host: 'Herdr' },

@@ -843,13 +843,21 @@ h1 span {
 
 .built {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: .55rem;
+  gap: .3rem .55rem;
   margin-top: 1.5rem;
   font-size: .9rem;
   line-height: 1;
   letter-spacing: -.01em;
+}
+
+.platform {
+  display: inline-flex;
+  align-items: center;
+  gap: .55rem;
+  white-space: nowrap;
 }
 
 .built a {
@@ -862,6 +870,14 @@ h1 span {
   aspect-ratio: 4131 / 950;
   background: var(--spectrum);
   mask: url('../logos/omarchy.svg') center / contain no-repeat;
+}
+
+.apple {
+  width: .95rem;
+  aspect-ratio: 814 / 1000;
+  margin-top: -.2rem;
+  background: var(--spectrum);
+  mask: url('../logos/apple.svg') center / contain no-repeat;
 }
 
 /* The chip, the agents around it and the streams of light between them (src/scripts/hero/) */
