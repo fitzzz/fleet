@@ -1029,6 +1029,7 @@ test('companion: the work a render does for unchanged finished runs does not gro
     pane.init({}, cx);
     await settle();
     // The first frame: every Part draws itself.
+    pane.redraw({ clock: true }); // the tick that asks each new Part for once more
     texts(pane.render());
     const cardRenders = (live = true) => Object.entries(pane.parts).reduce((sum, [key, c]) => sum + (live || !key.startsWith('wf_live') ? c.renders : 0), 0);
     const from = { elements: made.elements, cards: cardRenders(false) };
@@ -1082,6 +1083,9 @@ test('companion: a look at one live run draws nothing at once; the clock draws e
   const pane = new Companion();
   pane.init({}, cx);
   await settle();
+  pane.redraw({ clock: true }); // the tick that asks each new Part for once more
+  await settle();
+  draws.n = 0;
   const root = pane.render();
   texts(root);
   const renders = () => Object.fromEntries(Object.entries(pane.parts).map(([id, c]) => [id, c.renders]));
@@ -1345,6 +1349,7 @@ test('companion: a big live run is drawn in Parts of 4 lines; the clock draws on
   let s = bigRun();
   const { pane, cx, settle } = companionFor({ exec: statusExec(() => s) });
   await settle();
+  pane.redraw({ clock: true }); // the tick that asks each new Part for once more
   const root = pane.render();
   const list = byId(root, 'fleet-content');
   // The top run's header is the panel's own; under it: a pad, the phase row, 100 agents, a pad and the rule.
@@ -1837,4 +1842,27 @@ test('fleet bar: it draws nothing, and its slot takes no room', () => {
   bar.fit();
   bar.fit();
   assert.deepEqual(sized, [['layout.resize', { id: 'fleet-bar', px: 1 }]]);
+});
+
+// 2027-01-01, in herdr-app 0.1.21: now and then the app releases Parts it was just asked for, and throws for each later use.
+// The panel kept them, so a live run stood still under its header until the pane was made again.
+test('companion: a Part the app has released is made again at the next tick, for a live run and a finished one', async () => {
+  for (const s of [bigRun(), runStatus()]) {
+    const { pane, cx, settle } = companionFor({ exec: statusExec(() => s), readTextFile: async () => JSON.stringify({ status: 'completed', value: 'v', report: 'Done.', failures: [], usage: { agents: 1 } }) });
+    await settle();
+    const { notify } = cx;
+    const released = new Set(Object.values(pane.parts));
+    assert.ok(released.size > 0);
+    cx.notify = (entity) => {
+      if (released.has(entity)) throw new Error('cx.notify(entity) expects a live Entity from the current application');
+      notify(entity);
+    };
+    cx.tick(1);
+    await settle();
+    assert.ok(Object.values(pane.parts).every((part) => !released.has(part)), 'each was made again');
+    assert.ok(texts(pane.render()).length > 5);
+    const made = { ...pane.parts };
+    cx.tick(2);
+    assert.deepEqual(Object.keys(pane.parts).filter((key) => pane.parts[key] !== made[key]), [], 'a live one is kept');
+  }
 });

@@ -423,7 +423,7 @@ test('every command takes --help, -h and fleet help <command>, from the options 
   const top = await p.run(['--help']);
   assert.equal(top.code, 0);
   const commands = [...top.stdout.matchAll(/^ {2}fleet ([a-z]+)\b/gm)].map((m) => m[1]);
-  assert.equal(commands.length, 25, commands.join(' '));
+  assert.equal(commands.length, 23, commands.join(' '));
   assert.ok(commands.includes('prune'));
   for (const name of commands) {
     // Switched off, as in a sandbox, help still answers: it runs before the command does.

@@ -394,6 +394,8 @@ export default class Companion extends View {
     this.items = [];
     this.chunks = {};
     this.parts = {};
+    // The Parts made since the last tick (redraw()).
+    this.untried = new Set();
     this.drawn = {};
     // The heights of the lines whose text wraps (a notice, a result), as laid out. See height().
     this.measured = {};
@@ -1380,13 +1382,29 @@ export default class Companion extends View {
     this.plan();
     for (const key of this.items) {
       const chunk = this.chunks[key];
-      if (!this.parts[key]) this.parts[key] = this.cx.new(Part, { pane: this, key });
-      else if (this.drawn[key] !== chunk.sig || (clock && chunk.moving)) this.cx.notify(this.parts[key]);
+      // A new one is drawn again at the next tick, which finds out one that was released.
+      const untried = clock && this.untried.delete(key);
+      const due = untried || this.drawn[key] !== chunk.sig || (clock && chunk.moving);
+      if (this.parts[key] && due && !this.drawPart(key)) delete this.parts[key];
+      if (this.parts[key]) continue;
+      this.parts[key] = this.cx.new(Part, { pane: this, key });
+      this.untried.add(key);
     }
     const look = this.panelLook();
     const was = this.panelDrawn;
     if (panel || !was || (clock && this.newest && ticking(this.runs[this.newest])) || look.some((v, i) => v !== was[i])) this.panelDue();
     this.fit(this.height(), this.cx);
+  }
+
+  // False for a Part that herdr-app has released: it does that to some just made, now and then while a pane closes and another
+  // opens (seen in herdr-app 0.1.21, 2027-01-01). Kept, it drew nothing and stopped every later redraw: the run stood still.
+  drawPart(key) {
+    try {
+      this.cx.notify(this.parts[key]);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   // What the panel draws itself: the list's items in order and the height it tells the list each one has (a phase opened
