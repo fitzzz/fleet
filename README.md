@@ -21,6 +21,7 @@ in one run.
 ## Install
 
 You need Linux or macOS, Node.js 22 or later, npm, Git, [herdr-core](https://herdr.dev) and at least one of the four agent tools.
+On macOS, Codex and Muse Code haven't been tested yet.
 
 ```sh
 git clone https://github.com/fitzzz/fleet.git
