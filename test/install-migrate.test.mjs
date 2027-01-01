@@ -4,9 +4,12 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSy
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import test from 'node:test';
+import nodeTest from 'node:test';
 import { pidNamespace, processStart } from '../src/state.mjs';
 
+// systemd's timer and the move from the old name, which only Linux has. On a Mac these would reach the real launchd;
+// installers-macos.test.mjs has its installs, with a stand-in for it.
+const test = (name, body) => nodeTest(name, { skip: process.platform === 'darwin' && 'only on Linux' }, body);
 const repo = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
 const oldTimer = 'swarm-models-refresh.timer';
 const newTimer = 'fleet-models-refresh.timer';
