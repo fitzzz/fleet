@@ -207,6 +207,8 @@ export function environOf(pid) {
 
 export function coreSocket(env = process.env) {
   const session = env.HC_SESSION || 'default';
+  // macOS sets no XDG_RUNTIME_DIR, and herdr-core uses a person's own (measured, hc 0.1.23).
+  if (env.XDG_RUNTIME_DIR) return join(env.XDG_RUNTIME_DIR, 'herdr-core', `${session}.sock`);
   return join(env.XDG_STATE_HOME || join(homedir(), '.local', 'state'), 'herdr-core', session, `${session}.sock`);
 }
 

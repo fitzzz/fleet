@@ -149,10 +149,11 @@ test('the Mac is kept awake while the run lasts, and a run goes on when it canno
   assert.deepEqual(rest, []);
 });
 
-test('the core\'s socket is in its state folder', async () => {
-  const at = (env) => ask({}, 'return platform.coreSocket();', { HC_SESSION: '', XDG_STATE_HOME: '', ...env });
+test('the core\'s socket is in its state folder, or in the person\'s own runtime folder', async () => {
+  const at = (env) => ask({}, 'return platform.coreSocket();', { HC_SESSION: '', XDG_STATE_HOME: '', XDG_RUNTIME_DIR: '', ...env });
   assert.equal(await at({}), join(homedir(), '.local/state/herdr-core/default/default.sock'));
   assert.equal(await at({ XDG_STATE_HOME: '/s', HC_SESSION: 'one' }), '/s/herdr-core/one/one.sock');
+  assert.equal(await at({ XDG_STATE_HOME: '/s', XDG_RUNTIME_DIR: '/r', HC_SESSION: 'one' }), '/r/herdr-core/one.sock');
 });
 
 test('the lock is tried and not only started: one that holds nothing, or everything, is a problem', async () => {
