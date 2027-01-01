@@ -15,7 +15,7 @@ export const faq = {
     },
     {
       question: 'Can I run the same workflow again?',
-      answer: 'Yes. Save the workflow by name and run it again. Your agent writes it in JavaScript, so you can also read it or change the steps yourself.',
+      answer: 'Yes. It\'s a JavaScript file that your agent writes, so you can run it again, read it or change the steps yourself.',
     },
   ],
 };

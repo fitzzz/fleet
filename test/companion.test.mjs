@@ -13,8 +13,6 @@ const { texts, byId, click, resize, calling, retained, made } = await import('./
 const { default: Companion } = await import('../ui/companion/mods/fleet/main.js');
 const { default: FleetBar } = await import('../ui/companion/mods/fleet-bar/main.js');
 
-const { default: FleetStart } = await import('../ui/companion/mods/fleet-start/main.js');
-
 const MIB = 1024 * 1024;
 const anyColor = new Proxy({}, { get: () => '#000000' });
 const never = () => new Promise(() => {});
@@ -1728,41 +1726,6 @@ test('Fleet migrates the registry once and recognizes saved panels under either 
   assert.equal(reads.filter((key) => key === 'swarm.runs').length, 1);
 });
 
-test('Fleet popup lists and starts workflows on the focused machine and keeps legacy registry rows', async () => {
-  const old = { tab: 'tab1', dismissed: true };
-  const state = { 'swarm.runs': { old } };
-  const calls = [];
-  const closed = [];
-  const settle = stubHerdr({
-    focused: () => ({ pane: 'zen/p1', tab: 'zen/tab1' }),
-    panes: () => [{ pane: 'zen/p1', tab: 'zen/tab1', terminal: 'zen/t1', cwd: '/repo', status: 'working' }],
-    spaces: () => [{ machine: 'zen', tabs: [{ id: 'zen/tab1' }] }],
-    exec: async (cmd, args, opts) => {
-      calls.push([cmd, args, opts]);
-      const stdout = cmd === 'fleet' ? { workflows: [{ name: 'review' }], broken: [] } : { runId: 'new' };
-      return { code: 0, stdout: JSON.stringify(stdout) };
-    },
-    shared: (key) => state[key],
-    setShared: (key, value) => { state[key] = value; },
-    props: () => ({ overlay: 'start' }),
-    closeOverlay: (id) => closed.push(id),
-  });
-  const start = new FleetStart();
-  const cx = { ...fakeCx(), focus_handle: () => ({}) };
-  start.init({}, cx);
-  await settle();
-  start.start(start.rows()[0], cx);
-  await settle();
-  assert.deepEqual(calls.filter(([cmd]) => cmd !== 'sh'), [
-    ['fleet', ['saved', '--json'], { cwd: '/repo', on: 'zen' }],
-    ['env', ['HC_TERMINAL_ID=t1', 'fleet', 'run', 'review'], { cwd: '/repo', on: 'zen' }],
-  ]);
-  assert.deepEqual(state['swarm.runs'], { old });
-  assert.deepEqual(state['fleet.runs'].old, old);
-  assert.equal(state['fleet.runs']['zen/new'].pane, 'zen/p1');
-  assert.deepEqual(closed, ['start']);
-});
-
 // 2026-12-31: 15 Fleet panes in one tab, 14 of them made in one pass, all empty, and about 30 other tabs with an empty one.
 // One `fleet ls --since` had failed, which was taken for a fleet that has no --since: the whole list came back, and every
 // finished run in it counted as new.
@@ -1862,4 +1825,16 @@ test('panel: where the app cannot find fleet, it runs it on the PATH of the pers
   assert.equal(asks, 1);
   assert.equal(calls[0], 'env PATH=/opt/homebrew/bin:/Users/x/.local/bin fleet paths --json a mac');
   assert.match(calls.at(-1), /^env PATH=\S+ fleet ls --all --json --since \d+ a mac$/);
+});
+
+// Fitz, 2027-01-01 (D172): no Workflows button. The mod still places the runs' panes, so its slot stays, 1 px wide.
+test('fleet bar: it draws nothing, and its slot takes no room', () => {
+  const sized = [];
+  let px = 120;
+  stubHerdr({ layout: () => ({ id: 'root', children: [{ id: 'fleet-bar', size: { px }, content: { mod: 'fleet-bar' } }] }), run: (name, args) => { sized.push([name, args]); px = args.px; } });
+  const bar = Object.create(FleetBar.prototype);
+  assert.deepEqual(texts(bar.render()), []);
+  bar.fit();
+  bar.fit();
+  assert.deepEqual(sized, [['layout.resize', { id: 'fleet-bar', px: 1 }]]);
 });

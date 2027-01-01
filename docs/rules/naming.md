@@ -4,7 +4,6 @@ paths:
   - "src/**"
   - "docs/authoring/**"
   - "ui/companion/**"
-  - "workflows/**"
   - "models/**"
 checks:
   - "test/compat-fleet.test.mjs"
@@ -18,7 +17,7 @@ Use the same terms in prompts, commands, state, the Companion and documentation.
 
 | Context | Term | Meaning | Avoid synonyms |
 |---|---|---|---|
-| Authoring | Workflow | A JavaScript script with metadata and a sequence of steps. A saved workflow has a name in the registry. | Job, playbook |
+| Authoring | Workflow | A JavaScript script with metadata and a sequence of steps. | Job, playbook |
 | Execution | Run | One execution of a workflow, with its own id and durable run directory. A resume continues that run. | Workflow instance in user-facing copy, session |
 | Execution | Lead | The invoking agent that authors or starts the workflow and receives its results and attention messages. | Supervisor, engine |
 | Execution | Engine | The Node process in its own herdr-core terminal that executes one run. | Lead, panel, daemon |
@@ -38,5 +37,5 @@ Use the same terms in prompts, commands, state, the Companion and documentation.
 | Model selection | Model, effort, tier | The model id, reasoning effort and service tier are separate options. | Using speed or level for all three |
 | Accounts | Pool | The proxy chooses the account per request. A named account is an explicit pin. | Profile, fixed account for a pooled run |
 | Terminal adapter | herdr-core | The host that runs the engine and agent terminals. `hc` is its command. | herdr-app, panel |
-| UI | Companion | The fleet integration for herdr-app. Its panel displays runs and agents, its bar exposes controls, and its start popup launches saved workflows. | Engine, console, workflow runner |
+| UI | Companion | The fleet integration for herdr-app. Its panel displays runs and agents, in the tab of the run's lead. | Engine, console, workflow runner |
 | UI | Panel row | A visible run, phase or agent entry. A helper appears beneath its requesting agent. | Terminal when referring to the display itself |

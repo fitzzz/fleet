@@ -57,7 +57,6 @@
 | `ui/companion/**` | [docs/rules/naming.md](../docs/rules/naming.md) |
 | `ui/companion/install.sh` | [docs/operations/human-in-the-loop.md](../docs/operations/human-in-the-loop.md) |
 | `ui/companion/install.sh` | [docs/operations/install.md](../docs/operations/install.md) |
-| `workflows/**` | [docs/rules/naming.md](../docs/rules/naming.md) |
 
 ### By failing check
 

@@ -11,4 +11,3 @@ from `/<name>` in their input box. In agy, `/swarm` is Antigravity's native comm
 as keys and the request pasted after it, as Claude Code does, since it reads a pasted request of many lines as plain
 text. An agy lead gets the skill from
 `~/.gemini/config/skills/fleet` (install.sh links it); muse reads Claude Code's skills folder, so it has it already.
-

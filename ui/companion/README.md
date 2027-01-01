@@ -1,22 +1,21 @@
 # Fleet Companion
 
 A workflow run shows up as a small pane under the terminal that started it, in that terminal's tab.
-It stays with that tab. The tab bar has one slot where every live run is listed and where you start
-a workflow by name.
+It stays with that tab. There is no button, popup or list of workflows anywhere (Fitz, 2027-01-01, D172).
 
 ## Install
 
 The repository's `install.sh` runs this for you. On its own:
 
 ```sh
-ui/companion/install.sh [--base LAYOUT] [--activate] [--key] [--dry-run] [APP_HOME]   # APP_HOME: $HERDR_APP_HOME, else ~/.config/herdr-app
+ui/companion/install.sh [--base LAYOUT] [--activate] [--dry-run] [APP_HOME]   # APP_HOME: $HERDR_APP_HOME, else ~/.config/herdr-app
 ui/companion/install.sh --uninstall [--base LAYOUT] [APP_HOME]
 ui/companion/install.sh --retire-legacy [--dry-run] [APP_HOME]
 ```
 
-The installer copies `fleet`, `fleet-bar` and `fleet-start` into `mods/`. It also installs a copy of the
-Fleet panel as `mods/swarm` for saved panes that still use that mod name. The layout with the Workflows
-slot is the **base**, named once and then reused (`docs/decisions/D120.md`).
+The installer copies `fleet` and `fleet-bar` into `mods/`, and removes the popup `fleet-start` that earlier versions installed. It also installs a copy of the
+Fleet panel as `mods/swarm` for saved panes that still use that mod name. The layout with the
+fleet slot is the **base**, named once and then reused (`docs/decisions/D120.md`).
 
 - **Choosing it:** `--base <layout>` names a layout in `layouts/` by its plain name (no `/`, no `..`, not
   `fleet` or `swarm`). It must have a node with `content.mod` set to `fleet-bar` or `swarm-bar`, or a
@@ -45,14 +44,10 @@ the app does not load; a new folder each time, so no earlier backup is overwritt
 record. A changed or unrecorded `fleet.json`, the one the window shows, or any when the window's layout cannot
 be read, stays, with a line saying why and how to remove it by hand.
 
-To start workflows with ctrl-shift-s, set `global["ctrl-shift-s"]` to `"mod.open:fleet-start"` in
-`keys.json`. The `--key` flag prints this binding.
-
-On upgrade, the installer keeps `swarm-bar` and `swarm-start` available while the old layout and key
-use them. Installer-owned copies run the Fleet bar and popup code, so both names share new runs and
-dismissals in `fleet.runs`. For a shared Bahamut layout, the console updates both the block id and its `content.mod` to
-`fleet-bar`, then updates the shortcut and loads the edited layout. Verify the Workflows slot and a
-test run, then run `--retire-legacy` to remove the old, installer-owned bar, popup and generated layout.
+On upgrade, the installer keeps `swarm-bar` available while the old layout uses it. An installer-owned copy runs the
+Fleet bar's code, so both names share new runs and dismissals in `fleet.runs`. For a shared Bahamut layout, the console updates both the block id and its `content.mod` to
+`fleet-bar`, then loads the edited layout. Verify a test run, then run
+`--retire-legacy` to remove the old, installer-owned bar and generated layout.
 
 The installer adds a `fleet` entry to `programs.json` for the engine icon. An installer-owned `swarm`
 entry points to the same `mods/fleet/icon.svg` so earlier engines keep their icon. Custom entries,
@@ -60,13 +55,13 @@ linked files and files inside Bahamut remain under their existing ownership.
 
 It refuses to write through a link or into `~/Bahamut` (`$BAHAMUT`), `.fleet-companion.base` and the backup folder included, never writes to or replaces a base layout, and checks each mod with
 `herdr-app check`. It keeps a record of the files it wrote, with their checksums, in
-`.fleet-companion.sha256`, and replaces or removes only those: if `mods/fleet`, `mods/fleet-bar`,
-`mods/fleet-start` or `layouts/fleet.json` has any other file, or one of its files has changed since (a
+`.fleet-companion.sha256`, and replaces or removes only those: if `mods/fleet`, `mods/fleet-bar`
+or `layouts/fleet.json` has any other file, or one of its files has changed since (a
 hand-edited `fleet.json`), it refuses before writing anything, and says which. The files the app writes into
 every mod folder it loads (`gpui-kit.d.ts`, `herdr.d.ts`, `jsconfig.json`) do not count. A copy from before
 the record existed counts as its own when each mod file is one this repository has had in a commit, and
 `fleet.json` is what it would write now. On upgrade the Fleet checksum record carries the old
-checksums for the legacy bar, popup and generated layout. `--uninstall` removes the installed Fleet mods,
+checksums for the legacy bar and generated layout. `--uninstall` removes the installed Fleet mods,
 the saved-pane alias, the generated Fleet layout and icon entries it owns, and the Fleet records.
 
 **`--uninstall` and the window's layout:** it switches the window only when the window shows the `fleet`
@@ -78,14 +73,7 @@ bookkeeping and harmless.
 
 ## What you see
 
-**When nothing is running:** "▶ Workflows" sits at the right end of the tab bar. The layout loses no
-height and has no extra panes.
-
-**Starting one by name:** click "▶ Workflows" or press ctrl-shift-s. Type part of the name, then press
-Enter or click a row. Each row shows the description and the phases. The workflow runs in the folder
-of the pane you were in. If that pane is an agent, "Report back to t1" is ticked. fleet then treats
-that agent as the lead and types the result into it when the run ends. Untick it to keep the agent
-out of the run.
+**When nothing is running:** nothing. The mod that watches for runs sits in a 1 px slot at the right end of the tab bar.
 
 **When a run starts, whoever started it:** a pane titled `fleet` opens under the terminal that ran
 `fleet run`. That is usually your Claude or Codex lead, after its skill started the workflow. Your
@@ -173,9 +161,7 @@ machine that has a space in the window. A run on another machine shows its pill,
 machine's lead, and Stop, Resume, Re-run, Skip, Retry, Dismiss and peeking at an agent all act on that machine. Its
 list is read every 5 s and its progress every 2 s, because another machine's folder cannot be watched. A
 run that starts and ends between two reads still gets its pane and its pill: every run that was not in the bar's first list of that machine is new to it. A
-machine without fleet is asked again every 30 s and shows nothing: no toast, no error. The start popup lists
-saved workflows from the focused pane's machine and starts the run there; "Report back" passes that
-machine's own terminal id.
+machine without fleet is asked again every 30 s and shows nothing: no toast, no error.
 
 The first Fleet mod to read the registry seeds `fleet.runs` from `swarm.runs`. Runs are then kept in shared `fleet.runs` under their id for this computer and `<machine>/<id>` for another, so
 two machines never share a row. Two windows looking at the same machine each keep their own rows; the pane
@@ -192,7 +178,7 @@ until the mod was loaded again (the step that hung is not known).
 ## Programs it runs
 
 `fleet paths --json` (where the runs are), `fleet ls --all --json`, `fleet status <id> --json`,
-`fleet saved --json`, `env [HC_TERMINAL_ID=<t>] fleet run <name>`, `fleet stop|resume|rerun <id>` and
+`fleet stop|resume|rerun <id>` and
 `fleet skip|retry <id> <index>`, each on the run's own machine. It reads `state.json` and `result.json` in
 each run's folder. Nothing goes to the network beyond Herdr's own connection to its machines.
 
@@ -200,5 +186,4 @@ each run's folder. Nothing goes to the network beyond Herdr's own connection to 
 
 `herdr-app do fleet.<command>` reaches the pane in the shown tab: `stop`, `resume`, `rerun`, `close`, `notice`,
 `agents` (fold or unfold a finished run's agents), `view` (open or close the full result), `dismiss`, and `peek:<label>`, `skip:<label>`, `retry:<label>` (a label may contain colons). The bar takes
-`fleet-bar.start`, `fleet-bar.open` and `fleet-bar.refresh`; the popup `fleet-start.pick:<name>`,
-`fleet-start.report` and `fleet-start.start`.
+`fleet-bar.open` and `fleet-bar.refresh`.

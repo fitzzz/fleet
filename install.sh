@@ -276,7 +276,7 @@ if [ $MIGRATE = 1 ]; then
   # Recheck after dependency install and companion preflight, immediately before moving the directories.
   if [ $DRY = 0 ]; then check_runs; fi
   migrate_dir "$STATE_HOME"
-  echo "leaving configuration in $CONFIG_HOME untouched; Fleet also reads the legacy config and saved workflows"
+  echo "leaving configuration in $CONFIG_HOME untouched; Fleet also reads the legacy config"
 fi
 for ((i = 0; i < ${#LINKS[@]}; i += 3)); do
   link=${LINKS[i]} to=${LINKS[i+1]} old=${LINKS[i+2]}

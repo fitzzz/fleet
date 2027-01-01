@@ -21,7 +21,8 @@ The entries summarize the stated part of each decision. In records marked “sta
 
 ### Workflow and runner behavior
 
-- **Stated.** Rebuild the needed dynamic-workflow behavior with fleet's own code. Support saved named workflows from the first version and allow Claude Code and Codex agents in the same script. [D1](../decisions/D1.md), [D2](../decisions/D2.md), [D3](../decisions/D3.md)
+- **Stated.** Rebuild the needed dynamic-workflow behavior with fleet's own code. Allow Claude Code and Codex agents in the same script. [D1](../decisions/D1.md), [D3](../decisions/D3.md)
+- **Stated.** No saved workflows, no workflow search and no Workflows button or popup, anywhere (2027-01-01). [D172](../decisions/D172.md)
 - **Stated.** Support agy and muse as agents and leads, including token reporting for agy. Keep as much feature parity between the four runners as each vendor allows and update the matrix with each capability change (2026-11-12). [D70](../decisions/D70.md), [D71](../decisions/D71.md), [D72](../decisions/D72.md), [Capability matrix](../capabilities/matrix.md)
 - **Stated.** Use fleet as the product name and keep existing swarm invocations working. [D146](../decisions/D146.md)
 - **Stated.** Make launches visible. Avoid folder-trust interruptions and name terminals for people, using the workflow name or agent label. [D7](../decisions/D7.md), [D28](../decisions/D28.md), [D29](../decisions/D29.md)

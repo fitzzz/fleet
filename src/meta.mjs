@@ -142,7 +142,7 @@ export function scanDeterminism(ast) {
   return found;
 }
 
-// Everything `run`, `check` and the registry want to know, with errors as text a model can act on.
+// Everything `run` and `check` want to know, with errors as text a model can act on.
 export function checkScript(source) {
   const { meta, ast } = parseScript(source);
   const nondeterministic = scanDeterminism(ast);
@@ -151,13 +151,6 @@ export function checkScript(source) {
     throw new ScriptError(`unavailable in workflow scripts (breaks resume): ${lines}. Pass the value in through args, or get it from an agent.`);
   }
   return meta;
-}
-
-// Rewrites meta.name in place, leaving every other byte of the script alone.
-export function renameMeta(source, newName) {
-  const { metaNode } = parseScript(source);
-  const prop = metaNode.properties.find((p) => (p.key.name ?? p.key.value) === 'name');
-  return source.slice(0, prop.value.start) + JSON.stringify(newName) + source.slice(prop.value.end);
 }
 
 // Every direct agent() / agentDetail() call in the script's body, read without running anything: its line, the callee,

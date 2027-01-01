@@ -42,8 +42,7 @@ included (D119).
 
 Run `fleet --help` for every command, `fleet <command> --help` for one command's options, and [docs/AUTHORING.md](../AUTHORING.md) for the script API,
 outcomes and patterns. That file is generated: edit its segments in `docs/authoring/<segment>.md`, then run
-`node src/skill-pages.mjs --write`. `workflows/review-changes.js` is a complete built-in example:
-`fleet run review-changes`.
+`node src/skill-pages.mjs --write`.
 
 Run state lives in `$XDG_STATE_HOME/fleet/runs/<runId>/`; `state.json` there is a compact snapshot for
 UIs, always under 1 MiB. Configuration is `~/.config/fleet/config.json`. On macOS a run keeps the Mac awake until it ends; `"keepAwake": false` there turns that off, and a closed lid pauses a run either way (D170).

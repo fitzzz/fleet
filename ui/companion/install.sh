@@ -1,7 +1,7 @@
 #!/bin/bash
-# install.sh [--base LAYOUT] [--activate] [--key] [--uninstall | --retire-legacy] [--dry-run] [APP_HOME]
+# install.sh [--base LAYOUT] [--activate] [--uninstall | --retire-legacy] [--dry-run] [APP_HOME]
 # Puts the fleet companion into a Herdr app home (default $HERDR_APP_HOME, else ~/.config/herdr-app):
-# copies the three mods. The layout that shows the fleet slot is a base named once with --base and
+# copies the two mods. The layout that shows the fleet slot is a base named once with --base and
 # recorded in .fleet-companion.base; later runs reuse it (D120). A base with the slot (a node whose
 # content.mod is "fleet-bar" or "swarm-bar") is used as it is; one without gets layouts/fleet.json, the base with a fleet
 # slot at the right of the tab bar. A home with no recorded base and no --base gets its mods updated and
@@ -9,19 +9,18 @@
 # a layout copy. With a base that has the slot, an
 # unchanged fleet.json it wrote is moved to a new .fleet-companion-backup/<UTC time>.<random>/ when the window
 # is known not to show it.
-# --key prints the binding for keys.json. --retire-legacy removes the old bar and popup after cutover.
+# --retire-legacy removes the old bar after cutover. The popup that started workflows is gone (D172): any run removes it.
 # --uninstall removes what this made. It keeps a record of the files it wrote
 # (.fleet-companion.sha256), and replaces or removes only those: a folder or layout of the same name with
 # any other file, or with one of its files changed since, is left alone. Notes: README.md in this folder.
 set -euo pipefail
 SRC=$(cd "$(dirname "$0")" && pwd)
 . "$SRC/real.sh"
-BASE= ARG_BASE=0 ACTIVATE=0 KEY=0 UNINSTALL=0 RETIRE_LEGACY=0 DRY=0 H=
+BASE= ARG_BASE=0 ACTIVATE=0 UNINSTALL=0 RETIRE_LEGACY=0 DRY=0 H=
 while [ $# -gt 0 ]; do
   case $1 in
     --base) BASE=${2-}; ARG_BASE=1; shift 2 || { echo "--base needs a layout name" >&2; exit 2; } ;;
     --activate) ACTIVATE=1; shift ;;
-    --key) KEY=1; shift ;;
     --uninstall) UNINSTALL=1; shift ;;
     --retire-legacy) RETIRE_LEGACY=1; shift ;;
     --dry-run) DRY=1; shift ;;
@@ -31,7 +30,7 @@ while [ $# -gt 0 ]; do
 done
 H=${H:-${HERDR_APP_HOME:-$HOME/.config/herdr-app}}
 BAHAMUT=$(real "${BAHAMUT:-$HOME/Bahamut}")
-MODS=(fleet fleet-bar fleet-start)
+MODS=(fleet fleet-bar)
 ALIAS=$H/mods/swarm
 TARGETS=("${MODS[@]/#/$H/mods/}" "$H/layouts/fleet.json")
 RECORD=$H/.fleet-companion.sha256
@@ -40,7 +39,7 @@ BACKUP=$H/.fleet-companion-backup
 OLD_RECORD=$H/.swarm-companion.sha256
 OLD_BASE_RECORD=$H/.swarm-companion.base
 [ $ACTIVATE = 0 ] || [ $UNINSTALL = 0 ] || { echo "--activate and --uninstall do not go together" >&2; exit 2; }
-[ $RETIRE_LEGACY = 0 ] || [ $((ACTIVATE + UNINSTALL + ARG_BASE + KEY)) = 0 ] || {
+[ $RETIRE_LEGACY = 0 ] || [ $((ACTIVATE + UNINSTALL + ARG_BASE)) = 0 ] || {
   echo "--retire-legacy runs separately from installation and uninstall" >&2; exit 2;
 }
 
@@ -156,7 +155,8 @@ ours() {
   [ -z "$(find "$1" ! -type d ! -type f -print)" ] || return 1
   while IFS= read -r -d '' f; do wrote "$f" || return 1; done < <(find "$1" -type f "${APP_FILES[@]}" -print0)
 }
-LEGACY_TARGETS=("$H/mods/swarm-bar" "$H/mods/swarm-start" "$H/layouts/swarm.json")
+LEGACY_TARGETS=("$H/mods/swarm-bar" "$H/layouts/swarm.json")
+POPUPS=("$H/mods/fleet-start" "$H/mods/swarm-start")
 ALIAS_OWNED=0
 BRIDGES=()
 OWN=()
@@ -185,25 +185,32 @@ if [ $RETIRE_LEGACY = 0 ]; then
 fi
 
 HERDR_APP=$(command -v herdr-app || echo /Applications/Herdr.app/Contents/MacOS/herdr-app)
+# The popup that started saved workflows (D172), removed wherever an earlier version put it.
+remove_popups() {
+  local t
+  for t in "${POPUPS[@]}"; do
+    if [ -L "$t" ] || { [ -e "$t" ] && ! ours "$t"; }; then echo "leaving $t: it is a link or has files this installer did not write, or changed since"
+    elif [ -e "$t" ]; then say "remove $t"; [ $DRY = 1 ] || rm -rf -- "$t"; fi
+  done
+}
 app() { HERDR_APP_HOME="$H" "$HERDR_APP" "$@"; }
 shown() { app status 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{process.stdout.write(JSON.parse(s).layout??"")}catch{}})'; }
 say() { if [ $DRY = 1 ]; then echo "would $*"; else echo "$*"; fi; }
 # The window's layout, read once; empty when the app cannot say (not running, or an answer it cannot parse).
 SHOWN=$(shown || true)
 
-# Keep legacy files until the console has switched the layout slot and shortcut.
+# Keep legacy files until the console has switched the layout slot.
 if [ $RETIRE_LEGACY = 1 ]; then
   if [ -z "$SHOWN" ] || [ "$SHOWN" = swarm ] || [ "${KIND-}" = swarm-bar ]; then
-    echo "load the updated layout before retiring the old bar and popup" >&2; exit 1
+    echo "load the updated layout before retiring the old bar" >&2; exit 1
   fi
-  node - "$H/layouts/$SHOWN.json" "$H/keys.json" <<'JS'
+  node - "$H/layouts/$SHOWN.json" <<'JS'
 const fs = require('fs');
-const [layoutFile, keysFile] = process.argv.slice(2);
+const [layoutFile] = process.argv.slice(2);
 const hasOldBar = (n) => n?.content?.mod === 'swarm-bar' || (n?.children ?? []).some(hasOldBar);
 const layout = JSON.parse(fs.readFileSync(layoutFile, 'utf8'));
-const keys = fs.existsSync(keysFile) ? JSON.parse(fs.readFileSync(keysFile, 'utf8')) : {};
-if (hasOldBar(layout) || Object.values(keys).some((section) => Object.values(section ?? {}).includes('mod.open:swarm-start'))) {
-  console.error('update the layout and keys.json before retiring the old bar and popup');
+if (hasOldBar(layout)) {
+  console.error('update the layout before retiring the old bar');
   process.exit(1);
 }
 JS
@@ -260,6 +267,7 @@ console.log(`updated the Fleet engine's icon in ${path}`);
 JS
 }
 
+remove_popups
 if [ $UNINSTALL = 1 ]; then
   [ $DRY = 1 ] || programs
   # Switch back only from the fleet layout this run deletes, and only to a base that is there.
@@ -313,7 +321,6 @@ elif [ $HAS_SLOT = 1 ]; then
   fi
 elif [ $WRITE_LAYOUT = 1 ]; then say "write $H/layouts/fleet.json from layouts/$BASE.json"
 else echo "layouts/$BASE.json has no fleet-bar slot; $0 --activate writes layouts/fleet.json from it and switches to it"; fi
-[ $KEY = 1 ] && echo "Set global ctrl-shift-s to mod.open:fleet-start in $H/keys.json."
 [ $DRY = 1 ] && exit 0
 
 mkdir -p "$H/mods"
@@ -337,7 +344,7 @@ T=$(mktemp "$RECORD.XXXXXX")
   if [ -f "$PREVIOUS" ]; then
     awk '$2 == "layouts/swarm.json"' "$PREVIOUS"
     for m in swarm-bar swarm-start; do
-      if [[ " ${BRIDGES[*]-} " != *" $m "* ]]; then awk -v path="mods/$m/" 'index($2, path) == 1' "$PREVIOUS"; fi
+      if [ -e "$H/mods/$m" ] && [[ " ${BRIDGES[*]-} " != *" $m "* ]]; then awk -v path="mods/$m/" 'index($2, path) == 1' "$PREVIOUS"; fi
     done
     if [ $ALIAS_OWNED = 0 ]; then awk '$2 ~ /^mods\/swarm\//' "$PREVIOUS"; fi
   fi
@@ -355,7 +362,7 @@ if [ $ACTIVATE = 1 ] && [ -n "$TO" ]; then
   if [ "$SHOWN" = "$TO" ]; then echo "installed: the window already shows $TO"
   else app do layout.switch "{\"name\":\"$TO\"}" >/dev/null && echo "switched the window to $TO"; fi
 elif [ $HAS_SLOT = 1 ]; then
-  echo "installed: $BASE already has a Workflows slot"
+  echo "installed: $BASE already has the fleet slot"
 elif [ -n "$TO" ]; then
   echo "installed: $TO shows the fleet bar; the window's layout was not changed (pick it with ctrl-shift-l, or run again with --activate)"
 else

@@ -8,14 +8,13 @@ import { PROVIDERS, PlanError, checkPlan, defaultPlan, launcherListFailure, pars
 import { AGY_REFUSED, ConfigError, EFFORTS, fleetCommand, PKG_ROOT, configPath, loadConfig, nameWithSuffix, shellWord, terminalName } from './config.mjs';
 import { MAX_INVALID, compileSchema, helperId } from './brief.mjs';
 import { CONTROL_LIMIT_MS, HcError, coreAnswers, hc, hcJson, socketForbidden, terminalLabel } from './hc.mjs';
-import { ScriptError, amendPrefix, checkScript, phaseCalls, renameMeta, scanAgentModels } from './meta.mjs';
+import { ScriptError, amendPrefix, checkScript, phaseCalls, scanAgentModels } from './meta.mjs';
 import { keptNote, successorMap, successorOf } from './successors.mjs';
 import { CATALOG_PATH, RUNNERS, describeModel, discoverAll, mergeCatalog, modelFlag, readCatalog as readModelCatalog, today, vendorOfModel, writeCatalog } from './models.mjs';
 import { buildSummary, renderSummary } from './model-summary.mjs';
 import { DataError, KINDS, boardsFile, dataState, fullId, index as modelIndex, manifest as dataManifest, measures as readMeasures, modelsDir, picksFile, rowById, shortId, vendorFactRows } from './model-data.mjs';
 import { ENGINE_LOST, endStatus, notTypable, sendToLead, sweep } from './notify.mjs';
 import { BUILTIN_STEP_DOWN, DEFAULT_EFFORT, FALLBACK_MODELS, codexLeadTerminal, detectLead, leadDefault, leadProgram, terminalVendor, UnseenError } from './lead.mjs';
-import { listSaved, readsAsPath, savedName, saveWorkflow } from './registry.mjs';
 import { KIND_PAGE_BYTES, currentPicks, kindPage, kindRow } from './model-guide.mjs';
 import { ADVICE_BYTES, adviseScript, catalogItems, renderAdvice } from './advice.mjs';
 import { readPicks } from './kinds.mjs';
@@ -47,7 +46,7 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const JSON_OUT = { type: 'boolean', about: 'print the outcome as JSON' };
 const SPECS = {
   run: {
-    args: '<name|path|->', positionals: 1, about: 'start a workflow: a saved name, a script path, or - for stdin',
+    args: '<path|->', positionals: 1, about: 'start a workflow: a script\'s path, or - for stdin',
     options: {
       request: { type: 'string', value: 'TEXT', about: "the person's request, in their words (blank space at its ends is trimmed), for the summary at the end and fleet rerun" },
       args: { type: 'string', value: 'JSON', about: "the script's args" },
@@ -143,16 +142,6 @@ const SPECS = {
     about: 'only from a workflow agent given helpers: question on stdin, answer on stdout',
     options: { effort: { type: 'string', value: 'E', about: `the helper's effort: ${EFFORTS.claude.join(', ')} (default: the script's, else medium)` } },
   },
-  save: {
-    args: '<runId>', positionals: 1, about: "keep the run's script as a workflow you can run by name",
-    options: {
-      name: { type: 'string', value: 'N', about: "the name (default: the script's meta.name)" },
-      user: { type: 'boolean', about: 'for every project (the default)' },
-      project: { type: 'boolean', about: "for this project only, in .herdr/workflows" },
-      force: { type: 'boolean', about: 'overwrite a workflow of that name' },
-    },
-  },
-  saved: { about: 'what can be run by name', options: { json: JSON_OUT } },
   check: {
     args: '<path>', positionals: 1, about: 'meta and determinism scan; runs nothing. Advice on stderr: each kind\'s start and step-up, and the pages for what the script uses',
     options: { all: { type: 'boolean', about: `every line of advice, not only the first ${ADVICE_BYTES.toLocaleString('en')} bytes` } },
@@ -340,22 +329,11 @@ const concurrencyOption = (value, config) => {
   return chosen;
 };
 
-function readRunSource(target, cwd) {
+function readRunSource(target) {
   if (target === '-') return { source: readFileSync(0, 'utf8') };
-  if (readsAsPath(target)) {
-    const path = resolve(target);
-    if (!existsSync(path)) fail(`no such script: ${path}`);
-    return { source: readFileSync(path, 'utf8') };
-  }
-  const { workflows, broken } = listSaved(cwd);
-  const name = savedName(target);
-  const saved = workflows.find((w) => w.name === name);
-  if (!saved) {
-    const hint = broken.find((b) => b.name === name);
-    fail(hint ? `saved workflow ${target} is broken: ${hint.error} (${hint.path})` : `no saved workflow named "${target}". See: fleet saved`);
-  }
-  const source = readFileSync(saved.path, 'utf8');
-  return { source: saved.originalName === name ? source : renameMeta(source, name) };
+  const path = resolve(target);
+  if (!existsSync(path)) fail(`no such script: ${path}`);
+  return { source: readFileSync(path, 'utf8') };
 }
 
 const runDirOf = (runId) => {
@@ -1367,33 +1345,6 @@ async function cmdPermissionHook(argv = []) {
   }
 }
 
-function cmdSave(argv) {
-  const o = args(argv, 'save');
-  if (o.user && o.project) fail('pass --user or --project, not both');
-  const runDir = runDirOf(o._[0]);
-  const saved = saveWorkflow(readFileSync(join(runDir, 'script.js'), 'utf8'), {
-    name: o.name,
-    project: Boolean(o.project),
-    cwd: process.cwd(),
-    force: Boolean(o.force),
-  });
-  printJson(saved);
-}
-
-function cmdSaved(argv) {
-  const o = args(argv, 'saved');
-  const listing = listSaved(process.cwd());
-  if (o.json) {
-    const workflows = listing.workflows.map(({ originalName, ...workflow }) => workflow);
-    return printJson({ workflows, broken: listing.broken });
-  }
-  for (const w of listing.workflows) {
-    const flag = w.stemDiffers ? `  (file stem: ${w.stemDiffers})` : '';
-    process.stdout.write(`${w.name}  [${w.source}]  ${w.description}${flag}\n    ${w.path}\n`);
-  }
-  for (const b of listing.broken) process.stdout.write(`${b.name}  [${b.source}]  BROKEN: ${b.error}\n    ${b.path}\n`);
-}
-
 function cmdCheck(argv) {
   const o = args(argv, 'check');
   const path = resolve(o._[0]);
@@ -1855,8 +1806,6 @@ const COMMANDS = {
   helper: cmdHelper,
   // Not in the usage: only a vendor's hook runs it (step 2.4).
   'permission-hook': cmdPermissionHook,
-  save: cmdSave,
-  saved: cmdSaved,
   check: cmdCheck,
   models: cmdModels,
   profiles: cmdProfiles,

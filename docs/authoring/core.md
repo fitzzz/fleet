@@ -2,7 +2,7 @@
 
 fleet runs a JavaScript script that coordinates real terminal agents. Each worker is a separate process that a person can attach to. The script decides what happens next; workers do the file, shell and research work.
 
-Workflows are opt-in. Start one when the person asks for a workflow, a fleet, orchestration or a saved workflow, invokes this skill with a task, or a skill or command they asked you to follow calls for one. Otherwise say what the workflow would do and about how many agents it would start, and ask first. Do not start one because a task looks large. Size it to what was asked: "find any bugs" wants a few cheap agents, "be thorough" more.
+Workflows are opt-in. Start one when the person asks for a workflow, a fleet or orchestration, invokes this skill with a task, or a skill or command they asked you to follow calls for one. Otherwise say what the workflow would do and about how many agents it would start, and ask first. Do not start one because a task looks large. Size it to what was asked: "find any bugs" wants a few cheap agents, "be thorough" more.
 
 ## Choose the steps
 
@@ -91,7 +91,6 @@ fleet restarts stalled agents itself. Act on a `<fleet:attention>` message when 
 | Parallel edits, kept branches, cleanup | `worktrees` |
 | Profiles, tiers, runner overrides | `profiles` |
 | One runner's setup and limits | `claude`, `codex`, `agy`, `muse` |
-| Saving or running a workflow by name | `saved` |
 
 `fleet --help` lists the commands and `fleet <command> --help` explains one. `fleet --skill all` prints the full reference.
 

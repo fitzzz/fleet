@@ -220,7 +220,7 @@ esac
 
   const preview = f.install('--migrate', '--dry-run', '--base', 'bahamut');
   const mods = [...preview.matchAll(/^would copy mods\/\S+ to (.+)$/gm)].map((match) => match[1]);
-  assert.equal(mods.length, 3);
+  assert.equal(mods.length, 2);
   assert.equal(existsSync(join(f.appHome, 'mods')), false);
   assert.equal(existsSync(join(f.appHome, 'checked')), false);
   f.install('--migrate', '--base', 'bahamut');

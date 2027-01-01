@@ -133,8 +133,8 @@ test('the bootstrap: ./install.sh --base bahamut, then a plain ./install.sh, kee
   assert.deepEqual(readdirSync(join(t.home, 'layouts')).sort(), ['bahamut.json', 'main.json']);
   assert.deepEqual(t.switches(), []);
   assert.equal(readFileSync(join(t.state, 'shown'), 'utf8').trim(), 'bahamut');
-  // The companion script on its own, with --key, does the same.
-  r = t.run(['--key', '--base', 'bahamut']);
+  // The companion script on its own does the same.
+  r = t.run(['--base', 'bahamut']);
   assert.equal(r.code, 0, r.out);
   assert.deepEqual(readdirSync(join(t.home, 'layouts')).sort(), ['bahamut.json', 'main.json']);
   assert.deepEqual(t.switches(), []);
@@ -147,7 +147,7 @@ test('an old home with no recorded base gets its mods updated, no layout and no 
   writeFileSync(join(t.home, 'mods/fleet-bar/main.js'), readFileSync(join(repo, 'ui/companion/mods/fleet-bar/main.js')));
   const r = t.run([]);
   assert.equal(r.code, 0, r.out);
-  assert.ok(t.has('mods/fleet-start/main.js'));
+  assert.ok(t.has('mods/fleet/main.js'));
   assert.ok(!t.has('layouts/fleet.json'));
   assert.ok(!t.has('.fleet-companion.base'));
   assert.deepEqual(t.switches(), []);
@@ -220,16 +220,12 @@ test('a linked or Bahamut-path target is refused before anything is written', ()
   t.done();
 });
 
-test('keys.json stays read-only even with --key or --uninstall', () => {
+test('keys.json stays read-only, with --uninstall too', () => {
   const t = setup();
   writeJson(join(t.home, 'keys.json'), { global: { 'ctrl-q': 'app.quit' }, terminal: { 'ctrl-c': 'copy' } });
   const before = t.read('keys.json');
   let r = t.run(['--base', 'bahamut']);
   assert.equal(r.code, 0, r.out);
-  assert.equal(t.read('keys.json'), before);
-  r = t.run(['--key']);
-  assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /Set global ctrl-shift-s to mod.open:fleet-start/);
   assert.equal(t.read('keys.json'), before);
   r = t.run(['--uninstall']);
   assert.equal(r.code, 0, r.out);
@@ -239,7 +235,7 @@ test('keys.json stays read-only even with --key or --uninstall', () => {
 
 test('--dry-run writes nothing', () => {
   const t = setup();
-  for (const args of [['--base', 'main', '--activate', '--key'], ['--base', 'bahamut'], []]) {
+  for (const args of [['--base', 'main', '--activate'], ['--base', 'bahamut'], []]) {
     const before = snapshot(t.root);
     const r = t.run([...args, '--dry-run']);
     assert.equal(r.code, 0, r.out);
@@ -459,15 +455,13 @@ function legacyInstall() {
   });
   writeFileSync(join(t.home, '.swarm-companion.sha256'), checksums.join('\n') + '\n');
   writeJson(join(t.home, 'programs.json'), { programs: { swarm: { name: 'swarm', tint: false, icon: 'mods/swarm/icon.svg' }, custom: { icon: 'custom.svg' } } });
-  writeJson(join(t.home, 'keys.json'), { global: { 'ctrl-shift-s': 'mod.open:swarm-start' } });
-
   return { t, tracked, checksums };
 }
 
 test('uninstall removes owned files from both generations and preserves a customized legacy mod', () => {
   const { t, tracked } = legacyInstall();
-  assert.equal(t.run([]).code, 0);
   writeFileSync(join(t.home, 'mods/swarm-start/local.js'), 'custom');
+  assert.match(t.run([]).out, /leaving .*mods\/swarm-start/);
   const result = t.run(['--uninstall']);
   assert.equal(result.code, 0, result.out);
   for (const file of [...tracked.filter((f) => !f.includes('swarm-start')), '.swarm-companion.base', '.swarm-companion.sha256']) {
@@ -486,9 +480,8 @@ test('a legacy install carries its base and ownership forward and keeps old entr
   assert.deepEqual(t.switches(), []);
   const record = t.read('.fleet-companion.sha256');
   assert.ok(record.includes(checksums.at(-1)));
-  for (const mod of ['bar', 'start']) {
-    assert.equal(t.read(`mods/swarm-${mod}/main.js`), t.read(`mods/fleet-${mod}/main.js`));
-  }
+  assert.equal(t.read('mods/swarm-bar/main.js'), t.read('mods/fleet-bar/main.js'));
+  assert.ok(!t.has('mods/swarm-start'), 'the popup goes at once (D172)');
   const registry = { 'swarm.runs': {} };
   const calls = [];
   const notices = [];
@@ -511,11 +504,11 @@ test('a legacy install carries its base and ownership forward and keeps old entr
   assert.equal(registry['fleet.runs'].new.name, 'after install');
   assert.equal(registry['swarm.runs'], null, 'the old key is dropped once copied (2026-12-14)');
   assert.deepEqual(notices, [], 'no workflow notices (D159)');
-  bar.fit(80);
-  assert.deepEqual(calls.at(-1), { name: 'layout.resize', args: { id: 'swarm-bar', px: 90 } });
+  bar.fit();
+  assert.deepEqual(calls.at(-1), { name: 'layout.resize', args: { id: 'swarm-bar', px: 1 } });
   activeLayout = SLOTTED;
-  bar.fit(100);
-  assert.deepEqual(calls.at(-1), { name: 'layout.resize', args: { id: 'fleet-bar', px: 110 } });
+  bar.fit();
+  assert.deepEqual(calls.at(-1), { name: 'layout.resize', args: { id: 'fleet-bar', px: 1 } });
   local.list = [...local.list, { runId: 'after-switch', name: 'switched', status: 'completed', startedAt: 3 }];
   bar.reconcile();
   assert.deepEqual(notices, []);
@@ -529,8 +522,6 @@ test('a legacy install carries its base and ownership forward and keeps old entr
 
   assert.notEqual(t.run(['--retire-legacy']).code, 0);
   writeJson(join(t.home, 'layouts/bahamut.json'), SLOTTED);
-  assert.notEqual(t.run(['--retire-legacy']).code, 0);
-  writeJson(join(t.home, 'keys.json'), { global: { 'ctrl-shift-s': 'mod.open:fleet-start' } });
   const dry = t.run(['--retire-legacy', '--dry-run']);
   assert.equal(dry.code, 0, dry.out);
   assert.ok(t.has('mods/swarm-bar/main.js'));
@@ -552,15 +543,13 @@ test('retire-legacy ignores unrelated Fleet mod edits and warns once per customi
   const { t } = legacyInstall();
   assert.equal(t.run([]).code, 0);
   writeJson(join(t.home, 'layouts/bahamut.json'), SLOTTED);
-  writeJson(join(t.home, 'keys.json'), { global: { 'ctrl-shift-s': 'mod.open:fleet-start' } });
   writeFileSync(join(t.home, 'mods/fleet/local.js'), 'local edit');
-  writeFileSync(join(t.home, 'mods/swarm-start/local.js'), 'custom popup');
+  writeFileSync(join(t.home, 'mods/swarm-bar/local.js'), 'custom bar');
   const retired = t.run(['--retire-legacy']);
   assert.equal(retired.code, 0, retired.out);
-  assert.equal(retired.out.match(/leaving .*mods\/swarm-start/g)?.length, 1, retired.out);
-  assert.equal(t.has('mods/swarm-bar/main.js'), false);
+  assert.equal(retired.out.match(/leaving .*mods\/swarm-bar/g)?.length, 1, retired.out);
   assert.equal(t.has('layouts/swarm.json'), false);
-  assert.equal(t.read('mods/swarm-start/local.js'), 'custom popup');
+  assert.equal(t.read('mods/swarm-bar/local.js'), 'custom bar');
   assert.equal(t.read('mods/fleet/local.js'), 'local edit');
   t.done();
 });
@@ -575,5 +564,28 @@ test('the installer keeps custom legacy panels and program entries', () => {
   assert.equal(r.code, 0, r.out);
   assert.equal(t.read('mods/swarm/main.js'), 'custom');
   assert.deepEqual(JSON.parse(t.read('programs.json')), { programs });
+  t.done();
+});
+
+// Fitz, 2027-01-01 (D172): no popup that starts workflows. An update takes the one an earlier version installed away.
+test('an update removes the start popup it installed before, and leaves one somebody changed', () => {
+  const t = setup();
+  const popup = (text) => {
+    mkdirSync(join(t.home, 'mods/fleet-start'), { recursive: true });
+    writeFileSync(join(t.home, 'mods/fleet-start/main.js'), text);
+  };
+  assert.equal(t.run(['--base', 'bahamut']).code, 0);
+  assert.ok(!t.has('mods/fleet-start'));
+  popup('as installed');
+  writeFileSync(join(t.home, '.fleet-companion.sha256'), `${t.read('.fleet-companion.sha256')}${createHash('sha256').update('as installed').digest('hex')}  mods/fleet-start/main.js\n`);
+  assert.match(t.run(['--dry-run']).out, /would remove .*mods\/fleet-start/);
+  assert.ok(t.has('mods/fleet-start/main.js'));
+  const r = t.run([]);
+  assert.equal(r.code, 0, r.out);
+  assert.ok(!t.has('mods/fleet-start'));
+  assert.ok(!t.read('.fleet-companion.sha256').includes('fleet-start'));
+  popup('my own');
+  assert.match(t.run([]).out, /leaving .*mods\/fleet-start/);
+  assert.equal(t.read('mods/fleet-start/main.js'), 'my own');
   t.done();
 });

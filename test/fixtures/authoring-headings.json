@@ -23,8 +23,7 @@
     "### Shorter shapes",
     "## Profiles: mixing vendors",
     "### agy (Google's Antigravity CLI)",
-    "### muse (Meta's Muse Code)",
-    "## Saved workflows"
+    "### muse (Meta's Muse Code)"
   ],
   "merge5": {
     "about": "Merge 5 of D118 made the short core the first part of the handbook (docs/authoring/core.md), in place of the intro segment. The intro's two headings went with it, so their anchors are gone on purpose; the core's own headings come first. Every other heading is where it was.",

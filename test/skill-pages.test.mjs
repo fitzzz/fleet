@@ -156,12 +156,12 @@ test('docs/AUTHORING.md is generated: its comment line, then the segments joined
     copyFileSync(join(ROOT, 'docs', 'AUTHORING.md'), join(dir, 'docs', 'AUTHORING.md'));
     const cli = (mode) => spawnSync(process.execPath, [join(dir, 'src', 'skill-pages.mjs'), mode], { encoding: 'utf8' });
     assert.equal(cli('--check').status, 0);
-    writeFileSync(join(dir, 'docs', 'authoring', 'saved.md'), `${SEGS.saved}One more line.\n`);
+    writeFileSync(join(dir, 'docs', 'authoring', 'other-leads.md'), `${SEGS['other-leads']}One more line.\n`);
     const stale = cli('--check');
     assert.equal(stale.status, 1);
     assert.match(stale.stdout, /docs\/AUTHORING\.md differs from docs\/authoring\/\*\.md joined; run node src\/skill-pages\.mjs --write/);
     assert.equal(cli('--write').status, 0);
-    assert.ok(readFileSync(join(dir, 'docs', 'AUTHORING.md'), 'utf8').endsWith(`${SEGS.saved}One more line.\n`));
+    assert.ok(readFileSync(join(dir, 'docs', 'AUTHORING.md'), 'utf8').endsWith(`${SEGS['other-leads']}One more line.\n`));
     assert.equal(cli('--check').status, 0);
     writeFileSync(join(dir, 'docs', 'authoring', 'stray.md'), 'text\n');
     assert.match(cli('--check').stdout, /docs\/authoring\/stray\.md is not a segment in SEGMENTS/);
@@ -197,7 +197,7 @@ test('every segment but the last ends with a blank line, so the handbook (the se
   for (const name of SEGMENTS.slice(0, -1)) assert.ok(SEGS[name].endsWith('\n\n'), `${name}.md ends with a blank line`);
 });
 
-test('every heading the handbook had before merge 3 is still in docs/AUTHORING.md, in the same order, so its anchors hold, but the two merge 5 retired', () => {
+test('every heading the handbook had before merge 3 is still in docs/AUTHORING.md, in the same order, so its anchors hold, but the two merge 5 retired and the saved workflows (D172)', () => {
   const { headings: before, merge5 } = JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures', 'authoring-headings.json'), 'utf8'));
   const headings = [...merge5.core, ...before.filter((h) => !merge5.retired.includes(h))];
   assert.equal(before.length - headings.length + merge5.core.length, merge5.retired.length);

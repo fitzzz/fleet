@@ -31,7 +31,7 @@ window side before a layout with the `fleet-bar` slot reaches a machine: until t
 shows "fleet-bar did not load" in red at the right of the tab bar. The rest of the window keeps working.
 
 Checked from a fresh `git clone` with no `node_modules`: on this machine with an empty home, and on another
-machine (Node 26, npm 11, hc 0.1.18, herdr-app 0.1.13) with `--no-app` and then `--app-only --key`. `npm ci`
+machine (Node 26, npm 11, hc 0.1.18, herdr-app 0.1.13) with `--no-app` and then `--app-only`. `npm ci`
 fetches 6 packages (3.7 MB); the scripts keep their executable bits.
 
 On macOS (D170):
@@ -59,12 +59,12 @@ This is fleet's own setup. It creates its links and installs the Companion UI:
 | `~/.codex/skills/fleet-model-effectiveness-summary` | link to `skills/fleet-model-effectiveness-summary/`, so Codex has `$fleet-model-effectiveness-summary` |
 | `~/.gemini/config/skills/fleet-model-effectiveness-summary` | link to `skills/fleet-model-effectiveness-summary/`, for an agy lead |
 | `~/.claude/skills/swarm*`, `~/.codex/skills/swarm*` | compatibility stubs that point to the matching Fleet skills. In Antigravity, `/swarm` opens the native command and `/fleet` opens the Fleet skill |
-| `~/.config/herdr-app/mods/fleet`, `fleet-bar`, `fleet-start` | the Companion mods, copied |
+| `~/.config/herdr-app/mods/fleet`, `fleet-bar` | the Companion mods, copied |
 | `~/.config/herdr-app/.fleet-companion.base` | the base layout named once with `--base` (D120), reused by later runs; with no base recorded, an update changes only the mods and prints how to choose one |
 | `~/.config/herdr-app/layouts/fleet.json` | the base plus the tab-bar slot when `--activate` is used and the base contains neither `fleet-bar` nor `swarm-bar`. A base with either slot is used as it is |
 | `~/.config/herdr-app/.fleet-companion.sha256` | its record of the Companion files it wrote, so it replaces and removes only those |
 
-`$HERDR_APP_HOME` moves the Companion paths. Set the key binding to `mod.open:fleet-start` in your window configuration. It checks every path before writing anything, refuses a path
+`$HERDR_APP_HOME` moves the Companion paths. It checks every path before writing anything, refuses a path
 that exists and is not its own, and never writes inside `~/Bahamut`. A Companion folder or layout is its own
 only when every file in it is one it wrote and has not changed since (a hand-edited `fleet.json`, or a
 same-named mod someone else made, is refused on install and left on `--uninstall`). Codex 0.166 reads user skills from
@@ -78,7 +78,7 @@ For an existing installation, coordinate the checkout and GitHub renames with th
 
 1. Pause launches and resumes. On every machine with a space in the window ,
    preview with `./install.sh --dry-run --migrate`, then run `./install.sh --migrate`. The bar calls
-   `fleet` on each machine. Migration moves state, leaves a compatibility link, and switches the nightly refresh timer. Bahamut owns config and saved workflows. Stow `~/.config/fleet/`
+   `fleet` on each machine. Migration moves state, leaves a compatibility link, and switches the nightly refresh timer. Bahamut owns config. Stow `~/.config/fleet/`
    and keep `~/.config/swarm/config.json` or a link to the new file while old runs can resume.
 2. Update existing command permissions for the same commands and folders. Add `command(fleet)`
    alongside `command(swarm)` in agy's `~/.gemini/antigravity-cli/settings.json`, and add matching
@@ -87,7 +87,7 @@ For an existing installation, coordinate the checkout and GitHub renames with th
 3. Reload the skills in lead sessions opened before cutover, or restart those sessions. Before
    using `fleet rerun`, confirm the recorded lead recognizes `$fleet` (Codex) or `/fleet` (other leads).
 4. After all machines have Fleet, the console changes the Bahamut layout block id and `content.mod`
-   to `fleet-bar`, updates the shortcut in `keys.json` to `mod.open:fleet-start`, and loads the layout.
+   to `fleet-bar` and loads the layout.
    Verify one panel and the Fleet icon on a test run. Then run `ui/companion/install.sh --retire-legacy`
    per updated app home. The saved-pane alias stays available.
 

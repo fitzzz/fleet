@@ -17,7 +17,7 @@ import { hc, followEvents } from '../src/hc.mjs';
 import { Journal, fold, readRows } from '../src/journal.mjs';
 import { codexLeadMarks, leadDefault, pickCodexLead } from '../src/lead.mjs';
 import { Lanes, agentKey, canonicalJson, canonicalOpts } from '../src/keys.mjs';
-import { ScriptError, checkScript, parseScript, renameMeta, scanDeterminism } from '../src/meta.mjs';
+import { ScriptError, checkScript, parseScript, scanDeterminism } from '../src/meta.mjs';
 import { attentionSender, buildEnd, deliver, endStatus, modelsLine } from '../src/notify.mjs';
 import { TranscriptWatch, codexThreadId, findClaudeTranscript, findCodexRollout, parseResetText, parseRetryText, toolWorked } from '../src/progress.mjs';
 import { lockHeld } from '../src/platform/linux.mjs';
@@ -362,11 +362,6 @@ test('determinism scan finds the literal forms, not aliases', () => {
   assert.deepEqual(scan('new Date(0); Date.UTC(2020, 1);'), []);
   assert.deepEqual(scan('const D = Date; D.now();'), []);
   assert.throws(() => checkScript(`${META}Date.now();`), /line 2: Date\.now/);
-});
-
-test('renameMeta rewrites only the name', () => {
-  const source = `// keep\nexport const meta = { name: 'old', description: 'old' };\nreturn 'old';\n`;
-  assert.equal(renameMeta(source, 'new'), `// keep\nexport const meta = { name: "new", description: 'old' };\nreturn 'old';\n`);
 });
 
 function sandboxRun(body, { args = null, extra = {} } = {}) {

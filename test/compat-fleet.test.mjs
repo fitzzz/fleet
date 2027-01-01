@@ -69,8 +69,6 @@ test('state and config prefer Fleet data and recognize legacy directories and mi
   const state = p.env.XDG_STATE_HOME;
   const config = p.env.XDG_CONFIG_HOME;
   mkdirSync(p.runsRoot, { recursive: true });
-  mkdirSync(join(config, 'swarm', 'workflows'));
-  writeFileSync(join(config, 'swarm', 'workflows', 'broken.js'), 'not valid JavaScript');
   assert.equal((await paths()).runs, p.runsRoot);
   assert.equal((await paths()).config, join(config, 'swarm', 'config.json'));
   // An empty fleet folder (a stray mkdir) changes nothing: only one that holds runs/ or config.json is used.
@@ -87,30 +85,6 @@ test('state and config prefer Fleet data and recognize legacy directories and mi
   assert.equal(readFileSync(oldConfig, 'utf8'), readFileSync(join(config, 'fleet', 'config.json'), 'utf8'));
   assert.equal((await paths()).runs, join(state, 'fleet', 'runs'));
   assert.equal((await paths()).config, join(config, 'fleet', 'config.json'));
-  const { broken } = JSON.parse((await p.run(['saved', '--json'])).stdout);
-  assert.deepEqual(broken.filter((w) => w.name === 'broken').map((w) => w.path), [join(config, 'fleet', 'workflows', 'broken.js')]);
-});
-
-test('saved workflows use Fleet names and both spellings resolve to the same workflow', TIMEOUT, async () => {
-  const p = project();
-  const config = p.env.XDG_CONFIG_HOME;
-  const saved = (dir, name, description) => {
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, `${name}.js`), `export const meta = { name: ${lit(name)}, description: ${lit(description)} };\nreturn 1;`);
-  };
-  saved(join(config, 'swarm', 'workflows'), 'swarm-old-only', 'from legacy directory');
-  saved(join(config, 'swarm', 'workflows'), 'swarm-both', 'from legacy directory');
-  saved(join(config, 'fleet', 'workflows'), 'fleet-both', 'from Fleet directory');
-  saved(join(config, 'fleet', 'workflows'), 'swarm-both', 'earlier name in the same directory');
-  const listed = JSON.parse((await runBin(SWARM, ['saved', '--json'], { env: p.env, cwd: p.work })).stdout);
-  const user = Object.fromEntries((listed.workflows ?? listed).filter((w) => w.source === 'user').map((w) => [w.name, w.description]));
-  assert.deepEqual(user, { 'fleet-both': 'from Fleet directory', 'fleet-old-only': 'from legacy directory' });
-  for (const name of ['fleet-old-only', 'swarm-old-only']) {
-    const run = await runBin(SWARM, ['run', name, '--wait'], { env: p.env, cwd: p.work });
-    assert.equal(run.code, 0, run.stderr);
-    assert.equal(run.stdout.trim(), '1');
-    assert.match(run.stderr, /fleet started workflow "fleet-old-only"/);
-  }
 });
 
 test('FLEET_DISABLE switches it off as SWARM_DISABLE does', async () => {

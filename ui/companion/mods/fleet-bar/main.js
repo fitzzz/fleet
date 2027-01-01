@@ -3,13 +3,12 @@
 // fleet on it stays quiet. When a run starts it puts the companion pane (mods/fleet) under the
 // terminal that ran `fleet run`, in that terminal's tab, gives the keyboard back to wherever it
 // was. It posts no notifications (Fitz, 2026-12-14, D159).
-// Here it shows "Workflows" to start one. It lists no runs (Fitz, 2026-11-10).
+// It draws nothing itself: no list of runs (Fitz, 2026-11-10) and no button (Fitz, 2027-01-01, D172).
 // Keeps shared "fleet.runs": { key: { machine, tab, pane, name, startedAt, launch, by, mounted, mountedAt, closed, seen, dismissed } }.
 // A key is the run's id here, and <machine>/<id> for another machine's run, so two machines cannot collide.
 
 import { View, div } from "gpui-kit";
-import { h_flex } from "gpui-base";
-import { exec, readTextFile, watchFolder, panes, terminals, spaces, focused, run, theme, shared, setShared, layout, settings, nextCommand } from "herdr";
+import { exec, readTextFile, watchFolder, panes, terminals, spaces, focused, run, theme, shared, setShared, layout, nextCommand } from "herdr";
 
 // An app opened from macOS's Dock has the system's PATH only, without fleet or node (measured, D170). Then they are looked
 // for on the PATH of the person's own shell, once for each machine. The words that go before a command in `env`: none where
@@ -123,19 +122,19 @@ function barSlot() {
 export default class FleetBar extends View {
   init(_props, cx) {
     this.sources = new Map();
-    this.width = null;
+    this.fit();
     cx.timer.every(5000, (cx) => {
+      this.fit();
       for (const src of this.here()) this.refresh(src, cx);
     });
     cx.timer.every(REMOTE_PROGRESS_MS, (cx) => {
       for (const src of this.here()) if (src.machine && src.list.some((r) => !FINAL.has(r.status))) this.readStates(src, cx).catch((e) => this.failed("progress", e));
     });
     // "open": the newest run shown here, as a click on its notification would (the notification of a
-    // run with no tab here uses it); "start": the start popup; "refresh": look now.
+    // run with no tab here uses it); "refresh": look now.
     cx.spawn(async (cx) => {
       for (;;) {
         const c = await nextCommand();
-        if (c === "start") run("mod.open", { name: "fleet-start" });
         if (c === "refresh") await Promise.all(this.here().map((src) => this.refresh(src, cx)));
         const r = c === "open" && this.shownRuns()[0];
         if (r) this.open(r.key);
@@ -323,7 +322,7 @@ export default class FleetBar extends View {
     } else if (r.startedAt != null && e.launch !== r.startedAt) {
       // launch: the engine's startedAt this entry was made for. A resume keeps the run's id, so it is the
       // same key with a later launch: shown, mounted and announced again, even when it was dismissed, closed
-      // or seen. An entry with no launch yet (made by fleet-start, or before this field) takes the first one.
+      // or seen. An entry with no launch yet (from before this field) takes the first one.
       if (e.launch != null) {
         const home = (!e.tab || !tabs.has(e.tab)) && homePane(qualified(r.src.machine, st?.lead));
         if (home) Object.assign(e, { tab: home.tab, pane: home.pane });
@@ -383,12 +382,10 @@ export default class FleetBar extends View {
     this.reconcile();
   }
 
-  fit(width) {
-    const px = Math.ceil(width / (settings().zoom ?? 1)) + 10;
-    const id = barSlot()?.id;
-    if (this.width === px || !id) return;
-    this.width = px;
-    run("layout.resize", { id, px });
+  // The slot draws nothing (Fitz, 2027-01-01, D172), so it takes no room. Its mod goes on placing the runs' panes.
+  fit() {
+    const slot = barSlot();
+    if (slot && slot.size?.px !== 1) run("layout.resize", { id: slot.id, px: 1 });
   }
 
   // Live runs, and ended ones until the person has looked at them in their tab; newest first.
@@ -397,43 +394,8 @@ export default class FleetBar extends View {
     return this.runs().filter((r) => reg[r.key] && !reg[r.key].dismissed && (!FINAL.has(r.status) || !reg[r.key].seen)).sort((a, b) => b.startedAt - a.startedAt);
   }
 
-  render(cx) {
+  render() {
     const t = theme();
-    // No run pills: Fitz did not want the runs listed here (2026-11-10). The bar keeps its other work.
-    return h_flex()
-      .id("fleet-bar")
-      .size_full()
-      .justify_end()
-      .items_center()
-      .overflow_hidden()
-      .bg(t.chrome)
-      .border_b(1)
-      .border_color(t.border)
-      .child(
-        h_flex()
-          .id("fleet-bar-content")
-          .flex_none()
-          .gap(4)
-          .pr(8)
-          .items_center()
-          .on_size_change((size) => this.fit(size.width))
-          .child(
-            h_flex()
-              .id("fleet-start")
-              .h(26)
-              .px(8)
-              .gap(6)
-              .flex_none()
-              .items_center()
-              .rounded(6)
-              .text_size(12)
-              .text_color(t.muted)
-              .hover((s) => s.bg(t.hover).text_color(t.foreground))
-              .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-              .on_click(() => run("mod.open", { name: "fleet-start" }))
-              .child(div().text_size(10).child("▶"))
-              .child("Workflows"),
-          ),
-      );
+    return div().id("fleet-bar").size_full().bg(t.chrome).border_b(1).border_color(t.border);
   }
 }

@@ -3,7 +3,7 @@
 
 fleet runs a JavaScript script that coordinates real terminal agents. Each worker is a separate process that a person can attach to. The script decides what happens next; workers do the file, shell and research work.
 
-Workflows are opt-in. Start one when the person asks for a workflow, a fleet, orchestration or a saved workflow, invokes this skill with a task, or a skill or command they asked you to follow calls for one. Otherwise say what the workflow would do and about how many agents it would start, and ask first. Do not start one because a task looks large. Size it to what was asked: "find any bugs" wants a few cheap agents, "be thorough" more.
+Workflows are opt-in. Start one when the person asks for a workflow, a fleet or orchestration, invokes this skill with a task, or a skill or command they asked you to follow calls for one. Otherwise say what the workflow would do and about how many agents it would start, and ask first. Do not start one because a task looks large. Size it to what was asked: "find any bugs" wants a few cheap agents, "be thorough" more.
 
 ## Choose the steps
 
@@ -92,7 +92,6 @@ fleet restarts stalled agents itself. Act on a `<fleet:attention>` message when 
 | Parallel edits, kept branches, cleanup | `worktrees` |
 | Profiles, tiers, runner overrides | `profiles` |
 | One runner's setup and limits | `claude`, `codex`, `agy`, `muse` |
-| Saving or running a workflow by name | `saved` |
 
 `fleet --help` lists the commands and `fleet <command> --help` explains one. `fleet --skill all` prints the full reference.
 
@@ -183,7 +182,6 @@ The table's 38 picks by effort: low 4, medium 22, high 7, xhigh 2, max 3. `fleet
 
 ```sh
 fleet run ./review.js --request "<their words>" --args '{"focus":"auth"}'   # args: that JSON
-fleet run review-changes --request "<their words>"   # a saved workflow, by name
 fleet run - < script.js                              # the script from stdin
 fleet run ./fix.js --request "<their words>" --task P-14/T-12   # work on that Oracle Task
 ```
@@ -290,7 +288,7 @@ notice for each of those agents. Tell the user; once the pool can serve again, `
 ## Script shape
 
 `meta` holds only literals, so fleet can list and check a script without running it: `name` and `description`
-(required), `whenToUse` (when a saved copy applies) and `phases` (`[{ title, detail }]`, `detail` optional). The value the script
+(required), `whenToUse` (accepted from Claude Code's scripts, and shown by `fleet check`) and `phases` (`[{ title, detail }]`, `detail` optional). The value the script
 returns becomes the run's result. Optional `handlesFailures: true` says the script deals with failed agents itself,
 so the lead is not told of each one mid-run (`fleet --skill outcomes`); a resume with `--script` takes the new
 script's.
@@ -312,7 +310,7 @@ terminals by their `fleet.*` labels.
 | `pipeline(items, ...stages)` | Each item flows through the stages on its own, no barrier. A stage receives `(prev, originalItem, index)`. A throw or `null` ends that item with `null`. |
 | `shuffle(items, seed)` | A new array in an order fixed by `seed` (a number or a string). The same seed always gives the same order, so a resume still hits the cache. Different seeds give different orders. |
 | `failures()` | `[{label, reason}]`: what has failed so far, one row per failure, sorted by label. `fleet --skill outcomes` says how to read it. |
-| `report(text)` | The script's own words on the outcome, for the panel when no lead writes a summary (a saved workflow started from the popup). The last call wins; it goes to `result.json` as `report`. The value the script returns is unchanged. |
+| `report(text)` | The script's own words on the outcome, for the panel when no lead writes a summary. The last call wins; it goes to `result.json` as `report`. The value the script returns is unchanged. |
 | `phase(title)`, `log(message)` | Progress shown in status and in the UI. `phase()` closes the phase named before it. An agent's `phase` option opens that phase without naming it the current one; such a phase is closed once the script has called `phase()` since it opened and all its agents have finished, else at the run's end (D92). |
 | `args` | JSON copy of `--args`. |
 | `budget` | `{total:null, spent(){return 0}, remaining(){return Infinity}}`. Inert; present for portability. |
@@ -743,8 +741,8 @@ return { claim, verdicts, missing, survived };
 
 **Perspective-diverse verify** is the same with a different lens per verifier (correctness, security,
 performance, does it reproduce) instead of identical refuters, for a finding that can fail in more than
-one way. The built-in `review-changes` workflow is a final review: the guide's pair, Fable 5.2 medium and Astra 6.2 high,
-review, and each vendor tries to refute the other's findings at medium (Sol 6.2 on Claude's, Opus 5.5 on Codex's).
+one way. For a final review the guide's pair, Fable 5.2 medium and Astra 6.2 high, review, and each vendor tries to
+refute the other's findings at medium (Sol 6.2 on Claude's, Opus 5.5 on Codex's).
 
 ### 4. Generate and filter
 
@@ -1032,16 +1030,3 @@ from `/<name>` in their input box. In agy, `/swarm` is Antigravity's native comm
 as keys and the request pasted after it, as Claude Code does, since it reads a pasted request of many lines as plain
 text. An agy lead gets the skill from
 `~/.gemini/config/skills/fleet` (install.sh links it); muse reads Claude Code's skills folder, so it has it already.
-
-## Saved workflows
-
-Flat `.js` files, found in these directories with later ones winning: the package's `workflows/`,
-`~/.config/swarm/workflows` for compatibility, `~/.config/fleet/workflows`, then `.claude/workflows` and `.herdr/workflows` from the filesystem root
-down to the current directory. The name comes from `meta.name`. A name starting with `swarm-` appears
-with the `fleet-` prefix and still runs under its old name. `fleet saved` lists them without executing
-anything, flags a file whose stem differs from its name, and lists a broken file with its error; a
-broken file never hides a good lower copy.
-
-`fleet save <id> --name N` keeps a run's script for later, rewriting `meta.name` if needed. It goes to
-your user directory, or to `.herdr/workflows` with `--project`, and refuses to overwrite without
-`--force`. A name cannot end in `.js`: `fleet run x.js` reads a file path.

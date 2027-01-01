@@ -2,7 +2,6 @@
 
 ```sh
 fleet run ./review.js --request "<their words>" --args '{"focus":"auth"}'   # args: that JSON
-fleet run review-changes --request "<their words>"   # a saved workflow, by name
 fleet run - < script.js                              # the script from stdin
 fleet run ./fix.js --request "<their words>" --task P-14/T-12   # work on that Oracle Task
 ```

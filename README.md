@@ -89,7 +89,6 @@ fleet check two-views.js         # look for mistakes without running it
 fleet run two-views.js --wait    # run it and print the result
 fleet watch <run>                # follow a run in the terminal
 fleet resume <run>               # carry on a stopped run; finished agents are not run again
-fleet save <run> --name review   # keep it, then: fleet run review
 ```
 
 `fleet --help` lists every command. `fleet --skill` prints the reference agents use to write workflows.
@@ -120,7 +119,7 @@ fleet save <run> --name review   # keep it, then: fleet run review
 | [Recovery](docs/RECOVERY.md) | See what happens when an agent stalls, dies or hits a limit |
 | [Tool support](docs/capabilities/matrix.md) | Compare what works in each agent tool |
 | [Models](docs/operations/models.md) | Keep the model list current |
-| [Herdr panel](ui/companion/README.md) | Use the panel and the Workflows button |
+| [Herdr panel](ui/companion/README.md) | What the panel shows in Herdr |
 | [Design](docs/DESIGN.md) | Understand the internals and file formats |
 
 ## Contributing

@@ -27,7 +27,6 @@ export const setShared = h('setShared');
 export const nextCommand = h('nextCommand');
 export const notify = h('notify');
 export const layout = h('layout');
-export const closeOverlay = h('closeOverlay');
 
 export class View {}
 
@@ -103,8 +102,6 @@ export function v_virtual_list(id, count, sizes, _key, render) {
   const proxy = new Proxy(node, { get: (target, key) => (key in target ? target[key] : typeof key === 'symbol' ? undefined : () => proxy) });
   return proxy;
 }
-export const InputState = { new: () => ({ on() {}, focus() {} }) };
-export const Input = { new: () => element('input') };
 export const Scrollbar = { vertical: () => element('scrollbar') };
 
 // The retained view whose handler is running, while click() or resize() runs one; null is the mod's own view. In herdr-app

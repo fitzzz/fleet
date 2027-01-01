@@ -55,7 +55,6 @@ src/hc.mjs             hc wrapper and events stream
 src/meta.mjs           meta parser, determinism scan, the agent() call scan and fleet amend's prefix guard (acorn, D147)
 src/env.mjs            each setting's two names, FLEET_ and SWARM_ (D146)
 src/advice.mjs         fleet check's advice: each kind's picks and the pages a script needs, read from its source (D118)
-src/registry.mjs       saved workflows
 src/state.mjs          state.json batcher
 src/notify.mjs         outbox and delivery to the lead
 src/oracle.mjs         a run's start and end in Oracle's turn-inbox/, and its --task binding through ask (D151)
@@ -80,7 +79,6 @@ docs/AUTHORING.md      generated: every segment joined, the whole handbook for p
 docs/decisions/        one file per decision, D<n>.md: add one, then node src/decisions.mjs --write
 docs/DECISIONS.md      generated: the index of docs/decisions/
 docs/RECOVERY.md       how an agent is recovered: stalls, restarts, usage limits and account moves (replaces D8)
-workflows/             built-in saved workflows
 site/                  the website: npm run site:build writes site/dist/, npm run site:publish puts it online (D166, D169)
 src/launch-agent.mjs   the nightly refresh's LaunchAgent on macOS, for install.sh through bin/fleet-launch-agent (D170)
 systemd/               the nightly refresh's user service and timer, installed by install.sh (D89)
@@ -189,8 +187,6 @@ fleet deny <runId> <index> [reason] [--json]   answer No, with the reason for th
 fleet return [--json] [--final]        ONLY from a worker: payload on stdin; --final: a later return is refused (D67)
 fleet helper [--effort E]              ONLY from a worker given helpers: question on stdin, answer on stdout (D51)
 fleet permission-hook                  ONLY from a Claude agent's PermissionRequest hook (runners.<name>.permissionHook, D127): not in the usage
-fleet save <runId> [--name N] [--user|--project] [--force]
-fleet saved [--json]                   the registry, without executing anything
 fleet check <path> [--all]             meta and determinism scan; advice on stderr, --all for every line (D118)
 fleet profiles [--json]                profiles, the step-down map, the fallbacks and the effort default
 fleet models [<model id>] [--summary] [--kind K] [--scores] [--row ID] [--gaps] [--runner R] [--all] [--json] [--refresh]
@@ -735,18 +731,6 @@ land (inferred fix, review item A). A stop also sends a short end message: Claud
 another process silence would be more confusing. On failure and stop, name `result.json` only if it
 holds something.
 
-## Saved workflows
-
-Directories, later wins: `<pkg>/workflows` < `~/.config/swarm/workflows` < `~/.config/fleet/workflows` < `.herdr/workflows` and
-`.claude/workflows` walked up from cwd. Flat `.js` files. A `meta.name` starting with `swarm-` is listed with a `fleet-` prefix, and either prefix works on lookup. A file whose stem
-differs is listed with a flag and still works by `meta.name`. A broken file is listed with its error
-and never shadows a good lower copy. `fleet save` writes `<name>.js`, rewriting `meta.name` when
-`--name` differs, and refuses to overwrite without `--force`. `fleet run` reads a target with a `/` or
-ending in `.js` as a path and `-` as stdin, so no such name can run by name: `fleet save` refuses one, and
-a hand-made file whose `meta.name` is one is listed broken, since the CLI and the Companion's start panel,
-which runs saved workflows by name, would read a file in the current folder instead (inferred fix,
-review item O).
-
 ## Nesting
 
 `fleet run` and `resume` refuse from a worker: `FLEET_CALL` set, or `hc get $HC_TERMINAL_ID` shows a
@@ -919,7 +903,7 @@ See Decisions.
 
 ## UI tournament criteria
 
-Stated by Fitz: start a saved workflow by name; the user knows when a run starts, without it having to be a dialog.
+Stated by Fitz: the user knows when a run starts, without it having to be a dialog.
 Inferred: no focus pull on launch; one action to stop a run; works when the lead, not the user, started it. Each of the
 three approaches has to show its launch notice in its screenshots.
 
@@ -966,7 +950,7 @@ guessing `$XDG_STATE_HOME` with `sh -c`; a new run's pane is sized to 220 px in 
 so it no longer opens at half the tab and then shrinks; a pane being dismissed no longer resizes itself
 after it is gone (it showed "layout.resize failed"); key commands split only at the first colon, so labels
 such as `review:codex` work; Retry is offered on an agent in `error`, where `fleet retry` works, and no
-longer on a failed one, where it always refused; the start popup's list height fits rows with phases.
+longer on a failed one, where it always refused.
 The install script takes `--base` (the layout to extend, recorded and reused; D120), switches layouts only with
 `--activate`, refuses links and `~/Bahamut`, and has `--uninstall` and `--dry-run`. The window configuration owns the
 key binding. Either `swarm-bar` or `fleet-bar` in the base satisfies the layout slot. Exercised in an isolated window with keys

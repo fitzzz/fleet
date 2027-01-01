@@ -15,7 +15,7 @@ export const SEGMENTS = [
   'restrictions', 'failures-call', 'end-message', 'script-limits', 'final-return', 'outcomes', 'recovery', 'accounts', 'helpers', 'resume',
   'patterns-setup', 'pipeline', 'classify-and-act', 'fanout-and-synthesize', 'adversarial-verification',
   'generate-and-filter', 'tournament', 'loop-until-done', 'shorter-shapes', 'worktrees', 'profiles',
-  'permission-settings', 'agy', 'muse', 'muse-readonly', 'mixed-vendor', 'other-leads', 'saved',
+  'permission-settings', 'agy', 'muse', 'muse-readonly', 'mixed-vendor', 'other-leads',
 ];
 
 const PATTERN_LEAVES = ['classify-and-act', 'fanout-and-synthesize', 'adversarial-verification', 'generate-and-filter', 'tournament', 'loop-until-done'];
@@ -53,7 +53,6 @@ export const PAGES = [
     see: ['The Codex sandbox, `developer_instructions` and `permissions: \'bypass\'`: `fleet --skill permissions`', 'Tiers: `fleet --skill profiles`'] },
   { name: 'agy', role: 'topic', cap: 3500, title: 'agy (Google\'s Antigravity CLI), as a worker and as a lead', segments: ['agy', 'other-leads'] },
   { name: 'muse', role: 'topic', cap: 4500, title: 'muse (Meta\'s Muse Code), as a worker and as a lead', segments: ['muse', 'muse-readonly', 'other-leads'] },
-  { name: 'saved', role: 'topic', cap: 2000, title: 'saved workflows', segments: ['saved'] },
   { name: 'patterns', role: 'index', cap: 3000, title: 'choosing a pattern: pipeline or barrier', segments: ['patterns-setup', 'pipeline', 'shorter-shapes'],
     footer: () => `One page per pattern: ${SHAPES.map((n) => `\`fleet --skill ${n}\``).join(', ')}.` },
   ...PATTERN_LEAVES.map((name) => ({ name, role: 'pattern', cap: 3500, title: `the ${name.replaceAll('-', ' ')} pattern`, segments: ['patterns-setup', name] })),

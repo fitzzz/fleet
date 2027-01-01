@@ -7,12 +7,12 @@
   },
   "bytes": {
     "skillMd": 1886,
-    "core": 11565,
-    "entry": 13451
+    "core": 11496,
+    "entry": 13382
   },
   "sha256": {
     "skillMd": "96ad9ef9f23c3d643b315b6beeb6795fd322bf74d9cabebb9fd1c30b9450cfa8",
-    "core": "7be602872434bbd5f3012356f00edd0feee69107af501091f1615f82b7ea2efa"
+    "core": "d1222f1bf0f1c3a9f385b14cb2fcae1e4167f7b127e56257f2412d621d340cd4"
   },
   "warnings": [
     "muse",
@@ -73,7 +73,6 @@
     "recovery",
     "resume",
     "running",
-    "saved",
     "worktrees"
   ],
   "leads": {
@@ -151,8 +150,6 @@
     "deny",
     "return",
     "helper",
-    "save",
-    "saved",
     "check",
     "models",
     "profiles",
@@ -245,9 +242,6 @@
       "topics"
     ],
     "fleet profiles": [
-      "topics"
-    ],
-    "fleet save": [
       "topics"
     ],
     "export const meta": [

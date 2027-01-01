@@ -1,7 +1,7 @@
 ## Script shape
 
 `meta` holds only literals, so fleet can list and check a script without running it: `name` and `description`
-(required), `whenToUse` (when a saved copy applies) and `phases` (`[{ title, detail }]`, `detail` optional). The value the script
+(required), `whenToUse` (accepted from Claude Code's scripts, and shown by `fleet check`) and `phases` (`[{ title, detail }]`, `detail` optional). The value the script
 returns becomes the run's result. Optional `handlesFailures: true` says the script deals with failed agents itself,
 so the lead is not told of each one mid-run (`fleet --skill outcomes`); a resume with `--script` takes the new
 script's.
