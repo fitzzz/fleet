@@ -1,4 +1,5 @@
-node_modules/
+# With no slash, so a link of that name in a worktree is left out too.
+node_modules
 *.log
 # The website as built by npm run site:build.
 site/dist/

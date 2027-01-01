@@ -1,6 +1,7 @@
 // Fleet runs on Linux and macOS, and most changes are made and tested on Linux. So what only Linux has stays in
 // src/platform/linux.mjs, and what bash 3.2, macOS's bash, cannot read stays out of the scripts (D170).
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { test } from 'node:test';
@@ -33,4 +34,11 @@ test('only src/platform/ asks the system about its processes', () => {
   const asks = /['"`/](?:ps|lsof|caffeinate)['"`]/;
   const found = walk(join(ROOT, 'src')).filter((path) => !relative(ROOT, path).startsWith('src/platform/') && asks.test(readFileSync(path, 'utf8'))).map((path) => relative(ROOT, path));
   assert.deepEqual(found, []);
+});
+
+// 2027-01-01: a worktree's link to another checkout's node_modules was committed, and took the place of the installed
+// packages in every checkout that pulled it.
+test('the repository holds no link and no installed package', () => {
+  const tracked = execFileSync('git', ['ls-files', '-s'], { cwd: ROOT, encoding: 'utf8' }).trim().split('\n');
+  assert.deepEqual(tracked.filter((line) => line.startsWith('120000') || /\tnode_modules/.test(line)), []);
 });
