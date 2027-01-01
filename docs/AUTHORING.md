@@ -378,7 +378,7 @@ outside it, got `Read-only file system`, while `curl`, a local database and `fle
 agy's state in `~/.gemini` are writable. Its hooks are off. Agy 1.5.28 can start a configured MCP process even when the worker cannot call its tools.
 
 A Claude or agy read-only agent needs `bubblewrap` on Linux: the call throws without it. macOS has its own `sandbox-exec`.
-There (D170; not tested on a Mac yet) a refused write says `Operation not permitted`, and these fail besides: `mktemp` with no
+There (D170) a refused write says `Operation not permitted`, and these fail besides: `mktemp` with no
 name (`mktemp "$TMPDIR/x.XXXXXX"` works), `sudo`, `top`, `open`, and a tool that starts its own sandbox (`swift build` needs
 `--disable-sandbox`, Chrome `--no-sandbox`).
 
@@ -931,7 +931,7 @@ fleet (read-only). To reach a server on this machine or run agent-browser, have 
 `BypassSandbox` to true for that command (a tool setting, not an env var); Auto mode clears it itself. A command
 past agy's 10 s foreground wait becomes a background task (`manage_task`), handled as Claude Code's are.
 `permissions: 'bypass'` gives it `--dangerously-skip-permissions`. On macOS a `readOnly` one
-runs in `accept-edits` with its terminal sandbox off, held by fleet's lock alone (D170; not tested on a Mac yet).
+runs in `accept-edits` with its terminal sandbox off, held by fleet's lock alone (D170).
 
 ### muse (Meta's Muse Code)
 

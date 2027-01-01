@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import * as linux from '../src/platform/linux.mjs';
 import * as macos from '../src/platform/macos.mjs';
-import { AGY_IN_LOCK, agyArgv } from '../src/runners/agy.mjs';
+import { agyArgv } from '../src/runners/agy.mjs';
 import { READ_ONLY_SHELL } from '../src/runners/read-only.mjs';
 import { profileOf } from './macos-profile.mjs';
 import { tempDir } from './tmp.mjs';
@@ -186,18 +186,14 @@ test('a here-document of macOS\'s bash 3.2 is a file the profile allows', { skip
 });
 
 test('what a readOnly agy is started with where its own sandbox cannot start', () => {
-  const start = (inLock) => {
-    const argv = agyArgv({ start: ['agy'], resolved: {}, opts: { readOnly: true }, fleet: 'fleet', cwd: '/w', agentDir: '/a', prompt: 'p' }, inLock);
+  const start = (nests) => {
+    const argv = agyArgv({ start: ['agy'], resolved: {}, opts: { readOnly: true }, fleet: 'fleet', cwd: '/w', agentDir: '/a', prompt: 'p' }, nests);
     return { mode: argv[argv.indexOf('--mode') + 1], settings: JSON.parse(argv[argv.indexOf('--settings') + 1]) };
   };
-  const alone = start(AGY_IN_LOCK.noSandbox);
+  const alone = start(false);
   assert.deepEqual([alone.mode, alone.settings.enableTerminalSandbox, alone.settings.toolPermission], ['accept-edits', false, 'always-proceed']);
-  const left = start(AGY_IN_LOCK.leaveSandbox);
-  assert.equal(left.mode, 'auto');
-  assert.ok(['command(*)', 'unsandboxed(*)', 'write_file(/a)'].every((rule) => left.settings.permissions.allow.includes(rule)));
-  assert.match(AGY_IN_LOCK.refuse.problem, /Use runner 'claude' or 'codex'/);
-  const linuxOne = start(null);
-  assert.deepEqual([linuxOne.mode, 'toolPermission' in linuxOne.settings], ['auto', false]);
+  const both = start(true);
+  assert.deepEqual([both.mode, 'toolPermission' in both.settings], ['auto', false]);
 });
 
 test('Homebrew\'s node brings Homebrew\'s folder with it', () => {

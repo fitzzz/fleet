@@ -172,7 +172,7 @@ What counts as something happening, and why (measured with real Haiku and Terra 
   time, children it has waited for included; bytes read or written; a process appearing or ending. That covers a build that prints, a
   silent one that computes, and one that keeps starting others. A tool's output goes to a pipe, so printing shows as a write.
   macOS counts no bytes. There a tool's place in each file it has open stands in for them, and a tool that only waits on a pipe
-  or a socket, spends no CPU and starts nothing for the whole window is restarted. Its log line says so (D170, not tested on a Mac yet).
+  or a socket, spends no CPU and starts nothing for the whole window is restarted. Its log line says so (D170).
 - **An agent's own helpers**, such as MCP servers, count only above 1% of a core between looks. An idle `rea mcp` used 0.06% of a
   core and read and wrote all the time, and would otherwise keep every hung tool alive. A long MCP call that really computes still
   counts. A helper is what started by 0.5 s after the agent's first transcript row: in 11 real agents the MCP servers started between 1.4 s

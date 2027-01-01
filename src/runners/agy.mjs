@@ -25,18 +25,9 @@ export const AGY_AGENT_DEFINITION = [
 // node's install folder (…/node/26.13.0), which the bin/fleet script needs inside agy's sandbox.
 const NODE_DIRS = programFolders(dirname(dirname(process.execPath)));
 
-// A readOnly agy where its own sandbox cannot start inside fleet's lock (D170). Its Auto mode always starts one.
-export const AGY_IN_LOCK = {
-  // Another mode, with its sandbox off and no command asking: fleet's lock alone holds the writes.
-  noSandbox: { mode: 'accept-edits', settings: { enableTerminalSandbox: false, toolPermission: 'always-proceed' } },
-  // Auto, with every command let out of its sandbox. It stays in fleet's lock.
-  leaveSandbox: { mode: 'auto', allow: ['command(*)', 'unsandboxed(*)'], note: ' Set BypassSandbox to true for every command you run: your own sandbox cannot start here.' },
-  // Refused at the call.
-  refuse: { problem: "readOnly on agy does not work on this Mac: its own sandbox cannot start inside fleet's lock. Use runner 'claude' or 'codex'." },
-};
-// Which of them macOS gets. noSandbox is not measured on a Mac yet; change it here if it does not hold.
-const ON_MACOS = 'noSandbox';
-export const agyInLock = lockNests ? null : AGY_IN_LOCK[ON_MACOS];
+// How a readOnly agy starts where its own sandbox cannot start inside fleet's lock (D170): its Auto mode always starts one, so
+// another mode, with its sandbox off and no command asking. fleet's lock alone holds the writes.
+export const AGY_IN_LOCK = { mode: 'accept-edits', settings: { enableTerminalSandbox: false, toolPermission: 'always-proceed' } };
 
 const agySettings = ({ cwd, agentDir, fleet, commands, readOnly, inLock }) => JSON.stringify({
   // Each of these is a dialog that would wait for a person (the survey and tips from agy's settings list, not seen).
@@ -52,14 +43,13 @@ const agySettings = ({ cwd, agentDir, fleet, commands, readOnly, inLock }) => JS
       ...commands.map((command) => `command(${fleetCommand('agy', fleet)} ${command})`),
       // readOnly: the lock around agy holds the rest (D168); its own folder takes writes without asking.
       ...(readOnly ? [`write_file(${agentDir})`] : []),
-      ...(inLock?.allow ?? []),
     ],
   },
 });
 
 // agy's part of buildRunnerArgv (see runners/index.mjs).
-export function agyArgv({ start, resolved, opts, bypass, fleet, cwd, agentDir, gitGrant, logFile, helpers, resumeId, prompt }, whenLocked = agyInLock) {
-  const inLock = opts.readOnly ? whenLocked : null;
+export function agyArgv({ start, resolved, opts, bypass, fleet, cwd, agentDir, gitGrant, logFile, helpers, resumeId, prompt }, nests = lockNests) {
+  const inLock = opts.readOnly && !nests ? AGY_IN_LOCK : null;
   return [
     ...(opts.readOnly ? readOnlyStart(start, { agentDir, state: join(homedir(), '.gemini') }) : start),
     ...(resolved.model ? ['--model', resolved.model] : []),

@@ -62,15 +62,15 @@ The importance scores are the fleet lead’s inferred ranking. Importance ranks 
 
 ## On macOS
 
-The rows above were tested on Linux. macOS runs the same features through its own programs (D170), and no run has been tested on a Mac yet. What differs there:
+The rows above were tested on Linux. macOS runs the same features through its own programs (D170), tested on macOS 26.6 with real Claude Code agents, and with real agy agents outside a run. What differs there:
 
 | Feature | On macOS |
 |---|---|
 | Read-only agents | `sandbox-exec` holds Claude Code's shell and the whole of agy. agy runs outside Auto mode, as its own sandbox cannot start in the lock. Codex holds its agents with its own sandbox. |
 | Stuck-in-a-tool handling | CPU time, children and positions in open files. macOS shows no network bytes, so a tool that only waits on a socket for the whole window is restarted. |
-| The agent's shell reaches the network | Claude Code, and agy with `readOnly`: yes. A writing agy agent is in Google's sandbox, whose network on a Mac is not measured. |
+| The agent's shell reaches the network | Claude Code, and agy with `readOnly`: yes. A writing agy agent is in Google's sandbox, which reached a web address (agy 1.6.4); a local database from there is not tested. |
 | Accounts | A Codex thread's lock counts as held while another process has its file open. |
-| Muse Code | Not tested on macOS. |
+| Codex and Muse Code | Not tested on macOS. |
 
 ## Ramp 2 · Setup and repeated use
 

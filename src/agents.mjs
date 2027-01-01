@@ -17,7 +17,7 @@ import { MAX_DEPTH, MAX_INVALID, compileSchema, framePrompt, helperId } from './
 import { outerClaudeMd, personalClaudeMd } from './runners/claude.mjs';
 import { readOnlyProblem } from './runners/read-only.mjs';
 import { CODEX_NO_BUNDLED_SKILLS, CODEX_NO_PLUGINS, atHookReview, codexPermissionsChosen, codexSkillPaths, codexTrustArgs, codexWorktreeGrant, folderHooks, onlyHerdrHooks, requestCodexSkills, serverName } from './runners/codex.mjs';
-import { AGY_AGENT, AGY_AGENT_DEFINITION, agyInLock } from './runners/agy.mjs';
+import { AGY_AGENT, AGY_AGENT_DEFINITION } from './runners/agy.mjs';
 import { museWorkerEnv } from './runners/muse.mjs';
 import { buildHcRunArgv, buildRunnerArgv, permissionHookFor } from './runners/index.mjs';
 
@@ -651,7 +651,6 @@ export class Fleet {
     // the agent runs with normal permissions and its brief says it is read-only (D71).
     if (kind === 'muse') this.#logOnce(`flagged: readOnly on ${resolved.runner} is by instruction only: its agents' brief says they are read-only, and nothing stops them writing`);
     if (kind !== 'claude' && kind !== 'agy') return;
-    if (kind === 'agy' && agyInLock?.problem) throw new Error(`agent(): ${agyInLock.problem}`);
     this.#readOnlyLock ??= { problem: readOnlyProblem(this.runDir) };
     if (this.#readOnlyLock.problem) throw new Error(`agent(): ${what} needs ${lockNeeds} on this machine, and its read-only lock did not start: ${this.#readOnlyLock.problem}`);
   }
@@ -1587,7 +1586,7 @@ export class Fleet {
     let prompt = start.resumePrompt;
     if (!known) {
       const kind = runnerKind(rec.resolved.runner, this.config.runners[rec.resolved.runner]);
-      const framed = framePrompt(rec.prompt, { schema: rec.opts.schema, fleet: fleetCommand(kind), readOnly: rec.opts.readOnly, byInstruction: kind === 'muse', note: `${lockNote}${(kind === 'agy' && agyInLock?.note) || ''}`, helpers: canHelp(rec), helper: Boolean(rec.parent) });
+      const framed = framePrompt(rec.prompt, { schema: rec.opts.schema, fleet: fleetCommand(kind), readOnly: rec.opts.readOnly, byInstruction: kind === 'muse', note: lockNote, helpers: canHelp(rec), helper: Boolean(rec.parent) });
       writeOwn(dir, 'brief.md', framed);
       prompt = Buffer.byteLength(framed) > MAX_ARGV_PROMPT ? `Read and follow ${join(dir, 'brief.md')}` : framed;
     }
